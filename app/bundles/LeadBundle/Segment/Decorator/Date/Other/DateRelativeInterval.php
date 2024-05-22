@@ -63,10 +63,18 @@ final class DateRelativeInterval implements FilterDecoratorInterface
     public function getParameterValue(ContactSegmentFilterCrate $contactSegmentFilterCrate): mixed
     {
         $date = $this->dateOptionParameters->getDefaultDate();
-        $date->modify($this->parseDateFilterValue(
+
+        $modifiedDateTime = $this->covertDateTimeHelperToDateTime($date);
+
+        $modifiedDateTime->modify($this->parseDateFilterValue(
             $this->originalValue,
             $contactSegmentFilterCrate->getOperator())
         );
+
+        $modifiedDate = $this->convertDateTimeToDateTimeHelper($modifiedDateTime);
+
+        return $modifiedDate->toLocalString($this->getFormat($contactSegmentFilterCrate));
+    }
 
         $operator = $this->getOperator($contactSegmentFilterCrate);
         $format   = 'Y-m-d';

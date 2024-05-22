@@ -13,7 +13,7 @@ trait ParseDateFilterValueTrait
      *
      * @return string|array<mixed>|null
      */
-    private function parseDateFilterValue($filter, ?string $operator): mixed
+    private function parseDateFilterValue($filter, ?string $operator)
     {
         if (!is_array($filter)) {
             return $filter;
