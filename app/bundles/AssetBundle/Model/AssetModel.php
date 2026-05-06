@@ -262,6 +262,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         }
 
         $download->setTrackingId($trackingId);
+        $download->setAsset($asset);
 
         // Skip persisting download record when there is no tracking context
         // (e.g. programmatic/API requests without a browser session). Without an identifier it can't count as unique.
@@ -274,8 +275,6 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         }
 
         if (empty($systemEntry)) {
-            $download->setAsset($asset);
-
             if ($countsAsDownload) {
                 $this->upDownloadCount($asset, 1, $isUnique);
             }
