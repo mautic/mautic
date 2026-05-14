@@ -6,10 +6,12 @@ namespace Mautic\LeadBundle\Tests\Deduplicate;
 
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -113,6 +115,61 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Stage::class, $savedWinnerStage);
         $this->assertSame($stageId, $savedWinnerStage->getId());
         $this->assertNotInstanceOf(Lead::class, $this->em->find(Lead::class, $loserId));
+    }
+
+    public function testMergedContactKeepsAuditHistoryAndDoNotContact(): void
+    {
+        $winner = new Lead();
+        $winner->setEmail('merge-winner@example.com');
+        $loser = new Lead();
+        $loser->setEmail('merge-loser@example.com');
+
+        $dnc = (new DoNotContact())
+            ->setLead($loser)
+            ->setChannel('email')
+            ->setReason(DoNotContact::UNSUBSCRIBED)
+            ->setDateAdded(new \DateTime());
+        $loser->addDoNotContactEntry($dnc);
+
+        $this->em->persist($winner);
+        $this->em->persist($loser);
+        $this->em->flush();
+
+        $winnerId = $winner->getId();
+        $loserId  = $loser->getId();
+        $dncId    = $dnc->getId();
+
+        /** @var AuditLogModel $auditLogModel */
+        $auditLogModel = self::getContainer()->get(AuditLogModel::class);
+        $editDetails   = ['firstname' => ['Before', 'After']];
+        $auditLogModel->writeToLog([
+            'bundle'   => 'lead',
+            'object'   => 'lead',
+            'objectId' => $loserId,
+            'action'   => 'update',
+            'details'  => $editDetails,
+        ]);
+
+        /** @var ContactMerger $merger */
+        $merger = self::getContainer()->get(ContactMerger::class);
+        $merger->merge($winner, $loser);
+        $this->assertSame($dnc, $winner->getDoNotContact()->first());
+        $this->em->clear();
+
+        $savedWinner = $this->em->find(Lead::class, $winnerId);
+        $this->assertInstanceOf(Lead::class, $savedWinner);
+        $this->assertNull($this->em->find(Lead::class, $loserId));
+
+        $auditLogs = $auditLogModel->getRepository()->getAuditLogs($savedWinner);
+        $entries   = array_map(static fn (array $log): array => [$log['action'], $log['details']], $auditLogs);
+        $this->assertContains(['update', $editDetails], $entries);
+        $this->assertContains(['merge', ['merged_into' => $winnerId]], $entries);
+
+        $savedDnc = $this->em->find(DoNotContact::class, $dncId);
+        $this->assertInstanceOf(DoNotContact::class, $savedDnc);
+        $this->assertSame($savedWinner, $savedDnc->getLead());
+        $this->assertSame('email', $savedDnc->getChannel());
+        $this->assertSame(DoNotContact::UNSUBSCRIBED, $savedDnc->getReason());
     }
 
     public function testMergedContactsPointsAreAccurate(): void

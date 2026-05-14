@@ -26,6 +26,18 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
+     * Updates lead ID after a lead merge.
+     */
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
+    {
+        $this->getEntityManager()->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.'lead_donotcontact',
+            ['lead_id' => $toLeadId],
+            ['lead_id' => $fromLeadId]
+        );
+    }
+
+    /**
      * @param string|null                         $channel
      * @param array<int,int|string>|int|null      $ids
      * @param int|null                            $reason
