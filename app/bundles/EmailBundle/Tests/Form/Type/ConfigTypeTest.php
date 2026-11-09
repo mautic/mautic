@@ -173,4 +173,33 @@ final class ConfigTypeTest extends TypeTestCase
 
         $this->assertSame('abc%def%ghi', $mailboxSettings['password']);
     }
+
+    public function testBuildingMonitoredMailboxFormKeepsTheExistingFolderWithoutConnectingToImap(): void
+    {
+        $this->mailbox
+            ->expects($this->never())
+            ->method('getListingFolders');
+
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [
+                'host'     => 'imap.example.invalid',
+                'port'     => '993',
+                'user'     => 'monitor@example.invalid',
+                'password' => 'invalid-password',
+                'folder'   => 'Custom',
+            ],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $this->assertTrue($form->has('folder'));
+        $this->assertSame(
+            ['INBOX' => 'INBOX', 'Trash' => 'Trash', 'Custom' => 'Custom'],
+            $form->get('folder')->getConfig()->getOption('choices')
+        );
+    }
 }
