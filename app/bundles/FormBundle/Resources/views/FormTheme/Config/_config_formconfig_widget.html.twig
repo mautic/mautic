@@ -5,7 +5,7 @@
     <div class="panel panel-default mb-16">
         <div class="panel-body">
             <div class="row">
-                {% for child in form.children|filter((v, k) => k not in ['form_results_data_sources', 'form_export_limit']) %}
+                {% for child in form.children|filter((v, k) => k not in ['form_results_data_sources', 'form_export_limit', 'form_export_in_background', 'form_export_notify_admins']) %}
                 <div class="col-xs-12">
                     {{ form_row(child) }}
                 </div>
@@ -26,6 +26,12 @@
                 </div>
                 <div class="col-xs-12">
                     {{ formRowIfExists(form, 'form_export_limit') }}
+                </div>
+                <div class="col-xs-12">
+                    {{ formRowIfExists(form, 'form_export_in_background') }}
+                </div>
+                <div class="col-xs-12">
+                    {{ formRowIfExists(form, 'form_export_notify_admins') }}
                 </div>
             </div>
         </div>

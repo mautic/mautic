@@ -4,8 +4,11 @@ namespace Mautic\FormBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AbstractStandardFormController as CommonFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
+use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Event\FormExportScheduledEvent;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\Model\FieldModel;
+use Mautic\FormBundle\Model\FormExportSchedulerModel;
 use Mautic\FormBundle\Model\FormModel;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Model\SubmissionResultLoader;
@@ -13,6 +16,8 @@ use Mautic\LeadBundle\Form\Type\BatchType;
 use Mautic\LeadBundle\Model\ListModel;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -293,7 +298,7 @@ final class ResultController extends CommonFormController
         requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['format' => 'csv', 'objectId' => 0],
     )]
-    public function exportAction(Request $request, $objectId, string $format = 'csv'): Response
+    public function exportAction(Request $request, FormExportSchedulerModel $formExportSchedulerModel, $objectId, string $format = 'csv'): Response
     {
         $form      = $this->formModel->getEntity($objectId);
         $session   = $request->getSession();
@@ -373,7 +378,65 @@ final class ResultController extends CommonFormController
             }
         }
 
+        if ('csv' === $format && $this->coreParametersHelper->get('form_export_in_background', false)) {
+            return $this->scheduleCsvExport($formExportSchedulerModel, $form, $args);
+        }
+
         return $this->submissionModel->exportResults($format, $form, $args);
+    }
+
+    #[Route(
+        path: '/s/forms/results/export/download/{fileName}',
+        name: 'mautic_form_export_download',
+    )]
+    public function downloadExportAction(FormExportSchedulerModel $formExportSchedulerModel, string $fileName = ''): Response
+    {
+        if (!$this->security->isAdmin() && !$this->security->isGranted('form:export:enable', 'MATCH_ONE')) {
+            $this->throwAccessDenied();
+        }
+
+        $fileDetails = $formExportSchedulerModel->parseExportFileName($fileName);
+        if (null === $fileDetails) {
+            return $this->notFound();
+        }
+
+        $form = $this->formModel->getEntity($fileDetails['formId']);
+        if (null === $form) {
+            return $this->notFound();
+        }
+
+        if (!$this->security->hasEntityAccess('form:forms:viewown', 'form:forms:viewother', $form->getCreatedBy())
+            || (!$this->security->isAdmin() && $fileDetails['userId'] !== $this->user->getId())
+        ) {
+            $this->throwAccessDenied();
+        }
+
+        try {
+            return $formExportSchedulerModel->getExportFileToDownload($fileName);
+        } catch (FileNotFoundException) {
+            return $this->notFound();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     */
+    private function scheduleCsvExport(FormExportSchedulerModel $formExportSchedulerModel, Form $form, array $args): JsonResponse
+    {
+        $formExportScheduler = $formExportSchedulerModel->saveEntity(
+            $form,
+            [
+                'filter'     => $args['filter'],
+                'orderBy'    => $args['orderBy'],
+                'orderByDir' => $args['orderByDir'],
+            ]
+        );
+
+        $this->dispatcher->dispatch(new FormExportScheduledEvent($formExportScheduler));
+
+        $this->addFlashMessage('mautic.form.export.being.prepared', ['%user_email%' => $this->user->getEmail()]);
+
+        return new JsonResponse(['flashes' => $this->getFlashContent()]);
     }
 
     /**

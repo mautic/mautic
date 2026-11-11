@@ -72,7 +72,7 @@ use Twig\Environment;
  */
 final class SubmissionModel extends CommonFormModel
 {
-    private const int EXPORT_BATCH_SIZE = 1000;
+    public const int EXPORT_BATCH_SIZE = 1000;
 
     public static function getName(): string
     {
@@ -521,15 +521,8 @@ final class SubmissionModel extends CommonFormModel
      */
     public function exportResults(string $format, Form $form, array $queryArgs): StreamedResponse|Response
     {
-        $viewOnlyFields = $this->formModel->getCustomComponents()['viewOnlyFields'];
-        $header         = $this->getExportHeader($form, $viewOnlyFields);
-        $rows           = new IteratorExportDataModel(
-            $this,
-            $this->getExportQueryArgs($queryArgs, $viewOnlyFields),
-            $this->getExportRow(...),
-            false,
-            $this->submissionRepository->getExportRows(...)
-        );
+        $header = $this->getResultsExportHeader($form);
+        $rows   = $this->getResultsExportIterator($queryArgs);
 
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$form->getAlias();
@@ -608,27 +601,46 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
+     * Translated column labels, in the same order as the rows from getResultsExportIterator().
+     *
+     * @return string[]
+     */
+    public function getResultsExportHeader(Form $form): array
+    {
+        return $this->getExportHeader($form, $this->formModel->getCustomComponents()['viewOnlyFields']);
+    }
+
+    /**
+     * Pages through the results of $queryArgs['form'], yielding one export row per submission.
+     *
+     * @param array<string, mixed> $queryArgs
+     */
+    public function getResultsExportIterator(array $queryArgs, int $batchSize = self::EXPORT_BATCH_SIZE): IteratorExportDataModel
+    {
+        $queryArgs          = $this->getExportQueryArgs($queryArgs);
+        $queryArgs['limit'] = $batchSize;
+
+        return new IteratorExportDataModel($this, $queryArgs, $this->getExportRow(...), false, $this->submissionRepository->getExportRows(...));
+    }
+
+    /**
      * Counts the submissions an export with these arguments would contain.
      *
      * @param array<string, mixed> $queryArgs
      */
     public function countExportResults(array $queryArgs): int
     {
-        $viewOnlyFields = $this->formModel->getCustomComponents()['viewOnlyFields'];
-
-        return $this->submissionRepository->getExportCount($this->getExportQueryArgs($queryArgs, $viewOnlyFields));
+        return $this->submissionRepository->getExportCount($this->getExportQueryArgs($queryArgs));
     }
 
     /**
      * @param array<string, mixed> $queryArgs
-     * @param string[]             $viewOnlyFields
      *
      * @return array<string, mixed>
      */
-    private function getExportQueryArgs(array $queryArgs, array $viewOnlyFields): array
+    private function getExportQueryArgs(array $queryArgs): array
     {
-        $queryArgs['viewOnlyFields'] = $viewOnlyFields;
-        $queryArgs['limit']          = self::EXPORT_BATCH_SIZE;
+        $queryArgs['viewOnlyFields'] = $this->formModel->getCustomComponents()['viewOnlyFields'];
         // Offset paging needs a unique order so pages do not overlap
         $queryArgs['orderBy']        = (($queryArgs['orderBy'] ?? null) ?: 's.date_submitted').',s.id';
 
