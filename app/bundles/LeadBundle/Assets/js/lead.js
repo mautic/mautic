@@ -1701,13 +1701,13 @@ Mautic.handleAssetDownloadSearch = function(filterNum, fieldObject, fieldAlias, 
 Mautic.listOnLoad = function(container, response) {
     Mautic.loadAndProcessPageContent('#segment-stats');
 
-    const campaignShareTab = mQuery('a#campaign-share-tab');
+    const campaignShareTab = mQuery('#campaign-share-tab');
     campaignShareTab.on('shown.bs.tab', Mautic.loadCampaignShare);
     if (campaignShareTab.hasClass('active')) {
         Mautic.loadCampaignShare();
     }
 
-    const segmentDependenciesTab = mQuery('a#segment-dependencies');
+    const segmentDependenciesTab = mQuery('#segment-dependencies');
     let segmentDependenciesLoaded = false;
     let jsPlumbData = null;
 
