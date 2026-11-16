@@ -8,12 +8,12 @@
                 <p>{{ 'mautic.config.tab.pagetracking.info'|trans|purify }}</p>
                 {% set tabsformthemeconfigtrackingconfigwidget = [] %}
                 {% set tabsformthemeconfigtrackingconfigwidgetContent0 %}
-                                        <div class="alert alert-info" role="alert">
-                                            {{ 'mautic.page.config.tracking.script.consent.focus_notice'|trans }}
-                                        </div>
-                                        <h5 class="fw-sb mb-5">{{ 'mautic.page.config.tracking.script.essential.label'|trans }}</h5>
-                                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.essential.description'|trans }}</p>
-                                        {% include '@MauticCore/Components/code-block.html.twig' with {
+                        <div class="alert alert-info" role="alert">
+                            {{ 'mautic.page.config.tracking.script.consent.focus_notice'|trans }}
+                        </div>
+                        <h5 class="fw-sb mb-5">{{ 'mautic.page.config.tracking.script.essential.label'|trans }}</h5>
+                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.essential.description'|trans }}</p>
+                        {% include '@MauticCore/Components/code-block.html.twig' with {
                             ariaLabel: 'mautic.page.config.tracking.script.essential.label'|trans,
                             filename: 'mautic.page.config.tracking.script.essential.block'|trans,
                             numbered: true,
@@ -30,9 +30,9 @@
     })(window,document,\'script\',\'' ~ url('mautic_essential_js') ~ '\');
 </script>',
                         } %}
-                                        <h5 class="fw-sb mt-24 mb-5">{{ 'mautic.page.config.tracking.script.tracking.label'|trans }}</h5>
-                                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.tracking.description'|trans }}</p>
-                                        {% include '@MauticCore/Components/code-block.html.twig' with {
+                        <h5 class="fw-sb mt-24 mb-5">{{ 'mautic.page.config.tracking.script.tracking.label'|trans }}</h5>
+                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.tracking.description'|trans }}</p>
+                        {% include '@MauticCore/Components/code-block.html.twig' with {
                             ariaLabel: 'mautic.page.config.tracking.script.tracking.label'|trans,
                             filename: 'mautic.page.config.tracking.script.tracking.block'|trans,
                             numbered: true,
@@ -60,8 +60,8 @@
                 {% endset %}
                 {% set tabsformthemeconfigtrackingconfigwidget = tabsformthemeconfigtrackingconfigwidget|merge([{'id': 'tracking-snippet-consent', 'label': 'mautic.page.config.tracking.script.consent.tab', 'content': tabsformthemeconfigtrackingconfigwidgetContent0, 'className': 'pa-16'}]) %}
                 {% set tabsformthemeconfigtrackingconfigwidgetContent1 %}
-                                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.full.description'|trans }}</p>
-                                        {% include '@MauticCore/Components/code-block.html.twig' with {
+                        <p class="text-muted small">{{ 'mautic.page.config.tracking.script.full.description'|trans }}</p>
+                        {% include '@MauticCore/Components/code-block.html.twig' with {
                             ariaLabel: 'mautic.page.config.tracking.script.full.tab'|trans,
                             filename: 'mautic.page.config.tracking.script.full.block'|trans,
                             numbered: true,
@@ -85,7 +85,7 @@
             <div class="row">
                 <hr>
                 {% for name, f in form.children %}
-                    {% if name in ['anonymize_ip', 'track_contact_by_ip', 'do_not_track_404_anonymous', 'append_segment_id_tracking_url', 'aggregate_analytics', 'track_asset_downloads', 'track_link_clicks'] %}
+                    {% if name in ['anonymize_ip', 'track_contact_by_ip', 'do_not_track_404_anonymous', 'append_segment_id_tracking_url', 'aggregate_analytics'] %}
                         <div class="col-xs-12">
                             {{ form_row(f) }}
                             {% if name == 'anonymize_ip' %}
