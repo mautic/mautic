@@ -29,7 +29,7 @@
             }).observe(document.documentElement, { childList: true, subtree: true });
         };
         window.Mautic = window.Mautic || {};
-        window.Mautic[name] = { get: (element) => controllers.get(element), mount };
+        window.Mautic[name] = true;
         if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
         else start();
     }
@@ -43,8 +43,6 @@
             this.button = element.querySelector("button");
             this.ring = element.querySelector(".hold-to-confirm__ring");
             this.progressCircle = element.querySelector(".hold-to-confirm__progress");
-            this.icon = element.querySelector(".hold-to-confirm__icon");
-            this.defaultIcon = this.icon.cloneNode(true);
             this.idleLabel = element.querySelector("[data-idle-label]");
             this.confirmedLabel = element.querySelector("[data-confirmed-label]");
             this.status = element.querySelector('[role="status"]');
@@ -95,48 +93,6 @@
             document.addEventListener("visibilitychange", () => {
                 if (document.hidden) this.cancel();
             }, options);
-        }
-        update(options) {
-            if (options.className !== void 0) this.button.className = `btn btn-tertiary btn-nospin hold-to-confirm__button ${options.className}`;
-            if ("icon" in options) {
-                this.icon.replaceChildren(...options.icon ? [options.icon] : Array.from(this.defaultIcon.childNodes).map((node) => node.cloneNode(true)));
-            }
-            if (["sm", "md", "lg"].includes(options.size)) {
-                this.element.dataset.size = options.size;
-                this.button.setAttribute('size', options.size);
-                const dimensions = { sm: { icon: 12, ring: 20, stroke: 2 }, md: { icon: 14, ring: 24, stroke: 2 }, lg: { icon: 17, ring: 30, stroke: 2.5 } }[options.size];
-                const symbol = this.element.querySelector(".hold-to-confirm__symbol");
-                symbol.style.width = `${dimensions.ring}px`;
-                symbol.style.height = `${dimensions.ring}px`;
-                this.ring.setAttribute("viewBox", `0 0 ${dimensions.ring} ${dimensions.ring}`);
-                this.ring.setAttribute("width", String(dimensions.ring));
-                this.ring.setAttribute("height", String(dimensions.ring));
-                for (const circle of this.ring.querySelectorAll("circle")) {
-                    circle.setAttribute("cx", String(dimensions.ring / 2));
-                    circle.setAttribute("cy", String(dimensions.ring / 2));
-                    circle.setAttribute("r", String((dimensions.ring - dimensions.stroke) / 2));
-                    circle.setAttribute("stroke-width", String(dimensions.stroke));
-                }
-                for (const svg of this.element.querySelectorAll("[data-default-icon], .hold-to-confirm__check svg")) {
-                    svg.setAttribute("width", String(dimensions.icon));
-                    svg.setAttribute("height", String(dimensions.icon));
-                }
-            }
-            if (options.duration !== void 0 && Number.isFinite(options.duration)) {
-                this.cancel();
-                this.duration = Math.max(0, options.duration);
-            }
-            if (options.resetDelay !== void 0 && Number.isFinite(options.resetDelay)) this.resetDelay = Math.max(0, options.resetDelay);
-            if ("onConfirm" in options) this.onConfirm = options.onConfirm;
-            if (options.disabled !== void 0) {
-                this.button.disabled = options.disabled;
-                if (options.disabled) this.cancel();
-            }
-            if (options.label !== void 0) this.idleLabel.textContent = options.label;
-            if (options.confirmedLabel !== void 0) this.confirmedLabel.textContent = options.confirmedLabel;
-            if (options.variant !== void 0) this.element.dataset.variant = options.variant === "neutral" ? "neutral" : "danger";
-            this.button.setAttribute("aria-label", this.element.dataset.instructions.replace("%label%", this.idleLabel.textContent || "").replace("%seconds%", (this.duration / 1e3).toFixed(1).replace(/\.0$/, "")));
-            this.button.classList.toggle('btn-danger', this.element.dataset.variant === 'danger');
         }
         setProgress(value) {
             this.progressCircle.style.strokeDashoffset = String(1 - value);
