@@ -6,7 +6,7 @@
 {% set confirmedLabel = confirmedLabel|default('mautic.core.hold_to_confirm.confirmed') %}
 {% set variant = variant|default('danger') %}
 {% set variant = variant == 'destructive' ? 'danger' : (variant in ['danger', 'neutral'] ? variant : 'danger') %}
-<span class="hold-to-confirm" data-component="hold-to-confirm" data-size="{{ size|e('html_attr') }}" data-variant="{{ variant|e('html_attr') }}" data-duration="{{ duration|e('html_attr') }}" data-reset-delay="{{ resetDelay|e('html_attr') }}" data-state="idle" data-instructions="{{ 'mautic.core.hold_to_confirm.instructions'|trans|e('html_attr') }}">
+<span class="hold-to-confirm" data-component="hold-to-confirm" data-size="{{ size|e('html_attr') }}" data-variant="{{ variant|e('html_attr') }}" data-duration="{{ duration|e('html_attr') }}" data-reset-delay="{{ resetDelay|e('html_attr') }}" data-action="{{ action|default('')|e('html_attr') }}" data-state="idle" data-instructions="{{ 'mautic.core.hold_to_confirm.instructions'|trans|e('html_attr') }}">
     <button type="button" class="btn btn-tertiary btn-nospin {{ variant == 'danger' ? 'btn-danger' : '' }} hold-to-confirm__button {{ className|default('')|e('html_attr') }}" size="{{ size|e('html_attr') }}" aria-label="{{ 'mautic.core.hold_to_confirm.instructions'|trans({'%label%': label|trans, '%seconds%': (duration / 1000)|number_format(1, '.', '')|trim('0', 'right')|trim('.', 'right')})|e('html_attr') }}"{% if id is defined %} id="{{ id|e('html_attr') }}"{% endif %}{% if disabled|default(false) %} disabled{% endif %}>
         <span class="hold-to-confirm__symbol" aria-hidden="true" style="width: {{ dimensions.ring|e('html_attr') }}px; height: {{ dimensions.ring|e('html_attr') }}px;">
             <span class="hold-to-confirm__icon">

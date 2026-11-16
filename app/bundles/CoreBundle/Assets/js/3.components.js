@@ -188,7 +188,8 @@
             this.swapLabel(true);
             this.status.textContent = this.confirmedLabel.textContent;
             this.button.setAttribute("aria-label", this.confirmedLabel.textContent || "");
-            if (this.onConfirm) this.onConfirm();
+            const action = window.Mautic && window.Mautic[this.element.dataset.action];
+            if (typeof action === "function") action();
             emit(this.element, "mautic:hold-to-confirm:confirm", {});
             if (this.resetDelay > 0) this.resetTimer = setTimeout(() => this.reset(), this.resetDelay);
         }
