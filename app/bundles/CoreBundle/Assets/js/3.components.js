@@ -48,6 +48,7 @@
             this.status = element.querySelector('[role="status"]');
             this.duration = Number.isFinite(Number(element.dataset.duration)) ? Math.max(0, Number(element.dataset.duration)) : 1200;
             this.resetDelay = Number.isFinite(Number(element.dataset.resetDelay)) ? Math.max(0, Number(element.dataset.resetDelay)) : 1500;
+            this.holdTimer = null;
             const options = { signal: this.events.signal };
             this.button.addEventListener("pointerdown", (event) => {
                 if (event.button !== 0 || !event.isPrimary) return;
@@ -109,6 +110,13 @@
             this.setProgress(progress);
             const start = performance.now();
             const duration = this.duration * (1 - progress);
+            if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+                this.holdTimer = setTimeout(() => {
+                    this.holdTimer = null;
+                    this.complete();
+                }, duration);
+                return;
+            }
             const tick = (now) => {
                 const fraction = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
                 this.setProgress(progress + (1 - progress) * fraction);
@@ -123,6 +131,8 @@
             else this.sources.clear();
             if (this.sources.size > 0) return;
             if (this.confirmed) return;
+            clearTimeout(this.holdTimer);
+            this.holdTimer = null;
             cancelAnimationFrame(this.frame);
             this.element.dataset.state = "idle";
             this.setProgress(0);
@@ -155,16 +165,21 @@
             this.sources.clear();
             this.pointerId = null;
             clearTimeout(this.resetTimer);
+            clearTimeout(this.holdTimer);
+            this.holdTimer = null;
             this.element.dataset.state = "idle";
             if (wasConfirmed) this.swapLabel(false);
             this.status.textContent = "";
-            this.update({});
+            this.button.setAttribute("aria-label", this.element.dataset.instructions
+                .replace("%label%", this.idleLabel.textContent || "")
+                .replace("%seconds%", (this.duration / 1000).toFixed(1).replace(/\.0$/, "")));
             cancelAnimationFrame(this.frame);
             this.setProgress(0);
         }
         destroy() {
             this.events.abort();
             cancelAnimationFrame(this.frame);
+            clearTimeout(this.holdTimer);
             clearTimeout(this.resetTimer);
         }
         openDialog() {

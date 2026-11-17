@@ -31,10 +31,13 @@ final class HoldToConfirmCest
 
     public function holdingButtonRestartsDismissedTips(\AcceptanceTester $I): void
     {
+        $I->executeJS('window.matchMedia = (query) => ({matches: query === "(prefers-reduced-motion: reduce)"});');
         $I->executeInSelenium(static function (RemoteWebDriver $driver): void {
             $driver->action()->clickAndHold($driver->findElement(WebDriverBy::cssSelector(self::BUTTON)))->perform();
         });
         $I->waitForJS('return localStorage.getItem("dismissedElements") === "[]";', \AcceptanceTester::TIMEOUT);
         $I->seeElement('[data-component="hold-to-confirm"][data-state="confirmed"]');
+        $I->waitForElement('[data-component="hold-to-confirm"][data-state="idle"]', \AcceptanceTester::TIMEOUT);
+        $I->assertStringContainsString($I->grabTextFrom('[data-idle-label]'), $I->grabAttributeFrom(self::BUTTON, 'aria-label'));
     }
 }
