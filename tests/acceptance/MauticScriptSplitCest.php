@@ -27,19 +27,17 @@ document.cookie.split(';').forEach(function (cookie) {
 JS);
     }
 
-    public function _after(\AcceptanceTester $I): void
+    public function _after(): void
     {
         if (null === $this->corsConfigBackup) {
             return;
         }
-
         $configPath = $this->getCorsConfigPath();
         if ($this->corsConfigExisted) {
             file_put_contents($configPath, $this->corsConfigBackup);
         } else {
             unlink($configPath);
         }
-
         $this->corsConfigBackup = null;
     }
 
@@ -282,7 +280,7 @@ form.querySelector('[name="mauticform[email]"]').value = 'embed-visitor@example.
 form.querySelector('[name="mauticform[numberofattendees]"]').value = '1';
 form.requestSubmit();
 JS);
-        $I->waitForJS("return document.getElementById('mauticform_kaleidoscoperegistration_message').textContent.indexOf('Thank you for registering!') !== -1", 10);
+        $I->waitForJS("return document.getElementById('mauticform_kaleidoscoperegistration_message').textContent.indexOf('Thank you for registering!') !== -1", \AcceptanceTester::TIMEOUT);
 
         $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
     }
@@ -292,21 +290,21 @@ JS);
         $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
         $this->loadScripts($I, [$scriptUrl]);
 
-        $result = $I->executeJS(<<<'JS'
-var sdkWasUndefined = typeof MauticSDK === 'undefined';
-var markerWasUndefined = typeof MauticSDKLoaded === 'undefined';
-MauticJS.initializeForms('mauticform_wrapper');
-MauticJS.initializeForms('mauticform_wrapper');
+        $result = $I->executeJS(<<<'JS_WRAP'
+        var sdkWasUndefined = typeof MauticSDK === 'undefined';
+        var markerWasUndefined = typeof MauticSDKLoaded === 'undefined';
+        MauticJS.initializeForms('mauticform_wrapper');
+        MauticJS.initializeForms('mauticform_wrapper');
 
-return {
-    sdkWasUndefined: sdkWasUndefined,
-    markerWasUndefined: markerWasUndefined,
-    loadingMarker: window.MauticSDKLoaded === true,
-    scriptCount: Array.from(document.scripts).filter(function (script) {
-        return script.src && new URL(script.src).pathname.endsWith('/media/js/mautic-form.js');
-    }).length
-};
-JS);
+        return {
+            sdkWasUndefined: sdkWasUndefined,
+            markerWasUndefined: markerWasUndefined,
+            loadingMarker: window.MauticSDKLoaded === true,
+            scriptCount: Array.from(document.scripts).filter(function (script) {
+                return script.src && new URL(script.src).pathname.endsWith('/media/js/mautic-form.js');
+            }).length
+        };
+        JS_WRAP);
 
         $I->assertTrue($result['sdkWasUndefined']);
         $I->assertTrue($result['markerWasUndefined']);
@@ -383,42 +381,42 @@ JS);
      */
     private function grabBrowserState(\AcceptanceTester $I): array
     {
-        return $I->executeJS(<<<'JS'
-var storageAccess = window.mauticStorageAccess.slice();
-var cookieAccess = window.mauticCookieAccess.slice();
-var resourceUrls = performance.getEntriesByType('resource').map(function (entry) {
-    return entry.name;
-});
-var trackingRequests = resourceUrls.filter(function (url) {
-    var path = new URL(url).pathname;
+        return $I->executeJS(<<<'JS_WRAP'
+        var storageAccess = window.mauticStorageAccess.slice();
+        var cookieAccess = window.mauticCookieAccess.slice();
+        var resourceUrls = performance.getEntriesByType('resource').map(function (entry) {
+            return entry.name;
+        });
+        var trackingRequests = resourceUrls.filter(function (url) {
+            var path = new URL(url).pathname;
 
-    return path === '/mtc/event'
-        || path === '/mtracking.gif'
-        || path === '/mtc'
-        || path === '/dwc'
-        || path.indexOf('/dwc/') === 0;
-});
+            return path === '/mtc/event'
+                || path === '/mtracking.gif'
+                || path === '/mtc'
+                || path === '/dwc'
+                || path.indexOf('/dwc/') === 0;
+        });
 
-return {
-    pageOrigin: window.location.origin,
-    scriptOrigin: new URL(document.querySelector('script[src]').src).origin,
-    runtimeReady: Boolean(window.MauticJS && window.MauticJS.runtimeReady),
-    trackingEnabled: Boolean(window.MauticJS && window.MauticJS.trackingEnabled),
-    errors: window.mauticScriptErrors,
-    storageAccess: storageAccess,
-    cookieAccess: cookieAccess,
-    cookieInstrumentationSupported: window.mauticCookieInstrumentationSupported,
-    imageInstrumentationSupported: window.mauticImageInstrumentationSupported,
-    networkRequests: window.mauticNetworkRequests,
-    resourceUrls: resourceUrls,
-    trackingRequests: trackingRequests,
-    pageViewCounter: window.MauticJS && window.MauticJS.pageViewCounter,
-    pageEventDeliveryCount: window.mauticPageEventDeliveries.length,
-    mtcId: localStorage.getItem('mtc_id'),
-    deviceId: localStorage.getItem('mautic_device_id'),
-    cookies: document.cookie
-};
-JS);
+        return {
+            pageOrigin: window.location.origin,
+            scriptOrigin: new URL(document.querySelector('script[src]').src).origin,
+            runtimeReady: Boolean(window.MauticJS && window.MauticJS.runtimeReady),
+            trackingEnabled: Boolean(window.MauticJS && window.MauticJS.trackingEnabled),
+            errors: window.mauticScriptErrors,
+            storageAccess: storageAccess,
+            cookieAccess: cookieAccess,
+            cookieInstrumentationSupported: window.mauticCookieInstrumentationSupported,
+            imageInstrumentationSupported: window.mauticImageInstrumentationSupported,
+            networkRequests: window.mauticNetworkRequests,
+            resourceUrls: resourceUrls,
+            trackingRequests: trackingRequests,
+            pageViewCounter: window.MauticJS && window.MauticJS.pageViewCounter,
+            pageEventDeliveryCount: window.mauticPageEventDeliveries.length,
+            mtcId: localStorage.getItem('mtc_id'),
+            deviceId: localStorage.getItem('mautic_device_id'),
+            cookies: document.cookie
+        };
+        JS_WRAP);
     }
 
     /**
