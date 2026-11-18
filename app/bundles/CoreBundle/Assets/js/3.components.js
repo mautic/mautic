@@ -13,20 +13,20 @@
                 if (!controllers.has(element)) controllers.set(element, create(element));
             }
         };
+        const cleanup = () => {
+            for (const [element, controller] of controllers) {
+                if (element.isConnected) continue;
+                controller.destroy();
+                controllers.delete(element);
+            }
+        };
         const start = () => {
+            mQuery(document).on("mautic:onPageLoad:after.holdToConfirm", (_event, container) => {
+                const root = typeof container === "string" ? document.querySelector(container) : container;
+                mount(root || document);
+                cleanup();
+            });
             mount();
-            new MutationObserver((mutations) => {
-                for (const mutation of mutations) {
-                    for (const node of mutation.addedNodes) {
-                        if (node instanceof HTMLElement) mount(node);
-                    }
-                }
-                for (const [element, controller] of controllers) {
-                    if (element.isConnected) continue;
-                    controller.destroy();
-                    controllers.delete(element);
-                }
-            }).observe(document.documentElement, { childList: true, subtree: true });
         };
         window.Mautic = window.Mautic || {};
         window.Mautic[name] = true;
@@ -111,6 +111,7 @@
             const start = performance.now();
             const duration = this.duration * (1 - progress);
             if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+                this.ring.style.opacity = "1";
                 this.holdTimer = setTimeout(() => {
                     this.holdTimer = null;
                     this.complete();
@@ -140,8 +141,8 @@
         swapLabel(confirmed) {
             for (const [label, hidden] of [[this.idleLabel, confirmed], [this.confirmedLabel, !confirmed]]) {
                 label.setAttribute("aria-hidden", String(hidden));
-                label.classList.toggle("hold-to-confirm__label-out", hidden);
-                label.classList.toggle("hold-to-confirm__label-in", !hidden);
+                label.classList.toggle("hold-to-confirm__label--out", hidden);
+                label.classList.toggle("hold-to-confirm__label--in", !hidden);
             }
         }
         complete() {
@@ -154,10 +155,14 @@
             this.swapLabel(true);
             this.status.textContent = this.confirmedLabel.textContent;
             this.button.setAttribute("aria-label", this.confirmedLabel.textContent || "");
-            const action = window.Mautic && window.Mautic[this.element.dataset.action];
-            if (typeof action === "function") action();
-            emit(this.element, "mautic:hold-to-confirm:confirm", {});
-            if (this.resetDelay > 0) this.resetTimer = setTimeout(() => this.reset(), this.resetDelay);
+            const owner = window.Mautic;
+            const action = owner && owner[this.element.dataset.action];
+            try {
+                if (typeof action === "function") action.call(owner);
+            } finally {
+                emit(this.element, "mautic:hold-to-confirm:confirm", {});
+                if (this.resetDelay > 0) this.resetTimer = setTimeout(() => this.reset(), this.resetDelay);
+            }
         }
         reset() {
             const wasConfirmed = this.confirmed;

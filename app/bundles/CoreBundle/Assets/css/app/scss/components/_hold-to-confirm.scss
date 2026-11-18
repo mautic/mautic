@@ -116,11 +116,11 @@
         }
     }
 
-    &__label-in {
+    &__label--in {
         animation: hold-to-confirm-label-in 600ms var(--hold-to-confirm-easing) both;
     }
 
-    &__label-out {
+    &__label--out {
         pointer-events: none;
         animation: hold-to-confirm-label-out 600ms var(--hold-to-confirm-easing) both;
     }
@@ -149,7 +149,7 @@
             transition-delay: 50ms;
         }
 
-        .hold-to-confirm__label-in { animation-delay: 170ms; }
+        .hold-to-confirm__label--in { animation-delay: 170ms; }
     }
 
     &[data-state='confirmed'] &__button.btn:not(:disabled):not(.disabled) {
