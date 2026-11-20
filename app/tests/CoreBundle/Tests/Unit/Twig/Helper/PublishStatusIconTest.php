@@ -18,7 +18,7 @@ final class PublishStatusIconTest extends TestCase
 
     protected function setUp(): void
     {
-        $loader     = new FilesystemLoader(__DIR__.'/../../../../Resources/views/Helper');
+        $loader     = new FilesystemLoader(dirname(__DIR__, 6).'/bundles/CoreBundle/Resources/views/Helper');
         $this->twig = new Environment($loader);
         $this->twig->addExtension(new TranslationExtension());
         $this->twig->addFilter(new TwigFilter('parse_str', static fn (string $query): array => []));

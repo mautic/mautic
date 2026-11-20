@@ -237,6 +237,25 @@ $testFixes = [
     'app/tests/CoreBundle/Tests/Twig/ConfirmTemplateTest.php' => [
         ["dirname(__DIR__, 2).'/Resources/views'", "dirname(__DIR__, 4).'/bundles/CoreBundle/Resources/views'"],
     ],
+    'app/tests/CoreBundle/Tests/Twig/FormThemeCheckboxTest.php' => [
+        ["dirname(__DIR__, 2).'/Resources/views'", "dirname(__DIR__, 4).'/bundles/CoreBundle/Resources/views'"],
+    ],
+    'app/tests/CoreBundle/Tests/Twig/ListQuickFiltersTemplateTest.php' => [
+        ["dirname(__DIR__, 2).'/Resources/views'", "dirname(__DIR__, 4).'/bundles/CoreBundle/Resources/views'"],
+    ],
+    'app/tests/CoreBundle/Tests/Unit/Twig/BootstrapMarkupTest.php' => [
+        ["__DIR__.'/../../../Resources/views'", "dirname(__DIR__, 5).'/bundles/CoreBundle/Resources/views'"],
+    ],
+    'app/tests/CoreBundle/Tests/Unit/Twig/Helper/ReadyToSendPublishStatusIconTest.php' => [
+        ["__DIR__.'/../../../../Resources/views/Helper'", "dirname(__DIR__, 6).'/bundles/CoreBundle/Resources/views/Helper'"],
+    ],
+    'app/tests/FormBundle/Tests/Twig/BuilderFieldLabelsTest.php' => [
+        ["__DIR__.'/../../Resources/views", "dirname(__DIR__, 4).'/bundles/FormBundle/Resources/views"],
+        ["__DIR__.'/../../../CoreBundle/Resources/views'", "dirname(__DIR__, 4).'/bundles/CoreBundle/Resources/views'"],
+    ],
+    'app/tests/CoreBundle/Tests/Unit/Twig/Helper/PublishStatusIconTest.php' => [
+        ["__DIR__.'/../../../../Resources/views/Helper'", "dirname(__DIR__, 6).'/bundles/CoreBundle/Resources/views/Helper'"],
+    ],
     'app/tests/EmailBundle/Tests/Unit/Twig/TimelineEventTemplateTest.php' => [
         ["dirname(__DIR__, 3).'/Resources/views/SubscribedEvents/Timeline'", "dirname(__DIR__, 5).'/bundles/EmailBundle/Resources/views/SubscribedEvents/Timeline'"],
     ],

@@ -39,8 +39,8 @@ final class BootstrapMarkupTest extends TestCase
     protected function setUp(): void
     {
         $this->defaultLocale = \Locale::getDefault();
-        $loader = new FilesystemLoader(__DIR__.'/../../../Resources/views');
-        $loader->addPath(__DIR__.'/../../../Resources/views', 'MauticCore');
+        $loader = new FilesystemLoader(dirname(__DIR__, 5).'/bundles/CoreBundle/Resources/views');
+        $loader->addPath(dirname(__DIR__, 5).'/bundles/CoreBundle/Resources/views', 'MauticCore');
         $loader->addPath(dirname(new \ReflectionClass(FormExtension::class)->getFileName(), 2).'/Resources/views/Form');
         $this->twig = new Environment($loader, ['autoescape' => 'html']);
         $this->twig->addExtension(new TranslationExtension());
