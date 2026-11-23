@@ -682,18 +682,16 @@ class CommonController extends AbstractController implements MauticController
 
         $afterId = $request->get('mauticLastNotificationId');
 
-        [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent($afterId, false, 200);
+        [$notifications, $showNewIndicator] = $this->notificationModel->getNotificationContent($afterId, false, 200);
 
         $lastNotification = reset($notifications);
 
         return [
-            'content' => ($notifications || $updateMessage) ? $this->renderView('@MauticCore/Notification/notification_messages.html.twig', [
+            'content' => $notifications ? $this->renderView('@MauticCore/Notification/notification_messages.html.twig', [
                 'notifications' => $notifications,
-                'updateMessage' => $updateMessage,
             ]) : '',
             'lastId'              => (!empty($lastNotification)) ? $lastNotification['id'] : $afterId,
             'hasNewNotifications' => $showNewIndicator,
-            'updateAvailable'     => (!empty($updateMessage)),
         ];
     }
 

@@ -141,6 +141,8 @@ class NotificationModel extends FormModel
     /**
      * Get content for notifications.
      *
+     * The third element is kept for backwards compatibility and is always empty; use getUpdateInformation() instead.
+     *
      * @param bool $includeRead
      * @param int  $limit
      */
@@ -163,47 +165,33 @@ class NotificationModel extends FormModel
             }
         }
 
-        // Check for updates
-        $updateMessage = '';
-        $newUpdate     = false;
+        return [$notifications, $showNewIndicator, ['isNew' => false, 'message' => '']];
+    }
 
-        if (!$this->disableUpdates && $this->userHelper->getUser()->isAdmin()) {
-            $updateData = [];
-            $cacheFile  = $this->pathsHelper->getSystemPath('cache').'/lastUpdateCheck.txt';
-
-            // check to see when we last checked for an update
-            $lastChecked = $this->getSession()->get('mautic.update.checked', 0);
-
-            if (time() - $lastChecked > 3600) {
-                $this->getSession()->set('mautic.update.checked', time());
-
-                $updateData = $this->updateHelper->fetchData();
-            } elseif (file_exists($cacheFile)) {
-                $updateData = json_decode(file_get_contents($cacheFile), true);
-            }
-
-            // If the version key is set, we have an update
-            if (isset($updateData['version'])) {
-                $announcement = $this->translator->trans(
-                    'mautic.core.updater.update.announcement_link',
-                    ['%announcement%' => $updateData['announcement']]
-                );
-
-                $updateMessage = $this->translator->trans(
-                    $updateData['message'],
-                    ['%version%' => $updateData['version'], '%announcement%' => $announcement]
-                );
-
-                $alreadyNotified = $this->getSession()->get('mautic.update.notified');
-
-                if (empty($alreadyNotified) || $alreadyNotified != $updateData['version']) {
-                    $newUpdate = true;
-                    $this->getSession()->set('mautic.update.notified', $updateData['version']);
-                }
-            }
+    /**
+     * @return array{version?: string, announcement?: string, message?: string}
+     */
+    public function getUpdateInformation(): array
+    {
+        if ($this->disableUpdates || !$this->userHelper->getUser()->isAdmin()) {
+            return [];
         }
 
-        return [$notifications, $showNewIndicator, ['isNew' => $newUpdate, 'message' => $updateMessage]];
+        $updateData = [];
+        $cacheFile  = $this->pathsHelper->getSystemPath('cache').'/lastUpdateCheck.txt';
+
+        // check to see when we last checked for an update
+        $lastChecked = $this->getSession()->get('mautic.update.checked', 0);
+
+        if (time() - $lastChecked > 3600) {
+            $this->getSession()->set('mautic.update.checked', time());
+
+            $updateData = $this->updateHelper->fetchData();
+        } elseif (file_exists($cacheFile)) {
+            $updateData = json_decode(file_get_contents($cacheFile), true);
+        }
+
+        return is_array($updateData) ? $updateData : [];
     }
 
     private function isDuplicate(int $userId, string $deduplicate, ?\DateTime $from = null): bool

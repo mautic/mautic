@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\PhpVersionHelper;
+use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\Release\ThisRelease;
 use Mautic\DashboardBundle\Dashboard\Widget as WidgetService;
 use Mautic\DashboardBundle\Entity\Widget;
@@ -30,11 +31,15 @@ final class DashboardController extends AbstractFormController
 {
     private DashboardModel $dashboardModel;
 
+    private NotificationModel $notificationModel;
+
     #[Required]
     public function autowireDashboardController(
         DashboardModel $dashboardModel,
+        NotificationModel $notificationModel,
     ): void {
-        $this->dashboardModel = $dashboardModel;
+        $this->dashboardModel    = $dashboardModel;
+        $this->notificationModel = $notificationModel;
     }
 
     /**
@@ -88,6 +93,7 @@ final class DashboardController extends AbstractFormController
                 'security'      => $this->security,
                 'widgets'       => $widgets,
                 'dateRangeForm' => $dateRangeForm->createView(),
+                'update'        => $this->notificationModel->getUpdateInformation(),
                 'phpVersion'    => [
                     'isOutdated' => version_compare(PHP_VERSION, $releaseMetadata->getShowPHPVersionWarningIfUnder(), 'lt'),
                     'version'    => PhpVersionHelper::getCurrentSemver(),
