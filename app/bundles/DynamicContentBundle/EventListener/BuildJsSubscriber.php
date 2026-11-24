@@ -33,7 +33,7 @@ final readonly class BuildJsSubscriber
         $request       = $this->requestStack->getCurrentRequest();
         $dwcUrl        = $this->router->generate('mautic_api_dynamicContent_action', ['objectAlias' => 'slotNamePlaceholder'], UrlGeneratorInterface::ABSOLUTE_URL);
         $mauticBaseUrl = json_encode($request->getSchemeAndHttpHost().$request->getBaseUrl(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        $js = <<<JS
+        $js = <<<JS_WRAP
         
            // register the current instance origin for form message allowlisting
             if (!Array.isArray(window.MauticDomains)) {
@@ -140,7 +140,7 @@ MauticJS.documentReady(function() {
 });
 
 MauticJS.beforeFirstEventDelivery(MauticJS.replaceDynamicContent);
-JS;
+JS_WRAP;
         $event->appendJsForScope($js, BuildJsScope::ESSENTIAL, 'Mautic Dynamic Content');
 
         $js = <<<'JS_WRAP'
