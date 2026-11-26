@@ -65,6 +65,7 @@
     "predis/predis": "^3.8",
     "ramsey/uuid": "^4.10",
     "simshaun/recurr": "^5.0",
+    "symfony/ai-platform": "1.0.0-BETA1",
     "symfony/asset": "~8.2.0",
     "symfony/asset-mapper": "~8.2.0",
     "symfony/cache": "~8.2.0",
