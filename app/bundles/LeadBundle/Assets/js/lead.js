@@ -222,12 +222,6 @@ Mautic.leadTimelineOnLoad = function (container, response) {
     }
 };
 
-Mautic.updateTabCount = function (id, count) {
-    const $counter = mQuery('#' + id).attr('aria-label', count);
-    const $text = $counter.find('span');
-    ($text.length ? $text : $counter).html(count);
-};
-
 Mautic.leadAuditlogOnLoad = function (container, response) {
     mQuery("#contact-auditlog a[data-activate-details='all']").on('click', function() {
         var $icon = mQuery(this).find('span').first();
