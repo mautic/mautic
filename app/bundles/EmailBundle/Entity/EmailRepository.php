@@ -441,6 +441,65 @@ class EmailRepository extends CommonRepository
     }
 
     /**
+     * Fetches the pending contacts of one segment in contact id order, from the lower bound of the options up.
+     *
+     * @param EmailPendingQueryOptions $options the email, variants, limit, contact id bounds and thread of the fetch
+     * @param int                      $listId  the segment to fetch from
+     *
+     * @return array<int|string, array<string, mixed>> the pending contacts, keyed by contact id, in ascending id order
+     */
+    public function getSegmentPendingLeads(EmailPendingQueryOptions $options, int $listId): array
+    {
+        $leads = [];
+        foreach ($this->getSegmentPendingQuery($options, $listId)->executeQuery()->fetchAllAssociative() as $row) {
+            $leads[$row['id']] = $row;
+        }
+
+        return $leads;
+    }
+
+    /**
+     * Builds the pending contacts query of one segment, read through the segment's index from the lower bound up.
+     *
+     * @param EmailPendingQueryOptions $options the email, variants, limit, contact id bounds and thread of the fetch
+     * @param int                      $listId  the segment to fetch from
+     *
+     * @return QueryBuilder the query, ordered by contact id
+     */
+    private function getSegmentPendingQuery(EmailPendingQueryOptions $options, int $listId): QueryBuilder
+    {
+        $query = $this->getEmailPendingQuery(
+            $options->setListIds([$listId])->setCountOnly(false)->setSegmentMembershipViaJoin(true)->setBoundedChecks(true)
+        );
+        \assert($query instanceof QueryBuilder);
+
+        if (null !== $options->getMinContactId()) {
+            $query->andWhere('ll.lead_id >= :segmentMinContactId')
+                ->setParameter('segmentMinContactId', $options->getMinContactId(), ParameterType::INTEGER);
+        }
+
+        return $query->orderBy('ll.lead_id', 'ASC');
+    }
+
+    /**
+     * Returns the highest contact id of a segment, members removed by hand included.
+     *
+     * @param int $listId the segment
+     *
+     * @return int the highest contact id, 0 for an empty segment
+     */
+    public function getSegmentMaxContactId(int $listId): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('MAX(ll.lead_id)')
+            ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'll')
+            ->where('ll.leadlist_id = :listId')
+            ->setParameter('listId', $listId, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchOne();
+    }
+
+    /**
      * @param string|array<int|string> $search
      * @param int                      $limit
      * @param int                      $start
