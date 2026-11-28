@@ -262,6 +262,12 @@ class EmailRepository extends CommonRepository
             $mqQb->andWhere($mqQb->expr()->eq('mq.channel_id', (int) $emailId));
         }
 
+        if ($emailIdOrOptions instanceof EmailPendingQueryOptions && $emailIdOrOptions->hasBoundedChecks() && $minContactId && is_numeric($minContactId)) {
+            $dncQb->andWhere('dnc.lead_id >= :minContactId');
+            $statQb->andWhere('stat.lead_id >= :minContactId');
+            $mqQb->andWhere('mq.lead_id >= :minContactId');
+        }
+
         // Only include those who belong to the associated lead lists
         if (null === $listIds) {
             // Get a list of lists associated with this email

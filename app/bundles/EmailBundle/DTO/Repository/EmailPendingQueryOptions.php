@@ -25,6 +25,7 @@ final class EmailPendingQueryOptions
     private ?int $threadId = null;
     private ?\DateTimeInterface $sendStopDate = null;
     private bool $segmentMembershipViaJoin = false;
+    private bool $boundedChecks            = false;
 
     public function __construct(private readonly int $emailId)
     {
@@ -165,6 +166,28 @@ final class EmailPendingQueryOptions
     public function setSegmentMembershipViaJoin(bool $segmentMembershipViaJoin): self
     {
         return $this->copy('segmentMembershipViaJoin', $segmentMembershipViaJoin);
+    }
+
+    /**
+     * Tells whether the Do Not Contact, sent and queue checks are bounded by the lower contact id too.
+     *
+     * @return bool true when the checks only read contacts from the lower contact id up
+     */
+    public function hasBoundedChecks(): bool
+    {
+        return $this->boundedChecks;
+    }
+
+    /**
+     * Sets whether the Do Not Contact, sent and queue checks are bounded by the lower contact id too.
+     *
+     * @param bool $boundedChecks true to bound the checks, which only has an effect with a lower contact id
+     *
+     * @return self a copy of the options with the setting
+     */
+    public function setBoundedChecks(bool $boundedChecks): self
+    {
+        return $this->copy('boundedChecks', $boundedChecks);
     }
 
     private function copy(string $property, mixed $value): self
