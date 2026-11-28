@@ -20,6 +20,11 @@ use Symfony\Component\Console\Output\BufferedOutput;
 final class BroadcastSendCursorTest extends MauticMysqlTestCase
 {
     /**
+     * A rescan interval longer than any test, so consecutive runs share one rescan slot.
+     */
+    private const RESCAN_INTERVAL = PHP_INT_MAX;
+
+    /**
      * Enables the query logger, so the tests can read the bounds of each fetch.
      *
      * @var array<string, mixed>
@@ -35,7 +40,7 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
         if ('testCursorIsOffByDefault' !== $this->name()) {
             $this->configParams['email_broadcast_cursor_enabled'] = true;
         }
-        $this->configParams['email_broadcast_cursor_rescan_interval'] = 86400;
+        $this->configParams['email_broadcast_cursor_rescan_interval'] = self::RESCAN_INTERVAL;
 
         parent::setUp();
 
