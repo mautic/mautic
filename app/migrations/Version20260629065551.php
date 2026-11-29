@@ -22,24 +22,26 @@ final class Version20260629065551 extends PreUpAssertionMigration
 
             return count($table->getIndexes()) >= IndexHelper::MAX_COUNT_ALLOWED && !$this->hasSearchIndex($table);
         }, sprintf('Index %s cannot be created because the %s table has hit the index limit or the index already exists', $this->getIndexName(), $this->getTableName()));
+
+        $this->skipAssertion(
+            fn (Schema $schema): bool => !$this->isIndexFlagOn() || !$this->willHaveOnlyTheEntityIndex($schema->getTable($this->getTableName())),
+            sprintf('The last_active field in %slead_fields needs no is_index change', $this->prefix)
+        );
     }
 
     public function up(Schema $schema): void
     {
-        if ($this->hasSearchIndex($schema->getTable($this->getTableName()))) {
-            $this->addSql(sprintf('ALTER TABLE %s RENAME INDEX %s TO %s', $this->getTableName(), $this->getSearchIndexName(), $this->getIndexName()));
-            $this->addSql(sprintf("UPDATE %slead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'", $this->prefix));
+        $table = $schema->getTable($this->getTableName());
 
-            return;
+        if (!$table->hasIndex($this->getIndexName()) && $this->hasSearchIndex($table)) {
+            $this->addSql(sprintf('ALTER TABLE %s RENAME INDEX %s TO %s', $this->getTableName(), $this->getSearchIndexName(), $this->getIndexName()));
+        } elseif (!$table->hasIndex($this->getIndexName())) {
+            $this->addSql(sprintf('ALTER TABLE %s ADD INDEX %s (last_active)', $this->getTableName(), $this->getIndexName()));
         }
 
-        $query = sprintf(
-            'ALTER TABLE %s ADD INDEX %s (last_active)',
-            $this->getTableName(),
-            $this->getIndexName()
-        );
-
-        $this->addSql($query);
+        if ($this->isIndexFlagOn() && $this->willHaveOnlyTheEntityIndex($table)) {
+            $this->addSql(sprintf("UPDATE %slead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'", $this->prefix));
+        }
     }
 
     /**
@@ -91,5 +93,35 @@ final class Version20260629065551 extends PreUpAssertionMigration
     private function getSearchIndexName(): string
     {
         return "{$this->prefix}last_active_search";
+    }
+
+    /**
+     * Tells whether last_active will have the entity's index and no search index once this migration has run.
+     *
+     * @param Table $table the contacts table before the migration
+     *
+     * @return bool true when the migration renames the search index, adds the index where there is no search index, or finds the index alone
+     */
+    private function willHaveOnlyTheEntityIndex(Table $table): bool
+    {
+        if ($table->hasIndex($this->getIndexName())) {
+            return $this->isPlainLastActiveIndex($table, $this->getIndexName()) && !$table->hasIndex($this->getSearchIndexName());
+        }
+
+        if ($this->hasSearchIndex($table)) {
+            return true;
+        }
+
+        return !$table->hasIndex($this->getSearchIndexName()) && count($table->getIndexes()) < IndexHelper::MAX_COUNT_ALLOWED;
+    }
+
+    /**
+     * Tells whether the last_active field has is_index = 1, which makes Mautic build the search index again.
+     *
+     * @return bool true when the flag is on
+     */
+    private function isIndexFlagOn(): bool
+    {
+        return (bool) $this->connection->fetchOne(sprintf("SELECT is_index FROM %slead_fields WHERE object = 'lead' AND alias = 'last_active'", $this->prefix));
     }
 }
