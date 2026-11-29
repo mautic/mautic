@@ -114,6 +114,23 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($this->reloadEmail($email)->isPublished());
     }
 
+    /**
+     * Checks that a run of thread 1 in which every send failed still counts the pending contacts and unpublishes the email when none are left.
+     */
+    public function testRunWhereEverySendFailedUnpublishes(): void
+    {
+        $email = $this->createStopAtEndEmail('All failed', 2, '');
+        $event = $this->createEvent($email, 1, 1);
+
+        $this->getSubscriber()->onBroadcast($event);
+
+        $result = $this->getResultForEmailName($event->getResults(), 'All failed');
+        $this->assertNotNull($result);
+        $this->assertSame(0, $result['success']);
+        $this->assertSame(2, $result['failed']);
+        $this->assertFalse($this->reloadEmail($email)->isPublished());
+    }
+
     public function testOnBroadcastResetsEventDefaultsPerEmailWhenAbTestingMutatesParameters(): void
     {
         $abSegment      = $this->createSegment('ab-segment-functional', []);
@@ -201,17 +218,18 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
     /**
      * Creates a published segment email that stops at the end of its segment and has already reached some contacts.
      *
-     * @param string $name         the email name
-     * @param int    $contactCount the number of contacts to add to its segment before the email was published
+     * @param string $name          the email name
+     * @param int    $contactCount  the number of contacts to add to its segment before the email was published
+     * @param string $addressSuffix the text after each contact's unique name in its email address, empty for addresses no send can reach
      *
      * @return Email the email
      */
-    private function createStopAtEndEmail(string $name, int $contactCount): Email
+    private function createStopAtEndEmail(string $name, int $contactCount, string $addressSuffix = '@example.com'): Email
     {
         $segment = $this->createSegment(uniqid('segment-'), []);
 
         for ($i = 1; $i <= $contactCount; ++$i) {
-            $this->addLeadToSegment($segment, $this->createLead('Contact', (string) $i, uniqid('contact-').'@example.com'), new \DateTime('-1 day'));
+            $this->addLeadToSegment($segment, $this->createLead('Contact', (string) $i, uniqid('contact-').$addressSuffix), new \DateTime('-1 day'));
         }
 
         $email = $this->createListEmail($name, $segment);
