@@ -18,12 +18,32 @@ use Psr\Log\NullLogger;
 final class Version20260629065551Test extends TestCase
 {
     /**
-     * Checks that the migration adds the index when the table has no index on last_active.
+     * Checks that the migration adds the index when the table has no index on last_active and the field's is_index flag is off.
      *
      * @param string $prefix the table prefix
      */
     #[DataProvider('prefixProvider')]
     public function testAddsTheIndexWhenThereIsNone(string $prefix): void
+    {
+        $schema    = $this->createSchema($prefix, []);
+        $migration = $this->createMigration($prefix, false);
+
+        $migration->preUp($schema);
+        $migration->up($schema);
+
+        $this->assertSame(
+            ["ALTER TABLE {$prefix}leads ADD INDEX {$prefix}last_active (last_active)"],
+            $this->getStatements($migration)
+        );
+    }
+
+    /**
+     * Checks that the migration adds the index and turns the flag off when the table has no index on last_active but the flag is on.
+     *
+     * @param string $prefix the table prefix
+     */
+    #[DataProvider('prefixProvider')]
+    public function testAddsTheIndexAndTurnsTheFlagOff(string $prefix): void
     {
         $schema    = $this->createSchema($prefix, []);
         $migration = $this->createMigration($prefix);
@@ -32,7 +52,10 @@ final class Version20260629065551Test extends TestCase
         $migration->up($schema);
 
         $this->assertSame(
-            ["ALTER TABLE {$prefix}leads ADD INDEX {$prefix}last_active (last_active)"],
+            [
+                "ALTER TABLE {$prefix}leads ADD INDEX {$prefix}last_active (last_active)",
+                "UPDATE {$prefix}lead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'",
+            ],
             $this->getStatements($migration)
         );
     }
@@ -82,7 +105,27 @@ final class Version20260629065551Test extends TestCase
     }
 
     /**
-     * Checks that the migration adds its own index when the search index is not a plain index on last_active alone.
+     * Checks that a rerun after a run that stopped between the rename and the flag update turns the flag off and leaves the index alone.
+     *
+     * @param string $prefix the table prefix
+     */
+    #[DataProvider('prefixProvider')]
+    public function testTurnsTheFlagOffWhenARunStoppedAfterTheRename(string $prefix): void
+    {
+        $schema    = $this->createSchema($prefix, ["{$prefix}last_active" => ['last_active']]);
+        $migration = $this->createMigration($prefix);
+
+        $migration->preUp($schema);
+        $migration->up($schema);
+
+        $this->assertSame(
+            ["UPDATE {$prefix}lead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'"],
+            $this->getStatements($migration)
+        );
+    }
+
+    /**
+     * Checks that the migration adds its own index and leaves the flag when the search index is not a plain index on last_active alone.
      *
      * @param array<string, list<string>> $indexes       the plain indexes of the table, by name
      * @param array<string, list<string>> $uniqueIndexes the unique indexes of the table, by name
@@ -100,15 +143,16 @@ final class Version20260629065551Test extends TestCase
     }
 
     /**
-     * Checks that the migration is skipped when the index already exists, with or without the search index.
+     * Checks that the migration is skipped when the index already exists and the flag needs no change.
      *
-     * @param array<string, list<string>> $indexes the plain indexes of the table, by name
+     * @param array<string, list<string>> $indexes       the plain indexes of the table, by name
+     * @param bool                        $isIndexFlagOn whether the last_active field has is_index = 1
      */
-    #[DataProvider('existingIndexProvider')]
-    public function testSkipsWhenTheIndexExists(array $indexes): void
+    #[DataProvider('nothingToChangeProvider')]
+    public function testSkipsWhenThereIsNothingToChange(array $indexes, bool $isIndexFlagOn): void
     {
         $schema    = $this->createSchema('', $indexes);
-        $migration = $this->createMigration('');
+        $migration = $this->createMigration('', $isIndexFlagOn);
 
         $this->expectException(SkipMigration::class);
         $migration->preUp($schema);
@@ -149,27 +193,30 @@ final class Version20260629065551Test extends TestCase
     }
 
     /**
-     * Provides tables that already have the index.
+     * Provides tables that already have the index, with a flag the migration must not change.
      *
-     * @return iterable<string, array{array<string, list<string>>}>
+     * @return iterable<string, array{array<string, list<string>>, bool}>
      */
-    public static function existingIndexProvider(): iterable
+    public static function nothingToChangeProvider(): iterable
     {
-        yield 'index only' => [['last_active' => ['last_active']]];
-        yield 'index and search index' => [['last_active' => ['last_active'], 'last_active_search' => ['last_active']]];
+        yield 'index only, flag off' => [['last_active' => ['last_active']], false];
+        yield 'index and search index' => [['last_active' => ['last_active'], 'last_active_search' => ['last_active']], true];
+        yield 'index on more columns' => [['last_active' => ['last_active', 'id']], true];
     }
 
     /**
      * Creates the migration for a table prefix.
      *
-     * @param string $prefix the table prefix
+     * @param string $prefix        the table prefix
+     * @param bool   $isIndexFlagOn whether the last_active field has is_index = 1
      *
      * @return Version20260629065551 the migration
      */
-    private function createMigration(string $prefix): Version20260629065551
+    private function createMigration(string $prefix, bool $isIndexFlagOn = true): Version20260629065551
     {
         $connection = $this->createStub(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
+        $connection->method('fetchOne')->willReturn($isIndexFlagOn ? '1' : '0');
 
         $migration = new Version20260629065551($connection, new NullLogger());
         $migration->setPrefix($prefix);
