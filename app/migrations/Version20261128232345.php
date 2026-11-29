@@ -18,16 +18,28 @@ final class Version20261128232345 extends PreUpAssertionMigration
             fn (Schema $schema): bool => !$this->hasSearchIndexToReplace($schema->getTable($this->getPrefixedTableName())),
             "Table {$this->getPrefixedTableName()} has no {$this->getSearchIndexName()} index to replace with {$this->getIndexName()}"
         );
+
+        $this->skipAssertion(
+            fn (Schema $schema): bool => !$this->isIndexFlagOn() || !$this->willHaveOnlyTheEntityIndex($schema->getTable($this->getPrefixedTableName())),
+            "The last_active field in {$this->prefix}lead_fields needs no is_index change"
+        );
     }
 
     public function up(Schema $schema): void
     {
-        $query = $schema->getTable($this->getPrefixedTableName())->hasIndex($this->getIndexName())
-            ? "ALTER TABLE {$this->getPrefixedTableName()} DROP INDEX {$this->getSearchIndexName()}"
-            : "ALTER TABLE {$this->getPrefixedTableName()} RENAME INDEX {$this->getSearchIndexName()} TO {$this->getIndexName()}";
+        $table = $schema->getTable($this->getPrefixedTableName());
 
-        $this->addSql($query);
-        $this->addSql("UPDATE {$this->prefix}lead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'");
+        if ($this->hasSearchIndexToReplace($table)) {
+            $query = $table->hasIndex($this->getIndexName())
+                ? "ALTER TABLE {$this->getPrefixedTableName()} DROP INDEX {$this->getSearchIndexName()}"
+                : "ALTER TABLE {$this->getPrefixedTableName()} RENAME INDEX {$this->getSearchIndexName()} TO {$this->getIndexName()}";
+
+            $this->addSql($query);
+        }
+
+        if ($this->isIndexFlagOn() && $this->willHaveOnlyTheEntityIndex($table)) {
+            $this->addSql("UPDATE {$this->prefix}lead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'");
+        }
     }
 
     /**
@@ -44,6 +56,32 @@ final class Version20261128232345 extends PreUpAssertionMigration
         }
 
         return !$table->hasIndex($this->getIndexName()) || $this->isPlainLastActiveIndex($table, $this->getIndexName());
+    }
+
+    /**
+     * Tells whether last_active will have the entity's index and no search index once this migration has run.
+     *
+     * @param Table $table the contacts table before the migration
+     *
+     * @return bool true when the migration replaces the search index, or finds the entity's index alone
+     */
+    private function willHaveOnlyTheEntityIndex(Table $table): bool
+    {
+        if ($this->hasSearchIndexToReplace($table)) {
+            return true;
+        }
+
+        return $this->isPlainLastActiveIndex($table, $this->getIndexName()) && !$table->hasIndex($this->getSearchIndexName());
+    }
+
+    /**
+     * Tells whether the last_active field has is_index = 1, which makes Mautic build the search index again.
+     *
+     * @return bool true when the flag is on
+     */
+    private function isIndexFlagOn(): bool
+    {
+        return (bool) $this->connection->fetchOne("SELECT is_index FROM {$this->prefix}lead_fields WHERE object = 'lead' AND alias = 'last_active'");
     }
 
     /**
