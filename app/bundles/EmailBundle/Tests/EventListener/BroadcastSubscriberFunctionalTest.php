@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
+use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -12,11 +13,82 @@ use Mautic\EmailBundle\EventListener\BroadcastSubscriber;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
+
+    /**
+     * Enables the DBAL query logger, to read the statements a broadcast run executes.
+     *
+     * @var array<string, mixed>
+     */
+    protected array $clientOptions = ['debug' => true];
+
+    /**
+     * Checks that a run of thread 2 counts no pending contacts for the whole email, since only thread 1 may unpublish it.
+     *
+     * @param int $contactCount the number of contacts in the segment
+     */
+    #[DataProvider('segmentSizeProvider')]
+    public function testThreadTwoRunsNoFullPendingCount(int $contactCount): void
+    {
+        $email = $this->createStopAtEndEmail('Thread two', $contactCount);
+        $event = $this->createEvent($email, 2, 2);
+
+        $this->getDebugDataHolder()->reset();
+        $this->getSubscriber()->onBroadcast($event);
+
+        $this->assertSame(0, $this->countFullPendingCounts());
+    }
+
+    /**
+     * Provides segment sizes for a run of thread 2, with and without contacts to send.
+     *
+     * @return iterable<string, array{int}>
+     */
+    public static function segmentSizeProvider(): iterable
+    {
+        yield 'contacts to send' => [4];
+        yield 'nothing to send' => [0];
+    }
+
+    /**
+     * Checks that a run that sent contacts counts no pending contacts and lowers the cached pending count by the contacts sent.
+     */
+    public function testRunThatSentContactsLowersTheCachedPendingCount(): void
+    {
+        $email    = $this->createStopAtEndEmail('Sent some', 10);
+        $cacheKey = sprintf('email|%d|pending', $email->getId());
+        $this->getCacheStorage()->set($cacheKey, 10);
+        $event = $this->createEvent($email, 1, 1);
+        $event->setLimit(3);
+
+        $this->getDebugDataHolder()->reset();
+        $this->getSubscriber()->onBroadcast($event);
+
+        $this->assertSame(0, $this->countFullPendingCounts());
+        $this->assertSame(7, $this->getCacheStorage()->get($cacheKey));
+        $this->assertTrue($this->reloadEmail($email)->isPublished());
+    }
+
+    /**
+     * Checks that a run of thread 1 that sent nothing counts the pending contacts once and unpublishes the email when none are left.
+     */
+    public function testRunThatSentNothingCountsOnceAndUnpublishes(): void
+    {
+        $email = $this->createStopAtEndEmail('Sent all', 0);
+        $event = $this->createEvent($email, 1, 1);
+
+        $this->getDebugDataHolder()->reset();
+        $this->getSubscriber()->onBroadcast($event);
+
+        $this->assertSame(1, $this->countFullPendingCounts());
+        $this->assertFalse($this->reloadEmail($email)->isPublished());
+    }
 
     public function testOnBroadcastResetsEventDefaultsPerEmailWhenAbTestingMutatesParameters(): void
     {
@@ -100,6 +172,120 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
         $listLead->setDateAdded($dateAdded);
 
         $this->em->persist($listLead);
+    }
+
+    /**
+     * Creates a published segment email that stops at the end of its segment and has already reached some contacts.
+     *
+     * @param string $name         the email name
+     * @param int    $contactCount the number of contacts to add to its segment before the email was published
+     *
+     * @return Email the email
+     */
+    private function createStopAtEndEmail(string $name, int $contactCount): Email
+    {
+        $segment = $this->createSegment(uniqid('segment-'), []);
+
+        for ($i = 1; $i <= $contactCount; ++$i) {
+            $this->addLeadToSegment($segment, $this->createLead('Contact', (string) $i, uniqid('contact-').'@example.com'), new \DateTime('-1 day'));
+        }
+
+        $email = $this->createListEmail($name, $segment);
+        $email->setContinueSending(false);
+        $email->setSentCount(5);
+        $this->em->flush();
+        $this->em->clear();
+
+        return $email;
+    }
+
+    /**
+     * Creates a broadcast event for one email and one thread, in batches of 10.
+     *
+     * @param Email $email      the email to send
+     * @param int   $threadId   the thread of this run
+     * @param int   $maxThreads the number of threads
+     *
+     * @return ChannelBroadcastEvent the event
+     */
+    private function createEvent(Email $email, int $threadId, int $maxThreads): ChannelBroadcastEvent
+    {
+        $event = new ChannelBroadcastEvent('email', $email->getId(), new BufferedOutput());
+        $event->setBatch(10);
+        $event->setThreadId($threadId);
+        $event->setMaxThreads($maxThreads);
+
+        return $event;
+    }
+
+    /**
+     * Counts the executed statements that count the pending contacts of the whole email, with no thread condition.
+     *
+     * @return int the number of such statements
+     */
+    private function countFullPendingCounts(): int
+    {
+        $statements = array_column($this->getDebugDataHolder()->getData()['default'] ?? [], 'sql');
+
+        return count(array_filter(
+            $statements,
+            static fn (string $sql): bool => str_contains($sql, 'count(*) as count') && !str_contains($sql, 'MOD(')
+        ));
+    }
+
+    /**
+     * Loads an email again from the database.
+     *
+     * @param Email $email the email
+     *
+     * @return Email the email as stored
+     */
+    private function reloadEmail(Email $email): Email
+    {
+        $this->em->clear();
+        $storedEmail = $this->em->find(Email::class, $email->getId());
+        $this->assertInstanceOf(Email::class, $storedEmail);
+
+        return $storedEmail;
+    }
+
+    /**
+     * Returns the broadcast subscriber from the container.
+     *
+     * @return BroadcastSubscriber the subscriber
+     */
+    private function getSubscriber(): BroadcastSubscriber
+    {
+        $subscriber = self::getContainer()->get(BroadcastSubscriber::class);
+        $this->assertInstanceOf(BroadcastSubscriber::class, $subscriber);
+
+        return $subscriber;
+    }
+
+    /**
+     * Returns the logger that holds the executed statements.
+     *
+     * @return DebugDataHolder the debug data holder
+     */
+    private function getDebugDataHolder(): DebugDataHolder
+    {
+        $debugDataHolder = self::getContainer()->get('doctrine.debug_data_holder');
+        $this->assertInstanceOf(DebugDataHolder::class, $debugDataHolder);
+
+        return $debugDataHolder;
+    }
+
+    /**
+     * Returns the cache storage that holds the pending counts.
+     *
+     * @return CacheStorageHelper the cache storage service
+     */
+    private function getCacheStorage(): CacheStorageHelper
+    {
+        $cacheStorage = self::getContainer()->get(CacheStorageHelper::class);
+        $this->assertInstanceOf(CacheStorageHelper::class, $cacheStorage);
+
+        return $cacheStorage;
     }
 
     /**
