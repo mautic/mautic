@@ -13,10 +13,14 @@ final class Version20260629065551 extends PreUpAssertionMigration
 {
     protected function preUpAssertions(): void
     {
-        $this->skipAssertion(function (Schema $schema) {
+        $this->skipAssertion(function (Schema $schema): bool {
             $table = $schema->getTable($this->getTableName());
 
-            return count($table->getIndexes()) >= IndexHelper::MAX_COUNT_ALLOWED || $table->hasIndex($this->getIndexName());
+            if ($table->hasIndex($this->getIndexName())) {
+                return true;
+            }
+
+            return count($table->getIndexes()) >= IndexHelper::MAX_COUNT_ALLOWED && !$this->hasSearchIndex($table);
         }, sprintf('Index %s cannot be created because the %s table has hit the index limit or the index already exists', $this->getIndexName(), $this->getTableName()));
     }
 
