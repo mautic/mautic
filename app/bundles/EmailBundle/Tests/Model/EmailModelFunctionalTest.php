@@ -11,6 +11,7 @@ use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
+use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -246,6 +247,62 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(0, $sentCount, 'No emails should be sent when continueSending is false');
         $this->assertEquals(0, $failedCount, 'No emails should fail when continueSending is false');
         $this->assertEmpty($failedRecipientsByList, 'No failed recipients when continueSending is false');
+    }
+
+    /**
+     * Checks that lowering the cached pending count subtracts the contacts sent and stops at 0.
+     *
+     * @param int $cachedCount   the pending count in the cache before
+     * @param int $sentCount     the number of contacts the send reached
+     * @param int $expectedCount the pending count expected in the cache after
+     */
+    #[DataProvider('cachedPendingCountProvider')]
+    public function testLowerCachedPendingCount(int $cachedCount, int $sentCount, int $expectedCount): void
+    {
+        $email        = $this->createEmail($this->createSegment());
+        $cacheStorage = $this->getCacheStorage();
+        $cacheKey     = sprintf('email|%d|pending', $email->getId());
+        $cacheStorage->set($cacheKey, $cachedCount);
+
+        $this->emailModel->lowerCachedPendingCount((int) $email->getId(), $sentCount);
+
+        $this->assertSame($expectedCount, $cacheStorage->get($cacheKey));
+    }
+
+    /**
+     * Provides cached pending counts with the contacts sent and the count expected after.
+     *
+     * @return iterable<string, array{int, int, int}>
+     */
+    public static function cachedPendingCountProvider(): iterable
+    {
+        yield 'more pending than sent' => [10, 3, 7];
+        yield 'fewer pending than sent' => [2, 3, 0];
+    }
+
+    /**
+     * Checks that lowering the cached pending count writes nothing when no count is cached.
+     */
+    public function testLowerCachedPendingCountWithoutCachedCount(): void
+    {
+        $email = $this->createEmail($this->createSegment());
+
+        $this->emailModel->lowerCachedPendingCount((int) $email->getId(), 3);
+
+        $this->assertFalse($this->getCacheStorage()->get(sprintf('email|%d|pending', $email->getId())));
+    }
+
+    /**
+     * Returns the cache storage that holds the pending counts.
+     *
+     * @return CacheStorageHelper the cache storage service
+     */
+    private function getCacheStorage(): CacheStorageHelper
+    {
+        $cacheStorage = self::getContainer()->get(CacheStorageHelper::class);
+        $this->assertInstanceOf(CacheStorageHelper::class, $cacheStorage);
+
+        return $cacheStorage;
     }
 
     public function testNotOverwriteChildrenTranslationEmailAfterSaveParent(): void
