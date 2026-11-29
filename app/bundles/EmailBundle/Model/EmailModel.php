@@ -2434,26 +2434,6 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Lowers the cached pending count of an email by the contacts a send reached, without counting again.
-     *
-     * @param int $emailId   the email ID
-     * @param int $sentCount the number of contacts the send reached
-     *
-     * @throws \Psr\Cache\InvalidArgumentException
-     */
-    public function lowerCachedPendingCount(int $emailId, int $sentCount): void
-    {
-        $cacheKey = sprintf('%s|%s|%s', 'email', $emailId, 'pending');
-        $pending  = $this->cacheStorageHelper->get($cacheKey);
-
-        if (false === $pending) {
-            return;
-        }
-
-        $this->cacheStorageHelper->set($cacheKey, max(0, (int) $pending - $sentCount));
-    }
-
-    /**
      * @throws \Psr\Cache\InvalidArgumentException
      */
     protected function setCachedCount(mixed $entity): void
