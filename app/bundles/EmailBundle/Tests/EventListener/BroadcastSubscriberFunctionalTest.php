@@ -8,6 +8,7 @@ use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\EventListener\BroadcastSubscriber;
 use Mautic\LeadBundle\Entity\Lead;
@@ -16,6 +17,7 @@ use Mautic\LeadBundle\Entity\ListLead;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
 {
@@ -57,9 +59,9 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * Checks that a run that sent contacts counts no pending contacts and lowers the cached pending count by the contacts sent.
+     * Checks that a run that sent contacts counts no pending contacts and clears the cached pending count, so the next page counts it again.
      */
-    public function testRunThatSentContactsLowersTheCachedPendingCount(): void
+    public function testRunThatSentContactsClearsTheCachedPendingCount(): void
     {
         $email    = $this->createStopAtEndEmail('Sent some', 10);
         $cacheKey = sprintf('email|%d|pending', $email->getId());
@@ -71,8 +73,30 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->getSubscriber()->onBroadcast($event);
 
         $this->assertSame(0, $this->countFullPendingCounts());
-        $this->assertSame(7, $this->getCacheStorage()->get($cacheKey));
+        $this->assertFalse($this->getCacheStorage()->get($cacheKey));
         $this->assertTrue($this->reloadEmail($email)->isPublished());
+    }
+
+    /**
+     * Checks that a pending count a page caches while a run sends, already without the contacts that run sent, is cleared and not lowered again.
+     */
+    public function testRunClearsAPendingCountCachedWhileItSends(): void
+    {
+        $email        = $this->createStopAtEndEmail('Cached while sending', 10);
+        $cacheKey     = sprintf('email|%d|pending', $email->getId());
+        $cacheStorage = $this->getCacheStorage();
+        $this->getEventDispatcher()->addListener(
+            EmailEvents::EMAIL_ON_SEND,
+            static function () use ($cacheStorage, $cacheKey): void {
+                $cacheStorage->set($cacheKey, 7);
+            }
+        );
+        $event = $this->createEvent($email, 1, 1);
+        $event->setLimit(3);
+
+        $this->getSubscriber()->onBroadcast($event);
+
+        $this->assertFalse($cacheStorage->get($cacheKey));
     }
 
     /**
@@ -273,6 +297,19 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(DebugDataHolder::class, $debugDataHolder);
 
         return $debugDataHolder;
+    }
+
+    /**
+     * Returns the event dispatcher from the container.
+     *
+     * @return EventDispatcherInterface the event dispatcher
+     */
+    private function getEventDispatcher(): EventDispatcherInterface
+    {
+        $eventDispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $this->assertInstanceOf(EventDispatcherInterface::class, $eventDispatcher);
+
+        return $eventDispatcher;
     }
 
     /**
