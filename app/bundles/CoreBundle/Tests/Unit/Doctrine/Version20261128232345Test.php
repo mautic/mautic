@@ -40,6 +40,20 @@ final class Version20261128232345Test extends TestCase
     }
 
     /**
+     * Checks that the migration drops the search index and leaves the flag when the field's is_index flag is already off.
+     */
+    public function testDropsTheSearchIndexWhenTheFlagIsOff(): void
+    {
+        $schema    = $this->createSchema('', ['last_active' => ['last_active'], 'last_active_search' => ['last_active']]);
+        $migration = $this->createMigration('', false);
+
+        $migration->preUp($schema);
+        $migration->up($schema);
+
+        $this->assertSame(['ALTER TABLE leads DROP INDEX last_active_search'], $this->getStatements($migration));
+    }
+
+    /**
      * Checks that the migration renames the search index when it is the only index on last_active.
      *
      * @param string $prefix the table prefix
@@ -63,16 +77,37 @@ final class Version20261128232345Test extends TestCase
     }
 
     /**
-     * Checks that the migration is skipped when there is no search index on last_active that the entity's index can replace.
+     * Checks that a rerun after a run that stopped between the index change and the flag update turns the flag off and leaves the index alone.
+     *
+     * @param string $prefix the table prefix
+     */
+    #[DataProvider('prefixProvider')]
+    public function testTurnsTheFlagOffWhenARunStoppedAfterTheIndexChange(string $prefix): void
+    {
+        $schema    = $this->createSchema($prefix, ["{$prefix}last_active" => ['last_active']]);
+        $migration = $this->createMigration($prefix);
+
+        $migration->preUp($schema);
+        $migration->up($schema);
+
+        $this->assertSame(
+            ["UPDATE {$prefix}lead_fields SET is_index = 0 WHERE object = 'lead' AND alias = 'last_active'"],
+            $this->getStatements($migration)
+        );
+    }
+
+    /**
+     * Checks that the migration is skipped when there is no search index to replace and no flag to turn off.
      *
      * @param array<string, list<string>> $indexes       the plain indexes of the table, by name
      * @param array<string, list<string>> $uniqueIndexes the unique indexes of the table, by name
+     * @param bool                        $isIndexFlagOn whether the last_active field has is_index = 1
      */
-    #[DataProvider('nothingToReplaceProvider')]
-    public function testSkipsWhenThereIsNothingToReplace(array $indexes, array $uniqueIndexes): void
+    #[DataProvider('nothingToChangeProvider')]
+    public function testSkipsWhenThereIsNothingToChange(array $indexes, array $uniqueIndexes, bool $isIndexFlagOn): void
     {
         $schema    = $this->createSchema('', $indexes, $uniqueIndexes);
-        $migration = $this->createMigration('');
+        $migration = $this->createMigration('', $isIndexFlagOn);
 
         $this->expectException(SkipMigration::class);
         $migration->preUp($schema);
@@ -90,30 +125,32 @@ final class Version20261128232345Test extends TestCase
     }
 
     /**
-     * Provides tables with no search index the migration may drop or rename.
+     * Provides tables with no search index the migration may drop or rename, and no flag it may turn off.
      *
-     * @return iterable<string, array{array<string, list<string>>, array<string, list<string>>}>
+     * @return iterable<string, array{array<string, list<string>>, array<string, list<string>>, bool}>
      */
-    public static function nothingToReplaceProvider(): iterable
+    public static function nothingToChangeProvider(): iterable
     {
-        yield 'no index' => [[], []];
-        yield 'index only' => [['last_active' => ['last_active']], []];
-        yield 'search index on more columns' => [['last_active' => ['last_active'], 'last_active_search' => ['last_active', 'id']], []];
-        yield 'unique search index' => [['last_active' => ['last_active']], ['last_active_search' => ['last_active']]];
-        yield 'index on more columns' => [['last_active' => ['last_active', 'id'], 'last_active_search' => ['last_active']], []];
+        yield 'no index' => [[], [], true];
+        yield 'index only, flag off' => [['last_active' => ['last_active']], [], false];
+        yield 'search index on more columns' => [['last_active' => ['last_active'], 'last_active_search' => ['last_active', 'id']], [], true];
+        yield 'unique search index' => [['last_active' => ['last_active']], ['last_active_search' => ['last_active']], true];
+        yield 'index on more columns' => [['last_active' => ['last_active', 'id'], 'last_active_search' => ['last_active']], [], true];
     }
 
     /**
      * Creates the migration for a table prefix.
      *
-     * @param string $prefix the table prefix
+     * @param string $prefix        the table prefix
+     * @param bool   $isIndexFlagOn whether the last_active field has is_index = 1
      *
      * @return Version20261128232345 the migration
      */
-    private function createMigration(string $prefix): Version20261128232345
+    private function createMigration(string $prefix, bool $isIndexFlagOn = true): Version20261128232345
     {
         $connection = $this->createStub(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
+        $connection->method('fetchOne')->willReturn($isIndexFlagOn ? '1' : '0');
 
         $migration = new Version20261128232345($connection, new NullLogger());
         $migration->setPrefix($prefix);
