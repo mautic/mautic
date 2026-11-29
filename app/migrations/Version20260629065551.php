@@ -51,11 +51,24 @@ final class Version20260629065551 extends PreUpAssertionMigration
      */
     private function hasSearchIndex(Table $table): bool
     {
-        if (!$table->hasIndex($this->getSearchIndexName())) {
+        return $this->isPlainLastActiveIndex($table, $this->getSearchIndexName());
+    }
+
+    /**
+     * Tells whether an index of the table is a plain index on last_active alone.
+     *
+     * @param Table  $table     the contacts table
+     * @param string $indexName the prefixed index name
+     *
+     * @return bool true when the index exists, is not unique and covers only last_active
+     */
+    private function isPlainLastActiveIndex(Table $table, string $indexName): bool
+    {
+        if (!$table->hasIndex($indexName)) {
             return false;
         }
 
-        $index = $table->getIndex($this->getSearchIndexName());
+        $index = $table->getIndex($indexName);
 
         return !$index->isUnique() && ['last_active'] === array_map(strtolower(...), $index->getColumns());
     }
