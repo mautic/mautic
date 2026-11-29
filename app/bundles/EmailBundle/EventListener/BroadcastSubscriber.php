@@ -100,7 +100,7 @@ final readonly class BroadcastSubscriber implements EventSubscriberInterface
                 $isNotParallelSending = !$event->getThreadId() || 1 === $event->getThreadId();
 
                 if ($sentCount) {
-                    $this->model->lowerCachedPendingCount((int) $emailEntity->getId(), $sentCount);
+                    $this->model->invalidatePendingCountCache((int) $emailEntity->getId());
                 } elseif ($isNotParallelSending && !($totalPendingCount ?? $this->model->getPendingLeads($emailEntity, null, true))) {
                     $emailEntity->setIsPublished(false);
                     $this->model->saveEntity($emailEntity);
