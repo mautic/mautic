@@ -59,6 +59,25 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Checks that a run of thread 2 in which every send failed clears the cached pending count, since contacts with bad addresses stop being pending.
+     */
+    public function testThreadTwoRunWhereEverySendFailedClearsTheCachedPendingCount(): void
+    {
+        $email    = $this->createStopAtEndEmail('Thread two failed', 4, '');
+        $cacheKey = sprintf('email|%d|pending', $email->getId());
+        $this->getCacheStorage()->set($cacheKey, 4);
+        $event = $this->createEvent($email, 2, 2);
+
+        $this->getSubscriber()->onBroadcast($event);
+
+        $result = $this->getResultForEmailName($event->getResults(), 'Thread two failed');
+        $this->assertNotNull($result);
+        $this->assertSame(0, $result['success']);
+        $this->assertGreaterThan(0, $result['failed']);
+        $this->assertFalse($this->getCacheStorage()->get($cacheKey));
+    }
+
+    /**
      * Checks that a run that sent contacts counts no pending contacts and clears the cached pending count, so the next page counts it again.
      */
     public function testRunThatSentContactsClearsTheCachedPendingCount(): void
