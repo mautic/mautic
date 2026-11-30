@@ -3,6 +3,8 @@
 namespace Mautic\CoreBundle\Helper;
 
 use MatthiasMullie\Minify;
+use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
 
 final readonly class AssetGenerationHelper
@@ -137,7 +139,7 @@ final readonly class AssetGenerationHelper
                     if ('prod' == $env) {
                         $assets[$ext]['libraries'][$relPath] = $details;
                     } else {
-                        $assets[$ext][$relPath] = $details;
+                        $assets[$ext][$this->linkIntoWebroot($relPath, $fullPath, $assetsPath)] = $details;
                     }
                 }
 
@@ -234,6 +236,34 @@ final readonly class AssetGenerationHelper
         }
 
         return $assets;
+    }
+
+    /**
+     * Libraries live in the project root, which is not reachable by URL when the webroot is a subdirectory.
+     * Link them into the media folder so dev mode can load them.
+     */
+    private function linkIntoWebroot(string $relPath, string $fullPath, string $assetsPath): string
+    {
+        $url  = "{$assetsPath}/assets/{$relPath}";
+        $link = "{$this->pathsHelper->getMediaPath()}/assets/{$relPath}";
+
+        if (!file_exists($fullPath)) {
+            return $relPath;
+        }
+
+        if (!file_exists($link)) {
+            $filesystem = new Filesystem();
+
+            try {
+                $filesystem->remove($link);
+                $filesystem->mkdir(dirname($link));
+                $filesystem->symlink($fullPath, $link);
+            } catch (IOExceptionInterface) {
+                return $relPath;
+            }
+        }
+
+        return $url;
     }
 
     /**
