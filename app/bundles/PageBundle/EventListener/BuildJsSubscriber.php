@@ -99,6 +99,11 @@ final readonly class BuildJsSubscriber implements EventSubscriberInterface
             params = m.appendTrackedContact(params);
 
             m.beforeFirstDeliveryMade = true;
+
+            if (!m.trackingEnabled) {
+                // One of the callbacks above withdrew tracking consent
+                return;
+            }
         }
 
         m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,

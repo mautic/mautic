@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Cookie as ResponseCookie;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Process\Process;
 
 /**
  * A consent tool withdraws tracking consent through /mtc/withdraw: Mautic expires its tracking cookies and forgets
@@ -21,6 +22,11 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     private const BROWSER_DEVICE = 'consentwithdrawal000001';
     private const STORED_COPY    = 'consentwithdrawal000002';
     private const OTHER_DEVICE   = 'consentwithdrawal000003';
+
+    private const DEVICE_COOKIE  = 'mautic_device_id';
+    private const CONTACT_COOKIE = 'mtc_id';
+    private const REFERER_COOKIE = 'mautic_referer_id';
+    private const SESSION_COOKIE = 'mautic_session_id';
 
     protected $useCleanupRollback = false;
 
@@ -45,18 +51,18 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     {
         $contact = $this->createContactWithDevices();
         if (null !== $cookie) {
-            $this->client->getCookieJar()->set(new Cookie('mautic_device_id', $cookie));
+            $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, $cookie));
         }
-        $this->client->getCookieJar()->set(new Cookie('mtc_id', (string) $contact->getId()));
-        $this->client->getCookieJar()->set(new Cookie('mautic_referer_id', '1'));
+        $this->client->getCookieJar()->set(new Cookie(self::CONTACT_COOKIE, (string) $contact->getId()));
+        $this->client->getCookieJar()->set(new Cookie(self::REFERER_COOKIE, '1'));
         $contacts = $this->em->getRepository(Lead::class)->count([]);
 
-        $this->client->request(Request::METHOD_POST, '/mtc/withdraw', null === $parameter ? [] : ['mautic_device_id' => $parameter]);
+        $this->client->request(Request::METHOD_POST, '/mtc/withdraw', null === $parameter ? [] : [self::DEVICE_COOKIE => $parameter]);
 
         $this->assertResponseIsSuccessful();
         $this->assertSame(['success' => 1], json_decode((string) $this->client->getResponse()->getContent(), true));
 
-        foreach (['mautic_device_id', 'mtc_id', 'mautic_referer_id', 'mautic_session_id'] as $name) {
+        foreach ([self::DEVICE_COOKIE, self::CONTACT_COOKIE, self::REFERER_COOKIE, self::SESSION_COOKIE] as $name) {
             $expired = $this->findResponseCookie($name);
             $this->assertInstanceOf(ResponseCookie::class, $expired, $name.' is sent back');
             $this->assertTrue($expired->isCleared(), $name.' is expired');
@@ -72,14 +78,14 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     public function testAForgottenDeviceIdNoLongerLeadsBackToTheContact(): void
     {
         $contact = $this->createContactWithDevices();
-        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::BROWSER_DEVICE));
+        $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, self::BROWSER_DEVICE));
         $this->client->request(Request::METHOD_POST, '/mtc/withdraw');
         $this->assertResponseIsSuccessful();
 
         // A new browser, so nothing a service kept from the request before is used
         $this->client->enableReboot();
         $this->client->getCookieJar()->clear();
-        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::BROWSER_DEVICE));
+        $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, self::BROWSER_DEVICE));
         $this->client->request(Request::METHOD_GET, '/mtc');
         $this->assertResponseIsSuccessful();
 
@@ -89,9 +95,9 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     public function testAContactIdAloneForgetsNothing(): void
     {
         $contact = $this->createContactWithDevices();
-        $this->client->getCookieJar()->set(new Cookie('mtc_id', (string) $contact->getId()));
+        $this->client->getCookieJar()->set(new Cookie(self::CONTACT_COOKIE, (string) $contact->getId()));
 
-        $this->client->request(Request::METHOD_POST, '/mtc/withdraw', ['mtc_id' => $contact->getId()]);
+        $this->client->request(Request::METHOD_POST, '/mtc/withdraw', [self::CONTACT_COOKIE => $contact->getId()]);
 
         $this->assertResponseIsSuccessful();
         $this->assertSame([self::BROWSER_DEVICE, self::STORED_COPY, self::OTHER_DEVICE], $this->getTrackingIds($contact));
@@ -100,12 +106,32 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     public function testAGetRequestForgetsNothing(): void
     {
         $contact = $this->createContactWithDevices();
-        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::BROWSER_DEVICE));
+        $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, self::BROWSER_DEVICE));
 
         $this->client->request(Request::METHOD_GET, '/mtc/withdraw');
 
         $this->assertResponseStatusCodeSame(404);
         $this->assertContains(self::BROWSER_DEVICE, $this->getTrackingIds($contact));
+    }
+
+    /**
+     * A consent tool can withdraw consent in a callback that runs right before the first page event is sent.
+     */
+    public function testNoPageEventIsSentAfterAWithdrawalBeforeTheFirstDelivery(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/mtc.js');
+        $this->assertResponseIsSuccessful();
+
+        $scriptPath = (string) tempnam(sys_get_temp_dir(), 'mautic-tracking-');
+        file_put_contents($scriptPath, (string) $this->client->getResponse()->getContent());
+
+        try {
+            $process = new Process(['node', __DIR__.'/../Fixtures/consent-withdrawal-before-first-delivery.js', $scriptPath]);
+            $process->mustRun();
+            $this->assertSame('', $process->getErrorOutput());
+        } finally {
+            unlink($scriptPath);
+        }
     }
 
     private function createContactWithDevices(): Lead
