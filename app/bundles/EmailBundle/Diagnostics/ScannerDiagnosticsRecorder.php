@@ -33,7 +33,6 @@ class ScannerDiagnosticsRecorder
         'Purpose',
         'Sec-Purpose',
         'Upgrade-Insecure-Requests',
-        'Via',
     ];
 
     private const EVENT_TYPES = [

@@ -13,6 +13,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -163,6 +164,36 @@ final class ScannerClickFunctionalTest extends MauticMysqlTestCase
             'channel' => ['sms' => 1],
         ]));
 
+        $this->assertCount(0, $this->fetchRows());
+    }
+
+    public function testAClickByALoggedInUserIsRedirectedAndNotRecorded(): void
+    {
+        $stat     = $this->createStat();
+        $redirect = $this->createRedirect(self::URL, 'click-redirect-14');
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId().'?ct='.$this->createClickthrough($stat), [], [], $this->getServer());
+
+        $response = $this->client->getResponse();
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame($redirect->getUrl(), $response->getTargetUrl());
+        $this->assertCount(0, $this->fetchRows());
+    }
+
+    public function testAClickWithTheBlockedTrackingCookieIsRedirectedAndNotRecorded(): void
+    {
+        $stat     = $this->createStat();
+        $redirect = $this->createRedirect(self::URL, 'click-redirect-15');
+
+        $this->logoutUser();
+        $this->client->getCookieJar()->set(new Cookie('Blocked-Tracking', '1'));
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId().'?ct='.$this->createClickthrough($stat), [], [], $this->getServer());
+
+        $response = $this->client->getResponse();
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame($redirect->getUrl(), $response->getTargetUrl());
         $this->assertCount(0, $this->fetchRows());
     }
 

@@ -13,24 +13,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-#[AsCommand(
-    name: self::COMMAND_NAME,
-    description: 'Export anonymised aggregates of the email scanner diagnostics',
-    help: <<<'TXT'
-The <info>%command.name%</info> command summarises the data collected when "Collect email scanner diagnostics" is enabled.
-
-The export holds aggregates only: counts, shares and histograms. It has no contact, email or link IDs, no hashes, no IP addresses
-or network prefixes and no full user agents. Any group of fewer than <info>--min-group-size</info> sends is left out or merged into "other".
-
-Sends are split in two groups:
-  <comment>honeypot</comment>     the hidden link of the email was requested, so a scanner almost certainly followed its links
-  <comment>no_honeypot</comment>  everyone else. This is uncertain, not human: a scanner may not have followed the hidden link
-
-Nothing is sent anywhere. Review the output before you share it.
-
-<info>php %command.full_name% --since=2026-01-01 --format=csv --output=scanner-diagnostics.csv</info>
-TXT
-)]
+#[AsCommand(name: self::COMMAND_NAME)]
 final class ExportScannerDiagnosticsCommand extends Command
 {
     public const COMMAND_NAME = 'mautic:email:scanner-diagnostics:export';
@@ -42,11 +25,22 @@ final class ExportScannerDiagnosticsCommand extends Command
         private readonly TranslatorInterface $translator,
     ) {
         parent::__construct();
+
+        // Rector moves setDescription() from configure() into the AsCommand attribute, which cannot call the translator.
+        $this->setDescription($this->translator->trans('mautic.email.scanner_diagnostics.export.description'));
     }
 
     protected function configure(): void
     {
         $this
+            ->setHelp(implode("\n\n", [
+                $this->translator->trans('mautic.email.scanner_diagnostics.export.help.intro'),
+                $this->translator->trans('mautic.email.scanner_diagnostics.export.help.contents'),
+                $this->translator->trans('mautic.email.scanner_diagnostics.export.help.honeypot'),
+                $this->translator->trans('mautic.email.scanner_diagnostics.export.help.no_honeypot'),
+                $this->translator->trans('mautic.email.scanner_diagnostics.export.help.local'),
+                '<info>'.$this->translator->trans('mautic.email.scanner_diagnostics.export.help.example').'</info>',
+            ]))
             ->addOption('since', null, InputOption::VALUE_REQUIRED, $this->translator->trans('mautic.email.scanner_diagnostics.export.option.since'))
             ->addOption('email-id', null, InputOption::VALUE_REQUIRED, $this->translator->trans('mautic.email.scanner_diagnostics.export.option.email_id'))
             ->addOption('format', null, InputOption::VALUE_REQUIRED, $this->translator->trans('mautic.email.scanner_diagnostics.export.option.format'), 'json')

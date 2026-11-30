@@ -35,9 +35,23 @@ final class GroupAccumulator
     public array $userAgents = [];
 
     /**
+     * Sends that included each user-agent label. Suppression uses this, not the event count.
+     *
+     * @var array<string, int>
+     */
+    public array $userAgentSends = [];
+
+    /**
      * @var array<string, array<string, array<string, array{missing: int, total: int}>>>
      */
     public array $headers = [];
+
+    /**
+     * Sends that included each scheme or browser-family bucket.
+     *
+     * @var array<string, array<string, int>>
+     */
+    public array $headerSends = [];
 
     /**
      * Number of sends by their most distinct IP addresses within 30 seconds, capped.
@@ -64,6 +78,16 @@ final class GroupAccumulator
         ];
     }
 
+    public function addUserAgentSend(string $label): void
+    {
+        $this->userAgentSends[$label] = ($this->userAgentSends[$label] ?? 0) + 1;
+    }
+
+    public function addHeaderSend(string $dimension, string $bucket): void
+    {
+        $this->headerSends[$dimension][$bucket] = ($this->headerSends[$dimension][$bucket] ?? 0) + 1;
+    }
+
     public function merge(self $other): void
     {
         $this->sends += $other->sends;
@@ -77,8 +101,15 @@ final class GroupAccumulator
         $this->firstClickSeconds = $this->sum($this->firstClickSeconds, $other->firstClickSeconds);
         $this->firstOpenSeconds  = $this->sum($this->firstOpenSeconds, $other->firstOpenSeconds);
         $this->userAgents        = $this->sum($this->userAgents, $other->userAgents);
+        $this->userAgentSends    = $this->sum($this->userAgentSends, $other->userAgentSends);
         $this->ipBursts          = $this->sum($this->ipBursts, $other->ipBursts);
         $this->linkBursts        = $this->sum($this->linkBursts, $other->linkBursts);
+
+        foreach ($other->headerSends as $dimension => $buckets) {
+            foreach ($buckets as $bucket => $sends) {
+                $this->headerSends[$dimension][$bucket] = ($this->headerSends[$dimension][$bucket] ?? 0) + $sends;
+            }
+        }
 
         foreach ($other->headers as $dimension => $buckets) {
             foreach ($buckets as $bucket => $headers) {

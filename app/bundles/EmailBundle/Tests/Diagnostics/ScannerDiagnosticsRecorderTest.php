@@ -107,7 +107,8 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
             'HTTPS'                => 'on',
         ]);
 
-        $this->createRecorder()->record(ScannerDiagnostic::EVENT_CLICK, $request, $this->createStat('-90 seconds'), $this->createRedirect(7));
+        $stat = $this->createStat('-90 seconds');
+        $this->createRecorder()->record(ScannerDiagnostic::EVENT_CLICK, $request, $stat, $this->createRedirect(7));
 
         [$table, $data, $types] = $this->getInserted();
 
@@ -118,8 +119,9 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
         $this->assertSame(5, $data['email_id']);
         $this->assertSame($this->expectedHash('send:tracking-hash'), $data['send_key']);
         $this->assertSame(7, $data['redirect_id']);
-        $this->assertGreaterThanOrEqual(90, $data['seconds_after_send']);
-        $this->assertLessThan(100, $data['seconds_after_send']);
+        $sentAt = $stat->getDateSent();
+        $this->assertInstanceOf(\DateTime::class, $sentAt);
+        $this->assertSame(max(0, $data['date_added']->getTimestamp() - $sentAt->getTimestamp()), $data['seconds_after_send']);
         $this->assertSame($this->expectedHash('ip:'.self::IP), $data['ip_hash']);
         $this->assertSame('40.94.12.0/24', $data['ip_network']);
         $this->assertSame('Mozilla/5.0 (Windows NT 10.0)', $data['user_agent']);
@@ -291,7 +293,10 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
 
         $this->assertNull($data['email_id']);
         $this->assertNull($data['send_key']);
-        $this->assertGreaterThanOrEqual(10, $data['seconds_after_send']);
+        $sentAt = $stat->getDateSent();
+        $this->assertInstanceOf(\DateTime::class, $sentAt);
+        $this->assertInstanceOf(\DateTimeImmutable::class, $data['date_added']);
+        $this->assertSame(max(0, $data['date_added']->getTimestamp() - $sentAt->getTimestamp()), $data['seconds_after_send']);
     }
 
     public function testASendDateInTheFutureCountsAsZeroSeconds(): void
@@ -402,6 +407,21 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
         foreach (ScannerDiagnosticsRecorder::HEADER_ALLOW_LIST as $name) {
             $this->assertSame('value of '.$name, $headers[strtolower($name)]);
         }
+    }
+
+    public function testAViaHeaderIsNotStored(): void
+    {
+        $request = $this->createRequest([
+            'HTTP_VIA'    => '1.1 203.0.113.10',
+            'HTTP_ACCEPT' => 'text/html',
+        ]);
+
+        $this->createRecorder()->record(ScannerDiagnostic::EVENT_CLICK, $request, $this->createStat());
+
+        $headers = $this->getInserted()[1]['headers'];
+
+        $this->assertSame(['accept' => 'text/html'], $headers);
+        $this->assertArrayNotHasKey('via', $headers);
     }
 
     public function testADatabaseErrorIsLoggedAndDoesNotBreakTracking(): void

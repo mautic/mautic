@@ -129,6 +129,21 @@ final class ScannerDiagnosticsExportFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['Chrome 120' => 3, 'bot' => 2, 'other' => 2], $userAgents, 'Firefox and the missing user agent are too few to list');
     }
 
+    public function testAUserAgentNeedsSupportFromEnoughSends(): void
+    {
+        for ($second = 0; $second < 5; ++$second) {
+            $this->addRow('send-firefox', $second, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::FIREFOX]);
+        }
+
+        foreach (['a', 'b', 'c', 'd'] as $send) {
+            $this->addRow('send-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::CHROME]);
+        }
+
+        $userAgents = $this->aggregate(minGroupSize: 5)['overall']['no_honeypot']['user_agents'];
+
+        $this->assertSame(['other' => 9], $userAgents, 'five requests from one send do not publish that browser');
+    }
+
     public function testTheShareOfEventsWithoutAHeaderIsGivenByScheme(): void
     {
         $this->addRow('send-a', 0, ScannerDiagnostic::EVENT_CLICK, ['is_https' => 1, 'headers' => ['accept' => 'text/html', 'sec-fetch-mode' => 'navigate']]);
@@ -153,6 +168,38 @@ final class ScannerDiagnosticsExportFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(['Chrome'], array_keys($byFamily), 'a family with a single event is not listed, and one merged group of a single event neither');
         $this->assertEqualsWithDelta(0.5, $byFamily['Chrome']['accept'], PHP_FLOAT_EPSILON);
+    }
+
+    public function testAHeaderBucketNeedsSupportFromEnoughSends(): void
+    {
+        for ($second = 0; $second < 5; ++$second) {
+            $this->addRow('send-http', $second, ScannerDiagnostic::EVENT_CLICK, ['is_https' => 0, 'headers' => []]);
+        }
+
+        foreach (['a', 'b', 'c', 'd'] as $send) {
+            $this->addRow('send-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['is_https' => 1, 'headers' => ['accept' => 'text/html']]);
+        }
+
+        $byScheme = $this->aggregate(minGroupSize: 5)['overall']['no_honeypot']['headers_missing_share']['by_scheme'];
+
+        $this->assertSame([], $byScheme, 'five requests from one send do not publish that scheme');
+    }
+
+    public function testMetricsFollowTheRequestTimeWhenInsertOrderDoesNot(): void
+    {
+        $later = $this->createRedirect('later');
+        $earlier = $this->createRedirect('earlier');
+
+        $this->addRow('send-a', 3, ScannerDiagnostic::EVENT_CLICK, ['ip_hash' => 'scanner', 'redirect_id' => $later, 'seconds_after_send' => 3]);
+        $this->addRow('send-a', 0, ScannerDiagnostic::EVENT_CLICK, ['ip_hash' => 'scanner', 'redirect_id' => $earlier, 'seconds_after_send' => 0]);
+
+        $group = $this->aggregate()['overall']['no_honeypot'];
+
+        $this->assertSame(0, $group['first_click_seconds']['median_seconds']);
+        $this->assertSame(
+            ['1' => 1.0, '2' => 0.0, '3' => 0.0, '4' => 0.0, '5+' => 0.0],
+            $group['max_distinct_links_per_ip_within_2s']
+        );
     }
 
     public function testSeveralIpAddressesOfOneSendWithinHalfAMinuteAreCounted(): void

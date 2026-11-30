@@ -56,9 +56,10 @@ final class ScannerDiagnosticsRecorderFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['accept' => 'text/html', 'sec-fetch-mode' => 'navigate'], json_decode((string) $row['headers'], true));
         $this->assertSame(1, (int) $row['is_https']);
         $this->assertSame(0, (int) $row['bot_ratio_flagged']);
-        $this->assertGreaterThanOrEqual(120, (int) $row['seconds_after_send']);
-        $this->assertLessThan(180, (int) $row['seconds_after_send']);
-        $this->assertEqualsWithDelta(time(), (new \DateTimeImmutable((string) $row['date_added'], new \DateTimeZone('UTC')))->getTimestamp(), 60);
+        $sentAt     = $stat->getDateSent();
+        $recordedAt = new \DateTimeImmutable((string) $row['date_added'], new \DateTimeZone('UTC'));
+        $this->assertInstanceOf(\DateTime::class, $sentAt);
+        $this->assertSame(max(0, $recordedAt->getTimestamp() - $sentAt->getTimestamp()), (int) $row['seconds_after_send']);
     }
 
     public function testTheRowCanBeReadThroughTheEntity(): void

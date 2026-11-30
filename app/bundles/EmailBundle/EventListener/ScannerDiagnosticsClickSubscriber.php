@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\EmailBundle\Diagnostics\ScannerDiagnosticsRecorder;
 use Mautic\EmailBundle\Entity\ScannerDiagnostic;
 use Mautic\EmailBundle\Entity\Stat;
@@ -25,6 +26,7 @@ final readonly class ScannerDiagnosticsClickSubscriber implements EventSubscribe
         private ScannerDiagnosticsRecorder $recorder,
         private StatRepository $statRepository,
         private LoggerInterface $logger,
+        private CorePermissions $security,
     ) {
     }
 
@@ -40,12 +42,15 @@ final readonly class ScannerDiagnosticsClickSubscriber implements EventSubscribe
 
     public function onRedirectClick(RedirectClickEvent $event): void
     {
-        if (!$this->recorder->isEnabled()) {
+        $request = $event->getRequest();
+
+        // hitPage() rejects a logged-in user and a Blocked-Tracking cookie before it looks at bots.
+        if (!$this->recorder->isEnabled() || !$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
             return;
         }
 
         try {
-            $stat = $this->findStat($event->getRequest());
+            $stat = $this->findStat($request);
 
             if ($stat instanceof Stat) {
                 $this->recorder->record(ScannerDiagnostic::EVENT_CLICK, $event->getRequest(), $stat, $event->getRedirect());

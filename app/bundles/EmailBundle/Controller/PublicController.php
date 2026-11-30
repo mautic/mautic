@@ -73,6 +73,8 @@ final class PublicController extends CommonFormController
 
     private LoggerInterface $mauticLogger;
 
+    private ScannerDiagnosticsRecorder $scannerDiagnosticsRecorder;
+
     #[Required]
     public function autowirePublicController(
         LeadModel $leadModel,
@@ -82,6 +84,7 @@ final class PublicController extends CommonFormController
         MailHashHelper $mailHashHelper,
         EmailAddressLinkMatcher $emailAddressLinkMatcher,
         LoggerInterface $mauticLogger,
+        ScannerDiagnosticsRecorder $scannerDiagnosticsRecorder,
     ): void {
         $this->leadModel = $leadModel;
         $this->emailModel = $emailModel;
@@ -90,6 +93,7 @@ final class PublicController extends CommonFormController
         $this->mailHashHelper = $mailHashHelper;
         $this->emailAddressLinkMatcher = $emailAddressLinkMatcher;
         $this->mauticLogger = $mauticLogger;
+        $this->scannerDiagnosticsRecorder = $scannerDiagnosticsRecorder;
     }
 
     public function indexAction(Request $request, AnalyticsHelper $analyticsHelper, string $idHash): Response
@@ -143,18 +147,17 @@ final class PublicController extends CommonFormController
         Request $request,
         MessageBusInterface $messageBus,
         LoggerInterface $logger,
-        ScannerDiagnosticsRecorder $recorder,
         string $idHash,
     ): Response {
         if (!$this->emailModel->allowsOpenTracking($idHash)) {
             return TrackingPixelHelper::getResponse($request);
         }
 
-        if ($recorder->isEnabled()) {
+        if ($this->scannerDiagnosticsRecorder->isEnabled()) {
             $stat = $this->emailModel->getEmailStatus($idHash);
 
             if ($stat instanceof Stat) {
-                $recorder->record(ScannerDiagnostic::EVENT_OPEN, $request, $stat);
+                $this->scannerDiagnosticsRecorder->record(ScannerDiagnostic::EVENT_OPEN, $request, $stat);
             }
         }
 
@@ -169,12 +172,12 @@ final class PublicController extends CommonFormController
         return TrackingPixelHelper::getResponse($request);
     }
 
-    public function scannerCheckAction(Request $request, ScannerDiagnosticsRecorder $recorder, string $idHash): Response
+    public function scannerCheckAction(Request $request, string $idHash): Response
     {
-        $stat = $recorder->isEnabled() ? $this->emailModel->getEmailStatus($idHash) : null;
+        $stat = $this->scannerDiagnosticsRecorder->isEnabled() ? $this->emailModel->getEmailStatus($idHash) : null;
 
         if ($stat instanceof Stat) {
-            $recorder->record(ScannerDiagnostic::EVENT_HONEYPOT, $request, $stat);
+            $this->scannerDiagnosticsRecorder->record(ScannerDiagnostic::EVENT_HONEYPOT, $request, $stat);
         }
 
         $response = new Response();

@@ -87,7 +87,7 @@ final class ScannerHoneypotLinkFunctionalTest extends MauticMysqlTestCase
         $html        = ScannerHoneypotLink::getHtml().'<a href="https://example.org/offer">Offer</a>';
 
         /** @var TrackableModel $trackableModel */
-        $trackableModel = static::getContainer()->get(TrackableModel::class);
+        $trackableModel = self::getContainer()->get(TrackableModel::class);
 
         [$content, $trackables] = $trackableModel->parseContentForTrackables(
             $html,
@@ -102,8 +102,8 @@ final class ScannerHoneypotLinkFunctionalTest extends MauticMysqlTestCase
         }
 
         $this->assertSame(['https://example.org/offer'], $urls);
-        $this->assertStringContainsString('href="'.ScannerHoneypotLink::URL_TOKEN.'"', $content);
-        $this->assertStringNotContainsString($honeypotUrl, $content);
+        $this->assertStringContainsString('href="'.ScannerHoneypotLink::URL_TOKEN.'"', (string) $content);
+        $this->assertStringNotContainsString($honeypotUrl, (string) $content);
     }
 
     public function testTheWebViewDoesNotShowTheHoneypotLink(): void

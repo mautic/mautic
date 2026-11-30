@@ -176,11 +176,14 @@ class ScannerDiagnosticsAggregator
     }
 
     /**
-     * @param array<int, array<string, mixed>> $rows   all the requests of one send, oldest first
+     * @param array<int, array<string, mixed>> $rows   all the requests of one send
      * @param array<string, GroupAccumulator>  $groups
      */
     private function addSend(array $rows, array $groups): void
     {
+        // id order is the insert order, which can differ from the request time
+        usort($rows, static fn (array $a, array $b): int => [(string) $a['date_added'], (int) $a['id']] <=> [(string) $b['date_added'], (int) $b['id']]);
+
         $isHoneypot = false;
 
         foreach ($rows as $row) {
@@ -198,6 +201,9 @@ class ScannerDiagnosticsAggregator
         $firstOpen  = null;
         $requests   = [];
         $links      = [];
+        $labels     = [];
+        $schemes    = [];
+        $families   = [];
 
         foreach ($rows as $row) {
             $type = (string) $row['event_type'];
@@ -208,6 +214,9 @@ class ScannerDiagnosticsAggregator
 
             [$family, $label] = $this->classifyBrowser((string) ($row['user_agent'] ?? ''));
             $group->userAgents[$label] = ($group->userAgents[$label] ?? 0) + 1;
+            $labels[$label]            = true;
+            $schemes[1 === (int) $row['is_https'] ? 'https' : 'http'] = true;
+            $families[$family]         = true;
 
             $this->addHeaders($group, $row, $family);
 
@@ -242,6 +251,18 @@ class ScannerDiagnosticsAggregator
 
         if (null !== $firstOpen) {
             $group->firstOpenSeconds[$firstOpen] = ($group->firstOpenSeconds[$firstOpen] ?? 0) + 1;
+        }
+
+        foreach (array_keys($labels) as $label) {
+            $group->addUserAgentSend($label);
+        }
+
+        foreach (array_keys($schemes) as $scheme) {
+            $group->addHeaderSend(GroupAccumulator::DIMENSION_SCHEME, $scheme);
+        }
+
+        foreach (array_keys($families) as $family) {
+            $group->addHeaderSend(GroupAccumulator::DIMENSION_FAMILY, $family);
         }
 
         $ips = min($this->maxDistinctInWindow($requests, self::IP_WINDOW_SECONDS), self::HISTOGRAM_CAP);
@@ -360,10 +381,10 @@ class ScannerDiagnosticsAggregator
             'events'                              => $group->events,
             'first_click_seconds'                 => $this->buildSeconds($group->firstClickSeconds, $minGroupSize),
             'first_open_seconds'                  => $this->buildSeconds($group->firstOpenSeconds, $minGroupSize),
-            'user_agents'                         => $this->buildUserAgents($group->userAgents, $minGroupSize),
+            'user_agents'                         => $this->buildUserAgents($group->userAgents, $group->userAgentSends, $minGroupSize),
             'headers_missing_share'               => [
-                'by_scheme'         => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_SCHEME] ?? [], $minGroupSize, false),
-                'by_browser_family' => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_FAMILY] ?? [], $minGroupSize, true),
+                'by_scheme'         => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_SCHEME] ?? [], $group->headerSends[GroupAccumulator::DIMENSION_SCHEME] ?? [], $minGroupSize, false),
+                'by_browser_family' => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_FAMILY] ?? [], $group->headerSends[GroupAccumulator::DIMENSION_FAMILY] ?? [], $minGroupSize, true),
             ],
             'max_distinct_ips_within_30s'         => $this->buildHistogram($group->ipBursts),
             'max_distinct_links_per_ip_within_2s' => $this->buildHistogram($group->linkBursts),
@@ -444,11 +465,12 @@ class ScannerDiagnosticsAggregator
     }
 
     /**
-     * @param array<string, int> $userAgents
+     * @param array<string, int> $userAgents event counts
+     * @param array<string, int> $sends      sends that included the label
      *
      * @return array<string, int>
      */
-    private function buildUserAgents(array $userAgents, int $minGroupSize): array
+    private function buildUserAgents(array $userAgents, array $sends, int $minGroupSize): array
     {
         $labels = array_keys($userAgents);
         usort($labels, static fn (string $a, string $b): int => [$userAgents[$b], $a] <=> [$userAgents[$a], $b]);
@@ -457,7 +479,7 @@ class ScannerDiagnosticsAggregator
         $other  = 0;
 
         foreach ($labels as $label) {
-            if ($userAgents[$label] < $minGroupSize || count($result) >= self::TOP_USER_AGENTS) {
+            if (($sends[$label] ?? 0) < $minGroupSize || count($result) >= self::TOP_USER_AGENTS) {
                 $other += $userAgents[$label];
 
                 continue;
@@ -477,19 +499,20 @@ class ScannerDiagnosticsAggregator
      * Share of the events of each bucket (https or http, or a browser family) that lack each header.
      *
      * @param array<string, array<string, array{missing: int, total: int}>> $buckets
+     * @param array<string, int>                                            $bucketSends
      *
      * @return array<string, array<string, float>>
      */
-    private function buildHeaderShares(array $buckets, int $minGroupSize, bool $mergeSmall): array
+    private function buildHeaderShares(array $buckets, array $bucketSends, int $minGroupSize, bool $mergeSmall): array
     {
         if ($mergeSmall) {
-            $buckets = $this->mergeSmallBuckets($buckets, $minGroupSize);
+            [$buckets, $bucketSends] = $this->mergeSmallBuckets($buckets, $bucketSends, $minGroupSize);
         }
 
         $result = [];
 
         foreach ($buckets as $bucket => $headers) {
-            if ($this->eventsOf($headers) < $minGroupSize) {
+            if (($bucketSends[$bucket] ?? 0) < $minGroupSize) {
                 continue;
             }
 
@@ -505,15 +528,19 @@ class ScannerDiagnosticsAggregator
 
     /**
      * @param array<string, array<string, array{missing: int, total: int}>> $buckets
+     * @param array<string, int>                                            $bucketSends
      *
-     * @return array<string, array<string, array{missing: int, total: int}>>
+     * @return array{0: array<string, array<string, array{missing: int, total: int}>>, 1: array<string, int>}
      */
-    private function mergeSmallBuckets(array $buckets, int $minGroupSize): array
+    private function mergeSmallBuckets(array $buckets, array $bucketSends, int $minGroupSize): array
     {
         $result = [];
+        $sends  = [];
 
         foreach ($buckets as $bucket => $headers) {
-            $name = $this->eventsOf($headers) < $minGroupSize ? 'other' : $bucket;
+            $support = $bucketSends[$bucket] ?? 0;
+            $name    = $support < $minGroupSize ? 'other' : $bucket;
+            $sends[$name] = ($sends[$name] ?? 0) + $support;
 
             foreach ($headers as $header => $counts) {
                 $own = $result[$name][$header] ?? ['missing' => 0, 'total' => 0];
@@ -525,7 +552,7 @@ class ScannerDiagnosticsAggregator
             }
         }
 
-        return $result;
+        return [$result, $sends];
     }
 
     /**
@@ -549,17 +576,6 @@ class ScannerDiagnosticsAggregator
         }
 
         return $result;
-    }
-
-    /**
-     * @param array<string, array{missing: int, total: int}> $headers
-     */
-    private function eventsOf(array $headers): int
-    {
-        // Every event is counted once for each header, so any of them has the total
-        $first = reset($headers);
-
-        return false === $first ? 0 : $first['total'];
     }
 
     private function share(int $part, int $whole): float
