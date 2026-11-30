@@ -8,6 +8,8 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Cookie as ResponseCookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -116,7 +118,11 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
 
     /**
      * A consent tool can withdraw consent in a callback that runs right before the first page event is sent.
+     *
+     * Loading the tracking script marks the whole process as not trackable, which would break the tests that follow.
      */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testNoPageEventIsSentAfterAWithdrawalBeforeTheFirstDelivery(): void
     {
         $this->client->request(Request::METHOD_GET, '/mtc.js');
