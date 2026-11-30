@@ -19,6 +19,7 @@
         {% endfor %}
         {% include '@MauticCore/Components/checkbox.html.twig' with {
             variant: 'chip',
+            size: 'sm',
             items: noteItems
         } only %}
     </div>

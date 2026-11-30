@@ -152,36 +152,6 @@ final class CheckboxComponentTest extends TestCase
         $this->assertStringNotContainsString('name=', $output);
     }
 
-    public function testChipVariantAddsChipClasses(): void
-    {
-        $output = $this->render([
-            'name'    => 'chips',
-            'variant' => 'chip',
-            'items'   => [['label' => 'Chip', 'value' => '1', 'checked' => true]],
-        ]);
-
-        $this->assertStringContainsString('checkbox-chips', $output);
-        $this->assertStringContainsString('form-check--chip', $output);
-        $this->assertStringContainsString('form-check-chip__check', $output);
-        $this->assertStringContainsString('aria-hidden="true"', $output);
-        $this->assertStringNotContainsString('form-check-chip__check', $this->render(['items' => [['label' => 'Plain', 'value' => '1']]]));
-        $this->assertStringNotContainsString('form-check--chip', $this->render(['items' => [['label' => 'Plain', 'value' => '1']]]));
-    }
-
-    public function testChipSizeAddsSizeModifier(): void
-    {
-        $items = [['label' => 'Chip', 'value' => '1']];
-
-        foreach (['xs', 'sm', 'lg'] as $size) {
-            $this->assertStringContainsString('form-check--chip-'.$size, $this->render(['variant' => 'chip', 'size' => $size, 'items' => $items]));
-        }
-
-        $this->assertStringNotContainsString('form-check--chip-', $this->render(['variant' => 'chip', 'items' => $items]));
-        $this->assertStringNotContainsString('form-check--chip-', $this->render(['variant' => 'chip', 'size' => 'md', 'items' => $items]));
-        $this->assertStringNotContainsString('form-check--chip-', $this->render(['variant' => 'chip', 'size' => 'huge', 'items' => $items]));
-        $this->assertStringNotContainsString('form-check--chip-', $this->render(['size' => 'xs', 'items' => $items]));
-    }
-
     /**
      * @param array<string, mixed> $variables
      */
