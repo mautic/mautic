@@ -6,6 +6,7 @@
 {% set inline = inline|default(false) %}
 {% set reverse = reverse|default(false) %}
 {% set chip = (variant|default('')) == 'chip' %}
+{% set chip_size = (size|default('md')) in ['xs', 'sm', 'md', 'lg'] ? size|default('md') : 'md' %}
 {% set required = required|default(false) %}
 {% set base_id = (name ?: 'checkbox')|replace({'[': '-', ']': '', ' ': '-', '.': '-'}) %}
 {% set help_id = helpText ? base_id ~ '-help' : null %}
@@ -29,6 +30,9 @@
 
         {% if chip %}
             {% set classes = classes|merge(['form-check--chip']) %}
+            {% if chip_size != 'md' %}
+                {% set classes = classes|merge(['form-check--chip-' ~ chip_size]) %}
+            {% endif %}
         {% endif %}
 
         {% if reverse %}

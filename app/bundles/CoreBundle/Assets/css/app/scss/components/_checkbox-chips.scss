@@ -5,13 +5,20 @@
 }
 
 .form-check--chip {
+    --chip-height: 2.5rem;
+    --chip-padding-start: 1rem;
+    --chip-padding-end: 1.25rem;
+    --chip-gap: .75rem;
+    --chip-box: 1.125rem;
+    --chip-font-size: 1rem;
+
     position: relative;
     display: inline-flex;
     align-items: center;
-    min-height: 0;
+    min-block-size: var(--chip-height);
     margin: 0;
-    padding: .5rem 1.25rem .5rem 1rem;
-    gap: .75rem;
+    padding: 0 var(--chip-padding-end) 0 var(--chip-padding-start);
+    gap: var(--chip-gap);
     border: 1px solid var(--icon-primary);
     border-radius: 999px;
     background-color: var(--background);
@@ -24,8 +31,8 @@
         flex: none;
         float: none;
         margin: 0;
-        inline-size: 1.125rem;
-        block-size: 1.125rem;
+        inline-size: var(--chip-box);
+        block-size: var(--chip-box);
         border-color: currentcolor;
         border-radius: 0;
         background-color: transparent;
@@ -48,10 +55,10 @@
 
     .form-check-chip__check {
         position: absolute;
-        inset-inline-start: 1rem;
+        inset-inline-start: var(--chip-padding-start);
         top: 50%;
-        inline-size: 1.125rem;
-        block-size: 1.125rem;
+        inline-size: var(--chip-box);
+        block-size: var(--chip-box);
         transform: translateY(-50%);
         overflow: visible;
         pointer-events: none;
@@ -101,7 +108,7 @@
     .form-check-label {
         margin: 0;
         color: inherit;
-        font-size: 1rem;
+        font-size: var(--chip-font-size);
         line-height: 1.5;
 
         &::after {
@@ -136,4 +143,21 @@
         cursor: not-allowed;
         opacity: .5;
     }
+}
+
+.form-check--chip-xs {
+    --chip-height: 1.5rem;
+    --chip-padding-start: .5rem;
+    --chip-padding-end: .625rem;
+    --chip-gap: .375rem;
+    --chip-box: .875rem;
+    --chip-font-size: .75rem;
+}
+
+.form-check--chip-sm {
+    --chip-height: 2rem;
+}
+
+.form-check--chip-lg {
+    --chip-height: 3rem;
 }
