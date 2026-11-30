@@ -126,6 +126,16 @@ reviews:
       instructions: "Apply when the PR changes files under themes/."
     - label: "tracking"
       instructions: "Apply when the PR changes contact tracking (app/bundles/LeadBundle/Tracker, the tracking pixel or mtc.js)."
+    - label: "T1"
+      instructions: "Apply when a tester can check the change by looking at the screen, with no external account, integration or command. The tier measures how hard the change is to test, not its size. T1 covers: visual changes (CSS, SCSS, colors, spacing, text, or the same data shown in a new way, such as a number shown as a chart); small refactors or cleanups with no behavior change (renaming classes that keep the same look, removing unused styles, PHP syntax or type fixes, repeated mechanical edits); simple bug fixes; a new component or option used in one visible place; a small additive feature that changes nothing existing; one shared component changed in many places under the same rule. Count distinct kinds of change, not repeated occurrences. A self-contained PR with more than 10 distinct kinds of change is T2."
+    - label: "T2"
+      instructions: "Apply when a tester must check behavior that can change or break, or when the check needs more than a quick look at the screen. T2 covers: new features or options that change behavior; validation that can reject input; dialogs, unsaved-change tracking or other state; a form control that saves a value and is replaced in several places; one screen with several behaviors to check, such as sorting, selection, bulk actions or expanding rows; changes to what a submission, message or email does or contains; a check that needs an email actually sent; a dev or install setup to test; a database migration that needs no command; a complex bug fix; a self-contained PR with more than 10 distinct kinds of change. Automated tests that cover a purely visual change can lower T2 to T1. They never lower a behavior change to T1."
+    - label: "T3"
+      instructions: "Apply only when a tester needs a system or setup outside the normal Mautic screens: an external service account or integration (for example Salesforce, HubSpot, an AI provider, or a local model server such as Ollama), or a command the tester must run, such as a console command or a test suite run from the command line. Size, number of files and number of bundles never make a PR T3; split large PRs instead."
+    - label: "ready-to-test"
+      instructions: "Apply together with T2 or T3. Never apply together with T1."
+    - label: "pending-test-confirmation"
+      instructions: "Apply together with T1, unless every changed file ends in .ini. Never apply together with T2 or T3."
   mutually_exclusive_groups:
     type:
       - "bug"
@@ -133,6 +143,13 @@ reviews:
       - "feature"
       - "refactoring"
       - "chore"
+    tier:
+      - "T1"
+      - "T2"
+      - "T3"
+    test-state:
+      - "ready-to-test"
+      - "pending-test-confirmation"
   path_instructions:
     - path: "**/*.php"
       instructions: |
