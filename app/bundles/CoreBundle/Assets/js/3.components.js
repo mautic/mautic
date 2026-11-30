@@ -193,13 +193,14 @@
             this.dialogPending = true;
             const label = this.idleLabel.textContent.trim();
             const trigger = mQuery("<a>").attr({
-                "data-confirm-text": label,
+                "data-confirm-text": mQuery("<div>").text(label).html(),
                 "data-cancel-text": mauticLang["mautic.core.form.cancel"],
                 "data-confirm-callback": "confirmHoldToConfirm",
             }).data("hold", this);
             Mautic.showConfirmation(trigger[0], label);
-            mQuery(".confirmation-modal").one("hidden.bs.modal", () => {
+            mQuery(".confirmation-modal").last().one("hidden.bs.modal", () => {
                 this.dialogPending = false;
+                if (this.button.isConnected && !this.button.disabled) this.button.focus();
             });
         }
         confirmFromDialog() {
