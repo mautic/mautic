@@ -157,6 +157,8 @@ final class ParameterLoaderTest extends TestCase
     {
         // The TestRoot fixture's local.php sets 'mailer_dsn' => 'foobar.com', which is mapped to
         // the MAUTIC_MAILER_DSN environment variable.
+        // Paratest workers point this to their own local config; use the TestRoot fixture instead.
+        putenv('MAUTIC_LOCAL_CONFIG_FILE');
         $_ENV['MAUTIC_MAILER_DSN']   = 'from-dotenv-file';
         $_ENV['SYMFONY_DOTENV_VARS'] = 'MAUTIC_MAILER_DSN';
 

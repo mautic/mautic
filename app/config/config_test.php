@@ -27,6 +27,8 @@ defined('MAUTIC_ENV') || define('MAUTIC_ENV', getenv('MAUTIC_ENV') ?: 'test');
 // counts "segment.1.lead") collide across workers and cause non-deterministic failures.
 if (false !== ($testToken = getenv('TEST_TOKEN')) && '' !== $testToken) {
     $container->setParameter('mautic.cache_prefix', 'worker_'.$testToken);
+    // Uploaded import CSVs are named by second only, so workers would overwrite each other's files.
+    $container->setParameter('mautic.import_leads_dir', '%kernel.project_dir%/var/import_'.$testToken);
 }
 
 // Twig Configuration
