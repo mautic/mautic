@@ -239,7 +239,8 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/focus/{$id}.js");
         $this->assertResponseIsSuccessful();
-        $this->assertNull(
+        $this->assertNotInstanceOf(
+            Redirect::class,
             $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]),
             'The link in the Focus content was made trackable before tracking was enabled.'
         );
@@ -249,7 +250,7 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
         $trackingContent = (string) $this->client->getResponse()->getContent();
 
         $redirect = $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]);
-        $this->assertNotNull($redirect, 'No trackable was created for the link in the Focus content.');
+        $this->assertInstanceOf(Redirect::class, $redirect, 'No trackable was created for the link in the Focus content.');
         $this->assertStringContainsString($redirect->getRedirectId(), $trackingContent);
     }
 

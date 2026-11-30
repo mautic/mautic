@@ -150,7 +150,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         $focusArray      = $focus->toArray();
         $url             = $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
         $trackableUrl    = $trackingEnabled ? $this->generateTrackableUrl($focus, $lead) : null;
-        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, $isPreview, $url);
+        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, (bool) $isPreview, $url);
 
         $javascript = $this->twig->render(
             '@MauticFocus/Builder/generate.js.twig',
