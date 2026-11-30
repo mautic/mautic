@@ -29,7 +29,7 @@ abstract class AbstractRelationValueFilterQueryBuilderTestCase extends TestCase
         // DBAL builds a SELECT through the platform's SQL builder, so hand back the real one
         $platform = $this->createStub(AbstractPlatform::class);
         $platform->method('createSelectSQLBuilder')
-            ->willReturnCallback(static fn () => (new \ReflectionMethod(AbstractPlatform::class, 'createSelectSQLBuilder'))->invoke($platform));
+            ->willReturnCallback(static fn (): mixed => new \ReflectionMethod(AbstractPlatform::class, 'createSelectSQLBuilder')->invoke($platform));
 
         $this->connectionMock = $this->createStub(Connection::class);
         $this->connectionMock->method('getDatabasePlatform')->willReturn($platform);
