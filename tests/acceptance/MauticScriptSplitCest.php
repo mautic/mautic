@@ -282,7 +282,7 @@ form.querySelector('[name="mauticform[email]"]').value = 'embed-visitor@example.
 form.querySelector('[name="mauticform[numberofattendees]"]').value = '1';
 form.requestSubmit();
 JS);
-        $I->waitForJS("return document.getElementById('mauticform_kaleidoscoperegistration_message').textContent.indexOf('Thank you for registering!') !== -1", \AcceptanceTester::TIMEOUT);
+        $I->waitForJS("return document.getElementById('mauticform_kaleidoscoperegistration_message').textContent.indexOf('Thank you for registering!') !== -1", 10);
 
         $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
     }
