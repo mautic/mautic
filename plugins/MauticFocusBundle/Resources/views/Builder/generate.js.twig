@@ -6,6 +6,7 @@
     - trackingEnabled (bool)
     - trackingOnly (bool)
     - trackingClickUrl (string|null)
+    - trackingLinks (array<string, string>, the URL of a link in the content => its tracked URL)
    - trackingPixelUrl (string)
    - trackingUrl (string)
 #}
@@ -17,6 +18,7 @@
     }
 
     var clickUrl = '{{ trackingClickUrl|default('')|e('js') }}';
+    var contentLinks = {{ trackingLinks|default({})|json_encode|raw }};
     var installTrackingHandlers = function () {
         if (!item.iframeDoc) {
             return;
@@ -26,6 +28,24 @@
             var links = item.iframeDoc.getElementsByClassName('mf-link');
             for (var linkIndex = 0; linkIndex < links.length; linkIndex++) {
                 links[linkIndex].href = clickUrl;
+            }
+        }
+
+        // Links in the content showed with their plain URL before tracking was enabled
+        var contentAnchors = item.iframeDoc.querySelectorAll('a[href], area[href]');
+        for (var anchorIndex = 0; anchorIndex < contentAnchors.length; anchorIndex++) {
+            var contentAnchor = contentAnchors[anchorIndex];
+            if ('true' === contentAnchor.getAttribute('data-mautic-disable-tracking') || contentAnchor.hasAttribute('mautic:disable-tracking')) {
+                continue;
+            }
+
+            // The URL as written, or as the browser normalizes it
+            var plainUrls = [(contentAnchor.getAttribute('href') || '').trim(), contentAnchor.href];
+            for (var urlIndex = 0; urlIndex < plainUrls.length; urlIndex++) {
+                if (Object.prototype.hasOwnProperty.call(contentLinks, plainUrls[urlIndex])) {
+                    contentAnchor.href = contentLinks[plainUrls[urlIndex]];
+                    break;
+                }
             }
         }
 

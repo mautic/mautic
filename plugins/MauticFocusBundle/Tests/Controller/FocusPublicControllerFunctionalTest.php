@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\MauticFocusBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\PageBundle\Entity\Redirect;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -117,7 +118,6 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('viewpixel.gif', $trackingContent);
         $this->assertStringNotContainsString('mautic_focus_', $trackingContent);
         $this->assertStringNotContainsString('createIframe', $trackingContent);
-        $this->assertStringNotContainsString('privacysafe.example', $trackingContent);
     }
 
     #[PreserveGlobalState(false)]
@@ -221,6 +221,36 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertTrue($response->isNotFound(), $url);
             $this->assertEmpty($response->getContent(), $url);
         }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testContentLinksAreTrackedOnceTrackingIsEnabled(): void
+    {
+        $contentLink = 'https://content-link.example/page';
+
+        /** @var FocusModel $focusModel */
+        $focusModel = self::getContainer()->get(FocusModel::class);
+        $focus      = $this->createFocus('content-links');
+        $focus->setHtmlMode('html');
+        $focus->setHtml('<p><a href="'.$contentLink.'">Content link</a></p>');
+        $focusModel->saveEntity($focus);
+        $id = $focus->getId();
+
+        $this->client->request(Request::METHOD_GET, "/focus/{$id}.js");
+        $this->assertResponseIsSuccessful();
+        $this->assertNull(
+            $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]),
+            'The link in the Focus content was made trackable before tracking was enabled.'
+        );
+
+        $this->client->request(Request::METHOD_GET, "/focus/{$id}/tracking.js");
+        $this->assertResponseIsSuccessful();
+        $trackingContent = (string) $this->client->getResponse()->getContent();
+
+        $redirect = $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]);
+        $this->assertNotNull($redirect, 'No trackable was created for the link in the Focus content.');
+        $this->assertStringContainsString($redirect->getRedirectId(), $trackingContent);
     }
 
     private function createFocus(string $name): Focus

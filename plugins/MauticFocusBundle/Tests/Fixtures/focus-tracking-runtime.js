@@ -180,8 +180,8 @@ function item(browser) {
         getElementsByClassName() {
             return [link];
         },
-        querySelectorAll() {
-            return [form];
+        querySelectorAll(selector) {
+            return selector.indexOf('form') === -1 ? [] : [form];
         }
     };
     focus.iframe = browser.document.createElement('iframe');
