@@ -263,7 +263,9 @@ final class LeadSubscriberTest extends TestCase
 
         $this->companyEvent->expects($this->once())
             ->method('getEntity')
-            ->willReturn(new Company());
+            ->willReturn($this->createCompanyMock(['fields' => ['fieldName' => ['oldValue', 'newValue']]], 1));
+
+        $this->expectNoFieldChangesRecorded();
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
     }
@@ -282,6 +284,8 @@ final class LeadSubscriberTest extends TestCase
             ->method('hasObjectSyncEnabled')
             ->with(MauticSyncDataExchange::OBJECT_COMPANY)
             ->willReturn(true);
+
+        $this->expectNoFieldChangesRecorded();
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
     }
@@ -463,6 +467,16 @@ final class LeadSubscriberTest extends TestCase
     /**
      * @param array<string, array<string, string[]>>|array<string, int[]> $fieldChanges
      */
+    private function expectNoFieldChangesRecorded(): void
+    {
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('deleteEntitiesForObjectByColumnName');
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('saveEntities');
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('detachEntities');
+    }
+
     private function createCompanyMock(array $fieldChanges, int $objectId): Company
     {
         return new class($fieldChanges, $objectId) extends Company {
