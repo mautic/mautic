@@ -156,9 +156,6 @@ final class ScannerCheckFunctionalTest extends MauticMysqlTestCase
         return '/email/check/'.$stat->getTrackingHash();
     }
 
-    /**
-     * @return array<string, string>
-     */
     private function getServer(string $ip = self::SCANNER_IP, string $userAgent = self::SCANNER_USER_AGENT): array
     {
         return [

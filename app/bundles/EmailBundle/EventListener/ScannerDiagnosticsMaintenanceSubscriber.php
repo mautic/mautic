@@ -11,7 +11,6 @@ use Mautic\EmailBundle\Entity\ScannerDiagnostic;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-
 final readonly class ScannerDiagnosticsMaintenanceSubscriber implements EventSubscriberInterface
 {
     private const BATCH_SIZE = 10000;

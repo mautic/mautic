@@ -20,6 +20,7 @@ final class ScannerHoneypotLinkTest extends TestCase
         $this->assertStringContainsString('mso-hide:all', $html);
         $this->assertStringContainsString('aria-hidden="true"', $html);
         $this->assertStringContainsString('tabindex="-1"', $html);
+        $this->assertStringContainsString('data-mautic-disable-tracking="true"', $html);
         $this->assertSame('', trim(strip_tags($html)), 'there is no visible text in it');
     }
 

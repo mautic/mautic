@@ -382,6 +382,21 @@ final class ConfigType extends AbstractType
         );
 
         $builder->add(
+            'email_scanner_diagnostics_enabled',
+            YesNoButtonGroupType::class,
+            [
+                'label'      => 'mautic.email.config.scanner.diagnostics',
+                'label_attr' => ['class' => 'form-label'],
+                'attr'       => [
+                    'class'   => 'form-control',
+                    'tooltip' => 'mautic.email.config.scanner.diagnostics.tooltip',
+                ],
+                'data'       => !empty($options['data']['email_scanner_diagnostics_enabled']),
+                'required'   => false,
+            ]
+        );
+
+        $builder->add(
             'disable_trackable_urls',
             YesNoButtonGroupType::class,
             [

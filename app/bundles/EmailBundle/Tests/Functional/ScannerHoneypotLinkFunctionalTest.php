@@ -6,9 +6,11 @@ namespace Mautic\EmailBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\EmailBundle\Diagnostics\ScannerHoneypotLink;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\ScannerDiagnostic;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Mautic\PageBundle\Model\TrackableModel;
 use Symfony\Component\HttpFoundation\Request;
 
 final class ScannerHoneypotLinkFunctionalTest extends MauticMysqlTestCase
@@ -61,11 +63,47 @@ final class ScannerHoneypotLinkFunctionalTest extends MauticMysqlTestCase
     public function testTheHoneypotLinkIsNotTrackedAsALink(): void
     {
         $email = $this->sendEmailToSegment();
-        $this->assertStringContainsString('/email/check/'.$this->getTrackingHash($email), (string) $this->getSentMessage()->getHtmlBody());
+        $html  = (string) $this->getSentMessage()->getHtmlBody();
+        $hash  = $this->getTrackingHash($email);
+
+        $this->assertMatchesRegularExpression(
+            '#<a href="https://localhost/email/check/'.$hash.'"[^>]*aria-hidden="true"#',
+            $html
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '#<a href="https://localhost/r/[^"]+"[^>]*aria-hidden="true"#',
+            $html
+        );
 
         $redirects = $this->connection->fetchFirstColumn('SELECT url FROM '.MAUTIC_TABLE_PREFIX.'page_redirects');
 
         $this->assertSame(['https://example.org/offer'], $redirects, 'the real link is tracked and the honeypot is not');
+        $this->assertNotContains('https://localhost/email/check/'.$hash, $redirects);
+    }
+
+    public function testTheHoneypotTokenIsNotRewrittenWhenItsResolvedUrlIsKnown(): void
+    {
+        $honeypotUrl = 'https://mautic.ddev.site/email/check/6b0ca3571d276854111508';
+        $html        = ScannerHoneypotLink::getHtml().'<a href="https://example.org/offer">Offer</a>';
+
+        /** @var TrackableModel $trackableModel */
+        $trackableModel = static::getContainer()->get(TrackableModel::class);
+
+        [$content, $trackables] = $trackableModel->parseContentForTrackables(
+            $html,
+            [ScannerHoneypotLink::URL_TOKEN => $honeypotUrl],
+            'email',
+            1
+        );
+
+        $urls = [];
+        foreach ($trackables as $trackable) {
+            $urls[] = $trackable->getRedirect()->getUrl();
+        }
+
+        $this->assertSame(['https://example.org/offer'], $urls);
+        $this->assertStringContainsString('href="'.ScannerHoneypotLink::URL_TOKEN.'"', $content);
+        $this->assertStringNotContainsString($honeypotUrl, $content);
     }
 
     public function testTheWebViewDoesNotShowTheHoneypotLink(): void
