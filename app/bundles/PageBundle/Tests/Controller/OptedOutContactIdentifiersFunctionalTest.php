@@ -52,7 +52,8 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
         $response = json_decode((string) $this->client->getResponse()->getContent(), true);
         $this->assertNotSame($contact->getId(), $response['id'], 'the visitor is not recognised as the contact');
         $this->assertNotSame(self::TRACKING_ID, $response['device_id'], 'the device ID is not handed back to the script');
-        $this->assertNull(
+        $this->assertNotInstanceOf(
+            LeadDevice::class,
             $this->em->getRepository(LeadDevice::class)->findOneBy(['trackingId' => self::TRACKING_ID]),
             'the device ID no longer leads back to the contact'
         );
