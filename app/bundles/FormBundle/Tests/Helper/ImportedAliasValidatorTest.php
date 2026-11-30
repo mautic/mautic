@@ -18,7 +18,7 @@ final class ImportedAliasValidatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $translator = $this->createMock(TranslatorInterface::class);
+        $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(
             static fn (string $key, array $parameters): string => $key.': '.$parameters['%alias%']
         );
