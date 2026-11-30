@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
+use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
@@ -36,20 +37,26 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
         yield '/mtc/event' => [Request::METHOD_POST, '/mtc/event'];
     }
 
+    /**
+     * A device ID that is still stored after the contact turned tracking off, like one given out while the choice was being saved.
+     */
     #[DataProvider('endpointProvider')]
-    public function testMtcGivesNoIdentifiersToAContactWhoTurnedTrackingOff(string $method, string $uri): void
+    public function testADeviceIdLeftAfterTrackingWasTurnedOffIsForgottenWhenUsed(string $method, string $uri): void
     {
-        $this->createContactWithTrackedDevice(false);
+        $contact = $this->createContactWithTrackedDevice(false);
         $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
 
         $this->client->request($method, $uri, ['page_url' => 'https://example.com/']);
         $this->assertResponseIsSuccessful();
 
         $response = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $this->assertNull($response['id'], 'the contact ID is not handed to the script');
-        $this->assertNull($response['sid']);
-        $this->assertNull($response['device_id'], 'the device ID is not handed to the script');
-        $this->assertSame([], $this->getTrackingCookiesWritten());
+        $this->assertNotSame($contact->getId(), $response['id'], 'the visitor is not recognised as the contact');
+        $this->assertNotSame(self::TRACKING_ID, $response['device_id'], 'the device ID is not handed back to the script');
+        $this->assertNull(
+            $this->em->getRepository(LeadDevice::class)->findOneBy(['trackingId' => self::TRACKING_ID]),
+            'the device ID no longer leads back to the contact'
+        );
+        $this->assertSame(0, $this->em->getRepository(Hit::class)->count(['lead' => $contact]), 'the page view is not recorded for the contact');
     }
 
     #[DataProvider('endpointProvider')]

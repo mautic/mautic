@@ -51,7 +51,18 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
             return null;
         }
 
-        return $this->leadDeviceRepository->getByTrackingId($trackingId);
+        $device = $this->leadDeviceRepository->getByTrackingId($trackingId);
+        if (null === $device || $this->contactTrackingPreferenceHelper->allowsActivityTracking($device->getLead())) {
+            return $device;
+        }
+
+        // A tracking ID that outlived the contact's choice to turn tracking off is forgotten the first time it is used
+        $device->setTrackingId(null);
+        $this->entityManager->persist($device);
+        $this->entityManager->flush();
+        $this->clearTrackingCookies();
+
+        return null;
     }
 
     /**

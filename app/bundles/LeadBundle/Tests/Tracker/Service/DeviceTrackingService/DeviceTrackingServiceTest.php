@@ -74,6 +74,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
             ->with('mautic_device_id', null)
             ->willReturn($trackingId);
         $leadDeviceMock = $this->createStub(LeadDevice::class);
+        $leadDeviceMock->method('getLead')->willReturn(new Lead());
 
         $this->security->expects($this->once())
             ->method('isAnonymous')
@@ -117,6 +118,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
     {
         $trackingId     = 'randomTrackingId';
         $leadDeviceMock = $this->createStub(LeadDevice::class);
+        $leadDeviceMock->method('getLead')->willReturn(new Lead());
         $requestMock    = $this->createStub(Request::class);
 
         $this->requestStackMock->expects($this->once())
@@ -145,6 +147,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $trackingId     = 'randomTrackingId';
         $requestMock    = $this->createMock(Request::class);
         $leadDeviceMock = $this->createStub(LeadDevice::class);
+        $leadDeviceMock->method('getLead')->willReturn(new Lead());
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')
@@ -214,6 +217,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $leadDeviceMock        = $this->createStub(LeadDevice::class);
         $trackingId            = 'randomTrackingId';
         $trackedLeadDeviceMock = $this->createStub(LeadDevice::class);
+        $trackedLeadDeviceMock->method('getLead')->willReturn(new Lead());
 
         $requestMock = $this->createStub(Request::class);
         $this->requestStackMock->expects($this->once())
@@ -246,6 +250,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
     {
         $leadDeviceMock           = $this->createMock(LeadDevice::class);
         $trackedLeadDeviceMock    = $this->createStub(LeadDevice::class);
+        $trackedLeadDeviceMock->method('getLead')->willReturn(new Lead());
         $requestMock              = $this->createStub(Request::class);
         $trackingId               = 'randomTrackingId';
         $uniqueTrackingIdentifier = '1234567890abcdefghij123';
@@ -294,7 +299,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $leadDeviceMock->expects($this->atLeastOnce())
             ->method('getLead')
             ->willReturn(new Lead());
-        $matcher = $this->any();
+        $matcher = $this->atLeastOnce();
 
         $this->cookieHelperMock->expects($matcher)->method('setCookie')
             ->willReturnCallback(function (...$parameters) use ($matcher, $uniqueTrackingIdentifier): void {
@@ -305,8 +310,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
                 }
             });
 
-        $deviceTrackingService = $this->getDeviceTrackingService();
-        $deviceTrackingService->trackCurrentDevice($leadDeviceMock, true);
+        $this->assertSame($leadDeviceMock, $this->getDeviceTrackingService()->trackCurrentDevice($leadDeviceMock, true));
     }
 
     /**
@@ -354,7 +358,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
             ->method('getLead')
             ->willReturn(new Lead());
 
-        $matcher = $this->any();
+        $matcher = $this->atLeastOnce();
         $this->cookieHelperMock->expects($matcher)->method('setCookie')
             ->willReturnCallback(function (...$parameters) use ($matcher, $uniqueTrackingIdentifier): void {
                 if (1 === $matcher->numberOfInvocations()) {
@@ -371,8 +375,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $this->entityManagerMock->expects($this->once())
             ->method('flush');
 
-        $deviceTrackingService = $this->getDeviceTrackingService();
-        $deviceTrackingService->trackCurrentDevice($leadDeviceMock, false);
+        $this->assertSame($leadDeviceMock, $this->getDeviceTrackingService()->trackCurrentDevice($leadDeviceMock, false));
     }
 
     /**
