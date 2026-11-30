@@ -45,6 +45,7 @@
             this.progressCircle = element.querySelector(".hold-to-confirm__progress");
             this.idleLabel = element.querySelector("[data-idle-label]");
             this.confirmedLabel = element.querySelector("[data-confirmed-label]");
+            this.confirmedText = this.confirmedLabel.textContent;
             this.status = element.querySelector('[role="status"]');
             this.duration = Number.isFinite(Number(element.dataset.duration)) ? Math.max(0, Number(element.dataset.duration)) : 1200;
             this.resetDelay = Number.isFinite(Number(element.dataset.resetDelay)) ? Math.max(0, Number(element.dataset.resetDelay)) : 1500;
@@ -151,16 +152,18 @@
             this.sources.clear();
             this.pointerId = null;
             this.setProgress(1);
-            this.element.dataset.state = "confirmed";
-            this.swapLabel(true);
-            this.status.textContent = this.confirmedLabel.textContent;
-            this.button.setAttribute("aria-label", this.confirmedLabel.textContent || "");
             const owner = window.Mautic;
             const action = owner && owner[this.element.dataset.action];
+            let failed = true;
             try {
-                if (typeof action === "function") action.call(owner);
+                failed = typeof action === "function" && action.call(owner) === false;
             } finally {
-                emit(this.element, "mautic:hold-to-confirm:confirm", {});
+                this.element.dataset.state = failed ? "error" : "confirmed";
+                if (failed && this.element.dataset.errorLabel) this.confirmedLabel.textContent = this.element.dataset.errorLabel;
+                this.swapLabel(true);
+                this.status.textContent = this.confirmedLabel.textContent;
+                this.button.setAttribute("aria-label", this.confirmedLabel.textContent || "");
+                emit(this.element, failed ? "mautic:hold-to-confirm:error" : "mautic:hold-to-confirm:confirm", {});
                 if (this.resetDelay > 0) this.resetTimer = setTimeout(() => this.reset(), this.resetDelay);
             }
         }
@@ -174,6 +177,7 @@
             this.holdTimer = null;
             this.element.dataset.state = "idle";
             if (wasConfirmed) this.swapLabel(false);
+            this.confirmedLabel.textContent = this.confirmedText;
             this.status.textContent = "";
             this.button.setAttribute("aria-label", this.element.dataset.instructions
                 .replace("%label%", this.idleLabel.textContent || "")
