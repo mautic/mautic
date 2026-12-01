@@ -28,6 +28,14 @@ final class RetryStrategy implements RetryStrategyInterface
         return $this->getRetryStrategy()->getWaitingTime($message);
     }
 
+    /**
+     * Returns the configured jitter kept between 0 and 1, because MultiplierRetryStrategy throws outside that range.
+     */
+    public function getJitter(): float
+    {
+        return max(0.0, min(1.0, (float) $this->parametersHelper->get('messenger_retry_strategy_jitter')));
+    }
+
     private function getRetryStrategy(): RetryStrategyInterface
     {
         if (!isset($this->retryStrategy)) {
@@ -36,6 +44,7 @@ final class RetryStrategy implements RetryStrategyInterface
                 (int) $this->parametersHelper->get('messenger_retry_strategy_delay'),
                 (float) $this->parametersHelper->get('messenger_retry_strategy_multiplier'),
                 (int) $this->parametersHelper->get('messenger_retry_strategy_max_delay'),
+                $this->getJitter(),
             );
         }
 
