@@ -21,6 +21,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper as LeadTokenHelper;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Model\TrackableModel;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use MauticPlugin\MauticFocusBundle\Entity\FocusRepository;
@@ -143,31 +144,27 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         FocusJsScope::DISPLAY,
     ]): string
     {
-        $runtimeEnabled  = in_array(FocusJsScope::RUNTIME, $acceptedScopes, true);
-        $displayEnabled  = in_array(FocusJsScope::DISPLAY, $acceptedScopes, true);
+        // The tracking scope is only asked for on its own, once Mautic tracking is enabled on the page
         $trackingEnabled = in_array(FocusJsScope::TRACKING, $acceptedScopes, true);
-        $trackingOnly    = $trackingEnabled && !$runtimeEnabled && !$displayEnabled;
         $lead            = $trackingEnabled ? $this->contactTracker->getContact() : null;
         $focusArray      = $focus->toArray();
-        $url             = $trackingEnabled ? '' : $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
-        $trackableUrl    = null;
-
-        if ($trackingEnabled && $trackableUrl = $this->generateTrackableUrl($focus, $lead)) {
-            $url = '{focusClickUrl}';
-        }
+        $url             = $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
+        $trackableUrl    = $trackingEnabled ? $this->generateTrackableUrl($focus, $lead) : null;
+        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, (bool) $isPreview, $url);
 
         $javascript = $this->twig->render(
             '@MauticFocus/Builder/generate.js.twig',
             [
-                'focus'    => $focus,
-                'preview'  => $isPreview,
-                'clickUrl' => $url,
-                'acceptedScopes' => $acceptedScopes,
-                'runtimeEnabled'  => $runtimeEnabled,
-                'displayEnabled'  => $displayEnabled,
-                'trackingEnabled' => $trackingEnabled,
-                'trackingOnly'    => $trackingOnly,
+                'focus'            => $focus,
+                'preview'          => $isPreview,
+                'clickUrl'         => $url,
+                'acceptedScopes'   => $acceptedScopes,
+                'runtimeEnabled'   => in_array(FocusJsScope::RUNTIME, $acceptedScopes, true),
+                'displayEnabled'   => in_array(FocusJsScope::DISPLAY, $acceptedScopes, true),
+                'trackingEnabled'  => $trackingEnabled,
+                'trackingOnly'     => $trackingEnabled,
                 'trackingClickUrl' => $trackableUrl,
+                'trackingLinks'    => $trackingEnabled ? $this->getTrackedContentLinks($focus, $content['focus'], $lead) : [],
                 'trackingPixelUrl' => $this->router->generate(
                     'mautic_focus_pixel',
                     ['id' => $focus->getId()],
@@ -181,43 +178,73 @@ class FocusModel extends FormModel implements GlobalSearchInterface
             ]
         );
 
-        if ($trackingOnly) {
-            return (new Minify\JS($javascript))->minify();
-        }
+        $javascript = (new Minify\JS($javascript))->minify();
 
-        $content = $this->getContent($focusArray, $isPreview, $url, $trackingEnabled);
-        $data    = [
-            'js'    => (new Minify\JS($javascript))->minify(),
-            'focus' => InputHelper::minifyHTML($content['focus']),
-            'form'  => InputHelper::minifyHTML($content['form']),
-        ];
-
-        $focusContent = $data['focus'];
         if ($trackingEnabled) {
-            // Replace tokens to ensure clickthroughs, lead tokens etc. are appropriate
-            $tokenEvent = new TokenReplacementEvent($focusContent, $lead, ['focus_id' => $focus->getId()]);
-            if ($trackableUrl) {
-                $tokenEvent->addToken($url, $trackableUrl);
-            }
-            $this->dispatcher->dispatch($tokenEvent, FocusEvents::TOKEN_REPLACEMENT);
-            $focusContent = $tokenEvent->getContent();
-        } else {
-            // Shown before consent: no contact, but plugins still get the event to replace their own tokens
-            $tokenEvent = new TokenReplacementEvent($this->replaceContactTokensWithDefaults($focusContent), null, ['focus_id' => $focus->getId()]);
-            $this->dispatcher->dispatch($tokenEvent, FocusEvents::TOKEN_REPLACEMENT);
-            $focusContent = $tokenEvent->getContent();
-            $data['form'] = $this->replaceContactTokensWithDefaults($data['form']);
+            return $javascript;
         }
 
-        $focusContent = str_replace('{focus_form}', $data['form'], $focusContent, $formReplaced);
-        if (!$formReplaced && !empty($data['form'])) {
+        $focusContent = str_replace('{focus_form}', $content['form'], $content['focus'], $formReplaced);
+        if (!$formReplaced && !empty($content['form'])) {
             // Form token missing so just append the form
-            $focusContent .= $data['form'];
+            $focusContent .= $content['form'];
         }
 
         $focusContent = $this->twig->getRuntime(EscaperRuntime::class)->escape($focusContent, 'js');
 
-        return str_replace('{focus_content}', $focusContent, $data['js']);
+        return str_replace('{focus_content}', $focusContent, $javascript);
+    }
+
+    /**
+     * The content as it shows before consent: no contact, but plugins still get the event to replace their own tokens.
+     *
+     * @param mixed[] $focusArray
+     *
+     * @return array{focus: string, form: string}
+     */
+    private function getContentShownWithoutTracking(Focus $focus, array $focusArray, bool $isPreview, string $url): array
+    {
+        $content    = $this->getContent($focusArray, $isPreview, $url, false);
+        $tokenEvent = new TokenReplacementEvent(
+            $this->replaceContactTokensWithDefaults(InputHelper::minifyHTML($content['focus'])),
+            null,
+            ['focus_id' => $focus->getId()]
+        );
+        $this->dispatcher->dispatch($tokenEvent, FocusEvents::TOKEN_REPLACEMENT);
+
+        return [
+            'focus' => $tokenEvent->getContent(),
+            'form'  => $this->replaceContactTokensWithDefaults(InputHelper::minifyHTML($content['form'])),
+        ];
+    }
+
+    /**
+     * The links in the content, which the tracking script swaps for their tracked URL once tracking is enabled.
+     *
+     * @return array<string, string> The URL as it shows in the content => its tracked URL
+     */
+    private function getTrackedContentLinks(Focus $focus, string $content, ?Lead $lead): array
+    {
+        [, $trackables] = $this->trackableModel->parseContentForTrackables($content, [], 'focus', $focus->getId());
+        $links          = [];
+
+        foreach ($trackables as $trackable) {
+            if (!$trackable instanceof Trackable) {
+                continue;
+            }
+
+            $links[$trackable->getRedirect()->getUrl()] = $this->trackableModel->generateTrackableUrl(
+                $trackable,
+                [
+                    'channel' => ['focus', $focus->getId()],
+                    'lead'    => $lead?->getId(),
+                ],
+                false,
+                $focus->getUtmTags()
+            );
+        }
+
+        return $links;
     }
 
     /**

@@ -77,7 +77,17 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $focus->setStyle('modal');
         $focus->setProperties([
             'content' => [
-                'link_url' => 'https://example.com/tracking',
+                'headline'        => '',
+                'link_text'       => 'Link text',
+                'link_url'        => 'https://example.com/tracking',
+                'font'            => 'Arial, Helvetica, sans-serif',
+                'link_new_window' => 1,
+            ],
+            'colors' => [
+                'primary'     => '#4e5d9d',
+                'text'        => '#000000',
+                'button'      => '#fdb933',
+                'button_text' => '#ffffff',
             ],
         ]);
         $this->em->persist($focus);
