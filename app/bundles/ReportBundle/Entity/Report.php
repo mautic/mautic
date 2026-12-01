@@ -350,6 +350,27 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     }
 
     /**
+     * Columns that can be selected as raw values: with GROUP BY, an aggregated column is only selectable when it is grouped.
+     * Columns functionally dependent on the group (e.g. e.subject grouped by e.id) remain selectable.
+     *
+     * @return array<int, string>
+     */
+    public function getSelectableColumns(): array
+    {
+        $groupBy           = $this->groupBy ?: [];
+        $aggregatedColumns = array_column($this->aggregators ?: [], 'column');
+
+        if (!$groupBy || !$aggregatedColumns) {
+            return array_values($this->columns ?: []);
+        }
+
+        return array_values(array_filter(
+            $this->columns ?: [],
+            fn (string $column): bool => in_array($column, $groupBy, true) || !in_array($column, $aggregatedColumns, true)
+        ));
+    }
+
+    /**
      * @param mixed[] $filters
      */
     public function setFilters($filters): static

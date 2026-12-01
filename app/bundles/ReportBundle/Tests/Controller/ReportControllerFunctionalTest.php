@@ -295,6 +295,60 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expected, $result);
     }
 
+    public function testReportViewHidesSelectedColumnThatIsAggregatedButNotGrouped(): void
+    {
+        /** @var LeadModel $contactModel */
+        $contactModel = self::getContainer()->get(LeadModel::class);
+
+        $payload = [
+            ['email' => 'test1@example.com', 'company' => 'Example', 'points' => 10],
+            ['email' => 'test2@example.com', 'company' => 'Example', 'points' => 5],
+            ['email' => 'test3@example.com', 'company' => 'Test', 'points' => 7],
+        ];
+
+        foreach ($payload as $item) {
+            $contact = new Lead();
+            $contact->setEmail($item['email']);
+            $contact->setCompany($item['company']);
+            $contact->setPoints($item['points']);
+
+            $contactModel->saveEntity($contact);
+        }
+
+        $report = new Report();
+        $report->setName('Company points with aggregated selected column');
+        $report->setSource('leads');
+        $report->setColumns(['l.company', 'l.points']);
+        $report->setGroupBy(['l.company']);
+        $report->setTableOrder([
+            [
+                'column'    => 'l.company',
+                'direction' => 'ASC',
+            ],
+        ]);
+        $report->setAggregators([
+            [
+                'column'    => 'l.points',
+                'function'  => 'SUM',
+            ],
+        ]);
+        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        // [ID, Company name, SUM Points]
+        $expected = [
+            ['1', 'Example', '15'],
+            ['2', 'Test', '7'],
+            ['Totals', '&nbsp;', '22'],
+        ];
+
+        $crawler = $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $headers = $crawler->filter('#reportTable thead th')->each(fn (Crawler $th): string => trim($th->text()));
+        $this->assertSame(['', 'Primary company', 'SUM Points'], $headers);
+        $this->assertSame($expected, $this->parseReportTable($this->client->getResponse()->getContent()));
+    }
+
     public function testContactReportNotLikeExpression(): void
     {
         /** @var LeadModel $contactModel */
