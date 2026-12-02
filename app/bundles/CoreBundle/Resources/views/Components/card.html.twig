@@ -21,7 +21,7 @@
 {% set common_image_content %}
     {% if image.src is defined and image.src is not empty %}
         <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% endif %}">
-            <img class="image__img" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
+            <img class="image__img{% if image.fit|default('cover') == 'contain' %} object-fit-contain p-32{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
         </div>
     {% endif %}
 {% endset %}
@@ -41,7 +41,7 @@
 {% endset %}
 
 {% set common_copy_content %}
-    {% if copy is defined %}
+    {% if copy|default('') is not empty %}
         <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
     {% endif %}
 {% endset %}

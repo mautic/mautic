@@ -39,13 +39,14 @@
         <div class="panel-body">
             <div class="box-layout">
                 <div class="row">
-                    <div class="col-xs-3 align-middle">
+                    <div class="col-12 col-sm-6 col-xl-3">
                         <select id="integrationFilter" onchange="Mautic.filterIntegrations(true);"
                                 class="form-control"
+                                aria-label="{{ 'mautic.integration.filter.label'|trans }}"
                                 data-placeholder="{{ 'mautic.integration.filter.all'|trans }}">
                             <option value=""></option>
                             {% for plugin in plugins %}
-                              <option {% if filterValue is same as(plugin.id) %}selected{% endif %} value="{{ plugin.id|e }}">
+                              <option {% if filterValue == plugin.id %}selected{% endif %} value="{{ plugin.id|e('html_attr') }}">
                                   {{- plugin.name -}}
                               </option>
                             {% endfor %}
@@ -58,30 +59,33 @@
   {% endif %}
 
   {% if items|length > 0 %}
-      <div class="pa-16">
-          <div class="row shuffle-integrations native-integrations">
-              {% for item in items %}
-                  {% if item.plugin in plugins|keys %}
-                      {% set pluginTitle = plugins[item.plugin].name ~ ' - ' ~ item.display %}
-                  {% else %}
-                      {% set pluginTitle = item.name ~ ' - ' ~ item.display %}
-                  {% endif %}
-                  <div class="shuffle shuffle-item grid ma-12 float-start text-center integration plugin{{ item.plugin }} integration-{{ item.name }} {% if not item.enabled %}integration-disabled{% endif %}">
-                      <div class="panel overflow-hidden pa-12">
-                          <a href="{{ path((item.isBundle ? 'mautic_plugin_info' : 'mautic_plugin_config'), {'name': item.name}) }}"
-                             {% if item.isBundle %}data-footer="false"{% endif %}
-                             data-prevent-dismiss="true"
-                             data-toggle="ajaxmodal"
-                             data-target="#IntegrationEditModal"
-                             data-header="{{ item.display }}">
-                              <p><img style="height: 78px;" class="img img-fluid" src="{{ getAssetUrl(item.icon) }}" /></p>
-                              <h5 class="mt-24">
-                                  <span class="ellipsis" data-bs-toggle="tooltip" title="{{ pluginTitle }}">{{ item.display }}</span>
-                              </h5>
-                          </a>
-                      </div>
-                  </div>
-              {% endfor %}
+      <div class="p-16" id="integrationCards">
+          {% set cards = [] %}
+          {% for item in items %}
+              {% set tags = item.isBundle ? [] : [
+                  {label: 'mautic.integration.status.enabled', color: 'green', attributes: {'data-integration-status': 'enabled', class: item.enabled ? [] : ['d-none'], id: 'integration-enabled-' ~ item.name}},
+                  {label: 'mautic.integration.status.disabled', color: 'gray', attributes: {'data-integration-status': 'disabled', class: item.enabled ? ['d-none'] : [], id: 'integration-disabled-' ~ item.name}}
+              ] %}
+              {% set attributes = {
+                  'data-plugin-id': item.plugin,
+                  'data-integration-name': item.name,
+                  'data-prevent-dismiss': 'true',
+                  'data-toggle': 'ajaxmodal',
+                  'data-target': '#IntegrationEditModal',
+                  'data-header': item.display,
+              } %}
+              {% set cards = cards|merge([{
+                  heading: item.display,
+                  copy: item.description|default(null),
+                  image: {src: getAssetUrl(item.icon), alt: '', fit: 'contain'},
+                  href: path(item.isBundle ? 'mautic_plugin_info' : 'mautic_plugin_config', {name: item.name}),
+                  tags: tags,
+                  attributes: item.isBundle ? attributes|merge({'data-footer': 'false'}) : attributes,
+              }]) %}
+          {% endfor %}
+          {% include '@MauticCore/Components/card-group.html.twig' with {type: 'default', gridMode: 'narrow', cardsPerRow: 4, cards: cards} only %}
+          <div data-integration-filter-empty class="d-none" role="status">
+              {% include '@MauticCore/Helper/noresults.html.twig' with {message: 'mautic.integration.filter.empty'} only %}
           </div>
       </div>
       {{ include('@MauticCore/Helper/modal.html.twig', {

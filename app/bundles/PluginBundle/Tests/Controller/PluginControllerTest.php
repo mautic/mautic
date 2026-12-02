@@ -9,6 +9,17 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class PluginControllerTest extends MauticMysqlTestCase
 {
+    public function testManagePluginsRendersCardsWithModalActions(): void
+    {
+        $this->testSymfonyCommand('mautic:plugins:install');
+        $this->client->request(Request::METHOD_GET, '/s/plugins');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#integrationCards .card-group a[data-integration-name="Twilio"] h3', 'Twilio');
+        self::assertSelectorExists('#integrationCards .card-group a[data-integration-name="Twilio"][data-toggle="ajaxmodal"] [data-integration-status="disabled"]:not(.d-none)');
+        self::assertSelectorExists('#integrationCards .card-group a[data-integration-name="MauticFocusBundle"][data-footer="false"]');
+    }
+
     public function testConfigurePluginSuccessValidation(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
