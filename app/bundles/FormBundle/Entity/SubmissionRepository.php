@@ -212,6 +212,104 @@ final class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * Results of $args['form'] matching the filter, orderBy and start/limit args, one plain row per submission.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array<int, array{id: int|string, leadId: int|string|null, dateSubmitted: string, ipAddress: string|null, referer: string|null, values: array<string, mixed>}>
+     */
+    public function getExportRows(array $args): array
+    {
+        /** @var Form $form */
+        $form         = $args['form'];
+        $fieldAliases = $this->getExportFieldAliases($form, $args['viewOnlyFields'] ?? []);
+        $platform     = $this->getEntityManager()->getConnection()->getDatabasePlatform();
+
+        $qb = $this->createExportQuery($form, $args);
+        $this->buildOrderByClause($qb, $args);
+        $this->buildLimiterClauses($qb, $args);
+
+        $columns = array_map(fn (string $alias): string => 'r.'.$platform->quoteSingleIdentifier($alias), $fieldAliases);
+        $qb->select(implode(', ', ['r.submission_id', 's.date_submitted as dateSubmitted', 's.lead_id as leadId', 's.referer', 'i.ip_address as ipAddress', ...$columns]));
+
+        $rows = [];
+        foreach ($qb->executeQuery()->iterateAssociative() as $row) {
+            $values = [];
+            foreach ($fieldAliases as $alias) {
+                $values[$alias] = $row[$alias] ?? null;
+            }
+
+            $rows[$row['submission_id']] = [
+                'id'            => $row['submission_id'],
+                'leadId'        => $row['leadId'],
+                'dateSubmitted' => $row['dateSubmitted'],
+                'ipAddress'     => $row['ipAddress'],
+                'referer'       => $row['referer'],
+                'values'        => $values,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Number of results of $args['form'] matching the filter args.
+     *
+     * @param array<string, mixed> $args
+     */
+    public function getExportCount(array $args): int
+    {
+        /** @var Form $form */
+        $form = $args['form'];
+
+        return (int) $this->createExportQuery($form, $args)
+            ->select('COUNT(r.submission_id)')
+            ->executeQuery()
+            ->fetchOne();
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     */
+    private function createExportQuery(Form $form, array $args): DbalQueryBuilder
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $qb->from($this->getResultsTableName($form->getId(), $form->getAlias()), 'r')
+            ->innerJoin('r', MAUTIC_TABLE_PREFIX.'form_submissions', 's', 'r.submission_id = s.id')
+            ->leftJoin('s', MAUTIC_TABLE_PREFIX.'ip_addresses', 'i', 's.ip_id = i.id')
+            ->where($qb->expr()->eq('r.form_id', ':exportFormId'))
+            ->setParameter('exportFormId', $form->getId());
+
+        $this->buildWhereClause($qb, $args);
+
+        return $qb;
+    }
+
+    /**
+     * Aliases of the fields whose values are saved, in form order.
+     *
+     * @param string[] $viewOnlyFields
+     *
+     * @return string[]
+     */
+    private function getExportFieldAliases(Form $form, array $viewOnlyFields): array
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+
+        return $qb->select('f.alias')
+            ->from(MAUTIC_TABLE_PREFIX.'form_fields', 'f')
+            ->where($qb->expr()->eq('f.form_id', ':formId'))
+            ->andWhere($qb->expr()->notIn('f.type', ':types'))
+            ->andWhere($qb->expr()->eq('f.save_result', ':saveResult'))
+            ->orderBy('f.field_order, f.id', 'ASC')
+            ->setParameter('formId', $form->getId())
+            ->setParameter('types', $viewOnlyFields ?: ['button', 'freetext', 'freehtml', 'pagebreak', 'captcha'], ArrayParameterType::STRING)
+            ->setParameter('saveResult', true)
+            ->executeQuery()
+            ->fetchFirstColumn();
+    }
+
+    /**
      * Get all submissions that derive from a landing page.
      *
      * @param array<mixed> $args
