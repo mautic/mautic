@@ -1,24 +1,19 @@
+{% form_theme form '@MauticDashboard/Widget/fluid_form_theme.html.twig' %}
 {{ form_start(form) }}
     <div class="row form-group">
         <div class="col-xs-6">
-            {{ form_label(form.name) }}
-            {{ form_widget(form.name) }}
-            <div class="has-error">{{ form_errors(form.name) }}</div>
+            {{ form_row(form.name) }}
         </div>
         <div class="col-xs-6">
-            {{ form_label(form.type) }}
-            {{ form_widget(form.type) }}
-            <div class="has-error">{{ form_errors(form.type) }}</div>
+            {{ form_row(form.type) }}
         </div>
     </div>
     <div class="row form-group">
         <div class="col-xs-6">
-            {{ form_label(form.width) }}
-            {{ form_widget(form.width) }}
+            {{ form_row(form.width) }}
         </div>
         <div class="col-xs-6">
-            {{ form_label(form.height) }}
-            {{ form_widget(form.height) }}
+            {{ form_row(form.height) }}
         </div>
     </div>
     {{ form_row(form.buttons) }}
