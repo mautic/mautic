@@ -43,6 +43,7 @@ final class SortableLocaleValueListType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
+        $view->vars['isLocaleRow']   = true;
         $view->vars['preaddonAttr']  = $options['attr']['preaddon_attr'] ?? [];
         $view->vars['postaddonAttr'] = $options['attr']['postaddon_attr'] ?? [];
         $view->vars['preaddon']      = $options['attr']['preaddon'] ?? [];
