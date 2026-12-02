@@ -388,6 +388,34 @@ final class ImportModelTest extends StandardImportTestHelper
         $import->end();
     }
 
+    public function testBrowserImportProcessesOneBatchPerCall(): void
+    {
+        $model = $this->initImportModel();
+
+        $import = new Import();
+        $import->setFilePath(self::$largeCsvPath)
+            ->setLineCount(511)
+            ->setHeaders(self::$initialList[0])
+            ->setParserConfig(
+                [
+                    'batchlimit' => 10,
+                    'delimiter'  => ',',
+                    'enclosure'  => '"',
+                    'escape'     => '/',
+                ]
+            )
+            ->setStatus(Import::MANUAL);
+
+        $progress = new Progress();
+
+        $model->process($import, $progress);
+        $this->assertSame(11, $import->getLastLineImported());
+
+        $model->process($import, $progress);
+        $this->assertSame(21, $import->getLastLineImported());
+        $this->assertSame(Import::MANUAL, $import->getStatus());
+    }
+
     public function testItLogsDBErrorIfTheEntityManagerIsClosed(): void
     {
         $this->generateSmallCSV();
