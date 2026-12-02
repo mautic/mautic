@@ -1763,13 +1763,13 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     private function containsSegmentOrSourceCommand(mixed $filters): bool
     {
         if ($filters instanceof \stdClass) {
-            if (isset($filters->command)) {
-                return in_array($filters->command, [
-                    $this->translator->trans(self::LIST_SEARCH_COMMAND),
-                    $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'),
-                    $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
-                    $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
-                ], true);
+            if (isset($filters->command) && in_array($filters->command, [
+                $this->translator->trans(self::LIST_SEARCH_COMMAND),
+                $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
+            ], true)) {
+                return true;
             }
 
             $filters = get_object_vars($filters);
