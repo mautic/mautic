@@ -125,7 +125,7 @@ rounded:
 
 ### card
 
-Use for a single item with image, title and call to action.
+Use for a single item with image, title and call to action. The default card supports optional metadata (`customContent`), footer text (`footerCopy`) and an action label (`ctaCopy`). Provide display-only metadata as a Twig capture or plain text; keep separate links or buttons outside the clickable card. Set `showCtaIcon: false` to hide the decorative action icon.
 
 ```yaml
 card:

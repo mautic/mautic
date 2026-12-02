@@ -19,9 +19,9 @@
 {% set ctaType = ctaType|default('local') %}
 
 {% set common_image_content %}
-    {% if image is defined %}
-        <div class="card__image-wrapper d-flex">
-            <img class="image__img {% if type == 'static' or type == 'default' %}as-4-3{% endif %}" src="{{ asset(image.src) }}" alt="{{ image.alt|trans }}">
+    {% if image.src is defined and image.src is not empty %}
+        <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% endif %}">
+            <img class="image__img" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
         </div>
     {% endif %}
 {% endset %}
@@ -35,7 +35,7 @@
 {% set common_heading_content %}
     {% if heading is defined %}
         <div class="card__heading-wrapper">
-            <h3 class="card-heading {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type == 'feature--large' %}mb-32{% elseif type != 'pictogram' and type != 'link' %}mb-64{% endif %}">{{ heading|trans }}</h3>
+            <h3 class="card-heading text-break {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type in ['default', 'feature--large'] %}mb-32{% elseif type not in ['pictogram', 'link'] %}mb-64{% endif %}">{{ heading|trans }}</h3>
         </div>
     {% endif %}
 {% endset %}
@@ -48,7 +48,7 @@
 
 {% set common_tags_content %}
     {% if tags is defined %}
-        <div class="mt-16">
+        <div class="{% if type == 'default' %}d-flex flex-wrap gap-4{% else %}mt-16{% endif %}">
             {% include '@MauticCore/Helper/_tag.html.twig' with {'tags': tags} %}
         </div>
     {% endif %}
@@ -147,14 +147,37 @@
 
     {# === DEFAULT TYPE === #}
     {% elseif type == 'default' %}
+        {% set hasAction = href|default('') is not empty or onclick|default('') is not empty or attributes['data-bs-toggle'] is defined %}
+        {% set showFooterIcon = (showCtaIcon ?? true) and hasAction and disabled is not defined and ctaIcons[ctaType] is defined %}
+        {% set hasFooter = ctaCopy|default('') is not empty or footerCopy|default('') is not empty or showFooterIcon %}
         {% set cardContent %}
             {{ common_image_content }}
-            <div class="card__wrapper {{ aspectRatio }}">
+            <div class="card__wrapper" aspect-ratio="{{ aspectRatio|e('html_attr') }}">
                 <div class="card__content">
                     {{ common_eyebrow_content }}
                     {{ common_heading_content }}
                     {{ common_copy_content }}
-                    {{ common_tags_content }}
+                    {% if customContent|default('') is not empty %}
+                        <div class="card__metadata">{{ customContent }}</div>
+                    {% endif %}
+                    {% if tags|default([]) is not empty or hasFooter %}
+                        <div class="card__bottom d-flex flex-wrap align-items-center gap-8 mt-auto pt-12">
+                            {{ common_tags_content }}
+                            {% if hasFooter %}
+                                <div class="card__footer d-flex flex-grow-1 flex-wrap align-items-center gap-8">
+                                    {% if ctaCopy|default('') is not empty %}
+                                        <span class="text-interactive">{{ ctaCopy|trans }}</span>
+                                    {% endif %}
+                                    {% if footerCopy|default('') is not empty %}
+                                        <span class="text-secondary">{{ footerCopy|trans }}</span>
+                                    {% endif %}
+                                    {% if showFooterIcon %}
+                                        <i class="{{ ctaIcons[ctaType] }} text-interactive fs-20 ms-auto" aria-hidden="true"></i>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 </div>
             </div>
         {% endset %}
@@ -162,7 +185,8 @@
             type: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
-            href: href,
+            href: href|default(null),
+            attributes: attributes|default({}),
         } %}
 
     {# === FEATURE TYPE === #}
