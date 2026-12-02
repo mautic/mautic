@@ -1,7 +1,7 @@
 let estimator;
 const dictionary = ['mautic', 'user', 'lead', 'bundle', 'campaign', 'company'];
 
-function render(meter, score, hasValue) {
+function render(meter, score) {
     const previous = Number(meter.dataset.score);
     const direction = score > previous ? 1 : -1;
     if (score !== previous) {
@@ -16,19 +16,29 @@ function render(meter, score, hasValue) {
     }
 
     const text = meter.querySelector('[data-password-strength-text]');
-    const label = hasValue ? JSON.parse(meter.dataset.labels)[score] : '';
+    const label = JSON.parse(meter.dataset.labels)[score];
+    text.dataset.level = score;
     if (text.textContent === label) {
         return;
     }
 
+    const outgoing = text.cloneNode(true);
+    outgoing.dataset.level = previous;
+    outgoing.removeAttribute('data-password-strength-text');
     text.textContent = label;
-    text.style.setProperty('--password-strength-shift', `${direction * 8}px`);
-    text.classList.remove('is-entering');
-    void text.offsetWidth;
-    text.classList.add('is-entering');
+
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.getAttribute('reduce-motion') !== 'true') {
+        text.parentElement.querySelector('[data-exiting]')?.remove();
+        text.getAnimations().forEach((animation) => animation.cancel());
+        outgoing.dataset.exiting = '';
+        text.before(outgoing);
+        const options = {duration: 280, easing: 'cubic-bezier(0.2, 0.75, 0.3, 1)'};
+        outgoing.animate([{opacity: 1}, {opacity: 0, transform: `translateY(${-direction * 8}px)`}], options).onfinish = () => outgoing.remove();
+        text.animate([{opacity: 0, transform: `translateY(${direction * 8}px)`}, {opacity: 1}], options);
+    }
 
     const status = meter.querySelector('[data-password-strength-status]');
-    status.textContent = label ? status.dataset.template.replace('__strength__', () => label) : '';
+    status.textContent = status.dataset.template.replace('__strength__', () => label);
 }
 
 async function update(event) {
@@ -43,7 +53,7 @@ async function update(event) {
     }
 
     if (!input.value) {
-        render(meter, 0, false);
+        render(meter, 0);
         return;
     }
 
@@ -51,11 +61,11 @@ async function update(event) {
         estimator ??= import('zxcvbn');
         const {default: estimate} = await estimator;
         if (input.isConnected && input.value) {
-            render(meter, estimate(input.value.slice(0, 100), dictionary).score, true);
+            render(meter, estimate(input.value.slice(0, 100), dictionary).score);
         }
     } catch {
         estimator = undefined;
-        render(meter, 0, false);
+        render(meter, 0);
     }
 }
 
