@@ -21,20 +21,6 @@
 {% set invalid = invalid|default(false) %}
 {% if invalid and invalidText %}{% set describedby = describedby|merge([id ~ '-invalid']) %}{% endif %}
 {% if helpText and not invalid %}{% set describedby = describedby|merge([id ~ '-help']) %}{% endif %}
-{% set validation = validation|default({}) %}
-{% set validation_label = validation.label|default(labelText ? labelText|trans : name) %}
-{% set validation_rules = validation.rules|default([]) %}
-{% set validation_messages = {
-    valueMissing: 'mautic.marketplace.forms.validation.value_missing'|trans,
-    typeMismatch: 'mautic.marketplace.forms.validation.type_mismatch'|trans,
-    patternMismatch: 'mautic.marketplace.forms.validation.pattern_mismatch'|trans,
-    tooShort: 'mautic.marketplace.forms.validation.too_short'|trans,
-    tooLong: 'mautic.marketplace.forms.validation.too_long'|trans,
-    rangeUnderflow: 'mautic.marketplace.forms.validation.range_underflow'|trans,
-    rangeOverflow: 'mautic.marketplace.forms.validation.range_overflow'|trans,
-    stepMismatch: 'mautic.marketplace.forms.validation.step_mismatch'|trans,
-    badInput: 'mautic.marketplace.forms.validation.bad_input'|trans,
-}|merge(validation.messages|default({})) %}
 {% set select_class = variant == 'fluid' ? 'form-select not-chosen' : 'form-select' %}
 {% set common_label_html %}
     {% if labelText %}
@@ -58,8 +44,6 @@
 {% if help_id %}
     {% set describedby = describedby|merge([help_id]) %}
 {% endif %}
-
-{% set describedby_default = describedby|join(' ') %}
 
 {% if wrapperClass is defined and wrapperClass is not empty and variant != 'fluid' %}
 <div class="{{ wrapperClass }}">
