@@ -301,6 +301,16 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($ownerIdentifier, $lead->getOwner()->getUsername());
     }
 
+    public function testImportCommandSkipsABrowserImportBetweenBatches(): void
+    {
+        $this->startBrowserImportInBatchesOfTwo();
+        $this->requestNextImportBatch();
+
+        $this->testSymfonyCommand('mautic:import');
+
+        $this->assertImportInsertedCountAndStatus(2, Import::MANUAL);
+    }
+
     public function testImportWithInvalidOwnerUsernameViaCli(): void
     {
         $invalidOwner = 'invalid_owner';
