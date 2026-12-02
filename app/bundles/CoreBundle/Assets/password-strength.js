@@ -2,7 +2,7 @@ const rules = [
     (value) => [...value].length >= 8,
     (value) => /\p{Lu}/u.test(value),
     (value) => /[0-9]/.test(value),
-    (value) => /[^\p{L}\p{N}\p{M}]/u.test(value),
+    (value) => /[^\p{L}\p{N}\p{M}\s]/u.test(value),
 ];
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fillAnimations = new WeakMap();
