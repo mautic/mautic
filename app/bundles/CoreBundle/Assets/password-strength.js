@@ -94,7 +94,12 @@ function update(event) {
 
     const meter = document.getElementById(`${input.id}-strength`);
     if (meter) {
-        render(meter, rules.filter((rule) => rule(input.value)).length);
+        const satisfied = rules.map((rule) => rule(input.value));
+        meter.querySelectorAll('[data-password-criterion]').forEach((criterion, index) => {
+            criterion.classList.toggle('is-satisfied', satisfied[index]);
+            criterion.querySelector('.visually-hidden').hidden = !satisfied[index];
+        });
+        render(meter, satisfied.filter(Boolean).length);
     }
 }
 
