@@ -192,7 +192,7 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
 
         // Progressive profiling disables the HTML cache, so the form is rendered for the tracked contact.
         $this->connection->update(MAUTIC_TABLE_PREFIX.'forms', ['progressive_profiling_limit' => 10], ['id' => $formId]);
-        static::getContainer()->get(FormModel::class)->createTableSchema($this->em->getRepository(Form::class)->find($formId), true);
+        self::getContainer()->get(FormModel::class)->createTableSchema($this->em->getRepository(Form::class)->find($formId), true);
         $this->em->clear();
 
         $this->logoutUser();
