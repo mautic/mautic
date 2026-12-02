@@ -1,6 +1,6 @@
 {% set name = name|default('select') %}
 {% set id = id|default(name|replace({'[': '-', ']': '', ' ': '-', '.': '-'})) %}
-{% set label = label|default(null) %}
+{% set labelText = labelText|default(null) %}
 {% set labelPosition = labelPosition|default('top') %}
 {% set options = options|default([]) %}
 {% set value = value|default(null) %}
@@ -22,7 +22,7 @@
 {% if invalid and invalidText %}{% set describedby = describedby|merge([id ~ '-invalid']) %}{% endif %}
 {% if helpText and not invalid %}{% set describedby = describedby|merge([id ~ '-help']) %}{% endif %}
 {% set validation = validation|default({}) %}
-{% set validation_label = validation.label|default(label ? label|trans : name) %}
+{% set validation_label = validation.label|default(labelText ? labelText|trans : name) %}
 {% set validation_rules = validation.rules|default([]) %}
 {% set validation_messages = {
     valueMissing: 'mautic.marketplace.forms.validation.value_missing'|trans,
@@ -35,14 +35,14 @@
     stepMismatch: 'mautic.marketplace.forms.validation.step_mismatch'|trans,
     badInput: 'mautic.marketplace.forms.validation.bad_input'|trans,
 }|merge(validation.messages|default({})) %}
-{% set select_class = 'form-select' %}
+{% set select_class = variant == 'fluid' ? 'form-select not-chosen' : 'form-select' %}
 {% set common_label_html %}
-    {% if label %}
+    {% if labelText %}
     <label for="{{ id }}" class="form-label">
         {% if icon %}
         <i class="{{ icon }} me-4" aria-hidden="true"></i>
     {% endif %}
-        {{ required ? 'mautic.marketplace.forms.field.required'|trans({'%fieldLabel%': label|trans}) : label|trans }}
+        {{ labelText|trans }}
     </label>
     {% endif %}
 {% endset %}
@@ -67,9 +67,11 @@
 
 {% if variant == 'fluid' %}
 <div class="form-fluid{{ wrapperClass ? ' ' ~ wrapperClass : '' }}">
+    {% if labelText %}
     <div class="form-fluid__label text-helper">
-        <label for="{{ id }}" class="form-label type-label-01 mb-0">{{ required ? 'mautic.marketplace.forms.field.required'|trans({'%fieldLabel%': label|trans}) : label|trans }}</label>
+        <label for="{{ id }}" class="form-label type-label-01 mb-0">{{ labelText|trans }}</label>
     </div>
+    {% endif %}
 {% else %}
     {% if labelPosition == 'top' %}
         {{ common_label_html }}
