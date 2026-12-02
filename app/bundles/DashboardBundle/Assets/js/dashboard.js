@@ -266,8 +266,8 @@ Mautic.saveWidgetSorting = function () {
 Mautic.updateWidgetForm = function (element) {
     Mautic.activateLabelLoadingIndicator('widget_type');
     var formWrapper = mQuery(element).closest('form');
-    var WidgetFormValues = formWrapper.serializeArray();
-    Mautic.ajaxActionRequest('dashboard:updateWidgetForm', WidgetFormValues, function(response) {
+    const widgetFormValues = formWrapper.serializeArray().filter(({name}) => !name.startsWith('widget[params]'));
+    Mautic.ajaxActionRequest('dashboard:updateWidgetForm', widgetFormValues, function(response) {
         if (response.formHtml) {
             var formHtml = mQuery(response.formHtml);
             formHtml.find('#widget_buttons').addClass('hide hidden');
