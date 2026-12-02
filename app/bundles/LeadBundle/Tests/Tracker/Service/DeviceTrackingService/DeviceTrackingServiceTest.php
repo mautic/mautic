@@ -393,7 +393,33 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $this->getDeviceTrackingService()->getTrackedDevice();
     }
 
-    private function getDeviceTrackingService(): DeviceTrackingService
+    public function testADeviceTrackedEarlierInTheRequestIsReplacedForAContactWhoTurnedTrackingOff(): void
+    {
+        $contactWhoTurnedTrackingOff = $this->createStub(Lead::class);
+        $contactWhoTurnedTrackingOff->method('getId')->willReturn(5);
+
+        $earlierDevice = new LeadDevice();
+        $earlierDevice->setLead(new Lead());
+
+        $device = new LeadDevice();
+        $device->setLead($contactWhoTurnedTrackingOff);
+
+        $this->security->method('isAnonymous')->willReturn(true);
+        $this->requestStackMock->method('getCurrentRequest')->willReturn(new Request());
+        $this->randomHelperMock->method('generate')->willReturn('1234567890abcdefghij123');
+
+        $service = $this->getDeviceTrackingService($contactWhoTurnedTrackingOff);
+        $service->trackCurrentDevice($earlierDevice, true);
+        $this->assertSame($earlierDevice, $service->getTrackedDevice());
+
+        $service->trackCurrentDevice($device, true);
+
+        $this->assertSame($device, $service->getTrackedDevice(), 'the earlier device is not taken for this contact');
+        $this->assertNull($device->getTrackingId());
+        $this->assertSame('1234567890abcdefghij123', $earlierDevice->getTrackingId(), 'the earlier device keeps its own tracking ID');
+    }
+
+    private function getDeviceTrackingService(?Lead $contactWhoTurnedTrackingOff = null): DeviceTrackingService
     {
         return new DeviceTrackingService(
             $this->cookieHelperMock,
@@ -402,7 +428,7 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
             $this->randomHelperMock,
             $this->requestStackMock,
             $this->security,
-            $this->createTrackingPreferenceHelper()
+            $this->createTrackingPreferenceHelper($contactWhoTurnedTrackingOff)
         );
     }
 }

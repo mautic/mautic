@@ -182,6 +182,11 @@ final class LeadSubscriber implements EventSubscriberInterface
 
     public function onLeadChange(LeadChangeEvent $event): void
     {
+        // A contact without a tracking ID, like one who turned tracking off, doesn't take over the earlier visitor's page hits
+        if (null === $event->getNewTrackingId()) {
+            return;
+        }
+
         $this->pageModel->getHitRepository()->updateLeadByTrackingId(
             $event->getNewLead()->getId(),
             $event->getNewTrackingId(),

@@ -480,7 +480,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
+        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value of its own that links it to nothing else
+        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId() ?? bin2hex(random_bytes(12))));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.

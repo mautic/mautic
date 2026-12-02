@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Controller;
 
+use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Entity\Download;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
+use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
+use Mautic\LeadBundle\LeadEvents;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -80,6 +85,83 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->assertResponseStatusCodeSame(302);
         $this->assertSame([], $this->getTrackingCookiesWritten());
+    }
+
+    public function testEmailLinkStoresNoTrackingIdForAContactWhoTurnedTrackingOff(): void
+    {
+        $contact = $this->createContact(false);
+
+        $this->clickEmailLink($contact);
+
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertSame(1, $this->em->getRepository(Hit::class)->count(['lead' => $contact]), 'the click is still recorded');
+
+        $this->assertNoDeviceHasATrackingId($contact);
+    }
+
+    public function testAssetLinkStoresNoTrackingIdForAContactWhoTurnedTrackingOff(): void
+    {
+        $contact = $this->createContact(false);
+
+        $asset = new Asset();
+        $asset->setTitle('Remote asset');
+        $asset->setAlias('opted-out-asset');
+        $asset->setStorageLocation('remote');
+        $asset->setRemotePath('https://example.com/asset.pdf');
+        $this->em->persist($asset);
+        $this->em->flush();
+
+        $this->client->followRedirects(false);
+        $this->client->request(
+            Request::METHOD_GET,
+            sprintf('/asset/%s?ct=%s', $asset->getSlug(), ClickthroughHelper::encodeArrayForUrl(['lead' => $contact->getId()]))
+        );
+
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertSame([], $this->getTrackingCookiesWritten());
+        $this->assertSame(1, $this->em->getRepository(Download::class)->count(['lead' => $contact]), 'the download is still recorded');
+
+        $this->em->clear();
+        $asset = $this->em->getRepository(Asset::class)->find($asset->getId());
+        $this->assertSame(1, $asset->getDownloadCount());
+        $this->assertSame(0, $asset->getUniqueDownloadCount(), 'without an identifier the download does not count as unique');
+        $this->assertNoDeviceHasATrackingId($contact);
+    }
+
+    public function testAnEarlierVisitorsActivityIsNotMovedToAContactWhoTurnedTrackingOff(): void
+    {
+        $visitor = $this->createContactWithTrackedDevice(true);
+        $contact = new Lead();
+        $this->em->persist($contact);
+
+        $hit = new Hit();
+        $hit->setDateHit(new \DateTime());
+        $hit->setCode(200);
+        $hit->setTrackingId(self::TRACKING_ID);
+        $hit->setLead($visitor);
+        $this->em->persist($hit);
+
+        $download = new Download();
+        $download->setDateDownload(new \DateTime());
+        $download->setCode(200);
+        $download->setTrackingId(self::TRACKING_ID);
+        $download->setLead($visitor);
+        $this->em->persist($download);
+        $this->em->flush();
+
+        // What the contact tracker announces when the browser of the visitor turns out to belong to a contact without a tracking ID
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch(
+            new LeadChangeEvent($visitor, self::TRACKING_ID, $contact, null),
+            LeadEvents::CURRENT_LEAD_CHANGED
+        );
+
+        $this->em->clear();
+        $hit = $this->em->getRepository(Hit::class)->find($hit->getId());
+        $this->assertSame($visitor->getId(), $hit->getLead()->getId(), 'the page hit stays with the visitor');
+        $this->assertSame(self::TRACKING_ID, $hit->getTrackingId());
+        $download = $this->em->getRepository(Download::class)->find($download->getId());
+        $this->assertSame($visitor->getId(), $download->getLead()->getId(), 'the download stays with the visitor');
+        $this->assertSame(self::TRACKING_ID, $download->getTrackingId());
     }
 
     public function testEmailLinkStillWritesTrackingCookiesForAContactWhoAllowsTracking(): void
@@ -154,6 +236,15 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->client->followRedirects(false);
         $this->client->request(Request::METHOD_GET, sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $ct));
+    }
+
+    private function assertNoDeviceHasATrackingId(Lead $contact): void
+    {
+        $devices = $this->em->getRepository(LeadDevice::class)->findBy(['lead' => $contact]);
+        $this->assertNotEmpty($devices);
+        foreach ($devices as $device) {
+            $this->assertNull($device->getTrackingId(), 'the device gets no new tracking ID');
+        }
     }
 
     /**

@@ -81,6 +81,19 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
             $device = $existingDevice;
         }
 
+        // The device of a contact who turned tracking off gets no tracking ID, so nothing is stored or sent that would recognise them again
+        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($device->getLead())) {
+            $device->setTrackingId(null);
+            $this->entityManager->persist($device);
+            $this->entityManager->flush();
+            $this->clearTrackingCookies();
+
+            // Replaces a device tracked earlier in the request, so its tracking ID isn't taken for this contact's
+            $this->trackedDevice = $device;
+
+            return $device;
+        }
+
         if (empty($device->getTrackingId())) {
             // Ensure all devices have a tracking ID (new devices will not and pre 2.13.0 devices may not)
             $device->setTrackingId($this->getUniqueTrackingIdentifier());
@@ -91,13 +104,6 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
 
         // Store the device in case a service uses this within the same session
         $this->trackedDevice = $device;
-
-        // The browser of a contact who turned tracking off gets nothing that would recognise them again
-        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($device->getLead())) {
-            $this->clearTrackingCookies();
-
-            return $device;
-        }
 
         $this->createTrackingCookies($device);
 

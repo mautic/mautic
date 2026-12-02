@@ -9,20 +9,29 @@ use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Persisters\Entity\EntityPersister;
 use Doctrine\ORM\UnitOfWork;
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
- * For unit tests of services that need the final helper: builds one that finds no stored choice, so every contact allows tracking.
+ * For unit tests of services that need the final helper: builds one that finds no stored choice, so every contact allows tracking,
+ * except the one passed as having turned it off.
  */
 trait ContactTrackingPreferenceHelperTrait
 {
-    private function createTrackingPreferenceHelper(): ContactTrackingPreferenceHelper
+    private function createTrackingPreferenceHelper(?Lead $contactWhoTurnedTrackingOff = null): ContactTrackingPreferenceHelper
     {
+        $persister = $this->createStub(EntityPersister::class);
+        $persister->method('load')->willReturnCallback(
+            static fn (array $criteria): ?TrackingPreference => null !== $contactWhoTurnedTrackingOff && $contactWhoTurnedTrackingOff === $criteria['lead']
+                ? new TrackingPreference($contactWhoTurnedTrackingOff, TrackingPreference::PURPOSE_ACTIVITY, false)
+                : null
+        );
+
         $unitOfWork = $this->createStub(UnitOfWork::class);
-        $unitOfWork->method('getEntityPersister')->willReturn($this->createStub(EntityPersister::class));
+        $unitOfWork->method('getEntityPersister')->willReturn($persister);
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('getClassMetadata')->willReturn(new ClassMetadata(TrackingPreference::class));
