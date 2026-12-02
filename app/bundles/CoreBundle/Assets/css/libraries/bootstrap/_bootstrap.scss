@@ -4,104 +4,9 @@ $enable-negative-margins: true;
 $link-decoration: none;
 $enable-caret: false;
 $dropdown-divider-margin-y: 5px;
-$dropdown-font-size: 14px;
+$dropdown-font-size: 1.4rem;
 $btn-active-border-shade-amount: 0%;
 $btn-active-border-tint-amount: 0%;
-$font-size-base: 10px;
-$spacer: 10px;
-$icon-link-gap: 3.75px;
-$paragraph-margin-bottom: 10px;
-$grid-gutter-width: 15px;
-$border-radius: 3.75px;
-$border-radius-sm: 2.5px;
-$border-radius-lg: 5px;
-$border-radius-xl: 10px;
-$border-radius-xxl: 20px;
-$border-radius-pill: 500px;
-$focus-ring-width: 2.5px;
-$font-size-base: 10px;
-$legend-margin-bottom: 5px;
-$legend-font-size: 15px;
-$list-inline-padding: 5px;
-$table-cell-padding-y: 5px;
-$table-cell-padding-x: 5px;
-$table-cell-padding-y-sm: 2.5px;
-$table-cell-padding-x-sm: 2.5px;
-$input-btn-padding-y: 3.75px;
-$input-btn-padding-x: 7.5px;
-$input-btn-padding-y-sm: 2.5px;
-$input-btn-padding-x-sm: 5px;
-$input-btn-padding-y-lg: 5px;
-$input-btn-padding-x-lg: 10px;
-$form-text-margin-top: 2.5px;
-$form-label-margin-bottom: 5px;
-$form-color-width: 30px;
-$form-check-margin-bottom: 1.25px;
-$form-check-inline-margin-end: 10px;
-$form-range-track-height: 5px;
-$form-range-track-border-radius: 10px;
-$form-range-thumb-width: 10px;
-$form-range-thumb-border-radius: 10px;
-$form-floating-padding-y: 10px;
-$form-floating-input-padding-t: 16.25px;
-$form-floating-input-padding-b: 6.25px;
-$form-floating-label-transform: scale(.85) translateY(-5px) translateX(1.5px);
-$nav-link-padding-y: 5px;
-$nav-link-padding-x: 10px;
-$nav-underline-gap: 10px;
-$nav-underline-border-width: 1.25px;
-$navbar-nav-link-padding-x: 5px;
-$navbar-brand-margin-end: 10px;
-$navbar-toggler-padding-y: 2.5px;
-$navbar-toggler-padding-x: 7.5px;
-$dropdown-min-width: 100px;
-$dropdown-padding-y: 5px;
-$dropdown-spacer: 1.25px;
-$pagination-padding-y: 3.75px;
-$pagination-padding-x: 7.5px;
-$pagination-padding-y-sm: 2.5px;
-$pagination-padding-x-sm: 5px;
-$pagination-padding-y-lg: 7.5px;
-$pagination-padding-x-lg: 15px;
-$accordion-padding-y: 10px;
-$accordion-padding-x: 12.5px;
-$accordion-icon-width: 12.5px;
-$tooltip-arrow-width: 8px;
-$tooltip-arrow-height: 4px;
-$popover-header-padding-y: 5px;
-$popover-arrow-width: 10px;
-$popover-arrow-height: 5px;
-$toast-padding-x: 7.5px;
-$toast-padding-y: 5px;
-$toast-font-size: 8.75px;
-$modal-footer-margin-between: 5px;
-$modal-dialog-margin: 5px;
-$modal-dialog-margin-y-sm-up: 17.5px;
-$alert-margin-bottom: 10px;
-$progress-height: 10px;
-$thumbnail-padding: 2.5px;
-$breadcrumb-item-padding-x: 5px;
-$breadcrumb-margin-bottom: 10px;
-$carousel-caption-padding-y: 12.5px;
-$carousel-caption-spacer: 12.5px;
-$carousel-control-icon-width: 20px;
-$spinner-width: 20px;
-$spinner-width-sm: 10px;
-$kbd-padding-y: 1.875px;
-$kbd-padding-x: 3.75px;
-$box-shadow: 0 5px 10px rgba(0, 0, 0, .15);
-$box-shadow-sm: 0 1.25px 2.5px rgba(0, 0, 0, .075);
-$box-shadow-lg: 0 10px 30px rgba(0, 0, 0, .175);
-$form-range-thumb-box-shadow: 0 1px 2.5px rgba(0, 0, 0, .1);
-$form-floating-height: calc(35px + calc(1px * 2));
-$display-font-sizes: (
-  1: 50px,
-  2: 45px,
-  3: 40px,
-  4: 35px,
-  5: 30px,
-  6: 25px
-);
 $spacers: (
   0: 0px,
   1: 1px,
@@ -123,11 +28,11 @@ $spacers: (
 );
 $gutters: (
   0: 0,
-  1: 2.5px,
-  2: 5px,
-  3: 10px,
-  4: 15px,
-  5: 30px,
+  1: 0.25rem,
+  2: 0.5rem,
+  3: 1rem,
+  4: 1.5rem,
+  5: 3rem,
 );
 
 @import "mixins/banner";

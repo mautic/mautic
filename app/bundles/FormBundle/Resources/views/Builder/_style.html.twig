@@ -23,12 +23,12 @@
         flex-direction: row-reverse;
         justify-content: flex-end;
         border: 1px solid #d1d5db;
-        border-radius: 5px;
-        padding: 5px;
+        border-radius: 0.5rem;
+        padding: 0.5rem;
         background-color: #f9fafb;
     }
     .mauticform-rating .mauticform-rating-radio { display: none; }
-    .mauticform-rating .mauticform-rating-label { font-size: 20px; color: var(--base-color, #d1d5db); cursor: pointer; transition: color 0.2s ease-in-out; margin-inline: 3px; }
+    .mauticform-rating .mauticform-rating-label { font-size: 2rem; color: var(--base-color, #d1d5db); cursor: pointer; transition: color 0.2s ease-in-out; margin-inline: 3px; }
     .mauticform-rating .mauticform-rating-label:hover,
     .mauticform-rating .mauticform-rating-label:hover ~ .mauticform-rating-label,
     .mauticform-rating .mauticform-rating-radio:checked ~ .mauticform-rating-label { color: var(--star-color, #facc15); }
@@ -80,7 +80,7 @@
     */
     .autoComplete_wrapper {position: relative;}
     .autoComplete_wrapper > input::placeholder {transition: all 0.3s ease;}
-    .autoComplete_wrapper > ul {position: absolute;max-height: 226px;overflow-y: scroll;top: 100%;left: 0;right: 0;padding: 0;margin: 5px 0 0 0;border-radius: 4px;background-color: #fff;border: 1px solid rgba(33, 33, 33, 0.1);z-index: 1000;outline: none;}
+    .autoComplete_wrapper > ul {position: absolute;max-height: 226px;overflow-y: scroll;top: 100%;left: 0;right: 0;padding: 0;margin: 0.5rem 0 0 0;border-radius: 4px;background-color: #fff;border: 1px solid rgba(33, 33, 33, 0.1);z-index: 1000;outline: none;}
     .autoComplete_wrapper > ul > li {padding: 10px 20px;list-style: none;text-align: left;font-size: 16px;color: #212121;transition: all 0.1s ease-in-out;border-radius: 3px;background-color: rgba(255, 255, 255, 1);white-space: nowrap;overflow: hidden;text-overflow: ellipsis;transition: all 0.2s ease;}
     .autoComplete_wrapper > ul > li > span {float: right;}
     .autoComplete_wrapper > ul > li::selection {color: rgba(#ffffff, 0);background-color: rgba(#ffffff, 0);}
@@ -89,6 +89,6 @@
     .autoComplete_wrapper > ul > li mark::selection {background-color: rgba(#ffffff, 0);}
     .autoComplete_wrapper > ul > li[aria-selected="true"] {background-color: rgba(123, 123, 123, 0.1);}
     @media only screen and (max-width: 600px) {
-      .autoComplete_wrapper > input {width: 180px;}
+      .autoComplete_wrapper > input {width: 18rem;}
     }
 </style>

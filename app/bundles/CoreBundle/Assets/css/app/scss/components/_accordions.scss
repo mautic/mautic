@@ -75,9 +75,9 @@
 .accordion-arrow {
     outline: 2px solid transparent;
     outline-offset: -2px;
-    flex: 0 0 10px;
+    flex: 0 0 1rem;
     fill: var(--icon-primary,#161616);
-    inline-size: 10px;
+    inline-size: 1rem;
     transform: scaleY(-1);
     transition: var(--transition-all-productive);
 }
