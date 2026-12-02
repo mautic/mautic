@@ -51,6 +51,7 @@ $container->loadFromExtension('framework', [
         'paths' => [
             '%mautic.application_dir%/app/bundles/CoreBundle/Assets'             => '',
             '%kernel.project_dir%/vendor/twbs/bootstrap/dist/js' => 'vendor/bootstrap',
+            '%kernel.project_dir%/assets/vendor/zxcvbn'         => 'vendor/zxcvbn',
         ],
         'public_prefix'       => '/assets/build/',
         'missing_import_mode' => 'strict',

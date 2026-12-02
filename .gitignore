@@ -65,6 +65,7 @@ phpstan.neon.dist
 
 /assets/ckeditor/build/*
 /assets/build/*
+/assets/vendor/
 /var/dart-sass/*
 /var/sass/*
 
