@@ -323,6 +323,30 @@ final class ImportModelTest extends StandardImportTestHelper
         }
     }
 
+    public function testBackgroundImportStoppedAtItsLimitIsDelayed(): void
+    {
+        $model = $this->initImportModel();
+
+        $import = new Import();
+        $import->setFilePath(self::$largeCsvPath)
+            ->setLineCount(511)
+            ->setHeaders(self::$initialList[0])
+            ->setParserConfig(
+                [
+                    'batchlimit' => 10,
+                    'delimiter'  => ',',
+                    'enclosure'  => '"',
+                    'escape'     => '/',
+                ]
+            );
+
+        $import->start();
+        $model->process($import, new Progress(), 100);
+
+        $this->assertSame(101, $import->getLastLineImported());
+        $this->assertSame(Import::DELAYED, $import->getStatus());
+    }
+
     public function testLimit(): void
     {
         $model = $this->initImportModel();
