@@ -158,7 +158,8 @@ final class ConfigType extends AbstractType
                     'option_notblank'  => false,
                     'entry_type'       => SortableLocaleValueListType::class,
                     'key_value_pairs'  => true,
-                    'add_value_button' => 'mautic.email.config.translations.add',
+                    'add_value_button'       => 'mautic.email.config.translations.add',
+                    'add_value_button_class' => 'btn-xs mb-2',
                     'data'             => $translations,
                 ]
             );
