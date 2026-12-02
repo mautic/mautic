@@ -123,6 +123,7 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->em->clear();
         $asset = $this->em->getRepository(Asset::class)->find($asset->getId());
+        $this->assertInstanceOf(Asset::class, $asset);
         $this->assertSame(1, $asset->getDownloadCount());
         $this->assertSame(0, $asset->getUniqueDownloadCount(), 'without an identifier the download does not count as unique');
         $this->assertNoDeviceHasATrackingId($contact);
@@ -157,9 +158,11 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->em->clear();
         $hit = $this->em->getRepository(Hit::class)->find($hit->getId());
+        $this->assertInstanceOf(Hit::class, $hit);
         $this->assertSame($visitor->getId(), $hit->getLead()->getId(), 'the page hit stays with the visitor');
         $this->assertSame(self::TRACKING_ID, $hit->getTrackingId());
         $download = $this->em->getRepository(Download::class)->find($download->getId());
+        $this->assertInstanceOf(Download::class, $download);
         $this->assertSame($visitor->getId(), $download->getLead()->getId(), 'the download stays with the visitor');
         $this->assertSame(self::TRACKING_ID, $download->getTrackingId());
     }
