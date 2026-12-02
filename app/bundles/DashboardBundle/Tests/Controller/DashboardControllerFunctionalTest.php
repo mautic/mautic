@@ -93,11 +93,12 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(1, $data['success']);
         $form = new Crawler($data['formHtml']);
-        $this->assertCount(4, $form->filter('.form-fluid'));
+        $this->assertCount(4, $form->filter('.grid.layer-one > .form-fluid'));
         $this->assertCount(3, $form->filter('.form-fluid select.not-chosen'));
         $segmentField = $form->filter('select[name="widget[params][flag][]"][multiple]');
         $this->assertCount(1, $segmentField);
-        $this->assertCount(1, $form->filter('.grid.layer-one #widget_params'), 'Widget settings should render inside the same grid as the base fields.');
+        $this->assertCount(1, $form->filter('.grid.layer-one #widget_params .form-fluid--multiselect select[multiple]'));
+        $this->assertCount(1, $form->filter('.form-fluid--multiselect .form-fluid__label label[for="widget_params_flag"]'));
         $this->assertEqualsCanonicalizing($selectedSegments, $segmentField->filter('option[selected]')->each(
             static fn (Crawler $option): ?string => $option->attr('value')
         ));

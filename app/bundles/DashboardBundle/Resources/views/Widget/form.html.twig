@@ -1,12 +1,21 @@
 {{ form_start(form) }}
-    <div class="grid grid-cols-2 gap-0 layer-one mx-n16 mt-n16 {{ form.params is defined ? 'mb-16' : 'mb-n16' }}">
+    {% set paramsField = form.params is defined and form.params|length == 1 ? form.params|first : null %}
+    {% set hasFluidParams = paramsField and paramsField.vars.multiple|default(false) and not paramsField.vars.expanded %}
+    <div class="grid grid-cols-2 gap-0 layer-one mx-n16 mt-n16{{ form.params is not defined or hasFluidParams ? ' mb-n16' : '' }}">
         {% for field in [form.name, form.type, form.width, form.height] %}
             {% form_theme field '@MauticDashboard/Widget/fluid_form_theme.html.twig' %}
             {{ form_row(field) }}
         {% endfor %}
         {% if form.params is defined %}
-            <div class="px-16 pt-16" style="grid-column: 1 / -1; background-color: var(--layer);">
-                {{ form_row(form.params) }}
+            <div style="grid-column: 1 / -1;"{% if not hasFluidParams %} class="px-16 pt-16"{% endif %}>
+                {% if hasFluidParams %}
+                    {% form_theme paramsField '@MauticDashboard/Widget/fluid_multiselect_theme.html.twig' %}
+                    {{ form_widget(form.params) }}
+                    {{ form_errors(form.params) }}
+                    {{ form_help(form.params) }}
+                {% else %}
+                    {{ form_row(form.params) }}
+                {% endif %}
             </div>
         {% endif %}
     </div>

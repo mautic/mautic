@@ -92,6 +92,67 @@
         color: var(--text-disabled);
     }
 
+    &--multiselect {
+        > select.form-control[multiple] {
+            height: auto;
+            min-height: var(--spacing-10);
+            border-width: 0;
+
+            &:focus-visible {
+                outline: 2px solid var(--focus);
+                outline-offset: -2px;
+            }
+        }
+
+        > .form-fluid__chevron {
+            display: none;
+            position: absolute;
+            inset-block-start: calc(var(--spacing-07) + var(--spacing-02));
+            inset-inline-end: calc(var(--spacing-04) + var(--spacing-01));
+            font-size: var(--spacing-05);
+            line-height: 1;
+            pointer-events: none;
+        }
+
+        > .chosen-container-multi {
+            display: block;
+
+            > .chosen-choices {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: var(--spacing-03);
+                min-height: var(--spacing-10);
+                padding-block: var(--spacing-07) var(--spacing-03);
+                padding-inline: var(--spacing-05) var(--spacing-07);
+                border: 0;
+                background: transparent;
+                box-shadow: none;
+
+                &:hover {
+                    background: var(--field-hover);
+                }
+
+                .search-choice {
+                    margin: 0;
+                }
+
+                .search-field input[type="text"] {
+                    height: var(--spacing-06);
+                    padding: 0;
+                }
+            }
+
+            + .form-fluid__chevron {
+                display: block;
+            }
+
+            &.chosen-with-drop + .form-fluid__chevron {
+                transform: rotate(180deg);
+            }
+        }
+    }
+
     .form-field-with-action,
     .form-field-with-number {
         min-height: var(--spacing-10);

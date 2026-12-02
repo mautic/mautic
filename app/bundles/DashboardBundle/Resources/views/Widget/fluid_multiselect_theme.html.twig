@@ -1,0 +1,11 @@
+{% block choice_row %}
+    <div class="form-fluid form-fluid--multiselect{{ errors|length ? ' has-error' : '' }}">
+        <div class="form-fluid__label text-helper">
+            {{ form_label(form, null, {label_attr: {class: (label_attr.class|default('') ~ ' type-label-01')|trim}}) }}
+        </div>
+        {{ form_widget(form) }}
+        <i class="form-fluid__chevron ri-arrow-down-s-line" aria-hidden="true"></i>
+        {{ form_errors(form) }}
+        {{ form_help(form) }}
+    </div>
+{% endblock %}
