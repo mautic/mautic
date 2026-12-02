@@ -99,6 +99,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(3, $form->filter('.form-fluid select.not-chosen'));
         $segmentField = $form->filter('select[name="widget[params][flag][]"][multiple]');
         $this->assertCount(1, $segmentField);
+        $this->assertCount(1, $form->filter('.grid.layer-one #widget_params'), 'Widget settings should render inside the same grid as the base fields.');
         $this->assertEqualsCanonicalizing($selectedSegments, $segmentField->filter('option[selected]')->each(
             static fn (Crawler $option): ?string => $option->attr('value')
         ));
