@@ -220,8 +220,8 @@
     background: linear-gradient(to right, rgba(255, 255, 255, 0), var(--background, #ffffff));
     block-size: 100%;
     content: "";
-    inline-size: .5rem;
-    inset-inline-end: -.5rem;
+    inline-size: 5px;
+    inset-inline-end: -5px;
   background-image: linear-gradient(to right,rgba(255,255,255,0),var(--layer-accent));
   }
 }
