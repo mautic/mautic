@@ -203,41 +203,39 @@
       }
 
       // open state
-      .open {
+      .dropdown-menu.show {
         // reset default bootstrap `navbar-nav` `dropdown-menu`
-        .dropdown-menu {
-          background-color: var(--layer);
-          position: absolute;
-          top: 100%;
-          margin-top: 5px;
-          left: 15px;
-          float: left;
-          border: 1px solid $dropdown-fallback-border; // IE8 fallback
-          border: 1px solid $dropdown-border;
-          border-top-left-radius: var(--border-radius-md);
-          border-top-right-radius: var(--border-radius-md);
-          @include box-shadow(0 3px 6px rgba(0,0,0,.06));
-        }
+        background-color: var(--layer);
+        position: absolute;
+        top: 100%;
+        margin-top: 5px;
+        left: 15px;
+        float: left;
+        border: 1px solid $dropdown-fallback-border; // IE8 fallback
+        border: 1px solid $dropdown-border;
+        border-top-left-radius: var(--border-radius-md);
+        border-top-right-radius: var(--border-radius-md);
+        @include box-shadow(0 3px 6px rgba(0,0,0,.06));
+      }
 
-        // `navbar-nav` anchor
-        > a {
+      // `navbar-nav` anchor
+      .dropdown-toggle.show {
+        color: var(--text-primary);
+        background-color: var(--background-hover);
+
+        // interaction
+        &:hover,
+        &:focus {
           color: var(--text-primary);
           background-color: var(--background-hover);
+        }
 
-          // interaction
-          &:hover,
-          &:focus {
-            color: var(--text-primary);
-            background-color: var(--background-hover);
-          }
-
-          // badge & bullet
-          // -------------------------
-          > .badge,
-          > .bullet,
-          > .label {
-            @include box-shadow(0 0 0 2px var(--background-hover));
-          }
+        // badge & bullet
+        // -------------------------
+        > .badge,
+        > .bullet,
+        > .label {
+          @include box-shadow(0 0 0 2px var(--background-hover));
         }
       }
     }
@@ -290,12 +288,12 @@
       float: left !important;
 
       // dropdown alignment
-      .open .dropdown-menu {
+      .dropdown-menu.show {
         left: 0;
         right: auto;
       }
       // dropdown-custom alignment
-      .open.dropdown-custom .dropdown-menu {
+      .dropdown-custom .dropdown-menu.show {
         left: 15px;
         right: auto;
       }
@@ -303,7 +301,7 @@
     .navbar-right {
       float: right !important;
 
-      .open > a:after {
+      .dropdown-toggle.show:after {
         z-index: 1003;
         bottom: -7px;
         margin-left: -8px;
@@ -317,7 +315,7 @@
         border-style: solid;
       }
 
-      .open > a:before {
+      .dropdown-toggle.show:before {
         z-index: 1002;
         bottom: -6px;
         margin-left: -9px;
@@ -332,12 +330,12 @@
       }
 
       // dropdown alignment
-      .open .dropdown-menu {
+      .dropdown-menu.show {
         left: auto;
         right: 0;
       }
       // dropdown-custom alignment
-      .open.dropdown-custom .dropdown-menu {
+      .dropdown-custom .dropdown-menu.show {
         left: auto;
         right: 15px;
       }

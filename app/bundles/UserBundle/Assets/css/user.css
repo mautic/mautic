@@ -36,7 +36,7 @@ span.input-group-addon i.fa { width: 20px; }
 }
 
 input:checked + .accent-color,
-.dropdown.open .accent-dropdown {
+.accent-dropdown.show {
     outline: 2px var(--outline-style) var(--focus);
     outline-offset: 2px;
 }

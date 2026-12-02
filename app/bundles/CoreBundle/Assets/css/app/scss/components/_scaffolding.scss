@@ -18,6 +18,17 @@ hr,
     border-width: 3px;
   }
 }
+.collapse-caret {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 2px;
+  vertical-align: middle;
+  border-top: $caret-width-base solid;
+  border-right: $caret-width-base solid transparent;
+  border-left: $caret-width-base solid transparent;
+}
+
 .hr-expand {
   a.arrow {
     display: inline-block;
@@ -34,7 +45,7 @@ hr,
     line-height: 22px;
     text-transform: uppercase;
 
-    > .caret {
+    > .collapse-caret {
       margin-left: 0;
       border-top: 0px;
       border-bottom: 4px solid;
@@ -42,7 +53,7 @@ hr,
   }
 
   a.collapsed {
-    > .caret {
+    > .collapse-caret {
         border-top: 4px solid;
         border-bottom: 0px;
       }

@@ -223,7 +223,7 @@
 
   &:active,
   &.active,
-  .open > &.dropdown-toggle {
+  &.dropdown-toggle.show {
     color: $hover-text-color;
     background-color: $active-background;
     border: 1px solid transparent;
