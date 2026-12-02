@@ -205,4 +205,35 @@ final class FieldTypeTest extends TypeTestCase
         $this->assertTrue($form->has('isAutoFill'));
         $this->assertTrue($form->has('isReadOnly'));
     }
+
+    public function testConditionalSelectFieldHasAutoFillWithoutReadOnly(): void
+    {
+        $form = $this->factory->create(FieldType::class, [
+            'type'       => 'select',
+            'formId'     => 1,
+            'parent'     => '10',
+            'conditions' => [],
+            'isAutoFill' => true,
+            'isReadOnly' => true,
+        ]);
+
+        $this->assertTrue($form->has('conditions'));
+        $this->assertTrue($form->has('isAutoFill'));
+        $this->assertTrue($form->get('isAutoFill')->getData());
+        $this->assertFalse($form->has('isReadOnly'));
+        $this->assertFalse($form->has('alwaysDisplay'));
+        $this->assertFalse($form->has('showWhenValueExists'));
+        $this->assertFalse($form->has('showAfterXSubmissions'));
+    }
+
+    public function testTopLevelSelectFieldKeepsExistingReadOnlyBehavior(): void
+    {
+        $form = $this->factory->create(FieldType::class, [
+            'type'   => 'select',
+            'formId' => 1,
+        ]);
+
+        $this->assertTrue($form->has('isAutoFill'));
+        $this->assertTrue($form->has('isReadOnly'));
+    }
 }

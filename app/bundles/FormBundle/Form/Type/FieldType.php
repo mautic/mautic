@@ -29,6 +29,18 @@ final class FieldType extends AbstractType
 {
     use FormFieldTrait;
 
+    private const CONDITIONAL_READ_ONLY_FIELD_TYPES = [
+        'date',
+        'datetime',
+        'email',
+        'hidden',
+        'number',
+        'tel',
+        'text',
+        'textarea',
+        'url',
+    ];
+
     public function __construct(
         private TranslatorInterface $translator,
         private ObjectCollectorInterface $objectCollector,
@@ -153,11 +165,12 @@ final class FieldType extends AbstractType
             }
         }
 
-        $addProgressiveProfilingFields = $addBehaviorFields;
+        $addProgressiveProfilingFields = $addReadOnlyField = $addBehaviorFields;
 
         // Progressive profiling does not apply to conditional fields, but auto-fill does.
         if (!empty($options['data']['parent'])) {
             $addProgressiveProfilingFields = false;
+            $addReadOnlyField              = 'custom' === $type || in_array($type, self::CONDITIONAL_READ_ONLY_FIELD_TYPES, true);
             $builder->add(
                 'conditions',
                 FormFieldConditionType::class,
@@ -456,21 +469,23 @@ final class FieldType extends AbstractType
                 );
             }
 
-            $isReadOnlyValue = (bool) ($options['data']['isReadOnly'] ?? false);
-            $builder->add(
-                'isReadOnly',
-                YesNoButtonGroupType::class,
-                [
-                    'label' => 'mautic.form.field.form.read_only',
-                    'data'  => $isReadOnlyValue,
-                    'attr'  => [
-                        'class'           => 'read-only-data',
-                        'tooltip'         => 'mautic.form.field.help.read_only',
-                        'data-disable-on' => '{"formfield_isAutoFill_0": "checked"}',
-                        'data-enable-on'  => '{"formfield_isAutoFill_1": "checked"}',
-                    ],
-                ]
-            );
+            if ($addReadOnlyField) {
+                $isReadOnlyValue = (bool) ($options['data']['isReadOnly'] ?? false);
+                $builder->add(
+                    'isReadOnly',
+                    YesNoButtonGroupType::class,
+                    [
+                        'label' => 'mautic.form.field.form.read_only',
+                        'data'  => $isReadOnlyValue,
+                        'attr'  => [
+                            'class'           => 'read-only-data',
+                            'tooltip'         => 'mautic.form.field.help.read_only',
+                            'data-disable-on' => '{"formfield_isAutoFill_0": "checked"}',
+                            'data-enable-on'  => '{"formfield_isAutoFill_1": "checked"}',
+                        ],
+                    ]
+                );
+            }
         }
 
         $func = function (FormEvent $event) use ($addMappedFieldList, $type): void {
