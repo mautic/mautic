@@ -155,11 +155,12 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
 
         $list = $this->createLeadList('removed-list', [], $leadOne, $leadTwo);
 
+        // Removing a filter-added contact stores manually_added=false with manually_removed=true.
         $listLead = new ListLead();
         $listLead->setLead($leadThree);
         $listLead->setList($list);
         $listLead->setDateAdded(new \DateTime());
-        $listLead->setManuallyAdded(true);
+        $listLead->setManuallyAdded(false);
         $listLead->setManuallyRemoved(true);
         $this->em->persist($listLead);
 
@@ -177,6 +178,7 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $leadOne   = $this->createLead('one');
         $leadTwo   = $this->createLead('two');
         $leadThree = $this->createLead('three');
+        $leadFour  = $this->createLead('four');
 
         $list = $this->createLeadList('removed-or-list', [], $leadOne, $leadTwo);
 
@@ -188,12 +190,21 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $listLead->setManuallyRemoved(true);
         $this->em->persist($listLead);
 
+        // Second removed contact in the same segment, with an email that matches neither filter.
+        $listLeadFour = new ListLead();
+        $listLeadFour->setLead($leadFour);
+        $listLeadFour->setList($list);
+        $listLeadFour->setDateAdded(new \DateTime());
+        $listLeadFour->setManuallyAdded(false);
+        $listLeadFour->setManuallyRemoved(true);
+        $this->em->persist($listLeadFour);
+
         $this->em->flush();
         $this->em->clear();
 
         $orGroup = '%28email%3Athree%40mail.tld%20OR%20email%3Aone%40mail.tld%29';
-        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20email%3Athree%40mail.tld', [$leadThree], [$leadOne, $leadTwo]);
-        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20'.$orGroup, [$leadThree], [$leadOne, $leadTwo]);
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20email%3Athree%40mail.tld', [$leadThree], [$leadOne, $leadTwo, $leadFour]);
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20'.$orGroup, [$leadThree], [$leadOne, $leadTwo, $leadFour]);
     }
 
     /**
