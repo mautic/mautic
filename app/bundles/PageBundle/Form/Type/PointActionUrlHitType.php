@@ -114,7 +114,7 @@ final class PointActionUrlHitType extends AbstractType
 
         $builder->addEventListener(FormEvents::PRE_SUBMIT,
             function (FormEvent $event) use ($formModifier): void {
-                $data = $event->getData();
+                $data = $event->getData() ?? [];
                 $formModifier($event->getForm(), $data);
             }
         );
