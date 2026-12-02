@@ -10,6 +10,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Range;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -127,7 +128,7 @@ final class ConfigType extends AbstractType
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.messenger.config.retry_strategy.jitter.tooltip',
                 ],
-                'constraints' => [new Range(min: 0, max: 1)],
+                'constraints' => [new NotBlank(), new Range(min: 0, max: 1)],
             ]
         );
     }
