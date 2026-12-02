@@ -158,6 +158,25 @@ final class LeadControllerTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, $url);
         $values = $crawler->filter('form[name="leadlist"]')->form()->getPhpValues();
         $this->assertSame(['label' => 'pt_BR', 'value' => 'Novidades do produto'], $values['leadlist']['publicName']['list'][1] ?? null);
+
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/'.$segment->getId().'/edit', ['publicName' => 'Updated news']);
+        $this->assertResponseIsSuccessful();
+
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
+        $form    = $crawler->filter('form[name="leadlist"]')->form();
+        $values  = $form->getPhpValues();
+        $this->assertSame(['label' => 'en_US', 'value' => 'Updated news'], $values['leadlist']['publicName']['list'][0] ?? null);
+        $this->assertSame(['label' => 'pt_BR', 'value' => 'Novidades do produto'], $values['leadlist']['publicName']['list'][1] ?? null);
+
+        unset($values['leadlist']['publicName']);
+        $this->client->request(Request::METHOD_POST, $form->getUri(), $values, server: ['HTTP_ORIGIN' => 'http://localhost']);
+        $this->assertResponseIsSuccessful();
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
+        $this->assertCount(0, $crawler->filter('#leadlist_publicName_list .sortable-value'));
+
+        $this->em->clear();
+        $segment = $this->em->find(LeadList::class, $segment->getId());
+        $this->assertSame('Internal name', $segment?->getPublicName());
     }
 
     public function testRetrieveLeadListsBasedOnCategory(): void

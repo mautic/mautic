@@ -64,8 +64,8 @@ final class ListType extends AbstractType
             ]
         );
 
+        $systemLocale = (string) $this->coreParametersHelper->get('locale');
         if ($options['localize_public_name']) {
-            $systemLocale = (string) $this->coreParametersHelper->get('locale');
             $builder->add('publicName', SortableListType::class, [
                 'label'            => 'mautic.lead.list.form.publicname',
                 'label_attr'       => ['class' => 'form-label'],
@@ -82,20 +82,32 @@ final class ListType extends AbstractType
                     $translations = $segment->getPublicNameTranslations();
                     $publicName   = $segment->getPublicName();
 
-                    return [] === $translations && null !== $publicName && '' !== $publicName
-                        ? [$systemLocale => $publicName]
-                        : $translations;
+                    return $translations ?? (null !== $publicName && '' !== $publicName ? [$systemLocale => $publicName] : []);
                 },
                 'setter' => static function (LeadList &$segment, array $translations) use ($systemLocale): void {
                     $translations = array_filter($translations, static fn (?string $value): bool => null !== $value && '' !== trim($value));
                     $segment->setPublicNameTranslations($translations);
-                    if (isset($translations[$systemLocale])) {
-                        $segment->setPublicName($translations[$systemLocale]);
-                    }
+                    $segment->setPublicName($translations[$systemLocale] ?? null);
                 },
             ]);
         } else {
-            $builder->add('publicName', TextType::class, ['required' => false]);
+            $builder->add('publicName', TextType::class, [
+                'required' => false,
+                'setter'   => static function (LeadList &$segment, ?string $name) use ($systemLocale): void {
+                    $segment->setPublicName($name);
+                    $translations = $segment->getPublicNameTranslations();
+                    if (null === $translations) {
+                        return;
+                    }
+
+                    if (null === $name || '' === $name) {
+                        unset($translations[$systemLocale]);
+                    } else {
+                        $translations[$systemLocale] = $name;
+                    }
+                    $segment->setPublicNameTranslations($translations);
+                },
+            ]);
         }
 
         $builder->add(

@@ -263,17 +263,17 @@ class LeadList extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /** @return array<string, string> */
-    public function getPublicNameTranslations(): array
+    /** @return array<string, string>|null */
+    public function getPublicNameTranslations(): ?array
     {
-        return $this->publicNameTranslations ?? [];
+        return $this->publicNameTranslations;
     }
 
     /** @param array<string, string> $translations */
     public function setPublicNameTranslations(array $translations): void
     {
         $this->isChanged('publicNameTranslations', $translations);
-        $this->publicNameTranslations = $translations ?: null;
+        $this->publicNameTranslations = $translations;
     }
 
     public function setFilters(array $filters): static
