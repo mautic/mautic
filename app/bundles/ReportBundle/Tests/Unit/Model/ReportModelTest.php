@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\ReportBundle\Tests\Unit\Model;
 
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -142,7 +144,7 @@ final class ReportModelTest extends MauticMysqlTestCase
         string $queryVariant,
         int $expectedTotal,
     ): void {
-        $this->createFormWithSubmissions(
+        $form = $this->createFormWithSubmissions(
             'Grouped Report Alias Test Form',
             'grouped_report_alias_test_form',
             '127.0.0.4',
@@ -164,7 +166,7 @@ final class ReportModelTest extends MauticMysqlTestCase
 
         /** @var EventDispatcherInterface $dispatcher */
         $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $listener   = static function (ReportQueryEvent $event) use ($queryVariant): void {
+        $listener   = function (ReportQueryEvent $event) use ($form, $queryVariant): void {
             $query = $event->getQuery();
 
             match ($queryVariant) {
@@ -182,6 +184,24 @@ final class ReportModelTest extends MauticMysqlTestCase
                     ->resetQueryPart('groupBy')
                     ->groupBy('2'),
                 'distinct' => $query->distinct(),
+                'positional_parameters' => $event->setQuery(
+                    $this->em->getConnection()->createQueryBuilder()
+                        ->select('? AS marker', 'fs.form_id')
+                        ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
+                        ->where('fs.form_id IN (?)')
+                        ->groupBy('fs.form_id')
+                        ->setParameter(0, 7, ParameterType::INTEGER)
+                        ->setParameter(1, [$form->getId()], ArrayParameterType::INTEGER)
+                ),
+                'named_projection_parameter' => $event->setQuery(
+                    $this->em->getConnection()->createQueryBuilder()
+                        ->select(':marker AS marker', 'fs.form_id')
+                        ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
+                        ->where('fs.form_id = :formId')
+                        ->groupBy('fs.form_id')
+                        ->setParameter('marker', 7, ParameterType::INTEGER)
+                        ->setParameter('formId', $form->getId(), ParameterType::INTEGER)
+                ),
                 default    => throw new \LogicException(sprintf('Unsupported query variant "%s".', $queryVariant)),
             };
         };
@@ -204,6 +224,9 @@ final class ReportModelTest extends MauticMysqlTestCase
                 $this->assertCount(1, $reportData['data']);
                 if ('having_alias' === $queryVariant) {
                     $this->assertSame('2', $reportData['data'][0]['submissions']);
+                }
+                if (in_array($queryVariant, ['positional_parameters', 'named_projection_parameter'], true)) {
+                    $this->assertSame('7', $reportData['data'][0]['marker']);
                 }
             });
         } finally {
@@ -234,6 +257,16 @@ final class ReportModelTest extends MauticMysqlTestCase
         yield 'DISTINCT projection merges equal constants' => [
             'queryVariant'  => 'distinct',
             'expectedTotal' => 2,
+        ];
+
+        yield 'SELECT contains a positional parameter before an array filter parameter' => [
+            'queryVariant'  => 'positional_parameters',
+            'expectedTotal' => 1,
+        ];
+
+        yield 'SELECT contains a named parameter' => [
+            'queryVariant'  => 'named_projection_parameter',
+            'expectedTotal' => 1,
         ];
     }
 
