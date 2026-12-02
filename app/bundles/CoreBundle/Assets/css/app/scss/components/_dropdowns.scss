@@ -4,26 +4,11 @@
 
 // The dropdown menu (ul)
 .dropdown-menu {
-  min-width: 160px;
-  margin: 2px 0 0;
   padding: 0;
   overflow: hidden;
-  font-size: $font-size-base;
-  text-align: left;
-  list-style: none;
-  color: inherit;
   border-radius: var(--border-radius-md);
   @include background-blur();
   @include box-shadow(0 3px 6px rgba(0,0,0,.06));
-
-  // Dividers (basically an hr) within the dropdown
-  .dropdown-divider {
-    margin: 5px 0;
-    height: 1px;
-    border: 0;
-    overflow: hidden;
-    background-color: $dropdown-divider-bg;
-  }
 
   // reset panel style
   .panel {
@@ -91,44 +76,6 @@
   }
 }
 
-.dropdown-toggle::before,
-.dropdown-toggle::after {
-  content: none !important;
-}
-
-.dropdown-menu > li > a {
-  font-weight: 400;
-  line-height: $line-height-base;
-  color: $dropdown-link-color;
-  white-space: nowrap;
-
-  &:hover,
-  &:focus {
-    color: $dropdown-link-hover-color;
-    background-color: $dropdown-link-hover-bg;
-  }
-}
-
-.dropdown-menu > .disabled > a {
-  &,
-  &:hover,
-  &:focus {
-    color: $dropdown-link-disabled-color;
-  }
-
-  &:hover,
-  &:focus {
-    text-decoration: none;
-    cursor: $cursor-disabled;
-    background-color: transparent;
-    background-image: none;
-  }
-}
-
-.panel-heading > .dropdown .dropdown-toggle {
-  color: inherit;
-}
-
 // Hover/Focus state
 .dropdown-menu > li > a {
   &:hover,
@@ -193,27 +140,4 @@ ul.dropdown-menu-form {
   padding: 0 0 4px;
   color: var(--text-secondary);
   font-size: var(--typography-utility-productive);
-}
-
-@media (max-width: $grid-float-breakpoint-max) {
-  .navbar-nav .dropdown-menu.show {
-    position: static;
-    float: none;
-    width: auto;
-    margin-top: 0;
-    background-color: transparent;
-    border: 0;
-    box-shadow: none;
-    > li > a,
-    .dropdown-header {
-      padding: 5px 15px 5px 25px;
-    }
-    > li > a {
-      line-height: $line-height-computed;
-      &:hover,
-      &:focus {
-        background-image: none;
-      }
-    }
-  }
 }

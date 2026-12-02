@@ -78,7 +78,7 @@
                 if (!isVertical) {
                     dropdown.addClass('float-end');
                 }
-                dropdown.append($('<a class="dropdown-toggle" data-bs-toggle="dropdown" href="#"><span class="overflow-count"></span><b class="caret"></b></a>'));
+                dropdown.append($('<a class="dropdown-toggle" data-bs-toggle="dropdown" href="#"><span class="overflow-count"></span><i class="ri-arrow-down-s-line"></i></a>'));
                 dropdown.append($('<ul class="dropdown-menu"></ul>'));
             }
 

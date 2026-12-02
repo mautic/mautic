@@ -24,6 +24,14 @@
     }
   }
 
+  .dropdown-toggle.show {
+    &,
+    &:hover,
+    &:focus {
+      background-color: transparent;
+    }
+  }
+
   // nav divider
   .nav-divider {
     background-color: rgba(0,0,0,0.05);
@@ -223,14 +231,3 @@
 .right-btn {inset-inline-end: 0;}
 .nav-tabs-wrapper.show-scroll-buttons .scroll-btn:disabled {display: none;}
 .nav-tabs-wrapper.show-scroll-buttons .scroll-btn {display: flex;}
-
-.nav-tabs .dropdown-menu {
-  margin-top: -1px;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
-
-.nav-justified > .dropdown .dropdown-menu {
-  top: auto;
-  left: auto;
-}
