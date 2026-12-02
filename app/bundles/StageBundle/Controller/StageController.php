@@ -45,6 +45,8 @@ final class StageController extends AbstractFormController
                 'stage:stages:edit',
                 'stage:stages:delete',
                 'stage:stages:publish',
+                'lead:leads:viewown',
+                'lead:leads:viewother',
             ],
             'RETURN_ARRAY'
         );
@@ -66,9 +68,9 @@ final class StageController extends AbstractFormController
             $filter
         );
 
-        $orderBy    = $request->getSession()->get('mautic.stage.orderby', 's.name');
-        $orderByDir = $request->getSession()->get('mautic.stage.orderbydir', 'ASC');
-        $stages = $this->stageModel->getEntities(
+        $orderBy                                 = $request->getSession()->get('mautic.stage.orderby', 's.name');
+        $orderByDir                              = $request->getSession()->get('mautic.stage.orderbydir', 'ASC');
+        [$stageEntities, $contactCounts, $count] = $this->stageModel->getEntitiesWithContactCounts(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -79,8 +81,6 @@ final class StageController extends AbstractFormController
         );
 
         $request->getSession()->set('mautic.stage.filter', $search);
-
-        $count = count($stages);
         if ($count && $count < ($start + 1)) {
             $lastPage  = $pageHelper->countPage($count);
             $returnUrl = $this->generateUrl('mautic_stage_index', ['page' => $lastPage]);
@@ -101,21 +101,30 @@ final class StageController extends AbstractFormController
 
         $pageHelper->rememberPage($page);
 
+        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        [$funnelStages, $funnelCounts] = $permissions['lead:leads:viewother'] && 'index' === $tmpl
+            ? $this->stageModel->getPublishedEntitiesWithContactCounts()
+            : [[], []];
+
         // get the list of actions
         $actions = $this->stageModel->getStageActions();
 
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'searchValue'  => $search,
-                    'searchScopes' => $stageSearchScopeProvider->getScopes(),
-                    'filters'      => $categoryFilters['filters'],
-                    'items'        => $stages,
-                    'actions'     => $actions['actions'],
-                    'page'        => $page,
-                    'limit'       => $limit,
-                    'permissions' => $permissions,
-                    'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'searchValue'   => $search,
+                    'searchScopes'  => $stageSearchScopeProvider->getScopes(),
+                    'filters'       => $categoryFilters['filters'],
+                    'items'         => $stageEntities,
+                    'contactCounts' => $contactCounts,
+                    'funnelStages'  => $funnelStages,
+                    'funnelCounts'  => $funnelCounts,
+                    'actions'       => $actions['actions'],
+                    'page'          => $page,
+                    'limit'         => $limit,
+                    'permissions'   => $permissions,
+                    'tmpl'          => $tmpl,
+                    'totalItems'    => $count,
                 ],
                 'contentTemplate' => '@MauticStage/Stage/list.html.twig',
                 'passthroughVars' => [
