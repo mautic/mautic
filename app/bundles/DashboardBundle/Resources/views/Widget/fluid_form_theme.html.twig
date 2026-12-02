@@ -58,5 +58,5 @@
         invalid: errors|length > 0,
         invalidText: errors|length > 0 ? (errors|first).getMessage() : null,
         attributes: fluidAttr
-    }|merge(placeholder ? {placeholder: placeholder} : {})) only %}
+    }|merge(placeholder is defined and placeholder is not null ? {placeholder: placeholder} : {})) only %}
 {% endblock %}

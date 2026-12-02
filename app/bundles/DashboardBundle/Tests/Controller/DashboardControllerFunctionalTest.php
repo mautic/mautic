@@ -104,6 +104,25 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         ));
     }
 
+    public function testWidgetFormKeepsEmptyOptionForOptionalSizes(): void
+    {
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=dashboard:updateWidgetForm', [
+            'widget' => [
+                'name'   => 'Optional sizes',
+                'type'   => 'lead.lifetime',
+                'width'  => '50',
+                'height' => '330',
+            ],
+        ], [], $this->createAjaxHeaders());
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $data['success']);
+        $form = new Crawler($data['formHtml']);
+        $this->assertCount(1, $form->filter('select[name="widget[width]"] option[value=""]'));
+        $this->assertCount(1, $form->filter('select[name="widget[height]"] option[value=""]'));
+    }
+
     public function testWidgetWithReport(): void
     {
         $user = $this->em->getRepository(User::class)->findOneBy([]);
