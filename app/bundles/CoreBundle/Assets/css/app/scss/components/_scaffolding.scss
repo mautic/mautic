@@ -36,6 +36,7 @@ hr,
   }
 
   a.arrow:not(.collapsed) > i {
+    display: inline-block;
     transform: rotate(180deg);
   }
 

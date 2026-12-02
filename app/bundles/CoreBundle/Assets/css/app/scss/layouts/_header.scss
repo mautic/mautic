@@ -238,32 +238,6 @@
           @include box-shadow(0 0 0 2px var(--background-hover));
         }
       }
-
-      @media (max-width: $grid-float-breakpoint-max) {
-        .dropdown-menu.show {
-          position: static;
-          float: none;
-          width: auto;
-          margin-top: 0;
-          background-color: transparent;
-          border: 0;
-          @include box-shadow(none);
-
-          > li > a,
-          .dropdown-header {
-            padding: 5px 15px 5px 25px;
-          }
-
-          > li > a {
-            line-height: $line-height-computed;
-
-            &:hover,
-            &:focus {
-              background-image: none;
-            }
-          }
-        }
-      }
     }
 
     // navbar-form
