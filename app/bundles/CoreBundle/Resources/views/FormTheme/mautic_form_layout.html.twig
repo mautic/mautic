@@ -373,11 +373,12 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% if form.label.vars.value is not iterable and form.value.vars.value is not iterable %}
 <div class="input-group sortable-no-reorder">
     {% if preaddon is not empty %}
-    <span class="input-group-addon preaddon" {% for k,v in preaddonAttr %}
+    {% set preaddonTag = preaddonAttr.onclick is defined ? 'button' : 'span' %}
+    <{{ preaddonTag }} class="input-group-addon preaddon"{% if preaddonTag == 'button' %} type="button" aria-label="{{ 'mautic.core.remove'|trans }}"{% endif %} {% for k,v in preaddonAttr %}
     {{ '%s="%s" '|format(k|escape, v|escape)|raw }}
     {% endfor %}>
-    <i class="{{ preaddon }}"></i>
-    </span>
+        <i class="{{ preaddon }}" aria-hidden="true"></i>
+    </{{ preaddonTag }}>
     {% endif %}
     <div>
         <div class="row">
