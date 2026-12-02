@@ -72,6 +72,36 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    public function testWidgetFormKeepsMultipleSegmentSelections(): void
+    {
+        $firstSegment  = $this->createSegment('First segment', 'first-segment');
+        $secondSegment = $this->createSegment('Second segment', 'second-segment');
+        $this->em->flush();
+        $selectedSegments = [(string) $firstSegment->getId(), (string) $secondSegment->getId()];
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=dashboard:updateWidgetForm', [
+            'widget' => [
+                'name'   => 'Lifecycle by segment',
+                'type'   => 'lead.lifetime',
+                'width'  => '50',
+                'height' => '330',
+                'params' => ['flag' => $selectedSegments],
+            ],
+        ], [], $this->createAjaxHeaders());
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $data['success']);
+        $form = new Crawler($data['formHtml']);
+        $this->assertCount(4, $form->filter('.form-fluid'));
+        $this->assertCount(3, $form->filter('.form-fluid select.not-chosen'));
+        $segmentField = $form->filter('select[name="widget[params][flag][]"][multiple]');
+        $this->assertCount(1, $segmentField);
+        $this->assertEqualsCanonicalizing($selectedSegments, $segmentField->filter('option[selected]')->each(
+            static fn (Crawler $option): ?string => $option->attr('value')
+        ));
+    }
+
     public function testWidgetWithReport(): void
     {
         $user = $this->em->getRepository(User::class)->findOneBy([]);
