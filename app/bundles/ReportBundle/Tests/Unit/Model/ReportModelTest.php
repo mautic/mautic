@@ -137,9 +137,12 @@ final class ReportModelTest extends MauticMysqlTestCase
         ];
     }
 
-    public function testGetReportDataPreservesHavingAliasWhenCountingLimitedGroupedReport(): void
-    {
-        $form = $this->createFormWithSubmissions(
+    #[DataProvider('projectionSensitiveGroupedQueryProvider')]
+    public function testGetReportDataPreservesProjectionWhenCountingLimitedGroupedReport(
+        string $queryVariant,
+        int $expectedTotal,
+    ): void {
+        $this->createFormWithSubmissions(
             'Grouped Report Alias Test Form',
             'grouped_report_alias_test_form',
             '127.0.0.4',
@@ -161,15 +164,26 @@ final class ReportModelTest extends MauticMysqlTestCase
 
         /** @var EventDispatcherInterface $dispatcher */
         $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $listener   = static function (ReportQueryEvent $event): void {
-            $event->getQuery()
-                ->addSelect('COUNT(fs.id) AS submissions')
-                ->having('submissions > 1');
+        $listener   = static function (ReportQueryEvent $event) use ($queryVariant): void {
+            $query = $event->getQuery();
+
+            match ($queryVariant) {
+                'having_alias' => $query
+                    ->addSelect('COUNT(fs.id) AS submissions')
+                    ->having('submissions > 1'),
+                'group_by_alias' => $query
+                    ->resetQueryPart('select')
+                    ->select('DATE(fs.date_submitted) AS submitted_day')
+                    ->resetQueryPart('groupBy')
+                    ->groupBy('submitted_day'),
+                'distinct' => $query->distinct(),
+                default    => throw new \LogicException(sprintf('Unsupported query variant "%s".', $queryVariant)),
+            };
         };
         $dispatcher->addListener(ReportEvents::REPORT_QUERY_PRE_EXECUTE, $listener);
 
         try {
-            $this->withOnlyFullGroupBy(function () use ($report): void {
+            $this->withOnlyFullGroupBy(function () use ($report, $queryVariant, $expectedTotal): void {
                 /** @var ReportModel $reportModel */
                 $reportModel = self::getContainer()->get(ReportModel::class);
                 $reportData  = $reportModel->getReportData($report, null, [
@@ -181,13 +195,36 @@ final class ReportModelTest extends MauticMysqlTestCase
                     'ignoreGraphData' => true,
                 ]);
 
-                $this->assertSame(1, $reportData['totalResults']);
+                $this->assertSame($expectedTotal, $reportData['totalResults']);
                 $this->assertCount(1, $reportData['data']);
-                $this->assertSame('2', $reportData['data'][0]['submissions']);
+                if ('having_alias' === $queryVariant) {
+                    $this->assertSame('2', $reportData['data'][0]['submissions']);
+                }
             });
         } finally {
             $dispatcher->removeListener(ReportEvents::REPORT_QUERY_PRE_EXECUTE, $listener);
         }
+    }
+
+    /**
+     * @return iterable<string, array{queryVariant: string, expectedTotal: int}>
+     */
+    public static function projectionSensitiveGroupedQueryProvider(): iterable
+    {
+        yield 'HAVING references a SELECT alias' => [
+            'queryVariant'  => 'having_alias',
+            'expectedTotal' => 1,
+        ];
+
+        yield 'GROUP BY references a SELECT alias' => [
+            'queryVariant'  => 'group_by_alias',
+            'expectedTotal' => 2,
+        ];
+
+        yield 'DISTINCT projection merges equal constants' => [
+            'queryVariant'  => 'distinct',
+            'expectedTotal' => 2,
+        ];
     }
 
     private function makeSubmission(Form $form, IpAddress $ipAddress, \DateTime $dateSubmitted): Submission

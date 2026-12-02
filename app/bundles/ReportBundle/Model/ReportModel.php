@@ -793,12 +793,17 @@ class ReportModel extends FormModel implements GlobalSearchInterface
             ->setMaxResults(null)
             ->resetQueryPart('orderBy');
 
-        if ($countQb->getQueryPart('groupBy') && !$countQb->getQueryPart('having')) {
+        $canUseConstantProjection = $countQb->getQueryPart('groupBy')
+            && !$countQb->getQueryPart('having')
+            && !$countQb->getQueryPart('distinct')
+            && !$this->groupByUsesSelectAlias($countQb);
+
+        if ($canUseConstantProjection) {
             // For grouped reports, the count query only needs one row per group.
             // Keeping the report's display SELECT list can select non-grouped,
             // non-aggregated columns and fail under MySQL's ONLY_FULL_GROUP_BY mode.
-            // Queries with HAVING retain their SELECT list because HAVING may reference
-            // an aggregate alias defined there.
+            // Keep the original projection when HAVING or GROUP BY references its aliases,
+            // or when DISTINCT can change the number of projected rows.
             $countQb->resetQueryPart('select')
                 ->select('1');
         }
@@ -814,6 +819,24 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         }
 
         return (int) $countQb->executeQuery()->fetchOne();
+    }
+
+    private function groupByUsesSelectAlias(QueryBuilder $queryBuilder): bool
+    {
+        $selectAliases = [];
+        foreach ((array) $queryBuilder->getQueryPart('select') as $select) {
+            if (preg_match('/\s+AS\s+([`"\']?[a-z_][a-z0-9_ ]*[`"\']?)\s*$/i', (string) $select, $matches)) {
+                $selectAliases[] = strtolower(trim($matches[1], '`"\''));
+            }
+        }
+
+        foreach ((array) $queryBuilder->getQueryPart('groupBy') as $groupBy) {
+            if (in_array(strtolower(trim((string) $groupBy, '`"\'')), $selectAliases, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
