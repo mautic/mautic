@@ -2,7 +2,7 @@ const rules = [
     (value) => value.length >= 8,
     (value) => /[A-Z]/.test(value),
     (value) => /[0-9]/.test(value),
-    (value) => /[^\p{L}\p{N}]/u.test(value),
+    (value) => /[^\p{L}\p{N}\p{M}]/u.test(value),
 ];
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fillAnimations = new WeakMap();
@@ -72,11 +72,11 @@ function render(meter, score) {
         text.before(outgoing);
         const enter = spring(400, 30, (progress) => ({
             opacity: progress,
-            transform: `translateY(${(1 - progress) * direction * 8}px)`,
+            transform: `translateY(calc(var(--spacing-03) * ${(1 - progress) * direction}))`,
         }), 8);
         const exit = spring(400, 30, (progress) => ({
             opacity: 1 - progress,
-            transform: `translateY(${-progress * direction * 8}px)`,
+            transform: `translateY(calc(var(--spacing-03) * ${-progress * direction}))`,
         }), 8);
         outgoing.animate(exit.frames, exit.duration).onfinish = () => outgoing.remove();
         text.animate(enter.frames, enter.duration);
