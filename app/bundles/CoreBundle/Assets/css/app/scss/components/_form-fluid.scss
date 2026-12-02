@@ -88,10 +88,6 @@
         }
     }
 
-    &--select:has(> .form-select:disabled) > .form-fluid__label > label {
-        color: var(--text-disabled);
-    }
-
     &--multiselect {
         > select.form-control[multiple] {
             height: auto;
