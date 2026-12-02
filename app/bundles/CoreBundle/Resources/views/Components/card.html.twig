@@ -20,8 +20,9 @@
 
 {% set common_image_content %}
     {% if image.src is defined and image.src is not empty %}
-        <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% endif %}">
-            <img class="image__img{% if image.fit|default('cover') == 'contain' %} object-fit-contain p-32{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
+        {% set containImage = image.fit|default('cover') == 'contain' %}
+        <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% elseif type == 'logo' and containImage %} px-16 pt-16{% endif %}">
+            <img class="image__img{% if containImage %} object-fit-contain{% if type != 'logo' %} p-32{% endif %}{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
         </div>
     {% endif %}
 {% endset %}
@@ -102,9 +103,10 @@
         {% include '@MauticCore/Components/tile.html.twig' with {
             type: 'clickable',
             content: cardContent,
-            className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
+            className: 'card p-0 card--link card--logo' ~ (disabled is defined ? ' tile--disabled' : ''),
             icon: ctaIcons[ctaType],
             href: href,
+            attributes: attributes|default({}),
         } %}
 
     {# === LINK TYPE === #}

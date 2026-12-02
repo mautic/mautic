@@ -306,6 +306,15 @@
     }
 }
 
+.card--logo .card__image-wrapper .object-fit-contain {
+    block-size: var(--spacing-10);
+    object-position: left center;
+
+    [dir="rtl"] & {
+        object-position: right center;
+    }
+}
+
 .card[disabled] {
     cursor: not-allowed;
 }

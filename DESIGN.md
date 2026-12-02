@@ -127,6 +127,8 @@ rounded:
 
 Use for a single item with image, title and call to action. Set `image.fit: contain` for logos or artwork that should not be cropped. The default card supports optional metadata (`customContent`), footer text (`footerCopy`) and an action label (`ctaCopy`). Provide display-only metadata as a Twig capture or plain text; keep separate links or buttons outside the clickable card. Set `showCtaIcon: false` to hide the decorative action icon.
 
+The `logo` variant aligns contained artwork to the start of the card. Pass `attributes` for data or ARIA attributes on its clickable element, for example to open a modal.
+
 ```yaml
 card:
   default: "Use for a standard item with image, title and copy."

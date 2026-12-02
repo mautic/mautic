@@ -83,7 +83,7 @@
                   attributes: item.isBundle ? attributes|merge({'data-footer': 'false'}) : attributes,
               }]) %}
           {% endfor %}
-          {% include '@MauticCore/Components/card-group.html.twig' with {type: 'default', gridMode: 'narrow', cardsPerRow: 4, cards: cards} only %}
+          {% include '@MauticCore/Components/card-group.html.twig' with {type: 'logo', gridMode: 'narrow', cardsPerRow: 4, cards: cards} only %}
           <div data-integration-filter-empty class="d-none" role="status">
               {% include '@MauticCore/Helper/noresults.html.twig' with {message: 'mautic.integration.filter.empty'} only %}
           </div>
