@@ -796,7 +796,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         $canUseConstantProjection = $countQb->getQueryPart('groupBy')
             && !$countQb->getQueryPart('having')
             && !$countQb->getQueryPart('distinct')
-            && !$this->groupByUsesSelectAlias($countQb);
+            && !$this->groupByRequiresSelectProjection($countQb);
 
         if ($canUseConstantProjection) {
             // For grouped reports, the count query only needs one row per group.
@@ -821,7 +821,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         return (int) $countQb->executeQuery()->fetchOne();
     }
 
-    private function groupByUsesSelectAlias(QueryBuilder $queryBuilder): bool
+    private function groupByRequiresSelectProjection(QueryBuilder $queryBuilder): bool
     {
         $selectAliases = [];
         foreach ((array) $queryBuilder->getQueryPart('select') as $select) {
@@ -831,7 +831,8 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         }
 
         foreach ((array) $queryBuilder->getQueryPart('groupBy') as $groupBy) {
-            if (in_array(strtolower(trim((string) $groupBy, '`"\'')), $selectAliases, true)) {
+            $groupByEntry = strtolower(trim((string) $groupBy, '`"\''));
+            if (ctype_digit($groupByEntry) || in_array($groupByEntry, $selectAliases, true)) {
                 return true;
             }
         }

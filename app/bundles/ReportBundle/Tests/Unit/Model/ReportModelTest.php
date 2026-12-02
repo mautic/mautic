@@ -176,6 +176,11 @@ final class ReportModelTest extends MauticMysqlTestCase
                     ->select('DATE(fs.date_submitted) AS submitted_day')
                     ->resetQueryPart('groupBy')
                     ->groupBy('submitted_day'),
+                'group_by_position' => $query
+                    ->resetQueryPart('select')
+                    ->select('COUNT(fs.id) AS submissions', 'DATE(fs.date_submitted) AS submitted_day')
+                    ->resetQueryPart('groupBy')
+                    ->groupBy('2'),
                 'distinct' => $query->distinct(),
                 default    => throw new \LogicException(sprintf('Unsupported query variant "%s".', $queryVariant)),
             };
@@ -218,6 +223,11 @@ final class ReportModelTest extends MauticMysqlTestCase
 
         yield 'GROUP BY references a SELECT alias' => [
             'queryVariant'  => 'group_by_alias',
+            'expectedTotal' => 2,
+        ];
+
+        yield 'GROUP BY references a SELECT position' => [
+            'queryVariant'  => 'group_by_position',
             'expectedTotal' => 2,
         ];
 
