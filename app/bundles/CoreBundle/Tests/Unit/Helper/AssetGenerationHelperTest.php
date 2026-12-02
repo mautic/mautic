@@ -65,6 +65,24 @@ final class AssetGenerationHelperTest extends TestCase
         $this->assertSame('// bootstrap', file_get_contents($mediaLink));
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testCorrectLinkIsKeptAndRegularFileIsNotReplaced(): void
+    {
+        $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', '// bootstrap');
+        $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
+
+        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $this->filesystem->symlink($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', $mediaLink);
+        $this->createHelper()->getAssets();
+        $this->assertSame($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', readlink($mediaLink));
+
+        $regularFile = $this->projectDir.'/public/media/assets/node_modules/jquery/dist/jquery.js';
+        $this->filesystem->dumpFile($regularFile, '// local copy');
+        $this->createHelper()->getAssets();
+        $this->assertSame('// local copy', file_get_contents($regularFile));
+    }
+
     private function createHelper(): AssetGenerationHelper
     {
         $pathsHelper = $this->createMock(PathsHelper::class);
