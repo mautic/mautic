@@ -54,6 +54,11 @@ final class GroupAccumulator
     public array $headerSends = [];
 
     /**
+     * @var array<string, array<string, array<string, true>>>
+     */
+    public array $headerSendKeys = [];
+
+    /**
      * Number of sends by their most distinct IP addresses within 30 seconds, capped.
      *
      * @var array<int, int>
@@ -83,9 +88,10 @@ final class GroupAccumulator
         $this->userAgentSends[$label] = ($this->userAgentSends[$label] ?? 0) + 1;
     }
 
-    public function addHeaderSend(string $dimension, string $bucket): void
+    public function addHeaderSend(string $dimension, string $bucket, string $sendKey): void
     {
         $this->headerSends[$dimension][$bucket] = ($this->headerSends[$dimension][$bucket] ?? 0) + 1;
+        $this->headerSendKeys[$dimension][$bucket][$sendKey] = true;
     }
 
     public function merge(self $other): void
@@ -108,6 +114,12 @@ final class GroupAccumulator
         foreach ($other->headerSends as $dimension => $buckets) {
             foreach ($buckets as $bucket => $sends) {
                 $this->headerSends[$dimension][$bucket] = ($this->headerSends[$dimension][$bucket] ?? 0) + $sends;
+            }
+        }
+
+        foreach ($other->headerSendKeys as $dimension => $buckets) {
+            foreach ($buckets as $bucket => $sendKeys) {
+                $this->headerSendKeys[$dimension][$bucket] = ($this->headerSendKeys[$dimension][$bucket] ?? []) + $sendKeys;
             }
         }
 

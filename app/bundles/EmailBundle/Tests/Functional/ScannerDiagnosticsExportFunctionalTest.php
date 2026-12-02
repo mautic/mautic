@@ -170,6 +170,38 @@ final class ScannerDiagnosticsExportFunctionalTest extends MauticMysqlTestCase
         $this->assertEqualsWithDelta(0.5, $byFamily['Chrome']['accept'], PHP_FLOAT_EPSILON);
     }
 
+    public function testASendThatUsedTwoSmallFamiliesCountsOnceWhenTheyArePooled(): void
+    {
+        foreach (['a', 'b', 'c', 'd', 'e'] as $send) {
+            $this->addRow('send-chrome-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::CHROME, 'headers' => ['accept' => 'x']]);
+        }
+
+        foreach (['a', 'b', 'c'] as $send) {
+            $this->addRow('send-both-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::FIREFOX, 'headers' => []]);
+            $this->addRow('send-both-'.$send, 1, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::GOOGLEBOT, 'headers' => ['accept' => 'x']]);
+        }
+
+        $byFamily = $this->aggregate(minGroupSize: 5)['overall']['no_honeypot']['headers_missing_share']['by_browser_family'];
+
+        $this->assertSame(['Chrome'], array_keys($byFamily), 'three sends that are both Firefox and a bot are not six sends');
+    }
+
+    public function testPooledFamiliesArePublishedWhenEnoughDistinctSendsSupportThem(): void
+    {
+        foreach (['a', 'b', 'c'] as $send) {
+            $this->addRow('send-firefox-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::FIREFOX, 'headers' => []]);
+        }
+
+        foreach (['a', 'b'] as $send) {
+            $this->addRow('send-bot-'.$send, 0, ScannerDiagnostic::EVENT_CLICK, ['user_agent' => self::GOOGLEBOT, 'headers' => ['accept' => 'x']]);
+        }
+
+        $byFamily = $this->aggregate(minGroupSize: 5)['overall']['no_honeypot']['headers_missing_share']['by_browser_family'];
+
+        $this->assertSame(['other'], array_keys($byFamily));
+        $this->assertEqualsWithDelta(0.6, $byFamily['other']['accept'], PHP_FLOAT_EPSILON);
+    }
+
     public function testAHeaderBucketNeedsSupportFromEnoughSends(): void
     {
         for ($second = 0; $second < 5; ++$second) {

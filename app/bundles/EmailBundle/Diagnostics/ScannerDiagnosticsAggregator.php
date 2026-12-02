@@ -257,12 +257,14 @@ class ScannerDiagnosticsAggregator
             $group->addUserAgentSend($label);
         }
 
+        $sendKey = (string) ($rows[0]['send_key'] ?? '');
+
         foreach (array_keys($schemes) as $scheme) {
-            $group->addHeaderSend(GroupAccumulator::DIMENSION_SCHEME, $scheme);
+            $group->addHeaderSend(GroupAccumulator::DIMENSION_SCHEME, $scheme, $sendKey);
         }
 
         foreach (array_keys($families) as $family) {
-            $group->addHeaderSend(GroupAccumulator::DIMENSION_FAMILY, $family);
+            $group->addHeaderSend(GroupAccumulator::DIMENSION_FAMILY, $family, $sendKey);
         }
 
         $ips = min($this->maxDistinctInWindow($requests, self::IP_WINDOW_SECONDS), self::HISTOGRAM_CAP);
@@ -294,8 +296,6 @@ class ScannerDiagnosticsAggregator
     }
 
     /**
-     * The most distinct keys that were seen within any window of the given length.
-     *
      * @param array<int, array{0: int, 1: string}> $items [time, key], oldest first
      */
     private function maxDistinctInWindow(array $items, int $windowSeconds): int
@@ -384,7 +384,7 @@ class ScannerDiagnosticsAggregator
             'user_agents'                         => $this->buildUserAgents($group->userAgents, $group->userAgentSends, $minGroupSize),
             'headers_missing_share'               => [
                 'by_scheme'         => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_SCHEME] ?? [], $group->headerSends[GroupAccumulator::DIMENSION_SCHEME] ?? [], $minGroupSize, false),
-                'by_browser_family' => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_FAMILY] ?? [], $group->headerSends[GroupAccumulator::DIMENSION_FAMILY] ?? [], $minGroupSize, true),
+                'by_browser_family' => $this->buildHeaderShares($group->headers[GroupAccumulator::DIMENSION_FAMILY] ?? [], $group->headerSends[GroupAccumulator::DIMENSION_FAMILY] ?? [], $minGroupSize, true, $group->headerSendKeys[GroupAccumulator::DIMENSION_FAMILY] ?? []),
             ],
             'max_distinct_ips_within_30s'         => $this->buildHistogram($group->ipBursts),
             'max_distinct_links_per_ip_within_2s' => $this->buildHistogram($group->linkBursts),
@@ -496,17 +496,16 @@ class ScannerDiagnosticsAggregator
     }
 
     /**
-     * Share of the events of each bucket (https or http, or a browser family) that lack each header.
-     *
      * @param array<string, array<string, array{missing: int, total: int}>> $buckets
      * @param array<string, int>                                            $bucketSends
+     * @param array<string, array<string, true>>                            $bucketSendKeys
      *
      * @return array<string, array<string, float>>
      */
-    private function buildHeaderShares(array $buckets, array $bucketSends, int $minGroupSize, bool $mergeSmall): array
+    private function buildHeaderShares(array $buckets, array $bucketSends, int $minGroupSize, bool $mergeSmall, array $bucketSendKeys = []): array
     {
         if ($mergeSmall) {
-            [$buckets, $bucketSends] = $this->mergeSmallBuckets($buckets, $bucketSends, $minGroupSize);
+            [$buckets, $bucketSends] = $this->mergeSmallBuckets($buckets, $bucketSendKeys, $minGroupSize);
         }
 
         $result = [];
@@ -528,19 +527,19 @@ class ScannerDiagnosticsAggregator
 
     /**
      * @param array<string, array<string, array{missing: int, total: int}>> $buckets
-     * @param array<string, int>                                            $bucketSends
+     * @param array<string, array<string, true>>                            $bucketSendKeys
      *
      * @return array{0: array<string, array<string, array{missing: int, total: int}>>, 1: array<string, int>}
      */
-    private function mergeSmallBuckets(array $buckets, array $bucketSends, int $minGroupSize): array
+    private function mergeSmallBuckets(array $buckets, array $bucketSendKeys, int $minGroupSize): array
     {
         $result = [];
-        $sends  = [];
+        $keys   = [];
 
         foreach ($buckets as $bucket => $headers) {
-            $support = $bucketSends[$bucket] ?? 0;
-            $name    = $support < $minGroupSize ? 'other' : $bucket;
-            $sends[$name] = ($sends[$name] ?? 0) + $support;
+            $supportKeys = $bucketSendKeys[$bucket] ?? [];
+            $name        = count($supportKeys) < $minGroupSize ? 'other' : $bucket;
+            $keys[$name] = ($keys[$name] ?? []) + $supportKeys;
 
             foreach ($headers as $header => $counts) {
                 $own = $result[$name][$header] ?? ['missing' => 0, 'total' => 0];
@@ -550,6 +549,12 @@ class ScannerDiagnosticsAggregator
                     'total'   => $own['total'] + $counts['total'],
                 ];
             }
+        }
+
+        $sends = [];
+
+        foreach ($keys as $name => $sendKeys) {
+            $sends[$name] = count($sendKeys);
         }
 
         return [$result, $sends];
