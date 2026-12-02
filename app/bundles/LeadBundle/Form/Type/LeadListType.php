@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Form\Type;
 
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\LocalizedTextHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -17,6 +19,7 @@ final class LeadListType extends AbstractType
 {
     public function __construct(
         private readonly ListModel $segmentModel,
+        private readonly CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
@@ -24,22 +27,27 @@ final class LeadListType extends AbstractType
     {
         $resolver->setDefaults([
             'choices' => function (Options $options): array {
-                $lists = (empty($options['global_only'])) ? $this->segmentModel->getUserLists() : $this->segmentModel->getGlobalLists();
-                $lists = (empty($options['preference_center_only'])) ? $lists : $this->segmentModel->getPreferenceCenterLists();
+                $preferenceCenter = $options['preference_center_only'];
+                $lists            = $preferenceCenter
+                    ? $this->segmentModel->getPreferenceCenterLists()
+                    : ($options['global_only'] ? $this->segmentModel->getGlobalLists() : $this->segmentModel->getUserLists());
+                $systemLocale     = (string) $this->coreParametersHelper->get('locale');
 
                 $choices = [];
-                foreach ($lists as $l) {
-                    if (empty($options['preference_center_only'])) {
-                        $choices[$l['name'].' ('.$l['id'].')'] = $l['id'];
-                    } else {
-                        $choices[empty($l['publicName']) ? $l['name'].' ('.$l['id'].')' : $l['publicName'].' ('.$l['id'].')'] = $l['id'];
+                foreach ($lists as $list) {
+                    $name = $list['name'];
+                    if ($preferenceCenter) {
+                        $name = LocalizedTextHelper::resolve($list['publicNameTranslations'] ?? [], $options['public_name_locale'], $systemLocale)
+                            ?? ($list['publicName'] ?: $name);
                     }
+                    $choices[sprintf('%s (%s)', $name, $list['id'])] = $list['id'];
                 }
 
                 return $choices;
             },
             'global_only'            => false,
             'preference_center_only' => false,
+            'public_name_locale'     => null,
             'required'               => false,
         ]);
     }

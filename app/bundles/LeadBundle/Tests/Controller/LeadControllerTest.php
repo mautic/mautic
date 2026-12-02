@@ -26,6 +26,7 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Form\Type\ContactGroupPointsType;
@@ -118,11 +119,10 @@ final class LeadControllerTest extends MauticMysqlTestCase
                 'leadlist[isGlobal]'           => '0',
                 'leadlist[isPreferenceCenter]' => '0',
                 'leadlist[isPublished]'        => '1',
-                'leadlist[publicName]'         => 'Segment 1',
                 'leadlist[category]'           => '1',
             ]
         );
-        $this->client->submit($form);
+        $this->client->submit($form, serverParameters: ['HTTP_ORIGIN' => 'http://localhost']);
 
         $this->assertSame(
             [
@@ -134,6 +134,30 @@ final class LeadControllerTest extends MauticMysqlTestCase
             ],
             $this->getLeadLists()
         );
+    }
+
+    public function testSegmentPublicNameTranslationsCanBeEdited(): void
+    {
+        $segment = new LeadList();
+        $segment->setName('Internal name');
+        $segment->setAlias('localized-segment');
+        $segment->setPublicName('Product news');
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        $url = '/s/segments/edit/'.$segment->getId();
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
+        $form = $crawler->filter('form[name="leadlist"]')->form();
+        $values = $form->getPhpValues();
+        $this->assertSame(['label' => 'en_US', 'value' => 'Product news'], $values['leadlist']['publicName']['list'][0] ?? null);
+
+        $values['leadlist']['publicName']['list'][] = ['label' => 'pt_BR', 'value' => 'Novidades do produto'];
+        $this->client->request(Request::METHOD_POST, $form->getUri(), $values, server: ['HTTP_ORIGIN' => 'http://localhost']);
+        $this->assertResponseIsSuccessful();
+
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
+        $values = $crawler->filter('form[name="leadlist"]')->form()->getPhpValues();
+        $this->assertSame(['label' => 'pt_BR', 'value' => 'Novidades do produto'], $values['leadlist']['publicName']['list'][1] ?? null);
     }
 
     public function testRetrieveLeadListsBasedOnCategory(): void

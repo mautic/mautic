@@ -215,6 +215,7 @@ final class LeadListRepository extends CommonRepository
      *     id: int,
      *     name: string,
      *     publicName: string,
+     *     publicNameTranslations: array<string, string>|null,
      *     alias: string
      *  }>
      */
@@ -222,7 +223,7 @@ final class LeadListRepository extends CommonRepository
     {
         $q = $this->createQueryBuilder('l', 'l.id');
 
-        $q->select('l.id, l.name, l.publicName, l.alias')
+        $q->select('l.id, l.name, l.publicName, l.publicNameTranslations, l.alias')
             ->where($q->expr()->eq('l.isPublished', ':published'))
             ->andWhere($q->expr()->eq('l.isPreferenceCenter', ':preferenceCenter'))
             ->setParameter('published', true)

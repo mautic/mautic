@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Helper;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\LocalizedTextHelper;
 
 final class LocalizedConfigTextHelper
 {
@@ -23,13 +24,9 @@ final class LocalizedConfigTextHelper
         $translations = $coreParametersHelper->get($key.self::SUFFIX);
 
         if (is_array($translations) && [] !== $translations) {
-            $systemLocale = (string) $coreParametersHelper->get('locale');
-            $candidates   = array_filter([$locale, self::language($locale), $systemLocale, self::language($systemLocale)]);
-
-            foreach (array_unique($candidates) as $candidate) {
-                if (isset($translations[$candidate]) && is_string($translations[$candidate]) && '' !== trim($translations[$candidate])) {
-                    return $translations[$candidate];
-                }
+            $text = LocalizedTextHelper::resolve($translations, $locale, (string) $coreParametersHelper->get('locale'));
+            if (null !== $text) {
+                return $text;
             }
         }
 
@@ -42,10 +39,9 @@ final class LocalizedConfigTextHelper
             return '';
         }
 
-        foreach (array_unique(array_filter([$systemLocale, self::language($systemLocale)])) as $candidate) {
-            if (isset($translations[$candidate]) && is_string($translations[$candidate]) && '' !== trim($translations[$candidate])) {
-                return $translations[$candidate];
-            }
+        $text = LocalizedTextHelper::resolve($translations, $systemLocale);
+        if (null !== $text) {
+            return $text;
         }
 
         foreach ($translations as $value) {
@@ -55,10 +51,5 @@ final class LocalizedConfigTextHelper
         }
 
         return '';
-    }
-
-    private static function language(?string $locale): ?string
-    {
-        return $locale ? explode('_', $locale)[0] : null;
     }
 }
