@@ -22,6 +22,8 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
     private const JITTER_RANGE_ERROR = 'should be between 0 and 1';
 
+    private const BLANK_ERROR = 'should not be blank';
+
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
      *
@@ -78,7 +80,15 @@ final class ConfigTypeTest extends MauticMysqlTestCase
     #[DataProvider('inRangeJitterProvider')]
     public function testJitterFromZeroToOneIsAccepted(string $value): void
     {
-        $this->assertStringNotContainsString(self::JITTER_RANGE_ERROR, $this->submitField(self::JITTER_FIELD, $value));
+        $response = $this->submitField(self::JITTER_FIELD, $value);
+
+        $this->assertStringNotContainsString(self::JITTER_RANGE_ERROR, $response);
+        $this->assertStringNotContainsString(self::BLANK_ERROR, $response);
+    }
+
+    public function testBlankJitterIsRejected(): void
+    {
+        $this->assertStringContainsString(self::BLANK_ERROR, $this->submitField(self::JITTER_FIELD, ''));
     }
 
     /**
