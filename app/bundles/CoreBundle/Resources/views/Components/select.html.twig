@@ -7,7 +7,7 @@
 {% set helpText = helpText|default(null) %}
 {% set help_id = help_id|default(helpText ? id ~ '-help' : null) %}
 {% set feedback_id = feedback_id|default(id ~ '-feedback') %}
-{% set render_feedback = render_feedback|default(true) %}
+{% set render_feedback = render_feedback is defined ? render_feedback : true %}
 {% set size = size|default(null) %}
 {% set disabled = disabled|default(false) %}
 {% set required = required|default(false) %}
@@ -41,6 +41,10 @@
     {% set select_class = select_class ~ ' ' ~ attributes.class %}
 {% endif %}
 
+{% if invalid %}
+    {% set select_class = select_class ~ ' is-invalid' %}
+{% endif %}
+
 {% if help_id %}
     {% set describedby = describedby|merge([help_id]) %}
 {% endif %}
@@ -67,6 +71,7 @@
         id="{{ id }}"
         name="{{ name }}"
         {% if describedby is not empty %}aria-describedby="{{ describedby|join(' ') }}"{% endif %}
+        {% if invalid %}aria-invalid="true"{% endif %}
         {% if disabled %}disabled{% endif %}
         {% if required %}required{% endif %}
         {% if multiple %}multiple{% endif %}
