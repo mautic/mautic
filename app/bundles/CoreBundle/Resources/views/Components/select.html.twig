@@ -66,7 +66,7 @@
 {% endif %}
 
 {% if variant == 'fluid' %}
-<div class="form-fluid{{ wrapperClass ? ' ' ~ wrapperClass : '' }}">
+<div class="form-fluid form-fluid--select{{ (wrapperClass ? ' ' ~ wrapperClass : '')|e('html_attr') }}">
     {% if labelText %}
     <div class="form-fluid__label text-helper">
         <label for="{{ id }}" class="form-label type-label-01 mb-0">{{ labelText|trans }}</label>
@@ -158,4 +158,3 @@
 {% if wrapperClass is defined and wrapperClass is not empty and variant != 'fluid' %}
 </div>
 {% endif %}
-
