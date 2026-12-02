@@ -67,6 +67,31 @@
         background-size: 16px 12px;
     }
 
+    &--select > .form-select {
+        padding-block: var(--spacing-07) calc(var(--spacing-04) + var(--spacing-01) / 2);
+        padding-inline-end: var(--spacing-07);
+        border-block-start: 0;
+        border-inline: 0;
+        color: var(--text-primary);
+        text-overflow: ellipsis;
+
+        &,
+        &.is-invalid {
+            background-position: right calc(var(--spacing-04) + var(--spacing-01)) top calc(var(--spacing-07) + var(--spacing-02));
+            background-size: var(--spacing-04) var(--spacing-04);
+        }
+
+        &:disabled {
+            border-block-end-color: var(--border-subtle);
+            background-color: var(--field);
+            color: var(--text-disabled);
+        }
+    }
+
+    &--select:has(> .form-select:disabled) > .form-fluid__label > label {
+        color: var(--text-disabled);
+    }
+
     .form-field-with-action,
     .form-field-with-number {
         min-height: var(--spacing-10);
