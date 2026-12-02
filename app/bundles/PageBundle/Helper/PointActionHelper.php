@@ -3,6 +3,7 @@
 namespace Mautic\PageBundle\Helper;
 
 use Mautic\EmailBundle\Helper\UrlMatcher;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
 
@@ -50,12 +51,15 @@ class PointActionHelper
         $now          = new \DateTime();
 
         $hasDwellTimeConditions = !empty($action['properties']['accumulative_time']) || !empty($action['properties']['page_hits']);
-
-        // Dwell-time-based conditions (accumulative_time, page_hits) are based on historical data
-        // and should be checked even when the current URL doesn't match. This fixes the bug where
-        // a contact must revisit the same page for points to be awarded after time threshold is crossed.
+        // The hit that closes a visit is often a different URL. Award that once, then only on the configured URL again.
         // See https://github.com/mautic/mautic/issues/12336
-        if ($hasDwellTimeConditions) {
+        $closedConfiguredVisit = !$urlMatches && $hasDwellTimeConditions && $this->justLeftConfiguredUrl($limitToUrl, $lead, $eventDetails->getId());
+
+        if (!$urlMatches && !$closedConfiguredVisit) {
+            return false;
+        }
+
+        if ($hasDwellTimeConditions && ($urlMatches || $closedConfiguredVisit)) {
             $hitStats = $this->hitRepository->getDwellTimesForUrl($urlWithSqlWC, ['leadId' => $lead->getId()]);
 
             if (!empty($action['properties']['accumulative_time'])) {
@@ -130,5 +134,19 @@ class PointActionHelper
         }
 
         return '%'.$url.'%';
+    }
+
+    private function justLeftConfiguredUrl(string $limitToUrl, ?Lead $lead, mixed $currentHitId): bool
+    {
+        if (!$lead instanceof Lead || !$lead->getId()) {
+            return false;
+        }
+
+        $previousUrl = $this->hitRepository->getPreviousHitUrl(
+            (int) $lead->getId(),
+            is_numeric($currentHitId) ? (int) $currentHitId : null
+        );
+
+        return null !== $previousUrl && UrlMatcher::hasMatch([$limitToUrl], $previousUrl);
     }
 }

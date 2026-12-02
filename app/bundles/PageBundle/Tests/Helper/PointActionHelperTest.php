@@ -24,12 +24,18 @@ final class PointActionHelperTest extends TestCase
      */
     private MockObject $eventDetails;
 
+    /**
+     * @var MockObject&Lead
+     */
+    private MockObject $lead;
+
     protected function setUp(): void
     {
         $this->hitRepository = $this->createMock(HitRepository::class);
         $this->eventDetails  = $this->createMock(Hit::class);
+        $this->lead          = $this->createMock(Lead::class);
 
-        $this->eventDetails->method('getLead')->willReturn($this->createStub(Lead::class));
+        $this->eventDetails->method('getLead')->willReturn($this->lead);
     }
 
     /**
@@ -138,7 +144,7 @@ final class PointActionHelperTest extends TestCase
             ],
             false,
         ];
-        yield 'page_hits_works_with_historical_data_regardless_of_url' => [
+        yield 'page_hits_do_not_award_on_an_unrelated_url' => [
             [
                 'id'         => 4,
                 'type'       => 'url.hit',
@@ -155,7 +161,7 @@ final class PointActionHelperTest extends TestCase
                 ],
                 'points' => 5,
             ],
-            true,
+            false,
         ];
     }
 
@@ -234,6 +240,9 @@ final class PointActionHelperTest extends TestCase
     public function testDwellTimeOnAnotherUrlDoesNotBypassReturnsAfter(): void
     {
         $this->eventDetails->method('getUrl')->willReturn('https://example.com/blog');
+        $this->eventDetails->method('getId')->willReturn(11);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->with(5, 11)->willReturn('https://example.com/pricing');
         $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
             'sum'     => 90,
             'min'     => 90,
@@ -267,7 +276,10 @@ final class PointActionHelperTest extends TestCase
     public function testDwellTimeStillTriggersOnAnotherUrlWhenNoReturnConditionIsSet(): void
     {
         $this->eventDetails->method('getUrl')->willReturn('https://example.com/blog');
-        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+        $this->eventDetails->method('getId')->willReturn(12);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->expects($this->once())->method('getPreviousHitUrl')->with(5, 12)->willReturn('https://example.com/pricing');
+        $this->hitRepository->expects($this->once())->method('getDwellTimesForUrl')->willReturn([
             'sum'     => 90,
             'min'     => 90,
             'max'     => 90,
@@ -295,5 +307,34 @@ final class PointActionHelperTest extends TestCase
         ]);
 
         $this->assertTrue($result);
+    }
+
+    public function testLaterUnrelatedUrlDoesNotAwardOrLoadDwellHistory(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/about');
+        $this->eventDetails->method('getId')->willReturn(13);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->with(5, 13)->willReturn('https://example.com/news');
+        $this->hitRepository->expects($this->never())->method('getDwellTimesForUrl');
+
+        $pointActionHelper = new PointActionHelper($this->hitRepository);
+        $result            = $pointActionHelper->validateUrlHit($this->eventDetails, [
+            'id'         => 9,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing dwell time only',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 0,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 60,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 10,
+        ]);
+
+        $this->assertFalse($result);
     }
 }

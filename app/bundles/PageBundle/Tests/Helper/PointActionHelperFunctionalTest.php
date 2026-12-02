@@ -230,6 +230,59 @@ final class PointActionHelperFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($result, 'SQL wildcard characters in plain text URL filters should not broaden repository matches.');
     }
 
+    public function testDwellTimeAwardsWhenTheVisitClosesAndNotOnALaterPage(): void
+    {
+        $lead = $this->createLead();
+        $now  = new \DateTimeImmutable();
+
+        $this->createHit(
+            $lead,
+            'https://example.com/pricing',
+            $now->modify('-90 seconds'),
+            200,
+            'dwell-pricing',
+            $now->modify('-1 second')
+        );
+        $closingHit = $this->createHit(
+            $lead,
+            'https://example.com/news',
+            $now,
+            200,
+            'dwell-news'
+        );
+
+        $action = [
+            'properties' => [
+                'page_url'          => 'https://example.com/pricing',
+                'returns_within'    => null,
+                'returns_after'     => null,
+                'first_time'        => false,
+                'accumulative_time' => 60,
+                'page_hits'         => null,
+            ],
+        ];
+
+        $this->assertTrue($this->pointActionHelper->validateUrlHit($closingHit, $action));
+
+        $laterHit = $this->createHit(
+            $lead,
+            'https://example.com/about',
+            $now->modify('+30 seconds'),
+            200,
+            'dwell-about'
+        );
+        $this->assertFalse($this->pointActionHelper->validateUrlHit($laterHit, $action));
+
+        $revisit = $this->createHit(
+            $lead,
+            'https://example.com/pricing',
+            $now->modify('+60 seconds'),
+            200,
+            'dwell-pricing-again'
+        );
+        $this->assertTrue($this->pointActionHelper->validateUrlHit($revisit, $action));
+    }
+
     private function createProductHits(Lead $lead): Hit
     {
         $now  = new \DateTimeImmutable();
