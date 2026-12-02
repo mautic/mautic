@@ -67,19 +67,34 @@ final class AssetGenerationHelperTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function testCorrectLinkIsKeptAndRegularFileIsNotReplaced(): void
+    public function testLinkAlreadyPointingToCurrentLibraryIsKept(): void
+    {
+        $library = $this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $this->filesystem->dumpFile($library, '// bootstrap');
+        $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
+
+        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $this->filesystem->symlink($library, $mediaLink);
+
+        $this->createHelper()->getAssets();
+
+        $this->assertTrue(is_link($mediaLink));
+        $this->assertSame($library, readlink($mediaLink));
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testExistingRegularFileInMediaIsNotReplacedByLink(): void
     {
         $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', '// bootstrap');
         $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
 
-        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
-        $this->filesystem->symlink($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', $mediaLink);
-        $this->createHelper()->getAssets();
-        $this->assertSame($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', readlink($mediaLink));
-
         $regularFile = $this->projectDir.'/public/media/assets/node_modules/jquery/dist/jquery.js';
         $this->filesystem->dumpFile($regularFile, '// local copy');
+
         $this->createHelper()->getAssets();
+
+        $this->assertFalse(is_link($regularFile));
         $this->assertSame('// local copy', file_get_contents($regularFile));
     }
 
