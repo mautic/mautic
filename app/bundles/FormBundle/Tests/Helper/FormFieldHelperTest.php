@@ -104,6 +104,30 @@ final class FormFieldHelperTest extends \PHPUnit\Framework\TestCase
         ];
     }
 
+    #[DataProvider('readOnlyValueProvider')]
+    public function testPopulateReadOnlyField(string $value, bool $expectedReadOnly): void
+    {
+        $field = self::getField('Score', 'text');
+        $field->setIsAutoFill(true);
+        $field->setIsReadOnly(true);
+        $formHtml = '<input value="" id="mauticform_input_mautic_score" />';
+
+        $this->fixture->populateField($field, $value, 'mautic', $formHtml);
+
+        $this->assertSame($expectedReadOnly, str_contains($formHtml, ' readonly '));
+        $this->assertStringContainsString('value="'.$value.'"', (string) $formHtml);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function readOnlyValueProvider(): iterable
+    {
+        yield 'zero value' => ['0', true];
+        yield 'nonzero value' => ['1', true];
+        yield 'empty value' => ['', false];
+    }
+
     public function testRatingFieldBuildsConfiguredStarList(): void
     {
         $field = self::getField('Rating', 'rating');
