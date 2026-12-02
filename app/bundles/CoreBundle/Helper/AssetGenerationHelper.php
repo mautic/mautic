@@ -246,7 +246,7 @@ final readonly class AssetGenerationHelper
             return $relPath;
         }
 
-        if (!file_exists($link)) {
+        if (!file_exists($link) || (is_link($link) && readlink($link) !== $fullPath)) {
             $filesystem = new Filesystem();
 
             try {
