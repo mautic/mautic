@@ -1,19 +1,57 @@
-let estimator;
-const dictionary = ['mautic', 'user', 'lead', 'bundle', 'campaign', 'company'];
+const rules = [
+    (value) => value.length >= 8,
+    (value) => /[A-Z]/.test(value),
+    (value) => /[0-9]/.test(value),
+    (value) => /[^A-Za-z0-9]/.test(value),
+];
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const fillAnimations = new WeakMap();
+
+function spring(stiffness, damping, frame, distance = 1) {
+    const frequency = Math.sqrt(stiffness - damping ** 2 / 4);
+    const frames = [];
+    let duration = 0;
+    let previous = 0;
+    for (; duration < 1000; duration += 10) {
+        const time = duration / 1000;
+        const progress = 1 - Math.exp(-damping / 2 * time) * (
+            Math.cos(frequency * time) + damping / (2 * frequency) * Math.sin(frequency * time)
+        );
+        if (Math.abs(1 - progress) * distance <= 0.005 && Math.abs(progress - previous) * distance * 100 <= 0.01) {
+            break;
+        }
+        frames.push(frame(progress));
+        previous = progress;
+    }
+    frames.push(frame(1));
+    return {frames, duration};
+}
 
 function render(meter, score) {
     const previous = Number(meter.dataset.score);
     const direction = score > previous ? 1 : -1;
-    if (score !== previous) {
-        const low = Math.min(previous, score);
-        const high = Math.max(previous, score);
-        meter.querySelectorAll('.password-strength__segment').forEach((segment, index) => {
-            const order = direction > 0 ? index - low : high - 1 - index;
-            segment.style.setProperty('--password-strength-delay', `${index >= low && index < high ? order * 60 : 0}ms`);
-            segment.classList.toggle('is-filled', index < score);
-        });
-        meter.dataset.score = score;
+    if (score === previous) {
+        return;
     }
+
+    const reduced = motion.matches || document.documentElement.getAttribute('reduce-motion') === 'true';
+    const low = Math.min(previous, score);
+    const high = Math.max(previous, score);
+    meter.dataset.score = score;
+    [...meter.querySelectorAll('.password-strength__segment')].slice(low, high).forEach((segment, index) => {
+        const fill = segment.firstElementChild;
+        const scale = reduced ? 0 : new DOMMatrixReadOnly(getComputedStyle(fill).transform).a;
+        const target = Number(direction > 0);
+        fillAnimations.get(fill)?.cancel();
+        segment.classList.toggle('is-filled', Boolean(target));
+        if (!reduced) {
+            const order = direction > 0 ? index : high - low - 1 - index;
+            const {frames, duration} = spring(500, 32, (progress) => ({
+                transform: `scaleX(${scale + (target - scale) * progress})`,
+            }));
+            fillAnimations.set(fill, fill.animate(frames, {duration, delay: order * 60, fill: 'backwards'}));
+        }
+    });
 
     const text = meter.querySelector('[data-password-strength-text]');
     const label = JSON.parse(meter.dataset.labels)[score];
@@ -27,45 +65,36 @@ function render(meter, score) {
     outgoing.removeAttribute('data-password-strength-text');
     text.textContent = label;
 
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.getAttribute('reduce-motion') !== 'true') {
-        text.parentElement.querySelector('[data-exiting]')?.remove();
-        text.getAnimations().forEach((animation) => animation.cancel());
+    text.parentElement.querySelector('[data-exiting]')?.remove();
+    text.getAnimations().filter((animation) => animation.effect?.getKeyframes().some((frame) => 'opacity' in frame)).forEach((animation) => animation.cancel());
+    if (!reduced) {
         outgoing.dataset.exiting = '';
         text.before(outgoing);
-        const options = {duration: 280, easing: 'cubic-bezier(0.2, 0.75, 0.3, 1)'};
-        outgoing.animate([{opacity: 1}, {opacity: 0, transform: `translateY(${-direction * 8}px)`}], options).onfinish = () => outgoing.remove();
-        text.animate([{opacity: 0, transform: `translateY(${direction * 8}px)`}, {opacity: 1}], options);
+        const enter = spring(400, 30, (progress) => ({
+            opacity: progress,
+            transform: `translateY(${(1 - progress) * direction * 8}px)`,
+        }), 8);
+        const exit = spring(400, 30, (progress) => ({
+            opacity: 1 - progress,
+            transform: `translateY(${-progress * direction * 8}px)`,
+        }), 8);
+        outgoing.animate(exit.frames, exit.duration).onfinish = () => outgoing.remove();
+        text.animate(enter.frames, enter.duration);
     }
 
     const status = meter.querySelector('[data-password-strength-status]');
     status.textContent = status.dataset.template.replace('__strength__', () => label);
 }
 
-async function update(event) {
+function update(event) {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.hasAttribute('data-password-strength')) {
         return;
     }
 
     const meter = document.getElementById(`${input.id}-strength`);
-    if (!meter) {
-        return;
-    }
-
-    if (!input.value) {
-        render(meter, 0);
-        return;
-    }
-
-    try {
-        estimator ??= import('zxcvbn');
-        const {default: estimate} = await estimator;
-        if (input.isConnected && input.value) {
-            render(meter, estimate(input.value.slice(0, 100), dictionary).score);
-        }
-    } catch {
-        estimator = undefined;
-        render(meter, 0);
+    if (meter) {
+        render(meter, rules.filter((rule) => rule(input.value)).length);
     }
 }
 
