@@ -12,11 +12,11 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Model\FieldModel;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 final class CustomFieldImportExportSubscriber implements EventSubscriberInterface
 {
@@ -28,7 +28,7 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         private LeadFieldRepository $leadFieldRepository,
         private AuditLogModel $auditLogModel,
         private IpLookupHelper $ipLookupHelper,
-        private DenormalizerInterface $serializer,
+        private ImportEntityDenormalizer $serializer,
     ) {
     }
 
@@ -113,6 +113,11 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
                 $alias       = $element['alias'] ?? $field->getAlias() ?? '';
                 $uniqueAlias = $this->fieldModel->generateUniqueFieldAlias($alias);
                 $field->setAlias($uniqueAlias);
+
+                // Field lists are keyed by label, so a field sharing the label of an existing one could not be selected
+                if ($uniqueAlias !== $alias && $this->leadFieldRepository->findOneBy(['label' => $field->getLabel(), 'object' => $field->getObject()])) {
+                    $field->setLabel(sprintf('%s (%s)', $field->getLabel(), $uniqueAlias));
+                }
             }
 
             $this->fieldModel->saveEntity($field);

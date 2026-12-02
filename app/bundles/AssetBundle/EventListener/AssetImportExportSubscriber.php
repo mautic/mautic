@@ -15,8 +15,8 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 final class AssetImportExportSubscriber implements EventSubscriberInterface
 {
@@ -28,7 +28,7 @@ final class AssetImportExportSubscriber implements EventSubscriberInterface
         private AssetRepository $assetRepository,
         private AuditLogModel $auditLogModel,
         private IpLookupHelper $ipLookupHelper,
-        private DenormalizerInterface $serializer,
+        private ImportEntityDenormalizer $serializer,
     ) {
     }
 
@@ -101,7 +101,8 @@ final class AssetImportExportSubscriber implements EventSubscriberInterface
             $object = $this->assetRepository->findOneBy(['uuid' => $element['uuid']]);
             $isNew  = !$object;
 
-            $object ??= new Asset();
+            // A new asset starts from this instance's download tracking setting, which exports don't carry
+            $object ??= $this->assetModel->getEntity();
             if (isset($element['size'])) {
                 $element['size'] = (int) $element['size'];
             }

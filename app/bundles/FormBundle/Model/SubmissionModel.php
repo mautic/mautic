@@ -28,6 +28,8 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotal;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Event\ValidationEvent;
@@ -45,6 +47,7 @@ use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
@@ -104,6 +107,7 @@ final class SubmissionModel extends CommonFormModel
         private readonly LeadRepository $leadRepository,
         private readonly StageRepository $stageRepository,
         private readonly UserRepository $userRepository,
+        private readonly SubmissionTotalRepository $submissionTotalRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -135,8 +139,14 @@ final class SubmissionModel extends CommonFormModel
             }
         }
 
-        $ipAddress = $this->ipLookupHelper->getIpAddress();
-        $submission->setIpAddress($ipAddress);
+        // An untracked submitter's IP address is not stored either
+        $trackSubmitter = $this->shouldTrackSubmitter($form);
+        if ($trackSubmitter) {
+            $submission->setIpAddress($this->ipLookupHelper->getIpAddress());
+        } else {
+            // Keeps the IP out of the contact, company, point trigger and campaign logs this submission writes
+            $this->ipLookupHelper->markVisitorAsUntracked();
+        }
 
         if (!empty($post['return'])) {
             $referer = $post['return'];
@@ -147,7 +157,13 @@ final class SubmissionModel extends CommonFormModel
         }
 
         // clean the referer by removing mauticError and mauticMessage
-        $referer = InputHelper::url($referer, null, null, ['mauticError', 'mauticMessage']);
+        $referer = InputHelper::url($referer, null, null, null, ['mauticError', 'mauticMessage']);
+
+        // An untracked submitter's referer keeps only the page address and the campaign UTM tags, as the rest of the query string can carry identifiers
+        if (!$trackSubmitter) {
+            $referer = $this->stripIdentifiersFromReferer($referer);
+        }
+
         $submission->setReferer($referer);
 
         // Create an event to be dispatched through the processes
@@ -302,11 +318,12 @@ final class SubmissionModel extends CommonFormModel
             ->setResults($results)
             ->setContactFieldMatches($leadFieldMatches);
 
-        $lead = $this->contactTracker->getContact();
+        // Looking up the tracked contact would identify an untracked submitter, so it is skipped for them
+        $lead = $trackSubmitter ? $this->contactTracker->getContact() : null;
 
-        // Remove validation errors if the field is not visible
-        if ($lead && $form->usesProgressiveProfiling()) {
-            $leadSubmissions = $this->formModel->getLeadSubmissions($form, $lead->getId());
+        // Remove validation errors if the field is not visible, the same way the form was rendered, also for an untracked submitter
+        if ($form->usesProgressiveProfiling()) {
+            $leadSubmissions = $lead ? $this->formModel->getLeadSubmissions($form, $lead->getId()) : null;
 
             $displayManager = new DisplayManager($form, $this->formModel->getCustomComponents()['viewOnlyFields']);
             foreach ($fields as $field) {
@@ -328,7 +345,9 @@ final class SubmissionModel extends CommonFormModel
             $lead = $this->createLeadFromSubmit($form, $leadFieldMatches, $leadFields, $company);
         }
 
-        $trackedDevice = $this->deviceTrackingService->getTrackedDevice();
+        $lead = $this->getManagedLeadForSubmission($lead);
+
+        $trackedDevice = $trackSubmitter ? $this->deviceTrackingService->getTrackedDevice() : null;
         $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
 
         // set tracking ID for stats purposes to determine unique hits
@@ -381,7 +400,7 @@ final class SubmissionModel extends CommonFormModel
         $campaigns = $this->campaignModel->getCampaignsByForm($form);
         /** @var Campaign $campaign */
         foreach ($campaigns ?? [] as $campaign) {
-            if ($campaign->isPublished()) {
+            if ($lead instanceof Lead && $campaign->isPublished()) {
                 $this->membershipManager->addContact($lead, $campaign);
             }
         }
@@ -402,6 +421,41 @@ final class SubmissionModel extends CommonFormModel
         // made it to the end so return the submission event to give the calling method access to tokens, results, etc
         // otherwise return false that no errors were encountered (to keep BC really)
         return ($returnEvent) ? ['submission' => $submissionEvent] : false;
+    }
+
+    /**
+     * Kiosk mode never tracks the submitter, and no form does when tracking submitters is turned off.
+     * Other forms track only trackable requests (no DNT/GPC, bot or prefetch).
+     */
+    private function shouldTrackSubmitter(Form $form): bool
+    {
+        return !$form->isInKioskMode()
+            && $this->coreParametersHelper->get('form_track_submitters')
+            && $this->ipLookupHelper->isRequestTrackable();
+    }
+
+    /**
+     * Ensure a lead assigned to a submission is managed by Doctrine.
+     */
+    private function getManagedLeadForSubmission(?Lead $lead): ?Lead
+    {
+        if (null === $lead) {
+            return null;
+        }
+
+        if ($this->em->contains($lead)) {
+            return $lead;
+        }
+
+        if (!$lead->getId()) {
+            $this->em->persist($lead);
+
+            return $lead;
+        }
+
+        $managedLead = $this->em->find(Lead::class, $lead->getId());
+
+        return $managedLead instanceof Lead ? $managedLead : null;
     }
 
     /**
@@ -819,6 +873,28 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
+     * How many submissions the form has recorded in all. Unlike the submission rows, this total stays when results
+     * are deleted and leaves out submissions made from the form's preview in Mautic.
+     */
+    public function getSubmissionTotal(Form $form): int
+    {
+        return $this->submissionTotalRepository->getTotal($form->getId());
+    }
+
+    /**
+     * The recorded submissions over time, from the same totals as getSubmissionTotal().
+     */
+    public function getSubmissionTotalsLineChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, Form $form, ?string $dateFormat = null): array
+    {
+        $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
+        $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
+        $data  = $query->fetchSumTimeData(SubmissionTotal::TABLE_NAME, 'hour', ['form_id' => $form->getId()], 'total');
+        $chart->setDataset($this->translator->trans('mautic.form.submission.count'), $data);
+
+        return $chart->render();
+    }
+
+    /**
      * Get a list of top submission referrers.
      *
      * @param int    $limit
@@ -906,13 +982,13 @@ final class SubmissionModel extends CommonFormModel
     protected function createLeadFromSubmit(Form $form, array $leadFieldMatches, $leadFields, ?Company $companyEntity = null): Lead
     {
         // set the mapped data
-        $inKioskMode   = $form->isInKioskMode();
-        $leadId        = null;
-        $lead          = new Lead();
-        $currentFields = $leadFieldMatches;
-        $companyFields = $this->leadFieldModel->getFieldListWithProperties('company');
+        $trackSubmitter = $this->shouldTrackSubmitter($form);
+        $leadId         = null;
+        $lead           = new Lead();
+        $currentFields  = $leadFieldMatches;
+        $companyFields  = $this->leadFieldModel->getFieldListWithProperties('company');
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Default to currently tracked lead
             if ($currentLead = $this->contactTracker->getContact()) {
                 $lead          = $currentLead;
@@ -922,10 +998,10 @@ final class SubmissionModel extends CommonFormModel
 
             $this->logger->debug('FORM: Not in kiosk mode so using current contact ID #'.$leadId);
         } else {
-            // Default to a new lead in kiosk mode
+            // Default to a new lead in kiosk mode or when the request is not trackable
             $lead->setNewlyCreated(true);
 
-            $this->logger->debug('FORM: In kiosk mode so assuming a new contact');
+            $this->logger->debug('FORM: In kiosk mode or not trackable so assuming a new contact');
         }
 
         $uniqueLeadFields = $this->fieldsWithUniqueIdentifier->getFieldsWithUniqueIdentifier();
@@ -1013,21 +1089,23 @@ final class SubmissionModel extends CommonFormModel
             $uniqueFieldsFound         = $getData($foundLeadFields, true);
             [$hasConflict, $conflicts] = $checkForIdentifierConflict($uniqueFieldsFound, $uniqueFieldsCurrent);
 
-            if ($inKioskMode || $hasConflict || !$lead->getId()) {
-                // Use the found lead without merging because there is some sort of conflict with unique identifiers or in kiosk mode and thus should not merge
+            if (!$trackSubmitter || $hasConflict || !$lead->getId()) {
+                // Use the found lead without merging because there is some sort of conflict with unique identifiers or the submitter is not tracked and thus should not merge
                 $lead = $foundLead;
 
                 if ($hasConflict) {
                     $this->logger->debug('FORM: Conflicts found in '.implode(', ', $conflicts).' so not merging');
                 } else {
-                    $this->logger->debug('FORM: In kiosk mode so not merging');
+                    $this->logger->debug('FORM: In kiosk mode or not trackable so not merging');
                 }
             } else {
                 $this->logger->debug('FORM: Merging contacts '.$lead->getId().' and '.$foundLead->getId());
 
-                // Merge the found lead with currently tracked lead
+                // Merge the found lead with currently tracked lead.
+                // $foundLead (the existing identified contact) is the winner so its ID is preserved;
+                // $lead (the anonymous session contact) is the loser and gets deleted.
                 try {
-                    $lead = $this->contactMerger->merge($lead, $foundLead);
+                    $lead = $this->contactMerger->merge($foundLead, $lead);
                 } catch (SameContactException) {
                 }
             }
@@ -1037,7 +1115,7 @@ final class SubmissionModel extends CommonFormModel
             $uniqueFieldsCurrent = $getData($currentFields, true);
         }
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Check for conflicts with the submitted data and the currently tracked lead
             [$hasConflict, $conflicts] = $checkForIdentifierConflict($uniqueFieldsWithData, $uniqueFieldsCurrent);
 
@@ -1058,20 +1136,15 @@ final class SubmissionModel extends CommonFormModel
                     .' between current tracked contact and submitted data so assuming a new contact'
                 );
             }
-        }
 
-        // check for existing IP address
-        $ipAddress = $this->ipLookupHelper->getIpAddress();
+            // The lookup itself saves new IP addresses, so an untracked submitter never reaches it
+            $ipAddress = $this->ipLookupHelper->getIpAddress();
 
-        // no lead was found by a mapped email field so create a new one
-        if ($lead->isNewlyCreated()) {
-            if (!$inKioskMode) {
+            // no lead was found by a mapped email field so create a new one
+            if ($lead->isNewlyCreated()) {
                 $lead->addIpAddress($ipAddress);
                 $this->logger->debug('FORM: Associating '.$ipAddress->getIpAddress().' to contact');
-            }
-        } elseif (!$inKioskMode) {
-            $leadIpAddresses = $lead->getIpAddresses();
-            if (!$leadIpAddresses->contains($ipAddress)) {
+            } elseif (!$lead->getIpAddresses()->contains($ipAddress)) {
                 $lead->addIpAddress($ipAddress);
 
                 $this->logger->debug('FORM: Associating '.$ipAddress->getIpAddress().' to contact');
@@ -1131,7 +1204,7 @@ final class SubmissionModel extends CommonFormModel
         ));
         $this->leadModel->saveEntity($lead, false);
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Set the current lead which will generate tracking cookies
             $this->contactTracker->setTrackedContact($lead);
         } else {
@@ -1214,5 +1287,19 @@ final class SubmissionModel extends CommonFormModel
         }
 
         return implode(', ', $value);
+    }
+
+    /**
+     * Keeps the page address and the campaign UTM tags Mautic recognises, and drops the other query parameters and the fragment.
+     */
+    private function stripIdentifiersFromReferer(string $referer): string
+    {
+        [$referer] = explode('#', $referer, 2);
+        [$address, $query] = array_pad(explode('?', $referer, 2), 2, '');
+
+        parse_str($query, $parameters);
+        $utmTags = UtmTag::filterCampaignParameters($parameters);
+
+        return [] === $utmTags ? $address : $address.'?'.http_build_query($utmTags);
     }
 }

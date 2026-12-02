@@ -405,6 +405,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
+     * Looking up the visitor while rendering a form would track them, so it is skipped when form submitters are not tracked.
+     */
+    private function tracksVisitors(): bool
+    {
+        return (bool) $this->coreParametersHelper->get('form_track_submitters');
+    }
+
+    /**
      * Generate the form's html.
      *
      * @param bool $persist
@@ -414,7 +422,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         // Use specific template or system-wide default theme
         $theme         = $entity->getTemplate() ?? $this->coreParametersHelper->get('theme');
         $submissions   = null;
-        $lead          = ($this->requestStack->getCurrentRequest()) ? $this->contactTracker->getContact() : null;
+        $lead          = ($this->requestStack->getCurrentRequest() && $this->tracksVisitors()) ? $this->contactTracker->getContact() : null;
         $style         = '';
         $styleToRender = '@MauticForm/Builder/_style.html.twig';
         $formToRender  = '@MauticForm/Builder/form.html.twig';
@@ -612,10 +620,12 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             ],
         ];
         $ignoreTypes = $this->getCustomComponents()['viewOnlyFields'];
+        $platform    = $this->em->getConnection()->getDatabasePlatform();
         foreach ($fields as $f) {
             if (!in_array($f->getType(), $ignoreTypes)) {
                 $columns[] = [
-                    'name'    => $f->getAlias(),
+                    // Doctrine does not quote the column names in the schema changes by itself
+                    'name'    => $platform->quoteSingleIdentifier((string) $f->getAlias()),
                     'type'    => 'text',
                     'options' => [
                         'notnull' => false,
@@ -658,6 +668,11 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return $customComponents;
     }
 
+    public function isFieldTypeRegistered(string $type): bool
+    {
+        return 'button' === $type || isset($this->fieldHelper->getTypes()[$type]);
+    }
+
     /**
      * Get the document write javascript for the form.
      */
@@ -666,23 +681,33 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $html       = $this->getContent($form, false);
         $formScript = $this->getFormScript($form);
 
-        // replace line breaks with literal symbol and escape quotations
-        $search        = ["\r\n", "\n", '"'];
-        $replace       = ['', '', '\"'];
-        $html          = str_replace($search, $replace, $html);
-        $oldFormScript = str_replace($search, $replace, $formScript);
+        // Remove line breaks for inline JavaScript string literals
+        $search  = ["\r\n", "\n"];
+        $replace = ['', ''];
+        $html    = str_replace($search, $replace, $html);
+
+        // generateJsScript uses createTextNode which can handle newlines,
+        // so pass the original formScript to preserve single-line // comments
         $newFormScript = $this->generateJsScript($formScript);
+
+        // The document.write fallback embeds formScript in a string literal,
+        // so newlines must be stripped there
+        $formScriptStripped = str_replace($search, $replace, $formScript);
+
+        // Use proper JSON encoding for JavaScript strings
+        $htmlEscaped       = json_encode($html, JSON_UNESCAPED_SLASHES);
+        $formScriptEscaped = json_encode($formScriptStripped, JSON_UNESCAPED_SLASHES);
 
         // Write html for all browser and fallback for IE
         $script = '
             var scr  = document.currentScript;
-            var html = "'.$html.'";
+            var html = '.$htmlEscaped.';
 
             if (scr !== undefined) {
                 scr.insertAdjacentHTML("afterend", html);
                 '.$newFormScript.'
             } else {
-                document.write("'.$oldFormScript.'"+html);
+                document.write('.$formScriptEscaped.'+html);
             }
         ';
 
@@ -769,7 +794,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             return;
         }
 
-        $lead = $this->contactTracker->getContact();
+        $lead = $this->tracksVisitors() ? $this->contactTracker->getContact() : null;
         if (!$lead instanceof Lead) {
             return;
         }
@@ -975,10 +1000,11 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
                 document.getElementsByTagName('head')[0].appendChild(script{$key});";
             } else {
                 $scriptContent = $script->nodeValue;
-                $scriptContent = str_replace(["\r\n", "\n", '"'], ['', '', '\"'], $scriptContent);
+                // Use json_encode to properly escape content for JavaScript string
+                $escapedContent = json_encode($scriptContent, JSON_UNESCAPED_SLASHES);
 
                 $javascript .= "
-                var inlineScript{$key} = document.createTextNode(\"{$scriptContent}\");
+                var inlineScript{$key} = document.createTextNode($escapedContent);
                 var script{$key}       = document.createElement('script');
                 script{$key}.appendChild(inlineScript{$key});
                 document.getElementsByTagName('head')[0].appendChild(script{$key});";

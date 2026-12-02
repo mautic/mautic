@@ -14,6 +14,8 @@ use Symfony\Component\Console\Exception\RuntimeException;
 
 final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 {
+    private const TAG_GREATER_THAN_FOUR = 'greater than 4';
+
     protected function setUp(): void
     {
         $this->configParams['campaigns_resume_stuck_records_after'] = '2025-08-01 00:00:00';
@@ -72,6 +74,44 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertStringContainsString('Campaign with ID '.$campaign->getId().' is not published', $output);
     }
 
+    public function testCommandIgnoresConditionWithoutFinalPath(): void
+    {
+        $campaign = $this->createCampaign('Incomplete Condition Campaign');
+        $campaign->setIsPublished(true);
+        $this->em->persist($campaign);
+        $this->em->flush();
+
+        $contact = $this->createLead('Incomplete Condition Contact');
+        $this->createCampaignLead($campaign, $contact);
+
+        $condition = $this->createEvent('Incomplete Condition', $campaign, 'lead.field_value', 'condition', [
+            'field'    => 'points',
+            'operator' => 'gt',
+            'value'    => '4',
+        ]);
+
+        $yesPathAction = $this->createEvent('Incomplete Condition Child', $campaign, 'lead.changetags', 'action', [
+            'add_tags' => [
+                self::TAG_GREATER_THAN_FOUR,
+            ],
+        ]);
+        $yesPathAction->setParent($condition);
+        $yesPathAction->setDecisionPath(Event::PATH_ACTION);
+
+        $log = $this->createEventLog($contact, $condition, $campaign, 1);
+        $log->setNonActionPathTaken(null);
+        $this->em->flush();
+
+        $output = $this->executeCommand(
+            [
+                'campaign-id' => $campaign->getId(),
+                '--dry-run'   => true,
+            ]
+        );
+
+        $this->assertStringNotContainsString('Incomplete Condition Child', $output);
+    }
+
     public function testComplexCampaignExecution(): void
     {
         $campaign = $this->createCampaign('Complex Campaign');
@@ -107,7 +147,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // Third level events - YES path from decision
         $yesPathAction = $this->createEvent('Yes Path - Add Tag', $campaign, 'lead.changetags', 'action', [
             'add_tags' => [
-                'greater than 4',
+                self::TAG_GREATER_THAN_FOUR,
             ],
         ]);
         $yesPathAction->setParent($conditionEvent);
@@ -205,7 +245,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertStringContainsString('Check Contact Field Value Condition', $output);
         $this->assertStringContainsString('Yes Path - Add Tag', $output);
         $this->assertStringContainsString('No Path - Add Tag', $output);
-        $this->assertStringNotContainsString((string) $contact8->getId(), $output);
+        $this->assertNotContains($contact8->getId(), $this->getContactIdsFromOutput($output));
 
         $output = $this->executeCommand(
             [
@@ -299,11 +339,11 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertStringContainsString('Final Email', $output);
 
         // Active Contact 1 and Contact 2 should be in the output
-        $this->assertStringContainsString((string) $contact1->getId(), $output);
-        $this->assertStringContainsString((string) $contact2->getId(), $output);
+        $this->assertContains($contact1->getId(), $this->getContactIdsFromOutput($output));
+        $this->assertContains($contact2->getId(), $this->getContactIdsFromOutput($output));
 
         // Manually removed contacts should not be in the output
-        $this->assertStringNotContainsString((string) $contact3->getId(), $output);
+        $this->assertNotContains($contact3->getId(), $this->getContactIdsFromOutput($output));
 
         $output = $this->executeCommand(
             [
@@ -398,8 +438,8 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertStringContainsString('Final Email', $output);
 
         // Active Contact 1 and Contact 2 should be in the output
-        $this->assertStringContainsString((string) $contact1->getId(), $output);
-        $this->assertStringContainsString((string) $contact2->getId(), $output);
+        $this->assertContains($contact1->getId(), $this->getContactIdsFromOutput($output));
+        $this->assertContains($contact2->getId(), $this->getContactIdsFromOutput($output));
 
         $output = $this->executeCommand(
             [
@@ -516,7 +556,13 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // ID does not appear on the same row as Yes Child Action.
         $outputLines = explode("\n", $output);
         foreach ($outputLines as $line) {
-            if (str_contains($line, (string) $contactStuck->getId())) {
+            // the contact id is read out of the first column: looking for it anywhere in the
+            // row also matches the digits of another contact's id or of the timestamp
+            if (!preg_match('/^\|\s*(\d+)\s*\|/', $line, $matches)) {
+                continue;
+            }
+
+            if ((int) $matches[1] === $contactStuck->getId()) {
                 $this->assertStringNotContainsString('Yes Child Action', $line,
                     'Stuck contact must NOT have Yes Child Action listed as a next event');
                 $this->assertStringNotContainsString('No Child Action', $line,
@@ -655,7 +701,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // Third level events - YES path from decision
         $yesPathAction = $this->createEvent('Yes Path - Add Tag', $campaign, 'lead.changetags', 'action', [
             'add_tags' => [
-                'greater than 4',
+                self::TAG_GREATER_THAN_FOUR,
             ],
         ]);
         $yesPathAction->setParent($decisionEvent);
@@ -932,7 +978,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
             '--dry-run'   => true,
         ]);
 
-        $this->assertStringNotContainsString((string) $contact->getId(), $output,
+        $this->assertNotContains($contact->getId(), $this->getContactIdsFromOutput($output),
             'Contacts with scheduled events should not appear in next events');
     }
 
@@ -1033,9 +1079,9 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         ]);
 
         // Active contact should appear
-        $this->assertStringContainsString((string) $contact1->getId(), $output);
+        $this->assertContains($contact1->getId(), $this->getContactIdsFromOutput($output));
         // Deleted contact should NOT appear
-        $this->assertStringNotContainsString((string) $contact2->getId(), $output);
+        $this->assertNotContains($contact2->getId(), $this->getContactIdsFromOutput($output));
     }
 
     /**
@@ -1244,5 +1290,18 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         }
 
         return $this->em->getRepository(LeadEventLog::class)->findBy($criteria);
+    }
+
+    /**
+     * The command prints a table, and matching a contact id anywhere in it also matches
+     * the digits of another id or of a timestamp. The first column is read instead.
+     *
+     * @return list<int>
+     */
+    private function getContactIdsFromOutput(string $output): array
+    {
+        preg_match_all('/^\|\s*(\d+)\s*\|/m', $output, $matches);
+
+        return array_map(intval(...), $matches[1]);
     }
 }
