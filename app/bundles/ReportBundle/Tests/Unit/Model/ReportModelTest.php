@@ -10,8 +10,11 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\ReportBundle\Entity\Report;
+use Mautic\ReportBundle\Event\ReportQueryEvent;
 use Mautic\ReportBundle\Model\ReportModel;
+use Mautic\ReportBundle\ReportEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -132,16 +135,59 @@ final class ReportModelTest extends MauticMysqlTestCase
             'having'             => null,
             'expectedTotal'      => 3,
         ];
+    }
 
-        yield 'grouped report with having and strict group-by mode' => [
-            'alias'              => 'grouped_report_having_test_form',
-            'ipAddress'          => '127.0.0.4',
-            'submittedAt'        => ['2026-03-01 10:00:00', '2026-03-01 11:00:00', '2026-03-02 10:00:00'],
-            'useOnlyFullGroupBy' => true,
-            'grouped'            => true,
-            'having'             => 'COUNT(fs.id) > 1',
-            'expectedTotal'      => 1,
-        ];
+    public function testGetReportDataPreservesHavingAliasWhenCountingLimitedGroupedReport(): void
+    {
+        $form = $this->createFormWithSubmissions(
+            'Grouped Report Alias Test Form',
+            'grouped_report_alias_test_form',
+            '127.0.0.4',
+            ['2026-03-01 10:00:00', '2026-03-01 11:00:00', '2026-03-02 10:00:00']
+        );
+
+        $report = new Report();
+        $report->setName('Grouped report with HAVING alias');
+        $report->setSource('form.submissions');
+        $report->setColumns(['fs.date_submitted']);
+        $report->setGroupBy(['fs.date_submitted']);
+        $report->setSettings([]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $request = new Request();
+        $request->setSession($this->createStub(Session::class));
+        self::getContainer()->get(RequestStack::class)->push($request);
+
+        /** @var EventDispatcherInterface $dispatcher */
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $listener   = static function (ReportQueryEvent $event): void {
+            $event->getQuery()
+                ->addSelect('COUNT(fs.id) AS submissions')
+                ->having('submissions > 1');
+        };
+        $dispatcher->addListener(ReportEvents::REPORT_QUERY_PRE_EXECUTE, $listener);
+
+        try {
+            $this->withOnlyFullGroupBy(function () use ($report): void {
+                /** @var ReportModel $reportModel */
+                $reportModel = self::getContainer()->get(ReportModel::class);
+                $reportData  = $reportModel->getReportData($report, null, [
+                    'dateFrom'        => new \DateTime('2026-03-01 00:00:00', new \DateTimeZone('UTC')),
+                    'dateTo'          => new \DateTime('2026-03-02 23:59:59', new \DateTimeZone('UTC')),
+                    'paginate'        => true,
+                    'limit'           => 1,
+                    'page'            => 1,
+                    'ignoreGraphData' => true,
+                ]);
+
+                $this->assertSame(1, $reportData['totalResults']);
+                $this->assertCount(1, $reportData['data']);
+                $this->assertSame('2', $reportData['data'][0]['submissions']);
+            });
+        } finally {
+            $dispatcher->removeListener(ReportEvents::REPORT_QUERY_PRE_EXECUTE, $listener);
+        }
     }
 
     private function makeSubmission(Form $form, IpAddress $ipAddress, \DateTime $dateSubmitted): Submission

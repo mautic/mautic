@@ -793,10 +793,12 @@ class ReportModel extends FormModel implements GlobalSearchInterface
             ->setMaxResults(null)
             ->resetQueryPart('orderBy');
 
-        if ($countQb->getQueryPart('groupBy')) {
+        if ($countQb->getQueryPart('groupBy') && !$countQb->getQueryPart('having')) {
             // For grouped reports, the count query only needs one row per group.
             // Keeping the report's display SELECT list can select non-grouped,
             // non-aggregated columns and fail under MySQL's ONLY_FULL_GROUP_BY mode.
+            // Queries with HAVING retain their SELECT list because HAVING may reference
+            // an aggregate alias defined there.
             $countQb->resetQueryPart('select')
                 ->select('1');
         }
