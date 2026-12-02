@@ -7,6 +7,7 @@ namespace Mautic\FormBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Model\FormModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -189,6 +190,13 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
         $form   = $this->createFormWithConditionalAutoFillField();
         $formId = $form->getId();
 
+        // Progressive profiling disables the HTML cache, so the form is rendered for the tracked contact.
+        $this->connection->update(MAUTIC_TABLE_PREFIX.'forms', ['progressive_profiling_limit' => 10], ['id' => $formId]);
+        static::getContainer()->get(FormModel::class)->createTableSchema($this->em->getRepository(Form::class)->find($formId), true);
+        $this->em->clear();
+
+        $this->logoutUser();
+
         $crawler = $this->client->request('GET', '/form/'.$formId);
         $this->assertResponseIsSuccessful();
 
@@ -204,8 +212,10 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
 
         $firstNameInput = $crawler->filterXPath('//input[@name="mauticform[firstname]"]');
         $this->assertCount(1, $firstNameInput);
+        $this->assertSame('text', $firstNameInput->attr('type'));
         $this->assertSame('John', $firstNameInput->attr('value'));
         $this->assertNotNull($firstNameInput->attr('readonly'));
+        $this->assertCount(1, $crawler->filter('#mauticform_test_firstname[data-mautic-form-show-on="showdetails:yes"]'));
     }
 
     private function assertInputCounts(Crawler $crawler, int $readonly): void
