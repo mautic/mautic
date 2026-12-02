@@ -1,10 +1,9 @@
-{% form_theme form '@MauticDashboard/Widget/fluid_form_theme.html.twig' %}
 {{ form_start(form) }}
     <div class="grid grid-cols-2 gap-0 layer-one mx-n16 mt-n16 {{ form.params is defined ? 'mb-16' : 'mb-n16' }}">
-        {{ form_row(form.name) }}
-        {{ form_row(form.type) }}
-        {{ form_row(form.width) }}
-        {{ form_row(form.height) }}
+        {% for field in [form.name, form.type, form.width, form.height] %}
+            {% form_theme field '@MauticDashboard/Widget/fluid_form_theme.html.twig' %}
+            {{ form_row(field) }}
+        {% endfor %}
     </div>
     {{ form_row(form.buttons) }}
 {{ form_end(form) }}
