@@ -1994,8 +1994,6 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             const searchStr = mQuery(el).val().trim();
             MauticVars[searchStrVar] = searchStr;
 
-            Mautic.filterButtonClicked = true;
-
             Mautic.filterList(
                 event,
                 event.data.parent,
