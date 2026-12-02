@@ -371,7 +371,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:sortable_value_label_list_widget.html.php #}
 {% block sortable_value_label_list_widget %}
 {% if form.label.vars.value is not iterable and form.value.vars.value is not iterable %}
-<div class="input-group sortable-no-reorder{{ isLocaleRow|default(false) ? ' d-flex flex-nowrap mb-4' : '' }}">
+<div class="input-group sortable-no-reorder{{ isLocaleRow|default(false) ? ' d-flex flex-nowrap' : '' }}">
     {% if preaddon is not empty %}
     {% set preaddonTag = preaddonAttr.onclick is defined ? 'button' : 'span' %}
     <{{ preaddonTag }} class="input-group-addon preaddon{{ isLocaleRow|default(false) ? ' d-flex align-items-center w-auto flex-shrink-0' : '' }}"{% if preaddonTag == 'button' %} type="button" aria-label="{{ 'mautic.core.remove'|trans }}"{% endif %} {% for k,v in preaddonAttr %}
