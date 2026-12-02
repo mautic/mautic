@@ -28,13 +28,12 @@ final class VariantType extends AbstractType
             IntegerType::class, [
                 'label'        => 'mautic.core.ab_test.form.traffic_weight',
                 'label_attr'   => ['class' => 'form-label'],
-                'block_prefix' => 'quantity_stepper',
+                'block_prefix' => 'field_slider',
                 'attr'         => [
-                    'tooltip' => 'mautic.core.ab_test.form.traffic_weight.help',
-                    'min'     => 0,
-                    'max'     => 100,
-                    'digits'  => 3,
-                    'size'    => 'sm',
+                    'tooltip'        => 'mautic.core.ab_test.form.traffic_weight.help',
+                    'postaddon_text' => '%',
+                    'min'            => 0,
+                    'max'            => 100,
                 ],
                 'constraints' => [
                     new NotBlank(
