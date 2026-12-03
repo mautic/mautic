@@ -448,7 +448,7 @@ final class ResultController extends CommonFormController
         if (Request::METHOD_POST === $request->getMethod()) {
             [$domainsToSave, $flashes] = $this->getBlockedDomainsFromSubmissionIds(
                 $model,
-                json_decode($request->query->get('ids', '[]'), true)
+                json_decode($request->query->getString('ids', '[]'), true)
             );
 
             if ([] === $domainsToSave) {
