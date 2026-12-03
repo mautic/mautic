@@ -1,8 +1,10 @@
 {% set headingTag = headingTag|default('h2') == 'h1' ? 'h1' : 'h2' %}
+{% set contextColor = gradientStyleSchemeColor|default('') %}
+{% set hasContextColor = contextColor matches '/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/D' %}
 {% set leadspaceGradientId = 'leadspace-gradient-' ~ random() %}
 <div class="row">
     <div class="col-xs-12">
-        <div size="{{ variant }}" gradient-style-scheme="{{ gradientStyleScheme }}" {% if gradientStyleSchemeColor is defined %}style="--context-color: {{ gradientStyleSchemeColor }}; --context-aware-color: {{ contrast_color(gradientStyleSchemeColor) }};"{% endif %} class="leadspace" type="left">
+        <div size="{{ variant|e('html_attr') }}" gradient-style-scheme="{{ gradientStyleScheme|e('html_attr') }}" {% if hasContextColor %}style="--context-color: {{ contextColor|e('html_attr') }}; --context-aware-color: {{ contrast_color(contextColor)|e('html_attr') }};"{% endif %} class="leadspace" type="left">
             <section part="section" class="leadspace__section">
                 <div part="container" class="leadspace__container">
                     <div part="overlay" class="leadspace--gradient leadspace__overlay fg-1 pl-32 pr-32 pt-32">
@@ -11,14 +13,14 @@
                             preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"
                             xmlns:xlink="http://www.w3.org/1999/xlink" class="leadspace__gradient">
                             <defs>
-                                <linearGradient id="{{ leadspaceGradientId }}" class="leadspace__gradient__stops" gradientTransform="">
+                                <linearGradient id="{{ leadspaceGradientId|e('html_attr') }}" class="leadspace__gradient__stops" gradientTransform="">
                                     <stop offset="0%"></stop>
                                     <stop offset="25%"></stop>
                                     <stop offset="50%"></stop>
                                     <stop offset="75%"></stop>
                                 </linearGradient>
                             </defs>
-                            <rect width="100" height="100" class="leadspace__gradient__rect" style="fill: url(#{{ leadspaceGradientId }});"></rect>
+                            <rect width="100" height="100" class="leadspace__gradient__rect" style="fill: url(#{{ leadspaceGradientId|e('html_attr') }});"></rect>
                         </svg>
                         {% endif %}
                         <div part="content-container" class="leadspace--content__container d-flex fd-column jc-space-between mb-32">
@@ -30,7 +32,7 @@
                                 {% endif %}
                                 <div class="row">
                                     <div class="col-xs-12 col-md-9 col-lg-6">
-                                        <{{ headingTag }} class="leadspace--heading text-break {% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if gradientStyleSchemeColor is defined %} leadspace__context-aware-color{% endif %}" slot="heading">{{ heading|trans }}</{{ headingTag }}>
+                                        <{{ headingTag }} class="leadspace--heading text-break {% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if hasContextColor %} leadspace__context-aware-color{% endif %}" slot="heading">{{ heading|trans }}</{{ headingTag }}>
                                     </div>
                                 </div>
                             </div>
@@ -39,7 +41,7 @@
                                 {% if description is defined %}
                                 <div part="row row--description" class="leadspace__row row">
                                     <div class="col-lg-5 col-md-9 col-xs-12">
-                                        <p part="description" class="leadspace__desc type-heading-03 {% if gradientStyleSchemeColor is defined %} leadspace__context-aware-color{% endif %}">
+                                        <p part="description" class="leadspace__desc type-heading-03 {% if hasContextColor %} leadspace__context-aware-color{% endif %}">
                                             {{ description|trans }}
                                         </p>
                                     </div>
@@ -47,14 +49,14 @@
                                 {% endif %}
                                 {% set buttons = buttons|default([])|filter(button => button is not null)|slice(0) %}
                                 {% if buttons is not empty %}
-                                <div part="action" style="--button-group--item-count: {{ buttons|length }};"
+                                <div part="action" style="--button-group--item-count: {{ buttons|length|e('html_attr') }};"
                                     class="leadspace__action mt-32">
                                     {% set buttons = buttons|map((button, index) =>
                                         button|merge({
                                             'variant': index == 0 ? 'primary' : 'tertiary',
                                             'size': 'lg',
                                             'wide': true,
-                                            'attributes': index > 0 and gradientStyleSchemeColor is defined
+                                            'attributes': index > 0 and hasContextColor
                                                 ? button.attributes|default({})|merge({class: (button.attributes.class|default('') ~ ' leadspace__context-aware-color')|trim})
                                                 : button.attributes|default({})
                                         })

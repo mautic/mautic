@@ -12,7 +12,7 @@
             'label': 'mautic.lead.action.add',
             'icon': 'ri-arrow-right-line',
             'href': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
-            'attributes': {'data-toggle': 'ajax'}
+            'attributes': {'id': 'contacts-lead-space-import', 'data-toggle': 'ajax'}
         } : null,
         permissions['lead:leads:create'] ? {
             'label': 'mautic.lead.action.create_new_contact',
@@ -73,7 +73,7 @@
             cta: permissions['lead:leads:create'] ? {
                 'label': 'mautic.lead.action.add',
                 'link': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
-                'attributes': {'data-toggle': 'ajax'}
+                'attributes': {'id': 'contacts-introduction-import', 'data-toggle': 'ajax'}
             } : null
         }) }}
 </div>
