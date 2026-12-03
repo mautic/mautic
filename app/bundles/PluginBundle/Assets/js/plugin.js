@@ -78,14 +78,28 @@ Mautic.integrationOnLoad = function(container, response) {
             card.querySelectorAll('[data-integration-status]').forEach(status => {
                 status.classList.toggle('d-none', (status.dataset.integrationStatus === 'enabled') !== response.enabled);
             });
+
+            const group = response.enabled ? 'enabled' : 'other';
+            const destination = document.querySelector(`#integrationCards [data-integration-group="${group}"] .card-group`);
+            const item = card.closest('.card-group__item');
+            if (destination && item.parentElement !== destination) {
+                const order = Number(card.dataset.integrationOrder);
+                const nextCard = Array.from(destination.querySelectorAll('[data-integration-order]'))
+                    .find(candidate => Number(candidate.dataset.integrationOrder) > order);
+                destination.insertBefore(item, nextCard?.closest('.card-group__item') ?? null);
+            }
         }
-    } else {
-        Mautic.filterIntegrations();
     }
+    Mautic.filterIntegrations();
     mQuery('[data-bs-toggle="tooltip"]').each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element));
 };
 
-Mautic.integrationConfigOnLoad = function(container) {
+Mautic.integrationConfigOnLoad = function(container, response) {
+    if (response?.closeModal) {
+        Mautic.integrationOnLoad(container, response);
+        return;
+    }
+
     if (mQuery('.fields-container select.integration-field').length) {
         var selects = mQuery('.fields-container select.integration-field');
         selects.on('change', function() {
@@ -141,10 +155,15 @@ Mautic.filterIntegrations = function(update) {
     }
 
     let hasMatches = false;
-    container.querySelectorAll('[data-plugin-id]').forEach(card => {
-        const matches = !filter || card.dataset.pluginId === filter;
-        card.closest('.card-group__item').classList.toggle('d-none', !matches);
-        hasMatches = matches || hasMatches;
+    container.querySelectorAll('[data-integration-group]').forEach(group => {
+        let groupHasMatches = false;
+        group.querySelectorAll('[data-plugin-id]').forEach(card => {
+            const matches = !filter || card.dataset.pluginId === filter;
+            card.closest('.card-group__item').classList.toggle('d-none', !matches);
+            groupHasMatches = matches || groupHasMatches;
+        });
+        group.classList.toggle('d-none', !groupHasMatches);
+        hasMatches = groupHasMatches || hasMatches;
     });
     container.querySelector('[data-integration-filter-empty]').classList.toggle('d-none', hasMatches);
 };
