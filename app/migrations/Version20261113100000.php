@@ -34,7 +34,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
             "Table {$this->getPrefixedTableName()} already exists"
         );
         $this->skipAssertion(
-            fn (Schema $schema): bool => $schema->hasTable($this->getPrefixedTableName()) && $schema->getTable($this->getPrefixedTableName())->hasForeignKey($this->generatePropertyName(self::TABLE_NAME, 'fk', ['form_id'])),
+            fn (Schema $schema): bool => $this->hasForeignKeyToForms($schema),
             "Table {$this->getPrefixedTableName()} already has its foreign key"
         );
         $this->skipAssertion(
@@ -63,7 +63,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
             ) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB ROW_FORMAT = DYNAMIC");
         }
 
-        if (!$schema->hasTable($totals) || !$schema->getTable($totals)->hasForeignKey($foreignKey)) {
+        if (!$this->hasForeignKeyToForms($schema)) {
             $this->addSql("ALTER TABLE `{$totals}` ADD CONSTRAINT {$foreignKey} FOREIGN KEY (`form_id`) REFERENCES `{$forms}` (`id`) ON DELETE CASCADE");
         }
     }
@@ -119,6 +119,28 @@ final class Version20261113100000 extends PreUpAssertionMigration
         if ($schema->hasTable($this->getPrefixedTableName())) {
             $this->addSql("DROP TABLE `{$this->getPrefixedTableName()}`");
         }
+    }
+
+    /**
+     * The key is looked up by its column and target table, not by its name: an earlier version of this migration
+     * named it differently, and a second key on form_id must not be added next to that one.
+     */
+    private function hasForeignKeyToForms(Schema $schema): bool
+    {
+        if (!$schema->hasTable($this->getPrefixedTableName())) {
+            return false;
+        }
+
+        // Doctrine returns the referenced table name in lower case, so a prefix with capitals is lowered to match.
+        $forms = strtolower($this->getPrefixedTableName(Form::TABLE_NAME));
+
+        foreach ($schema->getTable($this->getPrefixedTableName())->getForeignKeys() as $foreignKey) {
+            if (['form_id'] === $foreignKey->getUnquotedLocalColumns() && $forms === $foreignKey->getUnqualifiedForeignTableName()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
