@@ -2812,7 +2812,7 @@ mQuery(document).off('click.passwordVisibility', '.form-field-toggle').on('click
 
 document.addEventListener('input', (event) => {
     const field = event.target;
-    if (!field.matches || !field.matches('.form-field-with-action input')) return;
+    if (!field.matches?.('.form-field-with-action input')) return;
 
     const clear = field.closest('.form-field-with-action').querySelector('.form-field-clear');
     if (!clear) return;
