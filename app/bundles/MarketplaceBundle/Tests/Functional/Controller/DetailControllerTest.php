@@ -111,9 +111,21 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith($expectedImage, $image);
     }
 
+    public function testUploadedPackageBannerUsesExactRegistryUrl(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['banner_url'] = 'package-media/koco/mautic-recaptcha-bundle/banner.png';
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        self::assertResponseIsSuccessful();
+        $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
+        $this->assertSame('https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png', $image);
+    }
+
     public static function bannerProvider(): iterable
     {
-        yield 'uploaded banner' => ['package-media/koco/mautic-recaptcha-bundle/banner.png', 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png'];
         yield 'no banner' => [null, '/app/assets/images/placeholder-image.png'];
         yield 'unsupported URL' => ['javascript:alert(1)', '/app/assets/images/placeholder-image.png'];
     }
