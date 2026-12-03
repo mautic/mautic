@@ -164,6 +164,10 @@ return [
             'display_name' => 'IP2Location Web Service',
             'class'        => IP2LocationAPILookup::class,
         ],
+        'internetdata' => [
+            'display_name' => 'InternetData',
+            'class'        => Mautic\CoreBundle\IpLookup\InternetDataLookup::class,
+        ],
     ],
 
     'parameters' => [
