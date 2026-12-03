@@ -89,6 +89,43 @@ final class FieldGroupControllerTest extends MauticMysqlTestCase
         $this->assertSame('sales_group', $group->getAlias());
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reservedNameProvider(): iterable
+    {
+        yield 'default alias'           => ['core'];
+        yield 'default label'           => ['Personal'];
+        yield 'label, different casing' => ['  PROFESSIONAL '];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('reservedNameProvider')]
+    public function testNewActionRejectsBuiltInGroupName(string $name): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf(self::ACTION_URL, 'new', ''));
+        $form    = $crawler->selectButton(self::SAVE_AND_CLOSE)->form();
+        $form['field_group[name]']->setValue($name);
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('is reserved for a built-in field group', (string) $this->client->getResponse()->getContent());
+        $this->assertSame(0, $this->fieldGroupModel->getRepository()->count([]));
+    }
+
+    public function testNewActionRejectsDuplicateNameIgnoringCase(): void
+    {
+        $this->createFieldGroup('Sales Group');
+
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf(self::ACTION_URL, 'new', ''));
+        $form    = $crawler->selectButton(self::SAVE_AND_CLOSE)->form();
+        $form['field_group[name]']->setValue('sales group');
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('A field group with this name already exists.', (string) $this->client->getResponse()->getContent());
+        $this->assertSame(1, $this->fieldGroupModel->getRepository()->count([]));
+    }
+
     public function testEditActionRendersForm(): void
     {
         $group   = $this->createFieldGroup('Editable Group');

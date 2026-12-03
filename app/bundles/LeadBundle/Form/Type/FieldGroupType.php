@@ -17,6 +17,9 @@ use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\Callback;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * @extends AbstractType<FieldGroup>
@@ -25,6 +28,7 @@ final class FieldGroupType extends AbstractType
 {
     public function __construct(
         private readonly FieldGroupRepository $fieldGroupRepository,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -44,6 +48,15 @@ final class FieldGroupType extends AbstractType
                 'label_attr' => ['class' => 'control-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => true,
+                'constraints' => [
+                    new Callback(function (?string $name, ExecutionContextInterface $context): void {
+                        if (null !== $name && $this->isDefaultGroupName($name)) {
+                            $context->buildViolation('mautic.lead.field.group.default.conflict')
+                                ->setParameter('%name%', $name)
+                                ->addViolation();
+                        }
+                    }),
+                ],
             ]
         );
 
@@ -94,6 +107,32 @@ final class FieldGroupType extends AbstractType
         if (!empty($options['action'])) {
             $builder->setAction($options['action']);
         }
+    }
+
+    /**
+     * True when $name matches a built-in group's alias or its label, in the
+     * current locale or en_US, ignoring case and surrounding whitespace.
+     */
+    private function isDefaultGroupName(string $name): bool
+    {
+        $normalize = static fn (string $value): string => mb_strtolower(trim($value));
+        $needle    = $normalize($name);
+
+        foreach (FieldGroup::DEFAULT_GROUPS as $alias) {
+            $candidates = [
+                $alias,
+                $this->translator->trans('mautic.lead.field.group.'.$alias),
+                $this->translator->trans('mautic.lead.field.group.'.$alias, [], null, 'en_US'),
+            ];
+
+            foreach ($candidates as $candidate) {
+                if ($normalize($candidate) === $needle) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function configureOptions(OptionsResolver $resolver): void
