@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Mautic\MessengerBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\MessengerBundle\Retry\RetryStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\Envelope;
 
 final class ConfigTypeTest extends MauticMysqlTestCase
 {
+    protected $useCleanupRollback = false;
+
     private const MULTIPLIER_FIELD = 'config[messengerconfig][messenger_retry_strategy_multiplier]';
 
     /**
@@ -17,6 +21,14 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      * GreaterThanOrEqual(0), so this exact message is unique to the multiplier.
      */
     private const MIN_MULTIPLIER_ERROR = 'greater than or equal to 1';
+
+    public function testZeroMaxRetriesTurnsRetriesOff(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertFalse(self::getContainer()->get(RetryStrategy::class)->isRetryable(new Envelope(new \stdClass())));
+    }
 
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
@@ -58,8 +70,10 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
-            'config[coreconfig][site_url]' => 'https://mautic-community.local', // required
-            $fieldName                     => $value,
+            'config[coreconfig][site_url]'           => 'https://mautic-community.local', // required
+            'config[leadconfig][contact_columns]'    => ['name', 'email', 'id'],
+            'config[companyconfig][company_columns]' => ['companyname', 'companyemail', 'companywebsite', 'score', 'leadcount', 'id'],
+            $fieldName                               => $value,
         ]);
 
         $this->client->submit($form);
