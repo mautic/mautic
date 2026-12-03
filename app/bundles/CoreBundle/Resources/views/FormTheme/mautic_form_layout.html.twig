@@ -107,6 +107,43 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:choice_row.html.php #}
 {% block choice_row %}
+{% if not expanded and row_attr['data-field-variant']|default(null) == 'fluid' %}
+    {% embed '@MauticCore/Components/select.html.twig' with {
+        variant: 'fluid',
+        id: id,
+        multiple: multiple,
+        attributes: attr,
+        invalid: errors|length > 0,
+        invalidText: errors|length > 0 ? (errors|first).message : null,
+        helpText: help,
+        help_id: id ~ '_help',
+        describedby: attr['aria-describedby']|default('')|split(' ')|filter(reference => reference != ''),
+        field: form
+    } only %}
+        {% block fluid_select_label %}
+            {% if field.vars.label is not same as(false) %}
+                <div class="form-fluid__label text-helper">
+                    {{ form_label(field, null, {label_attr: {class: (field.vars.label_attr.class|default('form-label') ~ ' type-label-01')|trim}}) }}
+                </div>
+            {% endif %}
+        {% endblock %}
+        {% block select_control %}
+            {% set widgetAttr = {class: select_class|trim} %}
+            {% if describedby is not empty %}
+                {% set widgetAttr = widgetAttr|merge({'aria-describedby': describedby|join(' ')}) %}
+            {% endif %}
+            {% if invalid %}
+                {% set widgetAttr = widgetAttr|merge({'aria-invalid': 'true'}) %}
+            {% endif %}
+            {{ form_widget(field, {attr: widgetAttr}) }}
+        {% endblock %}
+        {% block fluid_select_help %}
+            {% if not invalid %}
+                {{ form_help(field) }}
+            {% endif %}
+        {% endblock %}
+    {% endembed %}
+{% else %}
 {% set hasErrors = form.vars.errors is not empty %}
 {% set feedbackClass = hasErrors ? ' has-error' : '' %}
 {# apply attributes to radios #}
@@ -144,6 +181,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     </div>
     {% endif %}
 </div>
+{% endif %}
 {% endblock %}
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:dynamiclist_entry_row.html.php #}
@@ -235,6 +273,20 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:form_row.html.php #}
 {% block form_row %}
+    {% if row_attr['data-field-variant']|default(null) == 'fluid' and 'text' in block_prefixes and not compound %}
+        {% include '@MauticCore/Components/text-input.html.twig' with {
+            variant: 'fluid',
+            id: id,
+            name: full_name,
+            labelText: label,
+            value: value,
+            required: required,
+            disabled: disabled,
+            invalid: errors|length > 0,
+            invalidText: errors|length > 0 ? (errors|first).message : null,
+            attributes: attr
+        } only %}
+    {% else %}
     {% set hasErrors = form.vars.errors|length %}
     {% set feedbackClass = hasErrors > 0 ? ' has-error' : '' %}
 
@@ -261,6 +313,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
             </div>
             {% endif %}
         </div>
+    {% endif %}
 {% endblock form_row %}
 
 

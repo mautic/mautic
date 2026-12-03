@@ -20,7 +20,7 @@
 {% set invalidText = invalidText|default(null) %}
 {% set invalid = invalid|default(false) %}
 {% if invalid and invalidText %}{% set describedby = describedby|merge([id ~ '-invalid']) %}{% endif %}
-{% set select_class = variant == 'fluid' ? 'form-select not-chosen' : 'form-select' %}
+{% set select_class = variant == 'fluid' ? (multiple ? 'form-control' : 'form-select not-chosen') : 'form-select' %}
 {% set common_label_html %}
     {% if labelText %}
     <label for="{{ id }}" class="form-label">
@@ -53,18 +53,21 @@
 {% endif %}
 
 {% if variant == 'fluid' %}
-<div class="form-fluid form-fluid--select{{ (wrapperClass ? ' ' ~ wrapperClass : '')|e('html_attr') }}">
+<div class="form-fluid {{ multiple ? 'form-fluid--multiselect' : 'form-fluid--select' }}{{ (wrapperClass ? ' ' ~ wrapperClass : '')|e('html_attr') }}">
+    {% block fluid_select_label %}
     {% if labelText %}
     <div class="form-fluid__label text-helper">
         <label for="{{ id }}" class="form-label type-label-01 mb-0">{{ labelText|trans }}</label>
     </div>
     {% endif %}
+    {% endblock %}
 {% else %}
     {% if labelPosition == 'top' %}
         {{ common_label_html }}
     {% endif %}
 {% endif %}
 
+{% block select_control %}
     <select
         class="{{ select_class|trim }}"
         id="{{ id }}"
@@ -110,11 +113,17 @@
             {% endif %}
         {% endfor %}
     </select>
+{% endblock %}
 
 {% if variant == 'fluid' %}
+    {% if multiple %}
+    <i class="form-fluid__chevron ri-arrow-down-s-line" aria-hidden="true"></i>
+    {% endif %}
+    {% block fluid_select_help %}
     {% if helpText and not invalid %}
     <div id="{{ help_id }}" class="form-text">{{ helpText|trans }}</div>
     {% endif %}
+    {% endblock %}
     {% if invalid and invalidText %}
     <div id="{{ id }}-invalid" class="invalid-feedback d-flex justify-content-between align-items-center">
         <span class="text-danger">{{ invalidText|trans }}</span>

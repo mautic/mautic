@@ -37,8 +37,7 @@ final class DashboardLeadsLifetimeWidgetType extends AbstractType
             'label'             => 'mautic.lead.list.filter',
             'multiple'          => true,
             'choices'           => $segments,
-            'label_attr'        => ['class' => 'form-label'],
-            'attr'              => ['class' => 'form-control'],
+            'row_attr'          => ['data-field-variant' => 'fluid'],
             'required'          => false,
         ]
         );
