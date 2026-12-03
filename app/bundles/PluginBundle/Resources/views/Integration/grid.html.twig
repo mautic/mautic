@@ -35,23 +35,21 @@
 
 {% block content %}
   {% if isIndex %}
-    <div id="page-list-wrapper" class="panel panel-default" data-onload-callback="initPluginEvents">
-        <div class="panel-body">
-            <div class="box-layout">
-                <div class="row">
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <select id="integrationFilter" onchange="Mautic.filterIntegrations(true);"
-                                class="form-control"
-                                aria-label="{{ 'mautic.integration.filter.label'|trans|e('html_attr') }}"
-                                data-placeholder="{{ 'mautic.integration.filter.all'|trans }}">
-                            <option value=""></option>
-                            {% for plugin in plugins %}
-                              <option {% if filterValue == plugin.id %}selected{% endif %} value="{{ plugin.id|e('html_attr') }}">
-                                  {{- plugin.name -}}
-                              </option>
-                            {% endfor %}
-                        </select>
-                    </div>
+    <div id="page-list-wrapper" data-onload-callback="initPluginEvents">
+        <div class="box-layout">
+            <div class="row">
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <select id="integrationFilter" onchange="Mautic.filterIntegrations(true);"
+                            class="form-control"
+                            aria-label="{{ 'mautic.integration.filter.label'|trans|e('html_attr') }}"
+                            data-placeholder="{{ 'mautic.integration.filter.all'|trans }}">
+                        <option value=""></option>
+                        {% for plugin in plugins %}
+                          <option {% if filterValue == plugin.id %}selected{% endif %} value="{{ plugin.id|e('html_attr') }}">
+                              {{- plugin.name -}}
+                          </option>
+                        {% endfor %}
+                    </select>
                 </div>
             </div>
         </div>
