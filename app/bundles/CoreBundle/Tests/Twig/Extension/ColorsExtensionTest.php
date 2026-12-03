@@ -28,9 +28,13 @@ final class ColorsExtensionTest extends TestCase
         yield ['FED039', 'black'];
         yield ['#FFF', 'black'];
         yield ['FFF', 'black'];
+        yield ['#00BB00', 'black'];
+        yield ['#999', 'black'];
+        yield ['#767676', 'black'];
         // Dark backgrounds should return white
         yield ['#000000', 'white'];
         yield ['000000', 'white'];
+        yield ['#757575', 'white'];
         yield ['#123456', 'white'];
         yield ['123456', 'white'];
         yield ['#812407', 'white'];

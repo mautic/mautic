@@ -33,16 +33,21 @@ final class ColorsExtension extends AbstractExtension
             return 'black';
         }
 
-        try {
-            $r = hexdec(substr($hexColor, 0, 2));
-            $g = hexdec(substr($hexColor, 2, 2));
-            $b = hexdec(substr($hexColor, 4, 2));
+        $red   = $this->linearizeChannel(substr($hexColor, 0, 2));
+        $green = $this->linearizeChannel(substr($hexColor, 2, 2));
+        $blue  = $this->linearizeChannel(substr($hexColor, 4, 2));
 
-            $brightness = ($r * 299 + $g * 587 + $b * 114) / 1000;
+        $luminance     = 0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
+        $blackContrast = ($luminance + 0.05) / 0.05;
+        $whiteContrast = 1.05 / ($luminance + 0.05);
 
-            return $brightness > 125 ? 'black' : 'white';
-        } catch (\Exception) {
-            return 'black';
-        }
+        return $blackContrast >= $whiteContrast ? 'black' : 'white';
+    }
+
+    private function linearizeChannel(string $hexChannel): float
+    {
+        $channel = hexdec($hexChannel) / 255;
+
+        return $channel <= 0.04045 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4;
     }
 }

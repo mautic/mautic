@@ -59,10 +59,6 @@
     pointer-events: none;
     z-index: -1;
 
-    &__rect {
-      fill: url(#stops);
-    }
-
     &__stops stop {
       stop-color: var(--context-color, var(--layer));
 
@@ -88,7 +84,6 @@
 }
 
 .leadspace__action {
-  --button-group--item-count: 3;
   display: grid;
   grid-auto-rows: 1fr;
   grid-gap: 16px;

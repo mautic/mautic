@@ -47,7 +47,7 @@
                                     </div>
                                 </div>
                                 {% endif %}
-                                {% set buttons = (buttons|default([]))|filter(button => button is not null) %}
+                                {% set buttons = buttons|default([])|filter(button => button is not null)|slice(0) %}
                                 {% if buttons is not empty %}
                                 <div part="action" style="--button-group--item-count: {{ buttons|length }};"
                                     class="leadspace__action mt-32">
