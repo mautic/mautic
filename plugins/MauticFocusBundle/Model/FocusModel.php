@@ -162,7 +162,6 @@ class FocusModel extends FormModel implements GlobalSearchInterface
                 'runtimeEnabled'   => in_array(FocusJsScope::RUNTIME, $acceptedScopes, true),
                 'displayEnabled'   => in_array(FocusJsScope::DISPLAY, $acceptedScopes, true),
                 'trackingEnabled'  => $trackingEnabled,
-                'trackingOnly'     => $trackingEnabled,
                 'trackingClickUrl' => $trackableUrl,
                 'trackingLinks'    => $trackingEnabled ? $this->getTrackedContentLinks($focus, $content['focus'], $lead) : [],
                 'trackingPixelUrl' => $this->router->generate(
