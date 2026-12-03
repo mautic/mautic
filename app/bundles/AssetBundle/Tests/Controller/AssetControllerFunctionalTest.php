@@ -202,9 +202,23 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $this->client->request(Request::METHOD_GET, '/s/assets');
 
         $this->assertResponseIsSuccessful();
+        $translator   = self::getContainer()->get(Translator::class);
         $quickFilters = $this->getQuickFiltersCrawler();
         $this->assertCount(4, $quickFilters->filter('[data-conflict-group="mautic.asset.quick_filters.type"]'));
         $this->assertCount(1, $quickFilters->filter('[data-filter="is:image"]'));
+
+        $typeLabelKeys = [
+            'is:image'    => 'mautic.asset.type.image',
+            'is:video'    => 'mautic.asset.type.video',
+            'is:document' => 'mautic.asset.type.document',
+            'is:audio'    => 'mautic.asset.type.audio',
+        ];
+        foreach ($typeLabelKeys as $command => $labelKey) {
+            $this->assertStringContainsString(
+                $translator->trans($labelKey),
+                $quickFilters->filter('[data-filter="'.$command.'"]')->text()
+            );
+        }
     }
 
     public function testAssetSizes(): void
