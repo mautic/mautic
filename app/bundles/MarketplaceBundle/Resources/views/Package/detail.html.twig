@@ -119,14 +119,24 @@
 
 {% block content %}
 <div class="col-md-9">
-    <div class="marketplace-header {{ packageDetail.packageBase.type|default('')|purify }} bg-picture col-xs-12 justify-content-center pt-24 pb-24">
+    {% set packageType = packageDetail.packageBase.type %}
+    {% set typeLabel = {
+        'mautic-plugin': 'marketplace.package.type.plugin',
+        'mautic-theme': 'marketplace.package.type.theme',
+        'mautic-resource': 'marketplace.package.type.resource',
+    }[packageType] ?? 'marketplace.package.type.other' %}
+    {% include '@MauticCore/Helper/lead-space.html.twig' with {
+        heading: latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()),
+        tags: [{type: 'read-only', color: 'gray', label: typeLabel|trans}],
+        media: {src: bannerUrl ?? getOverridableUrl('images/placeholder-image.png')},
+        gradientStyleScheme: bannerUrl ? 'with-gradient' : 'without-gradient',
+    } only %}
 
-        <h1 class="fw-b fs-46">{{ latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()) }}</h1>
+    <div class="mt-24">
         {% if latestVersion.extra.mautic.headline|default('') %}<p class="lead">{{ latestVersion.extra.mautic.headline }}</p>{% endif %}
         {% if packageDetail.packageBase.description %}
             <div class="text-muted mt-12">{{ packageDetail.packageBase.description|purify }}</div>
         {% endif %}
-        <hr>
         <div class="d-flex gap-3 mt-12">
             {% include '@MauticCore/Helper/_tag.html.twig' with {
                 tags: [
@@ -148,25 +158,6 @@
                         icon: 'ri-download-line',
                         attributes: {
                             'title': 'marketplace.package.total.downloads'|trans,
-                            'data-bs-toggle': 'tooltip',
-                            'size': 'md'
-                        }
-                    },
-                    {
-                        type: 'read-only',
-                        color: 'warm-gray',
-                        label: packageDetail.packageBase.type == 'mautic-theme'
-                            ? 'marketplace.package.type.theme'|trans
-                            : (packageDetail.packageBase.type == 'mautic-resource'
-                                ? 'marketplace.package.type.resource'|trans
-                                : 'marketplace.package.type.plugin'|trans),
-                        icon: packageDetail.packageBase.type == 'mautic-theme'
-                            ? 'ri-paint-brush-line marketplace-icon'
-                            : (packageDetail.packageBase.type == 'mautic-resource'
-                                ? 'ri-folder-download-line'
-                                : 'ri-plug-line'),
-                        attributes: {
-                            'title': 'marketplace.package.type'|trans,
                             'data-bs-toggle': 'tooltip',
                             'size': 'md'
                         }

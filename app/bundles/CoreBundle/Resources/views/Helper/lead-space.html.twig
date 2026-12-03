@@ -1,0 +1,17 @@
+<div class="leadspace" gradient-style-scheme="{{ gradientStyleScheme }}">
+    <section class="leadspace__section">
+        <div class="leadspace__container">
+            <div class="leadspace__overlay">
+                {% if tags is not empty %}
+                    <div class="mb-16">
+                        {% include '@MauticCore/Helper/_tag.html.twig' with {tags: tags} only %}
+                    </div>
+                {% endif %}
+                <h1 class="type-fluid-heading-05 leadspace--heading text-break">{{ heading }}</h1>
+            </div>
+            <div class="background-media">
+                <img class="image__img" src="{{ media.src }}" alt="" referrerpolicy="no-referrer">
+            </div>
+        </div>
+    </section>
+</div>

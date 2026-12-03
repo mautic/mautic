@@ -91,10 +91,31 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertSame('Recovery emails', $crawler->filter('.marketplace-description li strong')->text());
         $this->assertCount(0, $crawler->filter('.marketplace-description script'));
         $this->assertCount(0, $crawler->filter('.marketplace-description a[href^="javascript:"]'));
-        $this->assertStringContainsString('Campaign example', $crawler->filter('.marketplace-header h1')->text());
+        $this->assertStringContainsString('Campaign example', $crawler->filter('.leadspace h1')->text());
         $this->assertStringContainsString('Retail', $crawler->text());
         $this->assertStringContainsString('^7.0', $crawler->text());
         $this->assertStringContainsString('conversions', $crawler->text());
+    }
+
+    #[DataProvider('bannerProvider')]
+    public function testPackageBannerUsesRegistryArtworkOrPlaceholder(?string $banner, string $expectedImage): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['banner_url'] = $banner;
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        self::assertResponseIsSuccessful();
+        $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
+        self::assertStringEndsWith($expectedImage, $image);
+    }
+
+    public static function bannerProvider(): iterable
+    {
+        yield 'uploaded banner' => ['package-media/koco/mautic-recaptcha-bundle/banner.png', 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png'];
+        yield 'no banner' => [null, '/app/assets/images/placeholder-image.png'];
+        yield 'unsupported URL' => ['javascript:alert(1)', '/app/assets/images/placeholder-image.png'];
     }
 
     /**
