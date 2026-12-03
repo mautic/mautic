@@ -59,37 +59,8 @@
   {% if items|length > 0 %}
       <div class="p-16 d-flex flex-column row-gap-32" id="integrationCards">
           {% set cardsByGroup = {enabled: [], other: []} %}
-          {% set wordmarks = {
-              AmazonS3: 'amazon-s3.png',
-              Clearbit: 'clearbit.png',
-              Connectwise: 'connectwise.png',
-              ConstantContact: 'constant-contact.png',
-              Dynamics: 'dynamics.png',
-              Facebook: 'facebook.png',
-              Foursquare: 'foursquare.png',
-              FullContact: 'fullcontact.png',
-              Gmail: 'gmail.png',
-              grapesjsbuilder: 'grapesjs.png',
-              Hubspot: 'hubspot.png',
-              Icontact: 'icontact.png',
-              Instagram: 'instagram.png',
-              Mailchimp: 'mailchimp.png',
-              MauticFocusBundle: 'focus.png',
-              MauticZapierBundle: 'zapier.png',
-              OneSignal: 'onesignal.png',
-              Outlook: 'outlook.png',
-              Salesforce: 'salesforce.png',
-              Sugarcrm: 'sugarcrm.png',
-              TagManager: 'generic.png',
-              Twilio: 'twilio.png',
-              Twitter: 'twitter.png',
-              Vtiger: 'vtiger.png',
-              Zoho: 'zoho.png',
-          } %}
           {% for item in items %}
               {% set group = not item.isBundle and item.enabled ? 'enabled' : 'other' %}
-              {% set wordmark = wordmarks[item.name] ?? null %}
-              {% set artwork = wordmark ? 'app/bundles/PluginBundle/Assets/img/wordmarks/' ~ wordmark : item.icon %}
               {% set tags = item.isBundle ? [] : [
                   {label: 'mautic.integration.status.enabled', color: 'green', attributes: {'data-integration-status': 'enabled', class: item.enabled ? [] : ['d-none'], id: 'integration-enabled-' ~ item.name}},
                   {label: 'mautic.integration.status.disabled', color: 'gray', attributes: {'data-integration-status': 'disabled', class: item.enabled ? ['d-none'] : [], id: 'integration-disabled-' ~ item.name}}
@@ -105,7 +76,8 @@
               } %}
               {% set card = {
                   heading: item.display,
-                  image: {src: getAssetUrl(artwork), alt: '', fit: 'contain'},
+                  image: {src: getAssetUrl(item.icon), alt: '', fit: 'contain'},
+                  ctaType: 'modal',
                   href: path(item.isBundle ? 'mautic_plugin_info' : 'mautic_plugin_config', {name: item.name}),
                   tags: tags,
                   attributes: item.isBundle ? attributes|merge({'data-footer': 'false'}) : attributes,
