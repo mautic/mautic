@@ -22,9 +22,6 @@ final class IndexHelper
      */
     private $indexedColumns = false;
 
-    /**
-     * Can be different from indexed column count when using multiple indexes on same table.
-     */
     private int $indexCount = 0;
 
     public function __construct(
@@ -85,6 +82,7 @@ final class IndexHelper
             $indexes
         );
 
-        $this->indexCount = count($indexes);
+        // SHOW INDEXES returns one row for each column in an index.
+        $this->indexCount = count(array_unique(array_column($indexes, 'Key_name')));
     }
 }

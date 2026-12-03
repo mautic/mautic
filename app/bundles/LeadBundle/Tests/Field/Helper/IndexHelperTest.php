@@ -7,68 +7,54 @@ namespace Mautic\LeadBundle\Tests\Field\Helper;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
 use Doctrine\DBAL\Statement;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Field\Helper\IndexHelper;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class IndexHelperTest extends \PHPUnit\Framework\TestCase
 {
-    public const COLUMN_NAME_KEY = 'Column_name';
-
-    public function testGetIndexCountAndColumns(): void
+    #[DataProvider('provideIndexCounts')]
+    public function testGetIndexCountAndColumns(int $indexCount, bool $isNewIndexAllowed): void
     {
-        $tableName   = 'table_name';
-        $sql         = "SHOW INDEXES FROM `{$tableName}`";
-        $columnNames = [
-            'id', '0', '1', '1', '2', '2',
+        $indexes = [
+            ['Key_name' => 'PRIMARY', 'Column_name' => 'id'],
+            ['Key_name' => 'contact_name', 'Column_name' => 'lastname'],
+            ['Key_name' => 'contact_name', 'Column_name' => 'firstname'],
+            ['Key_name' => 'email_search', 'Column_name' => 'email'],
         ];
-        foreach ($columnNames as $columnName) {
-            $sqlResult[][self::COLUMN_NAME_KEY] = $columnName;
+        $expectedColumns = ['id', 'lastname', 'firstname', 'email'];
+
+        for ($i = 3; $i < $indexCount; ++$i) {
+            $indexes[]         = ['Key_name' => "custom_field_{$i}_search", 'Column_name' => "custom_field_{$i}"];
+            $expectedColumns[] = "custom_field_{$i}";
         }
-        $expectedColumnNames = array_map(
-            fn (array $column): string => $column[self::COLUMN_NAME_KEY],
-            $sqlResult
-        );
 
-        $expectedCount = count($expectedColumnNames);
+        $result = $this->createStub(Result::class);
+        $result->method('fetchAllAssociative')->willReturn($indexes);
+        $statement = $this->createStub(Statement::class);
+        $statement->method('executeQuery')->willReturn($result);
+        $connection = $this->createStub(Connection::class);
+        $connection->method('prepare')->willReturn($statement);
+        $metadata = $this->createStub(ClassMetadata::class);
+        $metadata->method('getTableName')->willReturn('leads');
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getClassMetadata')->willReturn($metadata);
+        $entityManager->method('getConnection')->willReturn($connection);
 
-        $emMock = $this->createMock(EntityManager::class);
-        $helper = new IndexHelper($emMock);
+        $helper = new IndexHelper($entityManager);
+        $this->assertSame($expectedColumns, $helper->getIndexedColumnNames());
+        $this->assertSame($indexCount, $helper->getIndexCount());
+        $this->assertSame($isNewIndexAllowed, $helper->isNewIndexAllowed());
+    }
 
-        $mdMock = $this->createMock(ClassMetadata::class);
-
-        $emMock->expects($this->once())
-            ->method('getClassMetadata')
-            ->with(Lead::class)
-            ->willReturn($mdMock);
-
-        $mdMock->expects($this->once())
-            ->method('getTableName')
-            ->willReturn($tableName);
-
-        $connMock = $this->createMock(Connection::class);
-
-        $emMock->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connMock);
-
-        $stmtMock = $this->createMock(Statement::class);
-        $result   = $this->createMock(Result::class);
-        $connMock->expects($this->once())
-            ->method('prepare')
-            ->with($sql)
-            ->willReturn($stmtMock);
-
-        $stmtMock->expects($this->once())
-            ->method('executeQuery')
-            ->willReturn($result);
-
-        $result->expects($this->once())
-            ->method('fetchAllAssociative')
-            ->willReturn($sqlResult);
-
-        $this->assertEquals($expectedColumnNames, $helper->getIndexedColumnNames());
-        $this->assertSame($expectedCount, $helper->getIndexCount());
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function provideIndexCounts(): iterable
+    {
+        yield 'composite index counts once' => [3, true];
+        yield 'one slot left' => [63, true];
+        yield 'no slots left' => [64, false];
     }
 }
