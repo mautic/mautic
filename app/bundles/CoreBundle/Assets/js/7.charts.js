@@ -1,15 +1,39 @@
 //set global Chart defaults
 if (typeof Chart != 'undefined') {
     // configure global Chart options
-    Chart.defaults.elements.line.borderWidth = 2;
+    Chart.defaults.elements.line.borderWidth = 2.5;
     Chart.defaults.elements.line.fill = true;
-    Chart.defaults.elements.line.tension = 0.4;
+    Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
+    Chart.defaults.elements.bar.borderRadius = 4;
+    Chart.defaults.elements.bar.borderSkipped = false;
     Chart.defaults.elements.point.radius = 0;
     Chart.defaults.elements.point.hoverRadius = 6;
     Chart.defaults.elements.point.hitRadius = 20;
-    Chart.defaults.plugins.legend.labels.boxWidth = 12;
+    Chart.defaults.elements.point.hoverBorderWidth = 3;
+    Chart.defaults.plugins.tooltip.backgroundColor = '#161616';
+    Chart.defaults.plugins.tooltip.padding = 12;
+    Chart.defaults.plugins.tooltip.cornerRadius = 4;
+    Chart.defaults.plugins.tooltip.boxPadding = 4;
+    Chart.defaults.plugins.tooltip.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.font = {size: 11};
+    Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    Chart.defaults.plugins.legend.labels.boxHeight = 8;
     Chart.defaults.plugins.legend.labels.usePointStyle = true;
     Chart.defaults.plugins.legend.labels.pointStyle = 'circle';
+    const flatLegendLabels = (generateLabels) => function(chart) {
+        return generateLabels.call(this, chart).map((label) => {
+            if (chart.config.type === 'line') {
+                label.fillStyle = label.strokeStyle;
+            }
+            label.lineWidth = 0;
+            return label;
+        });
+    };
+    Chart.defaults.plugins.legend.labels.generateLabels = flatLegendLabels(Chart.defaults.plugins.legend.labels.generateLabels);
+    ['doughnut', 'pie'].forEach((type) => {
+        const {labels} = Chart.overrides[type].plugins.legend;
+        labels.generateLabels = flatLegendLabels(labels.generateLabels);
+    });
     Chart.defaults.maintainAspectRatio = false;
     Chart.defaults.scale.ticks.padding = 10;
 }
@@ -47,6 +71,8 @@ Mautic.renderCharts = function(scope) {
                     Mautic.renderSimpleBarChart(canvas)
                 } else if (canvas.hasClass('horizontal-bar-chart')) {
                     Mautic.renderHorizontalBarChart(canvas)
+                } else if (canvas.hasClass('funnel-chart')) {
+                    Mautic.renderFunnelChart(canvas)
                 } else if (canvas.hasClass('hour-chart')) {
                     Mautic.renderHourChart(canvas)
                 }
@@ -54,6 +80,31 @@ Mautic.renderCharts = function(scope) {
             canvas.addClass('chart-rendered');
         });
     }
+};
+
+Mautic.chartGridStyle = {color: 'rgba(0, 0, 0, 0.06)', drawTicks: false};
+
+Mautic.chartAxisBorder = {display: false, dash: [3, 3]};
+
+Mautic.chartGradientFill = (datasets) => {
+  datasets.forEach((dataset) => {
+    const color = String(dataset.borderColor);
+    if (!color.startsWith('rgba(') || !color.includes(',')) {
+      return;
+    }
+    dataset.pointBackgroundColor = color;
+    dataset.backgroundColor = ({chart}) => {
+      const area = chart.chartArea;
+      if (!area) {
+        return;
+      }
+      const gradient = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+      const colorWithoutAlpha = color.slice(0, color.lastIndexOf(','));
+      gradient.addColorStop(0, `${colorWithoutAlpha},0.35)`);
+      gradient.addColorStop(1, `${colorWithoutAlpha},0)`);
+      return gradient;
+    };
+  });
 };
 
 Mautic.chartTickLabel = (scale, value) => scale.getLabelForValue(value);
@@ -83,6 +134,7 @@ Mautic.chartYAxisTickLabel = (value, index, values) => {
 Mautic.renderLineChart = function(canvas) {
     var data = JSON.parse(canvas.text());
     if (!data.labels.length || !data.datasets.length) return;
+    Mautic.chartGradientFill(data.datasets);
     var chart = new Chart(canvas, {
         type: 'line',
         data: data,
@@ -91,6 +143,7 @@ Mautic.renderLineChart = function(canvas) {
                 mode: 'index',
                 intersect: false
             },
+            layout: {padding: {top: 8}},
             scales: {
                 x: {
                     grid: {
@@ -109,9 +162,8 @@ Mautic.renderLineChart = function(canvas) {
                 y: {
                     beginAtZero: true,
                     afterBuildTicks: Mautic.chartYAxisTicks,
-                    border: {
-                        display: false
-                    },
+                    border: Mautic.chartAxisBorder,
+                    grid: Mautic.chartGridStyle,
                     ticks: {
                         callback: Mautic.chartYAxisTickLabel
                     }
@@ -124,11 +176,13 @@ Mautic.renderLineChart = function(canvas) {
 
 Mautic.renderHourChart = function(canvas) {
     const data = JSON.parse(canvas.text());
+    Mautic.chartGradientFill(data.datasets);
     const chart = new Chart(canvas, {
         type: 'line',
         data,
         options: {
             interaction: {mode: 'index', intersect: false},
+            layout: {padding: {top: 8}},
             scales: {
                 x: {
                     grid: {display: false},
@@ -144,7 +198,8 @@ Mautic.renderHourChart = function(canvas) {
                 y: {
                     beginAtZero: true,
                     afterBuildTicks: Mautic.chartYAxisTicks,
-                    border: {display: false},
+                    border: Mautic.chartAxisBorder,
+                    grid: Mautic.chartGridStyle,
                     ticks: {
                         callback: Mautic.chartYAxisTickLabel
                     }
@@ -193,6 +248,10 @@ Mautic.renderBarChart = function(canvas) {
             },
             datasets: {
                 bar: {barPercentage: 0.9}
+            },
+            scales: {
+                x: {border: {display: false}, grid: {display: false}},
+                y: {border: Mautic.chartAxisBorder, grid: Mautic.chartGridStyle, ticks: {maxTicksLimit: 4}}
             }
         }
     });
@@ -251,6 +310,123 @@ Mautic.renderSimpleBarChart = function(canvas) {
             },
             plugins: {
                 legend: {display: false}
+            }
+        }
+    });
+    Mautic.chartObjects.push(chart);
+};
+
+/**
+ * Render the chart.js funnel chart
+ *
+ * @param mQuery element canvas
+ */
+Mautic.renderFunnelChart = function(canvas) {
+    const data = JSON.parse(canvas.text());
+    const values = data.datasets[0].data;
+    const labels = data.labels;
+    const max = Math.max(...values);
+    const themed = getComputedStyle(canvas[0]);
+    const textPrimary = themed.getPropertyValue('--text-primary').trim();
+    const textSecondary = themed.getPropertyValue('--text-secondary').trim();
+    const brightness = (hex) => {
+        const value = parseInt(hex.replace('#', ''), 16);
+        return ((value >> 16) * 299 + ((value >> 8) & 255) * 587 + (value & 255) * 114) / 1000;
+    };
+    const darkTheme = brightness(textPrimary) > 128;
+    const palette = darkTheme
+        ? ['#a6c8ff', '#78a9ff', '#4589ff', '#3a7bf0']
+        : ['#0f62fe', '#0043ce', '#002d9c', '#001d6c', '#001141'];
+    const color = (i) => palette[Math.min(i, palette.length - 1)];
+    const gap = 4;
+    const bounds = (bar) => {
+        const props = bar.getProps(['x', 'y', 'base', 'width'], true);
+        const [top, bottom] = [props.y, props.base].sort((a, b) => a - b);
+        return {left: props.x - props.width / 2, right: props.x + props.width / 2, top, bottom};
+    };
+    const funnel = {
+        id: 'funnel',
+        beforeDatasetsDraw(chart) {
+            const {ctx} = chart;
+            const bars = chart.getDatasetMeta(0).data;
+            ctx.save();
+            bars.forEach((bar, i) => {
+                const current = bounds(bar);
+                const height = current.bottom - current.top;
+                const next = i < bars.length - 1 ? bounds(bars[i + 1]) : {top: current.top + height * 0.325, bottom: current.bottom - height * 0.325};
+                const right = current.right - gap;
+                const middle = (current.left + right) / 2;
+                const path = new Path2D();
+                path.moveTo(current.left, current.top);
+                path.bezierCurveTo(middle, current.top, middle, next.top, right, next.top);
+                path.lineTo(right, next.bottom);
+                path.bezierCurveTo(middle, next.bottom, middle, current.bottom, current.left, current.bottom);
+                path.closePath();
+                ctx.fillStyle = color(i);
+                ctx.fill(path);
+                bar.inRange = (x, y) => ctx.isPointInPath(path, x * chart.currentDevicePixelRatio, y * chart.currentDevicePixelRatio);
+            });
+            ctx.restore();
+        },
+        afterDatasetsDraw(chart) {
+            const {ctx, chartArea} = chart;
+            const family = Chart.defaults.font.family;
+            ctx.save();
+            ctx.textBaseline = 'top';
+            ctx.textAlign = 'left';
+            chart.getDatasetMeta(0).data.forEach((bar, i) => {
+                const {left, right} = bounds(bar);
+                const x = left + (i ? 10 : 0);
+                const width = right - x - gap;
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(x, chartArea.top, width, 40);
+                ctx.clip();
+                ctx.fillStyle = textPrimary;
+                ctx.font = `600 16px ${family}`;
+                ctx.fillText(values[i].toLocaleString(), x, chartArea.top);
+                ctx.fillStyle = textSecondary;
+                ctx.font = `12px ${family}`;
+                const share = i && values[i - 1] ? ` · ${Math.round(values[i] / values[i - 1] * 100)}%` : '';
+                let name = labels[i];
+                while (name.length > 1 && ctx.measureText(name + share).width > width) {
+                    name = `${name.slice(0, -2).trimEnd()}…`;
+                }
+                const text = name + share;
+                ctx.fillText(text, x, chartArea.top + 22);
+                ctx.restore();
+            });
+            ctx.restore();
+        }
+    };
+    const chart = new Chart(canvas, {
+        type: 'bar',
+        plugins: [funnel],
+        data: {
+            labels: labels,
+            datasets: [{
+                label: data.datasets[0].label,
+                data: values.map((value) => [-value / 2, value / 2]),
+                backgroundColor: 'transparent',
+                categoryPercentage: 1,
+                barPercentage: 1
+            }]
+        },
+        options: {
+            layout: {padding: {top: 10}},
+            scales: {
+                x: {display: false},
+                y: {display: false, min: -max * 0.51, max: max * 0.8}
+            },
+            plugins: {
+                legend: {display: false},
+                tooltip: {
+                    displayColors: false,
+                    callbacks: {
+                        title: (items) => labels[items[0].dataIndex],
+                        label: (context) => `${data.datasets[0].label}: ${values[context.dataIndex].toLocaleString()}`
+                    }
+                }
             }
         }
     });

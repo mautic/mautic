@@ -275,12 +275,12 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     <input type="hidden" name="_method" value="{{ method|escape }}" />
 {% endif %}
 {% if form.vars.errors|length > 0 %}
-<div class="has-error pa-10">
+<div class="has-error pa-12">
     {{ form_errors(form) }}
 </div>
 {% endif %}
 {% if form.vars.help|length > 0 %}
-<div class="pa-10">
+<div class="pa-12">
     {{ form_help(form) }}
 </div>
 {% endif %}
@@ -298,6 +298,42 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {{ form_rest(form) }}
 </div>
 {% endblock form_widget_compound %}
+
+{% block field_slider_widget %}
+{% set suffix = attr.postaddon_text|default(null) %}
+{% set ticks = attr.ticks|default(41) %}
+{% set lean = attr.lean|default(30) %}
+{% set reach = attr.reach|default(4) %}
+{% set min = attr.min|default(0) %}
+{% set max = attr.max|default(100) %}
+{% set step = attr.step is defined and attr.step != 'any' ? attr.step : 1 %}
+{% set inputClass = (attr.class|default('') ~ ' field-slider__input')|trim %}
+{% set readonly = attr.readonly|default(false) %}
+{% if readonly %}
+    {% set disabled = true %}
+{% endif %}
+{% set attr = attr|filter((v, k) => k not in ['postaddon_text', 'ticks', 'lean', 'reach', 'readonly'])|merge({class: inputClass, min: min, max: max, step: step, 'data-field-slider-suffix': suffix ? suffix|trans({}, translation_domain) : ''}) %}
+{% set inputAttributes %}{{ block('widget_attributes') }}{% endset %}
+{% if readonly %}
+    {% set inputAttributes = inputAttributes|replace({('name="' ~ full_name ~ '"'): ''}) %}
+{% endif %}
+{% embed '@MauticCore/Components/field-slider.html.twig' with {
+    min: min,
+    max: max,
+    ticks: ticks,
+    lean: lean,
+    reach: reach,
+    suffix: suffix ? suffix|trans({}, translation_domain) : null,
+    disabled: disabled
+} %}
+    {% block field_slider_input %}
+        <input type="range" {{ inputAttributes|raw }} value="{{ value is not same as('') and value is not null ? value|e('html_attr') : min|e('html_attr') }}">
+    {% endblock %}
+{% endembed %}
+{% if readonly %}
+    <input type="hidden" name="{{ full_name|e('html_attr') }}" value="{{ value|e('html_attr') }}">
+{% endif %}
+{% endblock field_slider_widget %}
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:form_widget_simple.html.php #}
 {% block form_widget_simple %}
@@ -367,6 +403,17 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {% endif %}
     {% endif %}
 {% endblock form_widget_simple %}
+
+{% block password_widget %}
+    {% set type = type|default('password') %}
+    {% if attr['data-password-strength'] is defined %}
+        {% set attr = attr|merge({'aria-describedby': (attr['aria-describedby']|default('') ~ ' ' ~ id ~ '-strength-status')|trim}) %}
+    {% endif %}
+    {{ block('form_widget_simple') }}
+    {% if attr['data-password-strength'] is defined %}
+        {% include '@MauticCore/Components/password-strength.html.twig' with {for: id} only %}
+    {% endif %}
+{% endblock password_widget %}
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:sortable_value_label_list_widget.html.php #}
 {% block sortable_value_label_list_widget %}
@@ -632,7 +679,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}"
         {%- set help_attr = help_attr|merge({class: (help_attr.class|default('') ~ ' form-text')|trim}) -%}
         <p id="{{ id }}_help"{% with { attr: help_attr } %}{{ block('attributes') }}{% endwith %}>
             {%- if form.vars.attr.help_icon is defined and form.vars.attr.help_icon is not empty -%}
-                <i class="{{ form.vars.attr.help_icon }} ri-lg mr-xs"></i>
+                <i class="{{ form.vars.attr.help_icon }} ri-lg me-5"></i>
             {%- endif -%}
             {%- if help is not empty -%}
                 {%- if help_html is same as(false) -%}
