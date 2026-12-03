@@ -88,7 +88,8 @@
               Vtiger: 'vtiger.png',
               Zoho: 'zoho.png',
           } %}
-          {% for item in items %}
+          {% set sortedItems = items|sort((left, right) => (not right.isBundle and right.enabled) <=> (not left.isBundle and left.enabled)) %}
+          {% for item in sortedItems %}
               {% set wordmark = wordmarks[item.name] ?? null %}
               {% set artwork = wordmark ? 'app/bundles/PluginBundle/Assets/img/wordmarks/' ~ wordmark : item.icon %}
               {% set tags = item.isBundle ? [] : [

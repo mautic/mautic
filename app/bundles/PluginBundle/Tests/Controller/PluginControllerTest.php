@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\PluginBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\PluginBundle\Entity\Integration;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PluginControllerTest extends MauticMysqlTestCase
@@ -22,6 +24,28 @@ final class PluginControllerTest extends MauticMysqlTestCase
         self::assertSelectorTextContains('#integrationCards [data-integration-name="MauticZapierBundle"] h3', 'Zapier');
         self::assertSelectorExists('#integrationCards [data-integration-name="MauticFocusBundle"] h3');
         self::assertSelectorNotExists('#integrationCards .card .card__copy');
+    }
+
+    public function testManagePluginsRendersEnabledIntegrationsFirst(): void
+    {
+        $this->testSymfonyCommand('mautic:plugins:install');
+        $cardSelector = '#integrationCards [data-integration-name]';
+        $cardName     = static fn (Crawler $card): ?string => $card->attr('data-integration-name');
+        $crawler      = $this->client->request(Request::METHOD_GET, '/s/plugins');
+        self::assertResponseIsSuccessful();
+        $originalOrder = $crawler->filter($cardSelector)->each($cardName);
+
+        $repository = $this->em->getRepository(Integration::class);
+        foreach (['Twilio', 'Gmail'] as $name) {
+            $integration = $repository->findOneBy(['name' => $name]);
+            $this->assertInstanceOf(Integration::class, $integration);
+            $integration->setIsPublished(true);
+        }
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['Gmail', 'Twilio', ...array_diff($originalOrder, ['Gmail', 'Twilio'])], $crawler->filter($cardSelector)->each($cardName));
     }
 
     public function testConfigurePluginSuccessValidation(): void
