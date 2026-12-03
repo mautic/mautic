@@ -74,13 +74,19 @@ final class FieldType extends AbstractType
         $disabled = (empty($options['data'])) ? false : $options['data']->isFixed();
 
         $object       = $options['data'] instanceof LeadField ? $options['data']->getObject() : 'lead';
-        $groupChoices = array_flip($this->fieldGroupModel->getGroups($object));
+        $groupChoices = $this->fieldGroupModel->getGroups($object);
+        $labelCounts  = array_count_values($groupChoices);
 
         $builder->add(
             'group',
             ChoiceType::class,
             [
-                'choices'                   => $groupChoices,
+                'choices'                   => array_keys($groupChoices),
+                'choice_label'              => function (string $alias) use ($groupChoices, $labelCounts): string {
+                    $label = $groupChoices[$alias] ?? $alias;
+
+                    return ($labelCounts[$label] ?? 0) > 1 ? sprintf('%s (%s)', $label, $alias) : $label;
+                },
                 'choice_translation_domain' => false,
                 'attr'                      => [
                     'class'    => 'form-control',
