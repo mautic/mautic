@@ -1,4 +1,4 @@
-<div class="leadspace" gradient-style-scheme="{{ gradientStyleScheme }}">
+<div class="leadspace" gradient-style-scheme="{{ gradientStyleScheme|e('html_attr') }}">
     <section class="leadspace__section">
         <div class="leadspace__container">
             <div class="leadspace__overlay">
@@ -10,7 +10,7 @@
                 <h1 class="type-fluid-heading-05 leadspace--heading text-break">{{ heading }}</h1>
             </div>
             <div class="background-media">
-                <img class="image__img" src="{{ media.src }}" alt="" referrerpolicy="no-referrer">
+                <img class="image__img" src="{{ media.src|e('html_attr') }}" alt="" referrerpolicy="no-referrer">
             </div>
         </div>
     </section>
