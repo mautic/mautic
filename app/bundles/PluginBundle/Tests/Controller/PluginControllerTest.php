@@ -12,20 +12,12 @@ final class PluginControllerTest extends MauticMysqlTestCase
     public function testManagePluginsRendersCardsWithModalActions(): void
     {
         $this->testSymfonyCommand('mautic:plugins:install');
-        $this->client->request(Request::METHOD_GET, '/s/plugins');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('#integrationCards .card-group a.card--logo[data-integration-name="Twilio"] h3', 'Twilio');
         self::assertSelectorExists('#integrationCards .card-group a[data-integration-name="Twilio"][data-toggle="ajaxmodal"] [data-integration-status="disabled"]:not(.d-none)');
         self::assertSelectorExists('#integrationCards .card-group a[data-integration-name="MauticFocusBundle"][data-footer="false"]');
-    }
-
-    public function testManagePluginsRendersAllCardsWithoutDescriptions(): void
-    {
-        $this->testSymfonyCommand('mautic:plugins:install');
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
-
-        self::assertResponseIsSuccessful();
         $this->assertStringContainsString('/wordmarks/generic.png', (string) $crawler->filter('#integrationCards [data-integration-name="TagManager"] img')->attr('src'));
         self::assertSelectorTextContains('#integrationCards [data-integration-name="MauticZapierBundle"] h3', 'Zapier');
         self::assertSelectorExists('#integrationCards [data-integration-name="MauticFocusBundle"] h3');
