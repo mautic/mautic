@@ -31,7 +31,7 @@ final class ConfigTypeTest extends MauticMysqlTestCase
     #[DataProvider('belowOneMultiplierProvider')]
     public function testMultiplierBelowOneIsRejected(string $value): void
     {
-        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier($value), 'A multiplier below 1 must be rejected with a validation error.');
+        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, $value), 'A multiplier below 1 must be rejected with a validation error.');
     }
 
     /**
@@ -45,14 +45,13 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
     public function testValidMultiplierIsAccepted(): void
     {
-        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier('3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
+        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, '3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
     }
 
     /**
-     * Submits the configuration form with the given retry-strategy multiplier
-     * and returns the resulting response HTML.
+     * Submits the queue settings form with the given value in the given field and returns the response HTML.
      */
-    private function submitMultiplier(string $value): string
+    private function submitField(string $fieldName, string $value): string
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit');
         $this->assertResponseIsSuccessful();
@@ -60,7 +59,7 @@ final class ConfigTypeTest extends MauticMysqlTestCase
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
             'config[coreconfig][site_url]' => 'https://mautic-community.local', // required
-            self::MULTIPLIER_FIELD         => $value,
+            $fieldName                     => $value,
         ]);
 
         $this->client->submit($form);
