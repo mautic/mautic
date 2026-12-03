@@ -20,6 +20,18 @@ final class PluginControllerTest extends MauticMysqlTestCase
         self::assertSelectorExists('#integrationCards .card-group a[data-integration-name="MauticFocusBundle"][data-footer="false"]');
     }
 
+    public function testManagePluginsRendersAllCardsWithoutDescriptions(): void
+    {
+        $this->testSymfonyCommand('mautic:plugins:install');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
+
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString('/wordmarks/generic.png', (string) $crawler->filter('#integrationCards [data-integration-name="TagManager"] img')->attr('src'));
+        self::assertSelectorTextContains('#integrationCards [data-integration-name="MauticZapierBundle"] h3', 'Zapier');
+        self::assertSelectorExists('#integrationCards [data-integration-name="MauticFocusBundle"] h3');
+        self::assertSelectorNotExists('#integrationCards .card .card__copy');
+    }
+
     public function testConfigurePluginSuccessValidation(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
