@@ -42,7 +42,7 @@
                     <div class="col-12 col-sm-6 col-xl-3">
                         <select id="integrationFilter" onchange="Mautic.filterIntegrations(true);"
                                 class="form-control"
-                                aria-label="{{ 'mautic.integration.filter.label'|trans }}"
+                                aria-label="{{ 'mautic.integration.filter.label'|trans|e('html_attr') }}"
                                 data-placeholder="{{ 'mautic.integration.filter.all'|trans }}">
                             <option value=""></option>
                             {% for plugin in plugins %}
