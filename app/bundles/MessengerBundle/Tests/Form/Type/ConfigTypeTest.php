@@ -43,6 +43,11 @@ final class ConfigTypeTest extends MauticMysqlTestCase
         yield 'fraction' => ['0.5'];
     }
 
+    public function testBlankMultiplierIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField(self::MULTIPLIER_FIELD, ''));
+    }
+
     public function testValidMultiplierIsAccepted(): void
     {
         $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, '3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
