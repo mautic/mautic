@@ -1,6 +1,16 @@
 .leadspace {
-  container-name: leadspace;
-  container-type: inline-size;
+  .leadspace__context-aware-color {
+    color: var(--context-aware-color);
+    border-color: var(--context-aware-color);
+    &,
+    &:active,
+    &:hover,
+    &:focus {
+      background-color: unset;
+      i { color: var(--context-aware-color); }
+    }
+  }
+
   &[size="super"] .leadspace--heading,
   &[size="tall"] .leadspace--heading,
   &[size="medium"] .leadspace--heading {
@@ -17,7 +27,7 @@
     margin-inline: auto;
     max-inline-size: 1584px;
     display: flex;
-    background-color: var(--background, #ffffff);
+    background-color: var(--context-color, var(--layer));
   }
 
   .leadspace--content__container {
@@ -29,10 +39,8 @@
   }
 
   .background-media {
-    aspect-ratio: 4 / 3;
     block-size: auto;
     overflow: clip;
-    filter: contrast(1.2);
   }
 
   .leadspace__overlay {
@@ -81,6 +89,14 @@
     block-size: auto;
     min-block-size: 560px;
   }
+
+  .image__img {
+    display: block;
+    block-size: 100%;
+    inline-size: 100%;
+    object-fit: cover;
+    object-position: right;
+  }
 }
 
 .leadspace__action {
@@ -105,27 +121,15 @@
   block-size: 100%;
 }
 
-.image__img {
-  display: block;
-  block-size: 100%;
-  inline-size: 100%;
-  object-fit: cover;
+@include media-breakpoint-down(lg) {
+  .leadspace .background-media--mobile-position {
+    max-block-size: 200px;
+    overflow: clip;
+  }
 }
 
-@container leadspace (min-width: #{$screen-lg-min}) {
+@include media-breakpoint-up(lg) {
   .leadspace {
-    .leadspace__context-aware-color {
-      color: var(--context-aware-color);
-      border-color: var(--context-aware-color);
-      &,
-      &:active,
-      &:hover,
-      &:focus {
-        background-color: unset;
-        i { color: var(--context-aware-color); }
-      }
-    }
-
     &[size="super"] {
       .leadspace--heading {
         margin-bottom: 96px;
@@ -164,7 +168,6 @@
 
     .background-media {
       position: absolute;
-      aspect-ratio: auto;
       block-size: 100%;
       inset: 0px;
     }

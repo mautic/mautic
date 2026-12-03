@@ -1,3 +1,4 @@
+{% set headingTag = headingTag|default('h2') == 'h1' ? 'h1' : 'h2' %}
 {% set leadspaceGradientId = 'leadspace-gradient-' ~ random() %}
 <div class="row">
     <div class="col-xs-12">
@@ -23,16 +24,13 @@
                         <div part="content-container" class="leadspace--content__container d-flex fd-column jc-space-between mb-32">
                             <div part="row row--content" class="leadspace__row">
                                 {% if tags is defined and tags is iterable %}
-                                    {% include '@MauticCore/Helper/_tag.html.twig' with {tags: tags} %}
+                                    <div class="mb-16">
+                                        {% include ['@MauticCore/Helper/_tag.html.twig', 'components/tags.html.twig'] with {tags: tags} %}
+                                    </div>
                                 {% endif %}
                                 <div class="row">
                                     <div class="col-xs-12 col-md-9 col-lg-6">
-                                        <h2 type-style="display-01" highlight=""
-                                            class="leadspace--heading" slot="heading">
-                                            <div class="{% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if gradientStyleSchemeColor is defined %} leadspace__context-aware-color{% endif %}">
-                                                {{ heading|trans }}
-                                            </div>
-                                        </h2>
+                                        <{{ headingTag }} class="leadspace--heading text-break {% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if gradientStyleSchemeColor is defined %} leadspace__context-aware-color{% endif %}" slot="heading">{{ heading|trans }}</{{ headingTag }}>
                                     </div>
                                 </div>
                             </div>
@@ -56,15 +54,12 @@
                                             'variant': index == 0 ? 'primary' : 'tertiary',
                                             'size': 'lg',
                                             'wide': true,
-                                            'attributes': index == 0 ?
-                                                (button.attributes is defined ? button.attributes : {}) :
-                                                (button.attributes is defined ?
-                                                    button.attributes|merge({'class': (button.attributes.class is defined ? button.attributes.class ~ ' ' : '') ~ (gradientStyleSchemeColor is defined ? 'leadspace__context-aware-color' : '')}) :
-                                                    {'class': gradientStyleSchemeColor is defined ? 'leadspace__context-aware-color' : ''}
-                                                )
+                                            'attributes': index > 0 and gradientStyleSchemeColor is defined
+                                                ? button.attributes|default({})|merge({class: (button.attributes.class|default('') ~ ' leadspace__context-aware-color')|trim})
+                                                : button.attributes|default({})
                                         })
                                     ) %}
-                                    {% include '@MauticCore/Helper/button.html.twig' with {buttons: buttons} %}
+                                    {% include ['@MauticCore/Helper/button.html.twig', 'components/button.html.twig'] with {buttons: buttons} %}
                                 </div>
                                 {% endif %}
                             </div>
@@ -78,7 +73,7 @@
                             class="background-media--container background-media--mobile-position background-media--mobile-position--bottom background-media--image">
                             <div part="item" class="background-media--item" style="opacity:1">
                                 <picture part="picture">
-                                    <img part="image" class="image__img" src="{{ asset(media.src) }}" alt="{{ media.alt|default('')|e('html_attr') }}">
+                                    <img part="image" class="image__img" src="{{ asset(media.src)|e('html_attr') }}" alt="{{ media.alt|default('') is not empty ? media.alt|trans|e('html_attr') : '' }}">
                                 </picture>
                             </div>
                         </div>
