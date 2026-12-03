@@ -426,6 +426,17 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {% endif %}
 {% endblock form_widget_simple %}
 
+{% block password_widget %}
+    {% set type = type|default('password') %}
+    {% if attr['data-password-strength'] is defined %}
+        {% set attr = attr|merge({'aria-describedby': (attr['aria-describedby']|default('') ~ ' ' ~ id ~ '-strength-status')|trim}) %}
+    {% endif %}
+    {{ block('form_widget_simple') }}
+    {% if attr['data-password-strength'] is defined %}
+        {% include '@MauticCore/Components/password-strength.html.twig' with {for: id} only %}
+    {% endif %}
+{% endblock password_widget %}
+
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:sortable_value_label_list_widget.html.php #}
 {% block sortable_value_label_list_widget %}
 {% if form.label.vars.value is not iterable and form.value.vars.value is not iterable %}
