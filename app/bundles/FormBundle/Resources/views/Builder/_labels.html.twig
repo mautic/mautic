@@ -92,8 +92,8 @@
         } %}
         {% endif %}
     {% else %}
-        {% if field.showWhenValueExists is defined and field.showWhenValueExists == 0 and (field.type is not defined or (field.type not in ['button', 'captcha', 'freehtml', 'freetext', 'pagebreak', 'file'])) and not isConditional %}
-        <!-- Show when value exists -->
+        {% if field.showWhenValueExists is defined and field.showWhenValueExists is not null and field.showWhenValueExists == 0 and (field.type is not defined or (field.type not in ['button', 'captcha', 'freehtml', 'freetext', 'pagebreak', 'file'])) and not isConditional %}
+        <!-- Hide when value exists -->
             {% include '@MauticCore/Helper/_tag.html.twig' with {
             tags: [
                 {
@@ -214,7 +214,7 @@
 {% endset %}
 
 {% if footerContent|trim is not empty %}
-    <div class="d-flex ml-sm mr-sm mt-xs align-self-stretch gap-3 align-items-center">
+    <div class="d-flex ms-12 me-12 mt-5 align-self-stretch gap-3 align-items-center">
         {{ footerContent|raw }}
     </div>
 {% endif %}

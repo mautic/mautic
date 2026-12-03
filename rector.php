@@ -55,6 +55,11 @@ return RectorConfig::configure()
     ->reportUnusedSkips()
     ->withComposerBased(phpunit: true, symfony: true)
     ->withSkip([
+        // Keep saveUser() compatible with authentication plugins overriding its untyped return.
+        Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromStrictTypedCallRector::class => [
+            __DIR__.'/app/bundles/UserBundle/Security/Provider/UserProvider.php',
+        ],
+
         // @todo move to "twig" group
         Rector\Symfony\Symfony73\Rector\Class_\GetFiltersToAsTwigFilterAttributeRector::class,
         Rector\Symfony\Symfony73\Rector\Class_\GetFunctionsToAsTwigFunctionAttributeRector::class,
@@ -65,6 +70,11 @@ return RectorConfig::configure()
         // intentional parent property assign override
         Rector\CodeQuality\Rector\Class_\InlineConstructorDefaultToPropertyRector::class => [
             __DIR__.'/app/bundles/ApiBundle/Entity/oAuth2/Client.php',
+        ],
+
+        // a return type on the public getIpAddressFromRequest() would break plugins that override it
+        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
         ],
 
         // handle next
