@@ -352,7 +352,6 @@ final class ResultController extends CommonFormController
     {
         $formId   = $request->get('formId', 0);
         $objectId = $request->get('objectId', 0);
-        $page     = $this->getFormResultPage($request, $formId);
         $flashes  = [];
 
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -381,22 +380,7 @@ final class ResultController extends CommonFormController
             }
         } // else don't do anything
 
-        $viewParameters = [
-            'objectId' => $formId,
-            'page'     => $page,
-        ];
-
-        return $this->postActionRedirect(
-            [
-                'returnUrl'       => $this->generateUrl('mautic_form_results', $viewParameters),
-                'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\FormBundle\Controller\ResultController::indexAction',
-                'passthroughVars' => [
-                    'mauticContent' => 'formresult',
-                ],
-                'flashes' => $flashes,
-            ]
-        );
+        return $this->getFormResultRedirectResponse($request, $formId, $flashes);
     }
 
     public function markSpamAction(Request $request, Configurator $configurator, CacheHelper $cacheHelper, SubmissionModel $model, FormModel $formModel): \Symfony\Component\HttpFoundation\RedirectResponse|Response
@@ -407,7 +391,6 @@ final class ResultController extends CommonFormController
 
         $formId   = $request->get('formId', 0);
         $objectId = $request->get('objectId', 0);
-        $page     = $this->getFormResultPage($request, $formId);
         $flashes  = [];
 
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -450,7 +433,7 @@ final class ResultController extends CommonFormController
             }
         }
 
-        return $this->getFormResultRedirectResponse($formId, $page, $flashes);
+        return $this->getFormResultRedirectResponse($request, $formId, $flashes);
     }
 
     public function batchMarkSpamAction(Request $request, Configurator $configurator, CacheHelper $cacheHelper, SubmissionModel $model, FormModel $formModel): \Symfony\Component\HttpFoundation\RedirectResponse|Response
@@ -460,7 +443,6 @@ final class ResultController extends CommonFormController
         }
 
         $formId  = $this->getFormIdFromRequest();
-        $page    = $this->getFormResultPage($request, $formId);
         $flashes = [];
 
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -490,7 +472,7 @@ final class ResultController extends CommonFormController
             }
         }
 
-        return $this->getFormResultRedirectResponse($formId, $page, $flashes);
+        return $this->getFormResultRedirectResponse($request, $formId, $flashes);
     }
 
     /**
@@ -559,11 +541,11 @@ final class ResultController extends CommonFormController
     /**
      * @param array<int, array<string, mixed>> $flashes
      */
-    private function getFormResultRedirectResponse(int|string $formId, int $page, array $flashes): \Symfony\Component\HttpFoundation\RedirectResponse|Response
+    private function getFormResultRedirectResponse(Request $request, int|string $formId, array $flashes): \Symfony\Component\HttpFoundation\RedirectResponse|Response
     {
         $viewParameters = [
             'objectId' => $formId,
-            'page'     => $page,
+            'page'     => (int) $request->getSession()->get('mautic.formresult.'.$formId.self::FORM_RESULT_PAGE_SUFFIX, 1),
         ];
 
         return $this->postActionRedirect(
@@ -577,11 +559,6 @@ final class ResultController extends CommonFormController
                 'flashes' => $flashes,
             ]
         );
-    }
-
-    private function getFormResultPage(Request $request, int|string $formId): int
-    {
-        return (int) $request->getSession()->get('mautic.formresult.'.$formId.self::FORM_RESULT_PAGE_SUFFIX, 1);
     }
 
     public function batchDeleteAction(Request $request): Response
@@ -610,13 +587,10 @@ final class ResultController extends CommonFormController
     protected function generateUrl(string $route, array $parameters = [], int $referenceType = UrlGeneratorInterface::ABSOLUTE_PATH): string
     {
         $formId = $this->getFormIdFromRequest($parameters);
-        switch ($route) {
-            case 'mautic_form_results_action':
-                $parameters['formId'] = $formId;
-                break;
-            case 'mautic_form_results':
-                $parameters['objectId'] = $formId;
-                break;
+        if ('mautic_form_results_action' === $route) {
+            $parameters['formId'] = $formId;
+        } elseif ('mautic_form_results' === $route) {
+            $parameters['objectId'] = $formId;
         }
 
         return parent::generateUrl($route, $parameters, $referenceType);
@@ -624,12 +598,9 @@ final class ResultController extends CommonFormController
 
     public function getPostActionRedirectArguments(array $args, $action): array
     {
-        switch ($action) {
-            case 'batchDelete':
-            case 'batchMarkSpam':
-                $formId                             = $this->getFormIdFromRequest();
-                $args['viewParameters']['objectId'] = $formId;
-                break;
+        if ('batchDelete' === $action || 'batchMarkSpam' === $action) {
+            $formId                             = $this->getFormIdFromRequest();
+            $args['viewParameters']['objectId'] = $formId;
         }
 
         return $args;

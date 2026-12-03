@@ -160,16 +160,10 @@ final class BlockDomainSubmissionsFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
 
-        $validation = json_decode($this->connection->fetchOne(
-            'SELECT validation FROM '.MAUTIC_TABLE_PREFIX.Field::TABLE_NAME.' WHERE form_id = ? AND alias = ?',
-            [$formId, 'email']
-        ), true, 512, JSON_THROW_ON_ERROR);
+        $validation = $this->fetchFieldValidation($formId, 'email');
         $this->assertTrue((bool) $validation['blockfreeemail']);
         $this->assertTrue((bool) $validation['donotsubmit']);
-        $optionalValidation = json_decode($this->connection->fetchOne(
-            'SELECT validation FROM '.MAUTIC_TABLE_PREFIX.Field::TABLE_NAME.' WHERE form_id = ? AND alias = ?',
-            [$formId, 'optional_email']
-        ), true, 512, JSON_THROW_ON_ERROR);
+        $optionalValidation = $this->fetchFieldValidation($formId, 'optional_email');
         $this->assertFalse((bool) $optionalValidation['donotsubmit']);
 
         $this->connection->executeStatement(
@@ -188,10 +182,7 @@ final class BlockDomainSubmissionsFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        $repairedValidation = json_decode($this->connection->fetchOne(
-            'SELECT validation FROM '.MAUTIC_TABLE_PREFIX.Field::TABLE_NAME.' WHERE form_id = ? AND alias = ?',
-            [$formId, 'email']
-        ), true, 512, JSON_THROW_ON_ERROR);
+        $repairedValidation = $this->fetchFieldValidation($formId, 'email');
         $this->assertTrue((bool) $repairedValidation['donotsubmit']);
         $this->assertSame('', $this->connection->fetchOne(
             'SELECT cached_html FROM '.MAUTIC_TABLE_PREFIX.Form::TABLE_NAME.' WHERE id = ?',
@@ -247,5 +238,16 @@ final class BlockDomainSubmissionsFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $this->assertSame(0, $response['success']);
         $this->assertSame('Cannot be sent with this email', $response['validationErrors']['email']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function fetchFieldValidation(int|string $formId, string $alias): array
+    {
+        return json_decode($this->connection->fetchOne(
+            'SELECT validation FROM '.MAUTIC_TABLE_PREFIX.Field::TABLE_NAME.' WHERE form_id = ? AND alias = ?',
+            [$formId, $alias]
+        ), true, 512, JSON_THROW_ON_ERROR);
     }
 }
