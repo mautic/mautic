@@ -235,6 +235,28 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getClientMockHandler());
     }
 
+    public function testCatalogBannerIsNotPartOfTheAjaxResults(): void
+    {
+        $body = file_get_contents(__DIR__.'/../../ApiResponse/list.json');
+        $this->getClientMockHandler()->append(
+            new Response(SymfonyResponse::HTTP_OK, [], $body),
+            new Response(SymfonyResponse::HTTP_OK, [], $body),
+        );
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $banner = $crawler->filter('section[aria-labelledby="marketplace-catalog-heading"]');
+        $this->assertCount(1, $banner);
+        $this->assertSame('Browse Mautic plugins, themes, and campaigns', $banner->filter('#marketplace-catalog-heading')->text());
+        $this->assertSame('https://marketplace.mautic.org/assets/images/mautinaut.jpeg', $banner->filter('img')->attr('src'));
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/marketplace', ['tmpl' => 'list']);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('marketplace-catalog-heading', (string) $this->client->getResponse()->getContent());
+    }
+
     public function testArraySearchDoesNotBreakSubsequentVisits(): void
     {
         foreach ([['search' => ['type:mautic-theme'], 'limit' => 10], []] as $parameters) {
