@@ -255,7 +255,6 @@ final readonly class AssetGenerationHelper
             $filesystem = new Filesystem();
 
             try {
-                $filesystem->remove($link);
                 $filesystem->mkdir(dirname($link));
                 $filesystem->symlink($fullPath, $link);
             } catch (IOExceptionInterface) {
