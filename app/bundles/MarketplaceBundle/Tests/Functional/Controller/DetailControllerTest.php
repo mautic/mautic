@@ -108,7 +108,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
         self::assertResponseIsSuccessful();
         $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
-        self::assertStringEndsWith($expectedImage, $image);
+        $this->assertStringEndsWith($expectedImage, $image);
     }
 
     public static function bannerProvider(): iterable
