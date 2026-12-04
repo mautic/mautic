@@ -61,7 +61,7 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
     /**
      * @param int[] $formIds
      */
-    private function deleteSubmissions(array $formIds, \DateTimeImmutable $date): int
+    private function deleteSubmissions(array $formIds, \DateTimeInterface $date): int
     {
         if ([] === $formIds) {
             return 0;
@@ -78,7 +78,7 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
         return $deleted;
     }
 
-    private function deleteSubmissionsOfForm(Form $form, \DateTimeImmutable $date, bool $resultsTableExists): int
+    private function deleteSubmissionsOfForm(Form $form, \DateTimeInterface $date, bool $resultsTableExists): int
     {
         return $this->submissionFileRemover->deleteSubmissionsInBatches(
             $form,
