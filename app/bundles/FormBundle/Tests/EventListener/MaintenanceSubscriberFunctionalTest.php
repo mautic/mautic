@@ -379,6 +379,37 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['Locked'], $this->getResultsNames($form));
     }
 
+    public function testSubmissionStoresTheNewFileNameBeforeTheFileIsDeleted(): void
+    {
+        $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $this->createUploadedFile($form, 'report.pdf');
+        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+
+        // If the run stops right after the file is deleted, the submission must not know the name "report.pdf" anymore.
+        $storedFileNames = [];
+        $fileUploader    = $this->createStub(FileUploader::class);
+        $fileUploader->method('delete')->willReturnCallback(function (string $path) use ($form, &$storedFileNames): void {
+            $storedFileNames[basename($path)] = $this->getStoredFileName($form, 'document');
+            unlink($path);
+        });
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+        $subscriber           = new MaintenanceSubscriber(
+            self::getContainer()->get(CoreParametersHelper::class),
+            self::getContainer()->get(FormRepository::class),
+            $submissionRepository,
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
+            self::getContainer()->get(TranslatorInterface::class)
+        );
+
+        $this->em->clear();
+        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
+
+        $this->assertCount(1, $storedFileNames);
+        $this->assertSame(array_keys($storedFileNames), array_values($storedFileNames), 'The submission must store the new name of the file before the file is deleted.');
+        $this->assertNotSame('report.pdf', array_key_first($storedFileNames));
+        $this->assertSame([], $this->getResultsNames($form));
+    }
+
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void
     {
         $form = $this->em->find(Form::class, $this->createFormViaApi($this->getPayLoad())['id']);

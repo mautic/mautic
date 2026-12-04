@@ -107,7 +107,7 @@ final readonly class SubmissionFileRemover
      */
     private function deleteFilesOfSubmission(Form $form, int $submissionId, array $fileNames, array $fileFields): bool
     {
-        $changedFileNames = [];
+        $deletedFileNames = [];
         $filesDeleted     = true;
 
         foreach ($fileNames as $alias => $fileName) {
@@ -117,38 +117,41 @@ final readonly class SubmissionFileRemover
                 continue;
             }
 
-            // The claimed name is always the same for a file of a submission, so a later run finds a claimed file even if its name was not stored.
-            $keptFileName = $this->deleteFile(
-                $this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName),
-                $this->formUploader->getCompleteFilePath($fileFields[$alias], sha1($submissionId.'-'.$alias).self::CLAIMED_FILE_EXTENSION)
-            );
+            $keptFileName = $this->deleteFile($form, $submissionId, $fileFields[$alias], $fileName);
 
-            if (null !== $keptFileName) {
-                $filesDeleted = false;
-                $this->logger->error('The uploaded file of a form submission could not be deleted.', ['submissionId' => $submissionId, 'fileName' => $keptFileName]);
+            if (null === $keptFileName) {
+                $deletedFileNames[$alias] = null;
+
+                continue;
             }
 
-            if ($keptFileName !== $fileName) {
-                $changedFileNames[$alias] = $keptFileName;
-            }
+            $filesDeleted = false;
+            $this->logger->error('The uploaded file of a form submission could not be deleted.', ['submissionId' => $submissionId, 'fileName' => $keptFileName]);
         }
 
         if (!$filesDeleted) {
-            // The submission is kept. A later upload can get the old name of a file, so the next run must only know the names the files have now.
-            $this->submissionRepository->updateUploadedFileNames($form, $submissionId, $changedFileNames);
+            // The submission is kept, so it must not know the files that do not exist anymore.
+            $this->submissionRepository->updateUploadedFileNames($form, $submissionId, $deletedFileNames);
         }
 
         return $filesDeleted;
     }
 
     /**
-     * The file first gets a name that no upload can get. A file that has the old name afterwards belongs to a newer submission and is not touched.
+     * The file first gets a name that no upload can get, and the submission stores that name before the file is deleted.
+     * A file that has the old name afterwards belongs to a newer submission and is never touched, also if this run stops halfway.
      *
      * @return string|null The name the file has now, or null if the file does not exist anymore
      */
-    private function deleteFile(string $filePath, string $claimedPath): ?string
+    private function deleteFile(Form $form, int $submissionId, Field $field, string $fileName): ?string
     {
+        // The claimed name is always the same for a file of a submission, so a later run finds a claimed file even if its name was not stored.
+        $claimedFileName = sha1($submissionId.'-'.$field->getAlias()).self::CLAIMED_FILE_EXTENSION;
+        $claimedPath     = $this->formUploader->getCompleteFilePath($field, $claimedFileName);
+
         if (!file_exists($claimedPath)) {
+            $filePath = $this->formUploader->getCompleteFilePath($field, $fileName);
+
             if (!file_exists($filePath)) {
                 return null;
             }
@@ -156,13 +159,17 @@ final readonly class SubmissionFileRemover
             try {
                 $this->filesystem->rename($filePath, $claimedPath);
             } catch (IOException) {
-                return basename($filePath);
+                return $fileName;
             }
+        }
+
+        if ($fileName !== $claimedFileName) {
+            $this->submissionRepository->updateUploadedFileNames($form, $submissionId, [$field->getAlias() => $claimedFileName]);
         }
 
         $this->fileUploader->delete($claimedPath);
 
-        return file_exists($claimedPath) ? basename($claimedPath) : null;
+        return file_exists($claimedPath) ? $claimedFileName : null;
     }
 
     /**
