@@ -813,6 +813,27 @@ class EmailRepository extends CommonRepository
     }
 
     /**
+     * Adds 1 to the read count of the email, and to its variant read count for a variant, without checking the stat.
+     * The caller counts each read once, for example after marking the stat read with StatRepository::markReadIfUnread().
+     *
+     * @throws Exception
+     */
+    public function incrementReadCount(int $emailId, bool $isVariant = false): void
+    {
+        $updateQuery = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'emails')
+            ->set('read_count', 'read_count + 1')
+            ->where('id = :emailId')
+            ->setParameter('emailId', $emailId);
+
+        if ($isVariant) {
+            $updateQuery->set('variant_read_count', 'variant_read_count + 1');
+        }
+
+        $this->executeStatementWithRetries($updateQuery);
+    }
+
+    /**
      * Runs the update, trying up to 3 times, and throws the last error when all 3 tries fail.
      *
      * @throws Exception
