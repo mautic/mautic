@@ -6,6 +6,7 @@ namespace Mautic\ReportBundle\Tests\Controller;
 
 use Doctrine\ORM\Exception\NotSupported;
 use Doctrine\Persistence\Mapping\MappingException;
+use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
@@ -182,6 +183,70 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         // Check the details page
         $this->client->request('GET', '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
+    }
+
+    public function testGroupedReportWithAggregatedSelectedColumn(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('test1@example.com');
+        $contact->setCompany('Test');
+        self::getContainer()->get(LeadModel::class)->saveEntity($contact);
+
+        $report = new Report();
+        $report->setName('Grouped contact report');
+        $report->setSource('leads');
+        $report->setColumns(['l.company', 'l.id']);
+        $report->setGroupBy(['l.company']);
+        $report->setAggregators([
+            [
+                'column'    => 'l.id',
+                'function'  => 'COUNT',
+            ],
+        ]);
+        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $result = $this->parseReportTable($this->client->getResponse()->getContent());
+
+        $this->assertSame(['1', 'Test', '', '1'], $result[0]);
+    }
+
+    public function testGroupedReportWithAggregatedCollapsedColumn(): void
+    {
+        $auditLog = new AuditLog();
+        $auditLog->setUserId(1);
+        $auditLog->setUserName('Admin');
+        $auditLog->setBundle('lead');
+        $auditLog->setObject('lead');
+        $auditLog->setObjectId(1);
+        $auditLog->setAction('update');
+        $auditLog->setDetails(['firstname' => ['', 'John']]);
+        $auditLog->setDateAdded(new \DateTime());
+        $auditLog->setIpAddress('127.0.0.1');
+        $this->em->persist($auditLog);
+        $this->em->flush();
+
+        $report = new Report();
+        $report->setName('Grouped audit log report');
+        $report->setSource('audit.log');
+        $report->setColumns(['al.action', 'al.details']);
+        $report->setGroupBy(['al.action']);
+        $report->setAggregators([
+            [
+                'column'    => 'al.details',
+                'function'  => 'COUNT',
+            ],
+        ]);
+        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $result = $this->parseReportTable($this->client->getResponse()->getContent());
+
+        $this->assertSame(['1', 'update', '', '1'], $result[0]);
     }
 
     public function testEmailReportWithAggregatedColumnsAndTotals(): void
