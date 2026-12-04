@@ -814,7 +814,8 @@ class EmailRepository extends CommonRepository
 
     /**
      * Adds 1 to the read count of the email, and to its variant read count for a variant, without checking the stat.
-     * The caller counts each read once, for example after marking the stat read with StatRepository::markReadIfUnread().
+     * The caller counts each read once, in the same transaction that marks the stat read with StatRepository::markReadIfUnread().
+     * It runs once and throws its error, because a deadlock rolls back that whole transaction and a second try would count without the mark.
      *
      * @throws Exception
      */
@@ -830,7 +831,7 @@ class EmailRepository extends CommonRepository
             $updateQuery->set('variant_read_count', 'variant_read_count + 1');
         }
 
-        $this->executeStatementWithRetries($updateQuery);
+        $updateQuery->executeStatement();
     }
 
     /**
