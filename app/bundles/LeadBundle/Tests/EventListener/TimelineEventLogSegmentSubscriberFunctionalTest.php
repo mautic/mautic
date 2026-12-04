@@ -37,6 +37,27 @@ final class TimelineEventLogSegmentSubscriberFunctionalTest extends MauticMysqlT
     }
 
     /**
+     * A contact in the batch that is persisted but not saved yet still gets its timeline row.
+     */
+    public function testBatchChangeLogsAContactThatIsNotSavedYet(): void
+    {
+        $segment      = new LeadList();
+        $savedContact = new Lead();
+        $segment->setName('Timeline unsaved segment');
+        $segment->setPublicName('Timeline unsaved segment');
+        $segment->setAlias('timeline-unsaved-segment');
+        $this->em->persist($segment);
+        $this->em->persist($savedContact);
+        $this->em->flush();
+        $unsavedContact = new Lead();
+        $this->em->persist($unsavedContact);
+
+        self::getContainer()->get(TimelineEventLogSegmentSubscriber::class)->onBatchChange(new ListChangeEvent([$savedContact, $unsavedContact], $segment, true));
+
+        $this->assertSame([$savedContact->getId(), $unsavedContact->getId()], $this->fetchAddedLogContactIds((int) $segment->getId()));
+    }
+
+    /**
      * Returns the IDs of the contacts with an "added to segment" timeline row for the segment, in ascending order.
      *
      * @return list<int>
