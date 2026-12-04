@@ -120,12 +120,12 @@ final class EmailRepositoryIncrementReadTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * The update is tried 3 times before its error is thrown.
+     * The update is tried once and its error is thrown, because it runs inside the transaction that marks the stat read.
      */
-    public function testIncrementReadCountThrowsAfterThreeFailedTries(): void
+    public function testIncrementReadCountThrowsOnItsFirstFailure(): void
     {
         $this->connection
-            ->expects($this->exactly(3))
+            ->expects($this->once())
             ->method('executeStatement')
             ->willThrowException(new DBALException());
 
