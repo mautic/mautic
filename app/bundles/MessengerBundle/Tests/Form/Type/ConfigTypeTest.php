@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Mautic\MessengerBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\MessengerBundle\Retry\RetryStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\Envelope;
 
 final class ConfigTypeTest extends MauticMysqlTestCase
 {
+    protected $useCleanupRollback = false;
+
     private const MULTIPLIER_FIELD = 'config[messengerconfig][messenger_retry_strategy_multiplier]';
 
     /**
@@ -58,13 +62,23 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
-            'config[coreconfig][site_url]' => 'https://mautic-community.local', // required
-            $fieldName                     => $value,
+            'config[coreconfig][site_url]'           => 'https://mautic-community.local', // required
+            'config[leadconfig][contact_columns]'    => ['name', 'email', 'id'],
+            'config[companyconfig][company_columns]' => ['companyname', 'companyemail', 'companywebsite', 'score', 'leadcount', 'id'],
+            $fieldName                               => $value,
         ]);
 
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
         return $this->client->getResponse()->getContent() ?: '';
+    }
+
+    public function testZeroDelayRetriesAtOnce(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertSame(0, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())));
     }
 }
