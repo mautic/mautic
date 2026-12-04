@@ -320,7 +320,8 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
                 self::getContainer()->get(FormUploader::class),
                 $this->createStub(FileUploader::class),
                 new NullLogger(),
-                self::getContainer()->get(LockFactory::class)
+                self::getContainer()->get(LockFactory::class),
+                new Filesystem()
             ),
             self::getContainer()->get(TranslatorInterface::class),
             new NullLogger()

@@ -785,9 +785,8 @@ class SubmissionRepository extends CommonRepository
             ->where('submission_id = :submissionId')
             ->setParameter('submissionId', $submissionId);
 
-        foreach (array_values($fileNames) as $index => $fileName) {
-            $qb->set($databasePlatform->quoteIdentifier(array_keys($fileNames)[$index]), ':fileName'.$index)
-                ->setParameter('fileName'.$index, $fileName);
+        foreach ($fileNames as $alias => $fileName) {
+            $qb->set($databasePlatform->quoteIdentifier($alias), $qb->createNamedParameter($fileName));
         }
 
         $qb->executeStatement();

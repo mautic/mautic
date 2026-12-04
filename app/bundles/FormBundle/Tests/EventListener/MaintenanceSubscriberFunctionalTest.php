@@ -23,8 +23,10 @@ use Mautic\FormBundle\Helper\SubmissionFileRemover;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -215,7 +217,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
                 self::getContainer()->get(FormUploader::class),
                 $this->createStub(FileUploader::class),
                 new NullLogger(),
-                self::getContainer()->get(LockFactory::class)
+                self::getContainer()->get(LockFactory::class),
+                new Filesystem()
             ),
             self::getContainer()->get(TranslatorInterface::class)
         );
@@ -252,7 +255,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
             self::getContainer()->get(CoreParametersHelper::class),
             self::getContainer()->get(FormRepository::class),
             $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class)),
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
             self::getContainer()->get(TranslatorInterface::class)
         );
 
@@ -290,7 +293,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
             self::getContainer()->get(CoreParametersHelper::class),
             self::getContainer()->get(FormRepository::class),
             $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class)),
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
             self::getContainer()->get(TranslatorInterface::class)
         );
 
@@ -316,7 +319,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
             self::getContainer()->get(CoreParametersHelper::class),
             self::getContainer()->get(FormRepository::class),
             $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $this->createStub(FileUploader::class), new NullLogger(), self::getContainer()->get(LockFactory::class)),
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $this->createStub(FileUploader::class), new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
             self::getContainer()->get(TranslatorInterface::class)
         );
         $this->em->clear();
@@ -334,6 +337,46 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertFileDoesNotExist($claimedFile);
         $this->assertStringEqualsFile($file, 'Newer personal data');
         $this->assertSame([], $this->getResultsNames($form));
+    }
+
+    public function testSubmissionKeepsItsFileNameWhenTheFileCannotBeRenamed(): void
+    {
+        $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $file = $this->createUploadedFile($form, 'locked.pdf');
+        $this->createSubmission($form, 'Locked', '-31 days', null, ['document' => 'locked.pdf']);
+
+        $filesystem = $this->createStub(Filesystem::class);
+        $filesystem->method('rename')->willThrowException(new IOException('The file cannot be renamed.'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $loggedFileNames = [];
+        $logger->expects($this->once())->method('error')->willReturnCallback(static function (string $message, array $context) use (&$loggedFileNames): void {
+            $loggedFileNames[] = $context['fileName'];
+        });
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+        $subscriber           = new MaintenanceSubscriber(
+            self::getContainer()->get(CoreParametersHelper::class),
+            self::getContainer()->get(FormRepository::class),
+            $submissionRepository,
+            new SubmissionFileRemover(
+                $submissionRepository,
+                self::getContainer()->get(FormUploader::class),
+                self::getContainer()->get(FileUploader::class),
+                $logger,
+                self::getContainer()->get(LockFactory::class),
+                $filesystem
+            ),
+            self::getContainer()->get(TranslatorInterface::class)
+        );
+
+        $this->em->clear();
+        $event = new MaintenanceEvent(365, false, false);
+        $subscriber->onDataCleanup($event);
+
+        $this->assertSame([$this->getStatLabel() => 0], $event->getStats());
+        $this->assertSame(['locked.pdf'], $loggedFileNames);
+        $this->assertFileExists($file);
+        $this->assertSame('locked.pdf', $this->getStoredFileName($form, 'document'));
+        $this->assertSame(['Locked'], $this->getResultsNames($form));
     }
 
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void

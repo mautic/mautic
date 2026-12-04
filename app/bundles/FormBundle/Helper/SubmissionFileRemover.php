@@ -34,6 +34,7 @@ final readonly class SubmissionFileRemover
         private FileUploader $fileUploader,
         private LoggerInterface $logger,
         private LockFactory $lockFactory,
+        private Filesystem $filesystem,
     ) {
     }
 
@@ -153,7 +154,7 @@ final readonly class SubmissionFileRemover
             }
 
             try {
-                (new Filesystem())->rename($filePath, $claimedPath);
+                $this->filesystem->rename($filePath, $claimedPath);
             } catch (IOException) {
                 return basename($filePath);
             }
