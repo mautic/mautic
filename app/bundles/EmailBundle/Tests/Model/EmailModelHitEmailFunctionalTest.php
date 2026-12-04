@@ -73,6 +73,37 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * The first open counts the read, and a later open of the same stat does not count it again.
+     */
+    public function testFirstOpenCountsTheReadOnce(): void
+    {
+        $email   = $this->createSentEmail();
+        $request = $this->createOpenRequest();
+
+        $this->hitEmailFromTheQueue($request);
+        $this->hitEmailFromTheQueue($request);
+
+        $this->assertSame(1, $this->fetchReadCount($email));
+    }
+
+    /**
+     * The first open of an email with variants also counts the variant read.
+     */
+    public function testFirstOpenOfAVariantCountsTheVariantRead(): void
+    {
+        $email   = $this->createSentEmail();
+        $variant = $this->createEmail('Hit email retry variant');
+        $variant->setVariantParent($email);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->hitEmailFromTheQueue($this->createOpenRequest());
+
+        $this->assertSame(1, $this->fetchReadCount($email));
+        $this->assertSame(1, $this->fetchVariantReadCount($email));
+    }
+
+    /**
      * Creates an email with one unread stat for a contact, sent an hour ago.
      */
     private function createSentEmail(): Email
@@ -119,5 +150,15 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
         $table = $this->em->getClassMetadata(Email::class)->getTableName();
 
         return (int) $this->connection->fetchOne("SELECT read_count FROM {$table} WHERE id = ?", [$email->getId()]);
+    }
+
+    /**
+     * Returns the variant read count stored for the email.
+     */
+    private function fetchVariantReadCount(Email $email): int
+    {
+        $table = $this->em->getClassMetadata(Email::class)->getTableName();
+
+        return (int) $this->connection->fetchOne("SELECT variant_read_count FROM {$table} WHERE id = ?", [$email->getId()]);
     }
 }
