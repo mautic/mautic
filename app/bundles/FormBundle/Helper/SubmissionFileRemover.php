@@ -9,10 +9,13 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * Deletes the uploaded files of many submissions of one form, as FormUploader::deleteUploadedFiles() does for a single submission.
+ * Deletes many submissions of one form in batches. The uploaded files of a submission are deleted first,
+ * as FormUploader::deleteUploadedFiles() does for a single submission.
  */
 final readonly class SubmissionFileRemover
 {
@@ -22,6 +25,8 @@ final readonly class SubmissionFileRemover
      * Long enough for one batch even on slow storage, for lock stores whose locks expire.
      */
     private const LOCK_TTL = 3600.0;
+
+    private const CLAIMED_FILE_EXTENSION = '.deleting';
 
     public function __construct(
         private SubmissionRepository $submissionRepository,
@@ -33,31 +38,49 @@ final readonly class SubmissionFileRemover
     }
 
     /**
-     * Runs the callback while no other process deletes uploaded files of submissions of this form.
-     * The callback must read the file names, delete the files and delete the submissions, so that no process deletes a file by a name it read earlier.
+     * A submission whose file could not be deleted is kept, so that the next run still knows the file.
+     * Only one process deletes files of submissions of a form at a time, so that no process deletes a file by a name it read earlier.
      *
-     * @param \Closure(): int $deleteSubmissions Returns the number of deleted submissions
+     * @param \Closure(int): int[] $getSubmissionIds  Gets the ID of the last submission of the previous batch and returns the IDs of the next batch, in ascending order
+     * @param \Closure(int[]): int $deleteSubmissions Deletes the submissions with these IDs and returns how many it deleted
+     *
+     * @return array{deleted: int, kept: int} The number of deleted submissions and of submissions kept because of their files
      */
-    public function runExclusively(Form $form, \Closure $deleteSubmissions): int
+    public function deleteSubmissionsInBatches(Form $form, bool $resultsTableExists, int $batchLimit, \Closure $getSubmissionIds, \Closure $deleteSubmissions): array
     {
-        $lock = $this->lockFactory->createLock(self::LOCK_KEY_PREFIX.$form->getId(), self::LOCK_TTL);
-        $lock->acquire(true);
+        $deleted = 0;
+        $kept    = 0;
+        $lastId  = 0;
 
-        try {
-            return $deleteSubmissions();
-        } finally {
-            $lock->release();
-        }
+        do {
+            $submissionIds = $getSubmissionIds($lastId);
+
+            if ([] === $submissionIds) {
+                break;
+            }
+
+            $lastId = max($submissionIds);
+            $lock   = $this->lockFactory->createLock(self::LOCK_KEY_PREFIX.$form->getId(), self::LOCK_TTL);
+            $lock->acquire(true);
+
+            try {
+                $deletableIds = $this->deleteUploadedFiles($form, $submissionIds, $resultsTableExists);
+                $kept += count($submissionIds) - count($deletableIds);
+                $deleted += $deleteSubmissions($deletableIds);
+            } finally {
+                $lock->release();
+            }
+        } while (count($submissionIds) === $batchLimit);
+
+        return ['deleted' => $deleted, 'kept' => $kept];
     }
 
     /**
-     * A submission whose file could not be deleted is not returned, so that the caller keeps it and the next run still knows the file.
-     *
      * @param int[] $submissionIds
      *
      * @return int[] The IDs of the submissions that have no uploaded files anymore
      */
-    public function deleteUploadedFiles(Form $form, array $submissionIds, bool $resultsTableExists): array
+    private function deleteUploadedFiles(Form $form, array $submissionIds, bool $resultsTableExists): array
     {
         $fileFields = $resultsTableExists ? $this->getFileFields($form) : [];
 
@@ -83,8 +106,8 @@ final readonly class SubmissionFileRemover
      */
     private function deleteFilesOfSubmission(Form $form, int $submissionId, array $fileNames, array $fileFields): bool
     {
-        $deletedAliases = [];
-        $filesDeleted   = true;
+        $changedFileNames = [];
+        $filesDeleted     = true;
 
         foreach ($fileNames as $alias => $fileName) {
             if (basename($fileName) !== $fileName) {
@@ -93,23 +116,48 @@ final readonly class SubmissionFileRemover
                 continue;
             }
 
-            $filePath = $this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName);
-            $this->fileUploader->delete($filePath);
+            $keptFileName = $this->deleteFile($this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName));
 
-            if (file_exists($filePath)) {
+            if (null !== $keptFileName) {
                 $filesDeleted = false;
-                $this->logger->error('The uploaded file of a form submission could not be deleted.', ['submissionId' => $submissionId, 'filePath' => $filePath]);
-
-                continue;
+                $this->logger->error('The uploaded file of a form submission could not be deleted.', ['submissionId' => $submissionId, 'fileName' => $keptFileName]);
             }
 
-            $deletedAliases[] = $alias;
+            if ($keptFileName !== $fileName) {
+                $changedFileNames[$alias] = $keptFileName;
+            }
         }
 
-        // A later upload can get the name of a deleted file. If the submission is kept, the next run must not know that name anymore.
-        $this->submissionRepository->clearUploadedFileNames($form, $submissionId, $deletedAliases);
+        if (!$filesDeleted) {
+            // The submission is kept. A later upload can get the old name of a file, so the next run must only know the names the files have now.
+            $this->submissionRepository->updateUploadedFileNames($form, $submissionId, $changedFileNames);
+        }
 
         return $filesDeleted;
+    }
+
+    /**
+     * The file first gets a name that no upload can get. A file that has the old name afterwards belongs to a newer submission and is not touched.
+     *
+     * @return string|null The name the file has now, or null if the file does not exist anymore
+     */
+    private function deleteFile(string $filePath): ?string
+    {
+        if (!file_exists($filePath)) {
+            return null;
+        }
+
+        $claimedPath = dirname($filePath).DIRECTORY_SEPARATOR.bin2hex(random_bytes(16)).self::CLAIMED_FILE_EXTENSION;
+
+        try {
+            (new Filesystem())->rename($filePath, $claimedPath);
+        } catch (IOException) {
+            return basename($filePath);
+        }
+
+        $this->fileUploader->delete($claimedPath);
+
+        return file_exists($claimedPath) ? basename($claimedPath) : null;
     }
 
     /**

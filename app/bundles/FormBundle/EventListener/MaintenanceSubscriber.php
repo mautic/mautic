@@ -80,28 +80,12 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
 
     private function deleteSubmissionsOfForm(Form $form, \DateTimeImmutable $date, bool $resultsTableExists): int
     {
-        $deleted = 0;
-        $lastId  = 0;
-
-        do {
-            $submissionIds = $this->submissionRepository->getSubmissionIdsSubmittedBefore((int) $form->getId(), $date, self::BATCH_LIMIT, $lastId);
-
-            if ([] === $submissionIds) {
-                break;
-            }
-
-            // The files are deleted first. A submission whose file is still there is kept, so that the next run still knows the file.
-            $lastId = max($submissionIds);
-            $deleted += $this->submissionFileRemover->runExclusively(
-                $form,
-                fn (): int => $this->submissionRepository->deleteSubmissions(
-                    $form,
-                    $this->submissionFileRemover->deleteUploadedFiles($form, $submissionIds, $resultsTableExists),
-                    $resultsTableExists
-                )
-            );
-        } while (self::BATCH_LIMIT === count($submissionIds));
-
-        return $deleted;
+        return $this->submissionFileRemover->deleteSubmissionsInBatches(
+            $form,
+            $resultsTableExists,
+            self::BATCH_LIMIT,
+            fn (int $lastId): array => $this->submissionRepository->getSubmissionIdsSubmittedBefore((int) $form->getId(), $date, self::BATCH_LIMIT, $lastId),
+            fn (array $submissionIds): int => $this->submissionRepository->deleteSubmissions($form, $submissionIds, $resultsTableExists)
+        )['deleted'];
     }
 }

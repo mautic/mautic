@@ -225,7 +225,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $subscriber->onDataCleanup($event);
 
         $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
-        $this->assertFileExists($file);
+        $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
+        $this->assertFileExists(dirname($file).'/'.$this->getStoredFileName($form, 'document'));
         $this->assertSame(['Locked'], $this->getResultsNames($form));
         $this->assertSame(1, $this->getSubmissionCount($form));
     }
@@ -242,7 +243,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         // A file uploader that can delete one of the two files only.
         $fileUploader = $this->createStub(FileUploader::class);
         $fileUploader->method('delete')->willReturnCallback(static function (string $path) use ($deleted): void {
-            if ($path === $deleted) {
+            if (dirname($path) === dirname($deleted)) {
                 unlink($path);
             }
         });
@@ -259,7 +260,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
 
         $this->assertFileDoesNotExist($deleted);
-        $this->assertFileExists($locked);
+        $this->assertNull($this->getStoredFileName($form, 'document'));
+        $this->assertFileExists(dirname($locked).'/'.$this->getStoredFileName($form, 'contract'));
         $this->assertSame(['Partly deleted'], $this->getResultsNames($form));
 
         // A newer submission gets the name of the deleted file. The next run must not delete this file.
@@ -271,6 +273,37 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['Partly deleted'], $this->getResultsNames($form));
     }
 
+    public function testFileUploadedUnderTheSameNameDuringTheCleanupIsKept(): void
+    {
+        $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $file = $this->createUploadedFile($form, 'report.pdf');
+        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+
+        // A newer submission uploads a file with the same name right after the cleanup deleted the old file.
+        $fileUploader = $this->createStub(FileUploader::class);
+        $fileUploader->method('delete')->willReturnCallback(static function (string $path) use ($file): void {
+            unlink($path);
+            (new Filesystem())->dumpFile($file, 'Newer personal data');
+        });
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+        $subscriber           = new MaintenanceSubscriber(
+            self::getContainer()->get(CoreParametersHelper::class),
+            self::getContainer()->get(FormRepository::class),
+            $submissionRepository,
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class)),
+            self::getContainer()->get(TranslatorInterface::class)
+        );
+
+        $this->em->clear();
+        $event = new MaintenanceEvent(365, false, false);
+        $subscriber->onDataCleanup($event);
+
+        $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
+        $this->assertSame([], $this->getResultsNames($form));
+        $this->assertStringEqualsFile($file, 'Newer personal data');
+        $this->assertSame(['report.pdf'], array_values(array_diff(scandir(dirname($file)), ['.', '..'])));
+    }
+
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void
     {
         $form = $this->em->find(Form::class, $this->createFormViaApi($this->getPayLoad())['id']);
@@ -278,11 +311,17 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $otherProcessLock = self::getContainer()->get(LockFactory::class)->createLock(SubmissionFileRemover::LOCK_KEY_PREFIX.$form->getId());
 
         $lockedForOthers = null;
-        self::getContainer()->get(SubmissionFileRemover::class)->runExclusively($form, function () use ($otherProcessLock, &$lockedForOthers): int {
-            $lockedForOthers = !$otherProcessLock->acquire();
+        self::getContainer()->get(SubmissionFileRemover::class)->deleteSubmissionsInBatches(
+            $form,
+            true,
+            1,
+            static fn (int $lastId): array => 0 === $lastId ? [1] : [],
+            static function () use ($otherProcessLock, &$lockedForOthers): int {
+                $lockedForOthers = !$otherProcessLock->acquire();
 
-            return 0;
-        });
+                return 0;
+            }
+        );
 
         $this->assertTrue($lockedForOthers, 'Another process must wait while the files of the form are deleted.');
         $this->assertTrue($otherProcessLock->acquire(), 'The lock must be released afterwards.');
@@ -423,6 +462,16 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     private function getSubmissionTotals(): array
     {
         return $this->connection->fetchAllAssociative('SELECT form_id, total FROM '.MAUTIC_TABLE_PREFIX.SubmissionTotal::TABLE_NAME.' ORDER BY form_id');
+    }
+
+    /**
+     * @param array<string, mixed> $form
+     */
+    private function getStoredFileName(array $form, string $fieldAlias): ?string
+    {
+        $table = self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']);
+
+        return $this->connection->fetchOne("SELECT {$fieldAlias} FROM {$table} ORDER BY submission_id LIMIT 1") ?: null;
     }
 
     /**

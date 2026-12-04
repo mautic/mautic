@@ -618,13 +618,57 @@ class SubmissionRepository extends CommonRepository
      */
     public function countSubmissionsOfDeletedContactsByForm(?int $formId = null, array $excludedFormIds = []): array
     {
+        return $this->countSubmissionsByForm(
+            fn (DbalQueryBuilder $qb) => $this->whereSubmissionOfDeletedContact($qb, 'fs'),
+            $formId,
+            $excludedFormIds
+        );
+    }
+
+    /**
+     * @return array<int, int> Form ID => number of submissions
+     */
+    public function countSubmissionsSubmittedBeforeByForm(\DateTimeInterface $date): array
+    {
+        return $this->countSubmissionsByForm(fn (DbalQueryBuilder $qb) => $this->whereSubmittedBefore($qb, $date));
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getSubmissionIdsOfDeletedContacts(int $formId, int $limit, int $afterSubmissionId = 0): array
+    {
+        return $this->getSubmissionIds(
+            fn (DbalQueryBuilder $qb) => $this->whereSubmissionOfDeletedContact($qb, 'fs'),
+            $formId,
+            $limit,
+            $afterSubmissionId
+        );
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getSubmissionIdsSubmittedBefore(int $formId, \DateTimeInterface $date, int $limit, int $afterSubmissionId = 0): array
+    {
+        return $this->getSubmissionIds(fn (DbalQueryBuilder $qb) => $this->whereSubmittedBefore($qb, $date), $formId, $limit, $afterSubmissionId);
+    }
+
+    /**
+     * @param \Closure(DbalQueryBuilder): void $filter          Limits the submissions of the alias "fs"
+     * @param int[]                            $excludedFormIds
+     *
+     * @return array<int, int> Form ID => number of submissions
+     */
+    private function countSubmissionsByForm(\Closure $filter, ?int $formId = null, array $excludedFormIds = []): array
+    {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('fs.form_id', 'COUNT(fs.id) AS submission_count')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
             ->groupBy('fs.form_id')
             ->orderBy('fs.form_id', 'ASC');
 
-        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+        $filter($qb);
 
         if (null !== $formId) {
             $qb->andWhere('fs.form_id = :formId')
@@ -646,9 +690,11 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * @param \Closure(DbalQueryBuilder): void $filter Limits the submissions of the alias "fs"
+     *
      * @return int[]
      */
-    public function getSubmissionIdsOfDeletedContacts(int $formId, int $limit, int $afterSubmissionId = 0): array
+    private function getSubmissionIds(\Closure $filter, int $formId, int $limit, int $afterSubmissionId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('fs.id')
@@ -660,9 +706,15 @@ class SubmissionRepository extends CommonRepository
             ->orderBy('fs.id', 'ASC')
             ->setMaxResults($limit);
 
-        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+        $filter($qb);
 
         return array_map(intval(...), $qb->executeQuery()->fetchFirstColumn());
+    }
+
+    private function whereSubmittedBefore(DbalQueryBuilder $qb, \DateTimeInterface $date): void
+    {
+        $qb->andWhere('fs.date_submitted < :submittedBefore')
+            ->setParameter('submittedBefore', $date->format(DateTimeHelper::FORMAT_DB));
     }
 
     /**
@@ -716,13 +768,13 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
-     * Forgets the file names of one submission, for uploaded files that do not exist anymore.
+     * Stores the names the uploaded files of one submission have now.
      *
-     * @param string[] $fieldAliases Aliases of fields of type "file"
+     * @param array<string, string|null> $fileNames Alias of a field of type "file" => file name, or null if the file does not exist anymore
      */
-    public function clearUploadedFileNames(Form $form, int $submissionId, array $fieldAliases): void
+    public function updateUploadedFileNames(Form $form, int $submissionId, array $fileNames): void
     {
-        if ([] === $fieldAliases) {
+        if ([] === $fileNames) {
             return;
         }
 
@@ -733,8 +785,9 @@ class SubmissionRepository extends CommonRepository
             ->where('submission_id = :submissionId')
             ->setParameter('submissionId', $submissionId);
 
-        foreach ($fieldAliases as $alias) {
-            $qb->set($databasePlatform->quoteIdentifier($alias), 'NULL');
+        foreach (array_values($fileNames) as $index => $fileName) {
+            $qb->set($databasePlatform->quoteIdentifier(array_keys($fileNames)[$index]), ':fileName'.$index)
+                ->setParameter('fileName'.$index, $fileName);
         }
 
         $qb->executeStatement();
@@ -746,50 +799,6 @@ class SubmissionRepository extends CommonRepository
     public function deleteSubmissionsOfDeletedContacts(Form $form, array $submissionIds, bool $resultsTableExists): int
     {
         return $this->deleteSubmissionsWithResults($form, $submissionIds, $resultsTableExists, true);
-    }
-
-    /**
-     * @return array<int, int> Form ID => number of submissions
-     */
-    public function countSubmissionsSubmittedBeforeByForm(\DateTimeInterface $date): array
-    {
-        $rows = $this->getEntityManager()->getConnection()->createQueryBuilder()
-            ->select('fs.form_id', 'COUNT(fs.id) AS submission_count')
-            ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
-            ->where('fs.date_submitted < :date')
-            ->setParameter('date', $date->format(DateTimeHelper::FORMAT_DB))
-            ->groupBy('fs.form_id')
-            ->orderBy('fs.form_id', 'ASC')
-            ->executeQuery()
-            ->fetchAllAssociative();
-
-        $counts = [];
-
-        foreach ($rows as $row) {
-            $counts[(int) $row['form_id']] = (int) $row['submission_count'];
-        }
-
-        return $counts;
-    }
-
-    /**
-     * @return int[]
-     */
-    public function getSubmissionIdsSubmittedBefore(int $formId, \DateTimeInterface $date, int $limit, int $afterSubmissionId = 0): array
-    {
-        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
-            ->select('fs.id')
-            ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
-            ->where('fs.form_id = :formId')
-            ->andWhere('fs.id > :afterSubmissionId')
-            ->andWhere('fs.date_submitted < :date')
-            ->setParameter('formId', $formId)
-            ->setParameter('afterSubmissionId', $afterSubmissionId)
-            ->setParameter('date', $date->format(DateTimeHelper::FORMAT_DB))
-            ->orderBy('fs.id', 'ASC')
-            ->setMaxResults($limit);
-
-        return array_map(intval(...), $qb->executeQuery()->fetchFirstColumn());
     }
 
     /**

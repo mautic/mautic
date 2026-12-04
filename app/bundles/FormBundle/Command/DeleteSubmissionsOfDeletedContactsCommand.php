@@ -160,28 +160,13 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
     {
         $formId             = (int) $form->getId();
         $resultsTableExists = isset($existingResultsTables[$this->submissionRepository->getResultsTableName($formId, $form->getAlias())]);
-        $deleted            = 0;
-        $kept               = 0;
-        $lastId             = 0;
-
-        do {
-            $submissionIds = $this->submissionRepository->getSubmissionIdsOfDeletedContacts($formId, $batchLimit, $lastId);
-
-            if ([] === $submissionIds) {
-                break;
-            }
-
-            $lastId           = max($submissionIds);
-            $deleted += $this->submissionFileRemover->runExclusively(
-                $form,
-                function () use ($form, $submissionIds, $resultsTableExists, &$kept): int {
-                    $deletableIds = $this->submissionFileRemover->deleteUploadedFiles($form, $submissionIds, $resultsTableExists);
-                    $kept += count($submissionIds) - count($deletableIds);
-
-                    return $this->submissionRepository->deleteSubmissionsOfDeletedContacts($form, $deletableIds, $resultsTableExists);
-                }
-            );
-        } while (count($submissionIds) === $batchLimit);
+        ['deleted' => $deleted, 'kept' => $kept] = $this->submissionFileRemover->deleteSubmissionsInBatches(
+            $form,
+            $resultsTableExists,
+            $batchLimit,
+            fn (int $lastId): array => $this->submissionRepository->getSubmissionIdsOfDeletedContacts($formId, $batchLimit, $lastId),
+            fn (array $submissionIds): int => $this->submissionRepository->deleteSubmissionsOfDeletedContacts($form, $submissionIds, $resultsTableExists)
+        );
 
         if ($deleted > 0) {
             $this->logger->info(sprintf('Deleted %d submissions of deleted contacts of form %d.', $deleted, $formId));

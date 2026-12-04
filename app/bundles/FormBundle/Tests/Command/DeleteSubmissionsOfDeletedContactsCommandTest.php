@@ -332,7 +332,12 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $display = $commandTester->getDisplay();
         $this->assertStringContainsString('1 form submissions were kept, because their uploaded files could not be deleted.', $display);
         $this->assertStringContainsString('Deleted 0 form submissions of deleted contacts', $display);
-        $this->assertFileExists($file);
+        $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
+        $storedFileName = $this->connection->fetchOne(
+            'SELECT document FROM '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias'])
+        );
+        $this->assertIsString($storedFileName);
+        $this->assertFileExists(dirname($file).'/'.$storedFileName);
         $this->assertSame(['Locked'], $this->getResultsNames($form));
     }
 
