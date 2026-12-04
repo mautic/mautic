@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Command\CleanupMaintenanceCommand;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FileUploader;
+use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Field;
@@ -229,7 +230,9 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
         $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
-        $this->assertFileExists(dirname($file).'/'.$this->getStoredFileName($form, 'document'));
+        $claimedFileName = (string) $this->getStoredFileName($form, 'document');
+        $this->assertFileExists(dirname($file).'/'.$claimedFileName);
+        $this->assertNotSame($claimedFileName, InputHelper::filename($claimedFileName), 'No upload must be able to get the new name of the file.');
         $this->assertSame(['Locked'], $this->getResultsNames($form));
         $this->assertSame(1, $this->getSubmissionCount($form));
     }

@@ -26,6 +26,11 @@ final readonly class SubmissionFileRemover
      */
     private const LOCK_TTL = 3600.0;
 
+    /**
+     * InputHelper::filename() removes this character from the name of every upload, so no upload can get a claimed name.
+     */
+    private const CLAIMED_FILE_PREFIX = '~';
+
     private const CLAIMED_FILE_EXTENSION = '.deleting';
 
     public function __construct(
@@ -146,7 +151,7 @@ final readonly class SubmissionFileRemover
     private function deleteFile(Form $form, int $submissionId, Field $field, string $fileName): ?string
     {
         // The claimed name is always the same for a file of a submission, so a later run finds a claimed file even if its name was not stored.
-        $claimedFileName = sha1($submissionId.'-'.$field->getAlias()).self::CLAIMED_FILE_EXTENSION;
+        $claimedFileName = self::CLAIMED_FILE_PREFIX.sha1($submissionId.'-'.$field->getAlias()).self::CLAIMED_FILE_EXTENSION;
         $claimedPath     = $this->formUploader->getCompleteFilePath($field, $claimedFileName);
 
         if (!file_exists($claimedPath)) {
