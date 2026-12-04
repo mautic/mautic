@@ -781,25 +781,12 @@ class EmailRepository extends CommonRepository
             ->setParameter('increaseBy', $increaseBy)
             ->setParameter('id', $id);
 
-        // Try to execute 3 times before throwing the exception
-        $retrialLimit = 3;
-        while ($retrialLimit >= 0) {
-            try {
-                $updateQuery->executeStatement();
-
-                return;
-            } catch (Exception $e) {
-                --$retrialLimit;
-                if (0 === $retrialLimit) {
-                    throw $e;
-                }
-            }
-        }
+        $this->executeStatementWithRetries($updateQuery);
     }
 
     public function incrementRead(int $emailId, string $statId, bool $isVariant = false): void
     {
-        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $updateQuery = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $subQuery = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('es.email_id')
@@ -807,32 +794,62 @@ class EmailRepository extends CommonRepository
             ->where('es.id = :statId')
             ->andWhere('es.is_read = 1');
 
-        $q->update(MAUTIC_TABLE_PREFIX.'emails', 'e')
+        $updateQuery->update(MAUTIC_TABLE_PREFIX.'emails', 'e')
             ->set('read_count', 'read_count + 1')
             ->where(
-                $q->expr()->and(
-                    $q->expr()->eq('e.id', ':emailId'),
-                    $q->expr()->notIn('e.id', $subQuery->getSQL())
+                $updateQuery->expr()->and(
+                    $updateQuery->expr()->eq('e.id', ':emailId'),
+                    $updateQuery->expr()->notIn('e.id', $subQuery->getSQL())
                 )
             )
             ->setParameter('emailId', $emailId)
             ->setParameter('statId', $statId);
 
         if ($isVariant) {
-            $q->set('variant_read_count', 'variant_read_count + 1');
+            $updateQuery->set('variant_read_count', 'variant_read_count + 1');
         }
 
-        // Try to execute 3 times before throwing the exception
-        $retrialLimit = 3;
-        while ($retrialLimit >= 0) {
+        $this->executeStatementWithRetries($updateQuery);
+    }
+
+    /**
+     * Adds 1 to the read count of the email, and to its variant read count for a variant, without checking the stat.
+     * The caller counts each read once, in the same transaction that marks the stat read with StatRepository::markReadIfUnread().
+     * It runs once and throws its error, because a deadlock rolls back that whole transaction and a second try would count without the mark.
+     *
+     * @throws Exception
+     */
+    public function incrementReadCount(int $emailId, bool $isVariant = false): void
+    {
+        $updateQuery = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'emails')
+            ->set('read_count', 'read_count + 1')
+            ->where('id = :emailId')
+            ->setParameter('emailId', $emailId);
+
+        if ($isVariant) {
+            $updateQuery->set('variant_read_count', 'variant_read_count + 1');
+        }
+
+        $updateQuery->executeStatement();
+    }
+
+    /**
+     * Runs the update, trying up to 3 times, and throws the last error when all 3 tries fail.
+     *
+     * @throws Exception
+     */
+    private function executeStatementWithRetries(QueryBuilder $updateQuery): void
+    {
+        $triesLeft = 3;
+        while (true) {
             try {
-                $q->executeStatement();
+                $updateQuery->executeStatement();
 
                 return;
-            } catch (Exception $e) {
-                --$retrialLimit;
-                if (0 === $retrialLimit) {
-                    throw $e;
+            } catch (Exception $exception) {
+                if (0 === --$triesLeft) {
+                    throw $exception;
                 }
             }
         }
