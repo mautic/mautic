@@ -69,12 +69,22 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
             return;
         }
 
-        $this->writeEntries(
-            $contacts,
-            $event->getList(),
-            $event->wasAdded() ? 'added' : 'removed',
-            $event->getDate()
+        $this->eventLogRepository->insertForContacts(
+            $this->createSegmentLogEntry($event->getList(), $event->wasAdded() ? 'added' : 'removed', $event->getDate()),
+            array_values(array_map($this->getContactId(...), $contacts))
         );
+    }
+
+    /**
+     * Returns the ID of a contact given as an entity, a row with an "id" key, or the ID itself.
+     */
+    private function getContactId(mixed $contact): int
+    {
+        if ($contact instanceof Lead) {
+            return $contact->getId();
+        }
+
+        return (int) (is_array($contact) ? $contact['id'] : $contact);
     }
 
     private function writeEntries(array $contacts, LeadList $segment, string $action, ?\DateTime $date = null): void
