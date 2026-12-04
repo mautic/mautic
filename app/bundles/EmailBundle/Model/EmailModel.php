@@ -501,7 +501,9 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         // Only up counts if associated with both an email and lead
         if ($firstTime && $email && $lead) {
             try {
-                $this->emailRepository->incrementRead($email->getId(), $stat->getId(), $email->isVariant());
+                if ($this->getStatRepository()->markReadIfUnread($stat->getId(), $readDateTime->getDateTime())) {
+                    $this->emailRepository->incrementReadCount($email->getId(), $email->isVariant());
+                }
             } catch (\Exception $exception) {
                 error_log($exception);
             }
