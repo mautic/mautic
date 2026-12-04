@@ -295,18 +295,10 @@ final class MauticReportBuilder implements ReportBuilderInterface
 
         // Build SELECT clause
         if (!$event->getSelectColumns()) {
-            $fields           = $this->entity->getColumns();
-            $groupByFieldKeys = $groupByOptions ? array_flip($groupByOptions) : [];
+            // ONLY_FULL_GROUP_BY rejects an aggregated column selected as a raw value unless it is grouped
+            $fields = $this->entity->getSelectableColumns();
 
             foreach ($fields as $field) {
-                // With GROUP BY + aggregators, a column listed only for COUNT/AVG must not
-                // also appear as a raw SELECT (ONLY_FULL_GROUP_BY rejects ph.id when grouped
-                // by ph.url). Columns not in groupBy but functionally dependent (e.g. e.subject
-                // when grouped by e.id) must remain in SELECT.
-                if ($groupByOptions && !isset($groupByFieldKeys[$field]) && isset($aggregatorFieldKeys[$field])) {
-                    continue;
-                }
-
                 if (isset($options['columns'][$field])) {
                     $fieldOptions = $options['columns'][$field];
 

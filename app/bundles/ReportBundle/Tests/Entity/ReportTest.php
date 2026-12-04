@@ -7,6 +7,7 @@ namespace Mautic\ReportBundle\Tests\Entity;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Scheduler\Enum\SchedulerEnum;
 use Mautic\ReportBundle\Scheduler\Exception\ScheduleNotValidException;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ReportTest extends \PHPUnit\Framework\TestCase
 {
@@ -134,6 +135,37 @@ final class ReportTest extends \PHPUnit\Framework\TestCase
         $report->setScheduleUnit(SchedulerEnum::UNIT_NOW);
 
         $this->assertTrue($report->isScheduledNow());
+    }
+
+    /**
+     * @param string[]                                            $columns
+     * @param string[]                                            $groupBy
+     * @param array<int, array{column: string, function: string}> $aggregators
+     * @param string[]                                            $expected
+     */
+    #[DataProvider('selectableColumnsProvider')]
+    public function testSelectableColumns(array $columns, array $groupBy, array $aggregators, array $expected): void
+    {
+        $report = new Report();
+        $report->setColumns($columns);
+        $report->setGroupBy($groupBy);
+        $report->setAggregators($aggregators);
+
+        $this->assertSame($expected, $report->getSelectableColumns());
+    }
+
+    /**
+     * @return iterable<string, array{string[], string[], array<int, array{column: string, function: string}>, string[]}>
+     */
+    public static function selectableColumnsProvider(): iterable
+    {
+        $sumPoints = [['column' => 'l.points', 'function' => 'SUM']];
+
+        yield 'all columns without group by' => [['l.company', 'l.points'], [], $sumPoints, ['l.company', 'l.points']];
+        yield 'all columns without aggregators' => [['l.company', 'l.points'], ['l.company'], [], ['l.company', 'l.points']];
+        yield 'aggregated column that is not grouped is excluded' => [['l.company', 'l.points'], ['l.company'], $sumPoints, ['l.company']];
+        yield 'aggregated column that is grouped is kept' => [['l.company', 'l.points'], ['l.company', 'l.points'], $sumPoints, ['l.company', 'l.points']];
+        yield 'column that is neither grouped nor aggregated is kept' => [['l.company', 'l.email', 'l.points'], ['l.company'], $sumPoints, ['l.company', 'l.email']];
     }
 
     private function getInvalidReport(): Report
