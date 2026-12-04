@@ -24,8 +24,8 @@ final class Version20261119000000 extends PreUpAssertionMigration
         );
 
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName())->hasIndex($this->getIndexName()),
-            "Table {$this->getPrefixedTableName()} already has the '{$this->getIndexName()}' index"
+            fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName())->hasIndex($this->getPrefixedIndexName()),
+            "Table {$this->getPrefixedTableName()} already has the '{$this->getPrefixedIndexName()}' index"
         );
     }
 
