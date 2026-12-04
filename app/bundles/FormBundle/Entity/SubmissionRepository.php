@@ -618,13 +618,57 @@ class SubmissionRepository extends CommonRepository
      */
     public function countSubmissionsOfDeletedContactsByForm(?int $formId = null, array $excludedFormIds = []): array
     {
+        return $this->countSubmissionsByForm(
+            fn (DbalQueryBuilder $qb) => $this->whereSubmissionOfDeletedContact($qb, 'fs'),
+            $formId,
+            $excludedFormIds
+        );
+    }
+
+    /**
+     * @return array<int, int> Form ID => number of submissions
+     */
+    public function countSubmissionsSubmittedBeforeByForm(\DateTimeInterface $date): array
+    {
+        return $this->countSubmissionsByForm(fn (DbalQueryBuilder $qb) => $this->whereSubmittedBefore($qb, $date));
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getSubmissionIdsOfDeletedContacts(int $formId, int $limit, int $afterSubmissionId = 0): array
+    {
+        return $this->getSubmissionIds(
+            fn (DbalQueryBuilder $qb) => $this->whereSubmissionOfDeletedContact($qb, 'fs'),
+            $formId,
+            $limit,
+            $afterSubmissionId
+        );
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getSubmissionIdsSubmittedBefore(int $formId, \DateTimeInterface $date, int $limit, int $afterSubmissionId = 0): array
+    {
+        return $this->getSubmissionIds(fn (DbalQueryBuilder $qb) => $this->whereSubmittedBefore($qb, $date), $formId, $limit, $afterSubmissionId);
+    }
+
+    /**
+     * @param \Closure(DbalQueryBuilder): void $filter          Limits the submissions of the alias "fs"
+     * @param int[]                            $excludedFormIds
+     *
+     * @return array<int, int> Form ID => number of submissions
+     */
+    private function countSubmissionsByForm(\Closure $filter, ?int $formId = null, array $excludedFormIds = []): array
+    {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('fs.form_id', 'COUNT(fs.id) AS submission_count')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
             ->groupBy('fs.form_id')
             ->orderBy('fs.form_id', 'ASC');
 
-        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+        $filter($qb);
 
         if (null !== $formId) {
             $qb->andWhere('fs.form_id = :formId')
@@ -646,9 +690,11 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * @param \Closure(DbalQueryBuilder): void $filter Limits the submissions of the alias "fs"
+     *
      * @return int[]
      */
-    public function getSubmissionIdsOfDeletedContacts(int $formId, int $limit, int $afterSubmissionId = 0): array
+    private function getSubmissionIds(\Closure $filter, int $formId, int $limit, int $afterSubmissionId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('fs.id')
@@ -660,9 +706,15 @@ class SubmissionRepository extends CommonRepository
             ->orderBy('fs.id', 'ASC')
             ->setMaxResults($limit);
 
-        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+        $filter($qb);
 
         return array_map(intval(...), $qb->executeQuery()->fetchFirstColumn());
+    }
+
+    private function whereSubmittedBefore(DbalQueryBuilder $qb, \DateTimeInterface $date): void
+    {
+        $qb->andWhere('fs.date_submitted < :submittedBefore')
+            ->setParameter('submittedBefore', $date->format(DateTimeHelper::FORMAT_DB));
     }
 
     /**
@@ -716,9 +768,52 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * Stores the names the uploaded files of one submission have now.
+     *
+     * @param array<string, string|null> $fileNames Alias of a field of type "file" => file name, or null if the file does not exist anymore
+     */
+    public function updateUploadedFileNames(Form $form, int $submissionId, array $fileNames): void
+    {
+        if ([] === $fileNames) {
+            return;
+        }
+
+        $connection       = $this->getEntityManager()->getConnection();
+        $databasePlatform = $connection->getDatabasePlatform();
+        $qb               = $connection->createQueryBuilder()
+            ->update($this->getResultsTableName($form->getId(), $form->getAlias()))
+            ->where('submission_id = :submissionId')
+            ->setParameter('submissionId', $submissionId);
+
+        foreach ($fileNames as $alias => $fileName) {
+            $qb->set($databasePlatform->quoteIdentifier($alias), $qb->createNamedParameter($fileName));
+        }
+
+        $qb->executeStatement();
+    }
+
+    /**
      * @param int[] $submissionIds
      */
     public function deleteSubmissionsOfDeletedContacts(Form $form, array $submissionIds, bool $resultsTableExists): int
+    {
+        return $this->deleteSubmissionsWithResults($form, $submissionIds, $resultsTableExists, true);
+    }
+
+    /**
+     * Deletes the submissions and their form results records. The uploaded files must be deleted before.
+     *
+     * @param int[] $submissionIds
+     */
+    public function deleteSubmissions(Form $form, array $submissionIds, bool $resultsTableExists): int
+    {
+        return $this->deleteSubmissionsWithResults($form, $submissionIds, $resultsTableExists, false);
+    }
+
+    /**
+     * @param int[] $submissionIds
+     */
+    private function deleteSubmissionsWithResults(Form $form, array $submissionIds, bool $resultsTableExists, bool $onlyOfDeletedContacts): int
     {
         if ([] === $submissionIds) {
             return 0;
@@ -727,7 +822,7 @@ class SubmissionRepository extends CommonRepository
         $resultsTableName = $this->getResultsTableName($form->getId(), $form->getAlias());
 
         return (int) $this->getEntityManager()->getConnection()->transactional(
-            function (Connection $connection) use ($form, $resultsTableName, $resultsTableExists, $submissionIds): int {
+            function (Connection $connection) use ($form, $resultsTableName, $resultsTableExists, $submissionIds, $onlyOfDeletedContacts): int {
                 if ($resultsTableExists) {
                     $connection->createQueryBuilder()
                         ->delete($resultsTableName)
@@ -741,7 +836,9 @@ class SubmissionRepository extends CommonRepository
                     ->where('id IN (:submissionIds)')
                     ->setParameter('submissionIds', $submissionIds, ArrayParameterType::INTEGER);
 
-                $this->whereSubmissionOfDeletedContact($qb, MAUTIC_TABLE_PREFIX.'form_submissions');
+                if ($onlyOfDeletedContacts) {
+                    $this->whereSubmissionOfDeletedContact($qb, MAUTIC_TABLE_PREFIX.'form_submissions');
+                }
 
                 $deleted = (int) $qb->executeStatement();
 
