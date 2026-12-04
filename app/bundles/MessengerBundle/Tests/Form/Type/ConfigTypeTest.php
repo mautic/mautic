@@ -35,6 +35,14 @@ final class ConfigTypeTest extends MauticMysqlTestCase
         $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', ''));
     }
 
+    public function testFailedMessagesAreRetriedAfterABlankMaxRetriesIsSubmitted(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertTrue(self::getContainer()->get(RetryStrategy::class)->isRetryable(new Envelope(new \stdClass())));
+    }
+
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
      *
