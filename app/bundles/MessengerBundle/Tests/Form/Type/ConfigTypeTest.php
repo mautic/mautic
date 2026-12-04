@@ -81,4 +81,9 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
         $this->assertSame(0, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())));
     }
+
+    public function testBlankDelayIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', ''));
+    }
 }
