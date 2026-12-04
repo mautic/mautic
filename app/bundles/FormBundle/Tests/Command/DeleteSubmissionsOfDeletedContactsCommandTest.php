@@ -13,6 +13,7 @@ use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Helper\FormUploader;
+use Mautic\FormBundle\Helper\SubmissionFileRemover;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Lead;
@@ -23,6 +24,7 @@ use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTestCase
@@ -313,8 +315,13 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $command = new DeleteSubmissionsOfDeletedContactsCommand(
             self::getContainer()->get(FormRepository::class),
             self::getContainer()->get(SubmissionRepository::class),
-            self::getContainer()->get(FormUploader::class),
-            $this->createStub(FileUploader::class),
+            new SubmissionFileRemover(
+                self::getContainer()->get(SubmissionRepository::class),
+                self::getContainer()->get(FormUploader::class),
+                $this->createStub(FileUploader::class),
+                new NullLogger(),
+                self::getContainer()->get(LockFactory::class)
+            ),
             self::getContainer()->get(TranslatorInterface::class),
             new NullLogger()
         );
