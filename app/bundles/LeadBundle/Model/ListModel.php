@@ -451,10 +451,16 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 }
 
                 $this->logger->debug(sprintf('Segment QB - Adding %d new leads to segment [%d] %s', count($newLeadList[$segmentId]), $segmentId, $leadList->getName()));
+                $addedLeads = [];
                 foreach ($newLeadList[$segmentId] as $l) {
                     $this->logger->debug(sprintf('Segment QB - Adding lead #%s to segment [%d] %s', $l['id'], $segmentId, $leadList->getName()));
 
-                    $this->addLead($l, $leadList, false, true, -1, $dtHelper->getLocalDateTime());
+                    if (!$this->listLeadRepository->insertMember($segmentId, (int) $l['id'], $dtHelper->getLocalDateTime())) {
+                        continue;
+                    }
+
+                    $this->countAddedSegmentContact($segmentId);
+                    $addedLeads[] = $l;
 
                     ++$leadsProcessed;
                     if ($output && $leadsProcessed < $maxCount) {
@@ -466,19 +472,19 @@ class ListModel extends FormModel implements GlobalSearchInterface
                     }
                 }
 
-                $this->logger->info(sprintf('Segment QB - Added %d new leads to segment [%d] %s', count($newLeadList[$segmentId]), $segmentId, $leadList->getName()));
+                $this->logger->info(sprintf('Segment QB - Added %d new leads to segment [%d] %s', count($addedLeads), $segmentId, $leadList->getName()));
 
                 $start += $limit;
 
                 // Dispatch batch event
-                if ($this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
+                if ([] !== $addedLeads && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
                     $this->dispatcher->dispatch(
-                        new ListChangeEvent($newLeadList[$segmentId], $leadList, true),
+                        new ListChangeEvent($addedLeads, $leadList, true),
                         LeadEvents::LEAD_LIST_BATCH_CHANGE
                     );
                 }
 
-                unset($newLeadList);
+                unset($newLeadList, $addedLeads);
 
                 // Free some memory
                 gc_collect_cycles();
@@ -630,6 +636,20 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
         $totalLeadCount = $this->getRepository()->getLeadCount($segmentId);
         $this->segmentCountCacheHelper->setSegmentContactCount($segmentId, (int) $totalLeadCount);
+    }
+
+    /**
+     * Adds one contact to the cached contact count of the segment, or drops the cached count when counts are updated in the background.
+     */
+    private function countAddedSegmentContact(int $segmentId): void
+    {
+        if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
+            $this->segmentCountCacheHelper->invalidateSegmentContactCount($segmentId);
+
+            return;
+        }
+
+        $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
     }
 
     /**
