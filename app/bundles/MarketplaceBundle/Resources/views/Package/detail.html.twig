@@ -125,11 +125,15 @@
         'mautic-theme': 'marketplace.package.type.theme',
         'mautic-resource': 'marketplace.package.type.resource',
     }[packageType] ?? 'marketplace.package.type.other' %}
-    {% include '@MauticCore/Helper/lead-space.html.twig' with {
+    {% include '@MauticCore/Components/lead-space.html.twig' with {
+        variant: 'short',
+        headingTag: 'h1',
+        translateHeading: false,
         heading: latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()),
         tags: [{type: 'read-only', color: 'gray', label: typeLabel|trans}],
-        media: {src: bannerUrl ?? getOverridableUrl('images/placeholder-image.png')},
+        media: {src: bannerUrl ?? getOverridableUrl('images/placeholder-image.png'), referrerPolicy: 'no-referrer'},
         gradientStyleScheme: bannerUrl ? 'with-gradient' : 'without-gradient',
+        gradientStyleSchemeColor: bannerUrl ? '#000000' : '#e6e6e6',
     } only %}
 
     <div class="mt-24">

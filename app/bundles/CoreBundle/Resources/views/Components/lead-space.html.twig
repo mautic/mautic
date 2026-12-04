@@ -32,7 +32,7 @@
                                 {% endif %}
                                 <div class="row">
                                     <div class="col-xs-12 col-md-9 col-lg-6">
-                                        <{{ headingTag }} class="leadspace--heading text-break {% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if hasContextColor %} leadspace__context-aware-color{% endif %}" slot="heading">{{ heading|trans }}</{{ headingTag }}>
+                                        <{{ headingTag }} class="leadspace--heading text-break {% if variant == 'short' %}type-fluid-heading-05{% else %}type-fluid-display-01{% endif %}{% if hasContextColor %} leadspace__context-aware-color{% endif %}" slot="heading">{{ (translateHeading ?? true) ? heading|trans : heading }}</{{ headingTag }}>
                                     </div>
                                 </div>
                             </div>
@@ -75,7 +75,7 @@
                             class="background-media--container background-media--mobile-position background-media--mobile-position--bottom background-media--image">
                             <div part="item" class="background-media--item" style="opacity:1">
                                 <picture part="picture">
-                                    <img part="image" class="image__img" src="{{ asset(media.src)|e('html_attr') }}" alt="{{ media.alt|default('') is not empty ? media.alt|trans|e('html_attr') : '' }}">
+                                    <img part="image" class="image__img" src="{{ asset(media.src)|e('html_attr') }}" alt="{{ media.alt|default('') is not empty ? media.alt|trans|e('html_attr') : '' }}"{% if media.referrerPolicy|default('') == 'no-referrer' %} referrerpolicy="no-referrer"{% endif %}>
                                 </picture>
                             </div>
                         </div>
