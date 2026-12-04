@@ -100,6 +100,7 @@
                                             {% endif %}
                                             {%- set cellType = columns[key].type -%}
                                             {%- set cellVal = row[columns[key].alias] ?? null -%}
+                                            {%- set value = null -%}
                                             {# For grouping by datetime fields, so we don't get the timestamp on them #}
                                             {% if 'datetime' is same as cellType and 10 is same as cellVal|length %}
                                                 {%- set cellType = 'date' -%}
@@ -122,7 +123,7 @@
                                                 {% endif %}
                                             {% endif %}
                                             {% if closeLink %}</a>{% endif %}
-                                            {% if collapse %}
+                                            {% if collapse and value is not empty %}
                                             <div class="accordian-body collapse" id="audit-log-details-{{ startCount }}">
                                                 <pre id="pre-audit-log-details-{{ startCount }}"></pre>
                                             </div>
