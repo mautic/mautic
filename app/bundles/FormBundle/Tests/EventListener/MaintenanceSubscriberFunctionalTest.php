@@ -304,6 +304,38 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['report.pdf'], array_values(array_diff(scandir(dirname($file)), ['.', '..'])));
     }
 
+    public function testClaimedFileIsDeletedLaterEvenIfItsNewNameWasNotStored(): void
+    {
+        $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $file = $this->createUploadedFile($form, 'report.pdf');
+        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+
+        // The first run cannot delete the file.
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+        $subscriber           = new MaintenanceSubscriber(
+            self::getContainer()->get(CoreParametersHelper::class),
+            self::getContainer()->get(FormRepository::class),
+            $submissionRepository,
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $this->createStub(FileUploader::class), new NullLogger(), self::getContainer()->get(LockFactory::class)),
+            self::getContainer()->get(TranslatorInterface::class)
+        );
+        $this->em->clear();
+        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
+        $claimedFile = dirname($file).'/'.$this->getStoredFileName($form, 'document');
+        $this->assertFileExists($claimedFile);
+
+        // The new name was not stored, and a newer submission uploaded a file with the old name in the meantime.
+        $table = $submissionRepository->getResultsTableName($form['id'], $form['alias']);
+        $this->connection->executeStatement("UPDATE {$table} SET document = 'report.pdf'");
+        (new Filesystem())->dumpFile($file, 'Newer personal data');
+
+        $this->runCleanup();
+
+        $this->assertFileDoesNotExist($claimedFile);
+        $this->assertStringEqualsFile($file, 'Newer personal data');
+        $this->assertSame([], $this->getResultsNames($form));
+    }
+
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void
     {
         $form = $this->em->find(Form::class, $this->createFormViaApi($this->getPayLoad())['id']);

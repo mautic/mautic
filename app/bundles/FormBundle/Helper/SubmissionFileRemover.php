@@ -116,7 +116,11 @@ final readonly class SubmissionFileRemover
                 continue;
             }
 
-            $keptFileName = $this->deleteFile($this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName));
+            // The claimed name is always the same for a file of a submission, so a later run finds a claimed file even if its name was not stored.
+            $keptFileName = $this->deleteFile(
+                $this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName),
+                $this->formUploader->getCompleteFilePath($fileFields[$alias], sha1($submissionId.'-'.$alias).self::CLAIMED_FILE_EXTENSION)
+            );
 
             if (null !== $keptFileName) {
                 $filesDeleted = false;
@@ -141,18 +145,18 @@ final readonly class SubmissionFileRemover
      *
      * @return string|null The name the file has now, or null if the file does not exist anymore
      */
-    private function deleteFile(string $filePath): ?string
+    private function deleteFile(string $filePath, string $claimedPath): ?string
     {
-        if (!file_exists($filePath)) {
-            return null;
-        }
+        if (!file_exists($claimedPath)) {
+            if (!file_exists($filePath)) {
+                return null;
+            }
 
-        $claimedPath = dirname($filePath).DIRECTORY_SEPARATOR.bin2hex(random_bytes(16)).self::CLAIMED_FILE_EXTENSION;
-
-        try {
-            (new Filesystem())->rename($filePath, $claimedPath);
-        } catch (IOException) {
-            return basename($filePath);
+            try {
+                (new Filesystem())->rename($filePath, $claimedPath);
+            } catch (IOException) {
+                return basename($filePath);
+            }
         }
 
         $this->fileUploader->delete($claimedPath);
