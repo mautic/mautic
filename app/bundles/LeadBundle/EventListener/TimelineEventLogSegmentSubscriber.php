@@ -79,7 +79,6 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
 
     private function writeEntries(array $contacts, LeadList $segment, string $action, ?\DateTime $date = null): void
     {
-        $user                    = $this->userHelper->getUser();
         $logs                    = [];
         $detachContactReferences = false;
 
@@ -91,25 +90,7 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
                 $detachContactReferences = true;
             }
 
-            $log = new LeadEventLog();
-            $log->setUserId($user->getId())
-                ->setUserName($user->getUserIdentifier() ?: $this->translator->trans('mautic.core.system'))
-                ->setLead($contact)
-                ->setBundle('lead')
-                ->setAction($action)
-                ->setObject('segment')
-                ->setObjectId($segment->getId())
-                ->setProperties(
-                    [
-                        'object_description' => $segment->getName(),
-                    ]
-                );
-
-            if ($date) {
-                $log->setDateAdded($date);
-            }
-
-            $logs[] = $log;
+            $logs[] = $this->createSegmentLogEntry($segment, $action, $date)->setLead($contact);
         }
 
         $this->eventLogRepository->saveEntities($logs);
@@ -120,5 +101,31 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
                 $this->em->detach($contact);
             }
         }
+    }
+
+    /**
+     * Returns a timeline entry for a segment change by the current user, without a contact.
+     */
+    private function createSegmentLogEntry(LeadList $segment, string $action, ?\DateTime $date): LeadEventLog
+    {
+        $user = $this->userHelper->getUser();
+        $log  = new LeadEventLog();
+        $log->setUserId($user->getId())
+            ->setUserName($user->getUserIdentifier() ?: $this->translator->trans('mautic.core.system'))
+            ->setBundle('lead')
+            ->setAction($action)
+            ->setObject('segment')
+            ->setObjectId($segment->getId())
+            ->setProperties(
+                [
+                    'object_description' => $segment->getName(),
+                ]
+            );
+
+        if ($date) {
+            $log->setDateAdded($date);
+        }
+
+        return $log;
     }
 }
