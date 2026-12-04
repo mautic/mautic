@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
@@ -12,6 +13,8 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 class LeadEventLogRepository extends CommonRepository
 {
     use TimelineTrait;
+
+    public const INSERT_BATCH_SIZE = 20;
 
     /**
      * Returns paginator with failed rows.
@@ -152,6 +155,59 @@ class LeadEventLogRepository extends CommonRepository
             ->set('lead_id', (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
             ->executeStatement();
+    }
+
+    /**
+     * Adds a copy of the timeline entry for each contact that still exists, and returns how many rows were added.
+     * The entry's own contact is not used. A contact deleted in the meantime is skipped without an error.
+     *
+     * @param list<int> $contactIds
+     */
+    public function insertForContacts(LeadEventLog $entry, array $contactIds): int
+    {
+        $table      = $this->getTableName();
+        $connection = $this->getEntityManager()->getConnection();
+        $entryValues = [
+            'userId'     => $entry->getUserId(),
+            'userName'   => $entry->getUserName(),
+            'bundle'     => $entry->getBundle(),
+            'object'     => $entry->getObject(),
+            'action'     => $entry->getAction(),
+            'objectId'   => $entry->getObjectId(),
+            'dateAdded'  => $entry->getDateAdded(),
+            'properties' => $entry->getProperties(),
+        ];
+        $entryTypes = [
+            'userId'     => Types::INTEGER,
+            'userName'   => Types::STRING,
+            'bundle'     => Types::STRING,
+            'object'     => Types::STRING,
+            'action'     => Types::STRING,
+            'objectId'   => Types::INTEGER,
+            'dateAdded'  => Types::DATETIME_MUTABLE,
+            'properties' => Types::JSON,
+        ];
+        $addedCount = 0;
+
+        foreach (array_chunk($contactIds, self::INSERT_BATCH_SIZE) as $contactIdChunk) {
+            $rows           = [];
+            $parameters     = $entryValues;
+            $parameterTypes = $entryTypes;
+
+            foreach ($contactIdChunk as $index => $contactId) {
+                $rows[]                              = "(:contactId{$index}, :userId, :userName, :bundle, :object, :action, :objectId, :dateAdded, :properties)";
+                $parameters["contactId{$index}"]     = $contactId;
+                $parameterTypes["contactId{$index}"] = Types::INTEGER;
+            }
+
+            $addedCount += (int) $connection->executeStatement(
+                "INSERT IGNORE INTO {$table} (lead_id, user_id, user_name, bundle, object, action, object_id, date_added, properties) VALUES ".implode(', ', $rows),
+                $parameters,
+                $parameterTypes
+            );
+        }
+
+        return $addedCount;
     }
 
     /**
