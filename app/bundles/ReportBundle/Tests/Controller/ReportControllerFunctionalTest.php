@@ -184,6 +184,34 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testGroupedReportWithAggregatedSelectedColumn(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('test1@example.com');
+        $contact->setCompany('Test');
+        self::getContainer()->get(LeadModel::class)->saveEntity($contact);
+
+        $report = new Report();
+        $report->setName('Grouped contact report');
+        $report->setSource('leads');
+        $report->setColumns(['l.company', 'l.id']);
+        $report->setGroupBy(['l.company']);
+        $report->setAggregators([
+            [
+                'column'    => 'l.id',
+                'function'  => 'COUNT',
+            ],
+        ]);
+        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $result = $this->parseReportTable($this->client->getResponse()->getContent());
+
+        $this->assertSame(['1', 'Test', '', '1'], $result[0]);
+    }
+
     public function testEmailReportWithAggregatedColumnsAndTotals(): void
     {
         /** @var LeadModel $contactModel */
