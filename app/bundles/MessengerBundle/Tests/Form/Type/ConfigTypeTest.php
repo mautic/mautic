@@ -18,6 +18,12 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      */
     private const MIN_MULTIPLIER_ERROR = 'greater than or equal to 1';
 
+    private const JITTER_FIELD = 'config[messengerconfig][messenger_retry_strategy_jitter]';
+
+    private const JITTER_RANGE_ERROR = 'should be between 0 and 1';
+
+    private const BLANK_ERROR = 'should not be blank';
+
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
      *
@@ -31,7 +37,7 @@ final class ConfigTypeTest extends MauticMysqlTestCase
     #[DataProvider('belowOneMultiplierProvider')]
     public function testMultiplierBelowOneIsRejected(string $value): void
     {
-        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier($value), 'A multiplier below 1 must be rejected with a validation error.');
+        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, $value), 'A multiplier below 1 must be rejected with a validation error.');
     }
 
     /**
@@ -45,21 +51,67 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
     public function testValidMultiplierIsAccepted(): void
     {
-        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier('3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
+        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, '3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
+    }
+
+    public function testJitterDefaultsToSymfonyDefault(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame('0.10', $crawler->filter('input[name="'.self::JITTER_FIELD.'"]')->attr('value'));
+    }
+
+    #[DataProvider('outOfRangeJitterProvider')]
+    public function testJitterOutsideZeroToOneIsRejected(string $value): void
+    {
+        $this->assertStringContainsString(self::JITTER_RANGE_ERROR, $this->submitField(self::JITTER_FIELD, $value));
     }
 
     /**
-     * Submits the configuration form with the given retry-strategy multiplier
-     * and returns the resulting response HTML.
+     * @return iterable<string, array{string}>
      */
-    private function submitMultiplier(string $value): string
+    public static function outOfRangeJitterProvider(): iterable
+    {
+        yield 'below 0' => ['-0.1'];
+        yield 'above 1' => ['1.5'];
+    }
+
+    #[DataProvider('inRangeJitterProvider')]
+    public function testJitterFromZeroToOneIsAccepted(string $value): void
+    {
+        $response = $this->submitField(self::JITTER_FIELD, $value);
+
+        $this->assertStringNotContainsString(self::JITTER_RANGE_ERROR, $response);
+        $this->assertStringNotContainsString(self::BLANK_ERROR, $response);
+    }
+
+    public function testBlankJitterIsRejected(): void
+    {
+        $this->assertStringContainsString(self::BLANK_ERROR, $this->submitField(self::JITTER_FIELD, ''));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function inRangeJitterProvider(): iterable
+    {
+        yield 'off'  => ['0'];
+        yield 'half' => ['0.5'];
+        yield 'full' => ['1'];
+    }
+
+    /**
+     * Submits the queue settings form with the given value in the given field and returns the response HTML.
+     */
+    private function submitField(string $fieldName, string $value): string
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
         $this->assertResponseIsSuccessful();
 
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
-            self::MULTIPLIER_FIELD => $value,
+            $fieldName => $value,
         ]);
 
         $this->client->submit($form);
