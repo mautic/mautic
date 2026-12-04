@@ -4,13 +4,12 @@
     - preview (bool, default: false)
     - clickUrl (string)
     - trackingEnabled (bool)
-    - trackingOnly (bool)
     - trackingClickUrl (string|null)
     - trackingLinks (array<string, string>, the URL of a link in the content => its tracked URL)
    - trackingPixelUrl (string)
    - trackingUrl (string)
 #}
-{%- if trackingOnly -%}
+{%- if trackingEnabled -%}
 (function (window) {
     var item = window.MauticFocusItems && window.MauticFocusItems[{{ focus.id }}];
     if (!item || typeof item.activateTracking !== 'function') {
@@ -137,9 +136,6 @@
 (function (window) {
     window.MauticFocusItems = window.MauticFocusItems || {};
     if (window.MauticFocusItems[{{ focus.id }}]) {
-        {% if trackingEnabled %}
-        window.MauticFocusItems[{{ focus.id }}].loadTracking();
-        {% endif %}
         return;
     }
 
@@ -158,7 +154,7 @@
             runtimeReady: false,
             trackingLoading: false,
             trackingRequested: false,
-            trackingEnabled: {% if trackingEnabled %}true{% else %}false{% endif %},
+            trackingEnabled: false,
             waitingForTracking: false,
             trackingScript: null,
             pendingTrackingActivation: null,
@@ -1022,7 +1018,6 @@
     // Initialize
     var focusItem = MauticFocus{{ focus.id }}();
     window.MauticFocusItems[{{ focus.id }}] = focusItem;
-    {% if not trackingEnabled %}
     // Focus tracking follows Mautic tracking, so it only loads once Mautic tracking is enabled on the page
     var enableTrackingFromMautic = function () {
         document.removeEventListener('mautic:tracking-enabled', enableTrackingFromMautic);
@@ -1032,7 +1027,6 @@
     if (window.MauticJS && window.MauticJS.trackingEnabled === true) {
         enableTrackingFromMautic();
     }
-    {% endif %}
     focusItem.initialize();
 })(window);
 {%- endif -%}
