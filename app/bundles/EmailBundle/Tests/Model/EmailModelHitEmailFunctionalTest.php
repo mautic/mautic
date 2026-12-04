@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Model;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\Persistence\ManagerRegistry;
@@ -104,6 +106,36 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * A queued hit whose read count update fails is retried by the queue, and the retry counts the read once.
+     */
+    public function testQueuedHitCountsTheReadWhenItsCountUpdateFailed(): void
+    {
+        $email   = $this->createSentEmail();
+        $request = $this->createOpenRequest();
+
+        if ($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailFromTheQueue($request))) {
+            self::getContainer()->get(ManagerRegistry::class)->resetManager();
+            $this->hitEmailFromTheQueue($request);
+        }
+
+        $this->assertSame(1, $this->fetchReadCount($email));
+    }
+
+    /**
+     * An open outside the queue whose read count update fails leaves the stat unread, so the next open counts the read.
+     */
+    public function testNextOpenCountsTheReadWhenTheCountUpdateOfAnOpenOutsideTheQueueFailed(): void
+    {
+        $email   = $this->createSentEmail();
+        $request = $this->createOpenRequest();
+
+        $this->assertFalse($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailOutsideTheQueue($request)));
+        $this->hitEmailOutsideTheQueue($request);
+
+        $this->assertSame(1, $this->fetchReadCount($email));
+    }
+
+    /**
      * Creates an email with one unread stat for a contact, sent an hour ago.
      */
     private function createSentEmail(): Email
@@ -140,6 +172,39 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
     private function hitEmailFromTheQueue(Request $request): void
     {
         self::getContainer()->get(EmailModel::class)->hitEmail(self::TRACKING_HASH, $request, false, false, new \DateTimeImmutable(), true);
+    }
+
+    /**
+     * Records the open with the arguments the tracking pixel passes when it does not use the queue.
+     */
+    private function hitEmailOutsideTheQueue(Request $request): void
+    {
+        self::getContainer()->get(EmailModel::class)->hitEmail(self::TRACKING_HASH, $request);
+    }
+
+    /**
+     * Runs the hit while another connection holds a lock on the email's row, and returns whether the hit failed on that lock.
+     */
+    private function isHitFailedWhileTheEmailRowIsLocked(Email $email, callable $hit): bool
+    {
+        $table             = $this->em->getClassMetadata(Email::class)->getTableName();
+        $lockingConnection = DriverManager::getConnection($this->connection->getParams());
+        $lockingConnection->beginTransaction();
+        $lockingConnection->fetchOne("SELECT id FROM {$table} WHERE id = ? FOR UPDATE", [$email->getId()]);
+        $lockWaitTimeout = (int) $this->connection->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $this->connection->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+
+        try {
+            $hit();
+
+            return false;
+        } catch (LockWaitTimeoutException) {
+            return true;
+        } finally {
+            $lockingConnection->rollBack();
+            $lockingConnection->close();
+            $this->connection->executeStatement("SET SESSION innodb_lock_wait_timeout = {$lockWaitTimeout}");
+        }
     }
 
     /**
