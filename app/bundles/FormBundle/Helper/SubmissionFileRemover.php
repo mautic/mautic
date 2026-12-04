@@ -153,6 +153,9 @@ final readonly class SubmissionFileRemover
             $filePath = $this->formUploader->getCompleteFilePath($field, $fileName);
 
             if (!file_exists($filePath)) {
+                // A later upload can get this name, so the submission must not know it anymore, also if this run stops before the submission is deleted.
+                $this->submissionRepository->updateUploadedFileNames($form, $submissionId, [$field->getAlias() => null]);
+
                 return null;
             }
 

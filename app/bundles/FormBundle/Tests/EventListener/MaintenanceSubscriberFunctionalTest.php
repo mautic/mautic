@@ -410,6 +410,27 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([], $this->getResultsNames($form));
     }
 
+    public function testNameOfAMissingFileIsForgottenBeforeTheSubmissionIsDeleted(): void
+    {
+        $formData     = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $submissionId = $this->createSubmission($formData, 'Old', '-31 days', null, ['document' => 'missing.pdf']);
+        $this->em->clear();
+        $form = $this->em->find(Form::class, $formData['id']);
+        $this->assertInstanceOf(Form::class, $form);
+
+        // The run stops before the submission is deleted.
+        self::getContainer()->get(SubmissionFileRemover::class)->deleteSubmissionsInBatches(
+            $form,
+            true,
+            1,
+            static fn (int $lastId): array => 0 === $lastId ? [$submissionId] : [],
+            static fn (): int => 0
+        );
+
+        $this->assertNull($this->getStoredFileName($formData, 'document'), 'A newer upload can get the name of the missing file, so the submission must not know it anymore.');
+        $this->assertSame(['Old'], $this->getResultsNames($formData));
+    }
+
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void
     {
         $form = $this->em->find(Form::class, $this->createFormViaApi($this->getPayLoad())['id']);
