@@ -12,9 +12,9 @@ final class Version20261119000000 extends PreUpAssertionMigration
 {
     protected const TABLE_NAME = Submission::TABLE_NAME;
 
-    private const COLUMN_NAME = 'deleted_lead_id';
+    protected const COLUMN_NAME = 'deleted_lead_id';
 
-    private const INDEX_NAME = 'form_submission_deleted_lead';
+    protected const INDEX_NAME = 'form_submission_deleted_lead';
 
     protected function preUpAssertions(): void
     {
@@ -38,8 +38,8 @@ final class Version20261119000000 extends PreUpAssertionMigration
             $this->addSql("ALTER TABLE {$tableName} ADD ".self::COLUMN_NAME.' BIGINT UNSIGNED DEFAULT NULL');
         }
 
-        if (!$table->hasIndex($this->getIndexName())) {
-            $this->addSql("CREATE INDEX {$this->getIndexName()} ON {$tableName} (".self::COLUMN_NAME.')');
+        if (!$table->hasIndex($this->getPrefixedIndexName())) {
+            $this->addSql("CREATE INDEX {$this->getPrefixedIndexName()} ON {$tableName} (".self::COLUMN_NAME.')');
         }
     }
 
@@ -47,17 +47,12 @@ final class Version20261119000000 extends PreUpAssertionMigration
     {
         $table = $schema->getTable($this->getPrefixedTableName());
 
-        if ($table->hasIndex($this->getIndexName())) {
-            $table->dropIndex($this->getIndexName());
+        if ($table->hasIndex($this->getPrefixedIndexName())) {
+            $table->dropIndex($this->getPrefixedIndexName());
         }
 
         if ($table->hasColumn(self::COLUMN_NAME)) {
             $table->dropColumn(self::COLUMN_NAME);
         }
-    }
-
-    private function getIndexName(): string
-    {
-        return $this->prefix.self::INDEX_NAME;
     }
 }

@@ -106,7 +106,6 @@ final class ModifyCustomFieldCommand extends Command
          * fgetcsv() reads complete records, including quoted fields that
          * contain newlines. Iterating physical lines and calling str_getcsv()
          * splits those records.
-         *
          */
         while (false !== ($row = fgetcsv($inputCsv, escape: '\\'))) {
             // Treat a blank line (single null value) as no row.
