@@ -69,10 +69,27 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
             return;
         }
 
-        $this->eventLogRepository->insertForContacts(
-            $this->createSegmentLogEntry($event->getList(), $event->wasAdded() ? 'added' : 'removed', $event->getDate()),
-            array_values(array_map($this->getContactId(...), $contacts))
-        );
+        $action          = $event->wasAdded() ? 'added' : 'removed';
+        $contactIds      = [];
+        $unsavedContacts = [];
+
+        foreach ($contacts as $contact) {
+            $contactId = $this->getContactId($contact);
+
+            if ($contactId > 0) {
+                $contactIds[] = $contactId;
+            } elseif ($contact instanceof Lead) {
+                $unsavedContacts[] = $contact;
+            }
+        }
+
+        if ([] !== $contactIds) {
+            $this->eventLogRepository->insertForContacts($this->createSegmentLogEntry($event->getList(), $action, $event->getDate()), $contactIds);
+        }
+
+        if ([] !== $unsavedContacts) {
+            $this->writeEntries($unsavedContacts, $event->getList(), $action, $event->getDate());
+        }
     }
 
     /**
