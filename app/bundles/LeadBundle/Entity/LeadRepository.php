@@ -1813,8 +1813,16 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         $conjunctiveFilters = [];
         foreach ($filters as $filter) {
-            if (!$filter instanceof \stdClass || 'and' !== ($filter->type ?? null)) {
+            if (!$filter instanceof \stdClass) {
                 return null;
+            }
+
+            if ('and' !== ($filter->type ?? null)) {
+                if ($this->containsSegmentOrSourceCommand($filter)) {
+                    return null;
+                }
+
+                continue;
             }
 
             if (isset($filter->children)) {
@@ -1850,6 +1858,34 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 ->executeQuery()
                 ->fetchFirstColumn()
         );
+    }
+
+    private function containsSegmentOrSourceCommand(mixed $filters): bool
+    {
+        if ($filters instanceof \stdClass) {
+            if (isset($filters->command) && in_array($filters->command, [
+                $this->translator->trans(self::LIST_SEARCH_COMMAND),
+                $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
+            ], true)) {
+                return true;
+            }
+
+            $filters = get_object_vars($filters);
+        }
+
+        if (!is_array($filters)) {
+            return false;
+        }
+
+        foreach ($filters as $filter) {
+            if ($this->containsSegmentOrSourceCommand($filter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function getExistsExpression(bool $isNegated): string
