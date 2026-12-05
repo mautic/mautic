@@ -193,7 +193,7 @@ final class CampaignApiController extends CommonApiController
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
      */
-    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): ?Response
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method = $this->requestStack->getCurrentRequest()->getMethod();
 
