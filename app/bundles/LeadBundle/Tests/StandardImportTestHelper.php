@@ -106,7 +106,9 @@ abstract class StandardImportTestHelper extends TestCase
 
     protected function setUp(): void
     {
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         $this->eventEntities = [];
     }

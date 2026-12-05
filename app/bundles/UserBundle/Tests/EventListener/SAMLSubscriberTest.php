@@ -8,7 +8,6 @@ use Mautic\UserBundle\EventListener\SAMLSubscriber;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -47,7 +46,7 @@ final class SAMLSubscriberTest extends TestCase
         $subscriber = new SAMLSubscriber($this->router);
 
         $request             = $this->createMock(Request::class);
-        $request->attributes = new ParameterBag();
+        $request->attributes->replace([]);
 
         $request->method('getRequestUri')
             ->willReturn('/saml/login');

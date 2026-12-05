@@ -306,7 +306,7 @@ final class ConfigType extends AbstractType
                 ],
                 'constraints' => [
                     new Callback(callback: $requiredIfOpenIdIsEnabled),
-                    new Url(),
+                    new Url(requireTld: false),
                 ],
             ]
         );

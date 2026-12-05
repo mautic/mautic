@@ -34,7 +34,9 @@ final class MembershipBuilder
 
     public function build(Campaign $campaign, ContactLimiter $contactLimiter, int $runLimit, ?OutputInterface $output = null): int
     {
-        defined('MAUTIC_REBUILDING_CAMPAIGNS') || define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        if (!defined('MAUTIC_REBUILDING_CAMPAIGNS')) {
+            define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        }
 
         $this->campaign       = $campaign;
         $this->contactLimiter = $contactLimiter;
