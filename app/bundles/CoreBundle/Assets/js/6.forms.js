@@ -40,69 +40,72 @@ Mautic.renameFormElements = function(container, oldIdPrefix, oldNamePrefix, newI
 
 Mautic.formChangeTrackers = {};
 
-/**
- * Serializes the user-editable state of a form so two snapshots can be compared.
- *
- * @param {HTMLFormElement} form
- * @returns {string}
- */
-Mautic.getFormSnapshot = function (form) {
-    const entries = [];
+Mautic.getFormSnapshot = (() => {
+    const fileIds = new WeakMap();
+    let nextFileId = 0;
 
-    const formData = new FormData(form);
-    form.querySelectorAll('.button-clicked').forEach(function (hidden) {
-        formData.delete(hidden.name);
-    });
+    return (form) => {
+        const entries = [];
+        const files = [];
+        const formData = new FormData(form);
+        form.querySelectorAll('.button-clicked').forEach((hidden) => {
+            formData.delete(hidden.name);
+        });
 
-    formData.forEach(function (value, name) {
-        if (name === '_token' || /\[_token\]$/.test(name)) {
-            return;
+        formData.forEach((value, name) => {
+            if (name === '_token' || /\[_token\]$/.test(name)) {
+                return;
+            }
+
+            const fileEntry = value instanceof File && value.size > 0
+                ? {name: value.name, size: value.size, lastModified: value.lastModified}
+                : value instanceof File ? {name: value.name, size: value.size} : value;
+            entries.push([name, fileEntry]);
+        });
+
+        Array.from(form.elements).forEach((input) => {
+            if (!input.matches('input[type="file"]:enabled[name]')) {
+                return;
+            }
+            Array.from(input.files).forEach((file) => {
+                if (!fileIds.has(file)) {
+                    fileIds.set(file, ++nextFileId);
+                }
+                files.push([input.name, fileIds.get(file)]);
+            });
+        });
+
+        if (typeof ckEditors !== 'undefined') {
+            ckEditors.forEach((editor, textarea) => {
+                if (form.contains(textarea) && typeof editor.getData === 'function') {
+                    entries.push([textarea.name, editor.getData()]);
+                }
+            });
         }
 
-        const fileEntry = value instanceof File && value.size > 0
-            ? {name: value.name, size: value.size, lastModified: value.lastModified}
-            : value instanceof File ? {name: value.name, size: value.size} : value;
-        entries.push([name, fileEntry]);
-    });
+        return JSON.stringify({entries, files});
+    };
+})();
 
-    if (typeof ckEditors !== 'undefined') {
-        ckEditors.forEach(function (editor, textarea) {
-            if (form.contains(textarea) && typeof editor.getData === 'function') {
-                entries.push([textarea.name, editor.getData()]);
-            }
-        });
-    }
-
-    return JSON.stringify(entries);
-};
-
-/**
- * Shows "Close" on the cancel buttons of a form until its fields change, and asks
- * for confirmation before cancelling a form with unsaved changes.
- *
- * @param {string} formName
- */
-Mautic.initializeFormChangeTracking = function (formName) {
+Mautic.initializeFormChangeTracking = (formName) => {
     if (Mautic.formChangeTrackers[formName]) {
         Mautic.formChangeTrackers[formName].abort();
         delete Mautic.formChangeTrackers[formName];
     }
 
-    const form = document.querySelector('form[name="' + CSS.escape(formName) + '"]');
+    const form = document.querySelector(`form[name="${CSS.escape(formName)}"]`);
     const cancelButtons = form ? form.querySelectorAll('button.btn-cancel[id]') : [];
     if (!cancelButtons.length) {
         return;
     }
 
     const controller = new AbortController();
-    const signal = controller.signal;
+    const {signal} = controller;
     Mautic.formChangeTrackers[formName] = controller;
 
-    const cancelIds = Array.from(cancelButtons, function (button) {
-        return button.id;
-    });
+    const cancelIds = Array.from(cancelButtons, (button) => button.id);
     const cancelLabels = {};
-    cancelButtons.forEach(function (button) {
+    cancelButtons.forEach((button) => {
         cancelLabels[button.id] = button.textContent.trim();
     });
 
@@ -113,27 +116,24 @@ Mautic.initializeFormChangeTracking = function (formName) {
     let discardConfirmed = false;
     let discarded = false;
 
-    const findButtons = function (id) {
-        return mQuery(document.getElementById(id)).add('[id^="' + id + '_toolbar"]');
-    };
+    const findButtons = (id) => mQuery(document.getElementById(id))
+        .add(document.getElementById(`${id}_modal`))
+        .add(`[id^="${CSS.escape(id)}_toolbar"]`);
 
-    const renderLabels = function () {
-        cancelIds.forEach(function (id) {
+    const renderLabels = () => {
+        cancelIds.forEach((id) => {
             const label = dirty ? cancelLabels[id] : mauticLang['mautic.core.form.close'];
-
-            findButtons(id).each(function () {
-                const textNode = Array.from(this.childNodes).reverse().find(function (node) {
-                    return node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '';
-                });
-
+            findButtons(id).each((index, button) => {
+                const textNode = Array.from(button.childNodes).reverse().find((node) =>
+                    node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '');
                 if (textNode) {
-                    textNode.textContent = ' ' + label;
+                    textNode.textContent = ` ${label}`;
                 }
             });
         });
     };
 
-    const refresh = function () {
+    const refresh = () => {
         if (!form.isConnected) {
             controller.abort();
             return false;
@@ -144,11 +144,10 @@ Mautic.initializeFormChangeTracking = function (formName) {
             dirty = changed;
             renderLabels();
         }
-
         return dirty;
     };
 
-    const settleBaseline = function () {
+    const settleBaseline = () => {
         if (!userEdited && form.isConnected) {
             baseline = Mautic.getFormSnapshot(form);
             dirty = false;
@@ -157,40 +156,30 @@ Mautic.initializeFormChangeTracking = function (formName) {
     };
 
     renderLabels();
+    const loadedEvent = `mautic:onPageLoad:after.formchange${formName}`;
+    mQuery(document).one(loadedEvent, () => window.setTimeout(settleBaseline, 0));
+    signal.addEventListener('abort', () => mQuery(document).off(loadedEvent));
 
-    const loadedEvent = 'mautic:onPageLoad:after.formchange' + formName;
-    mQuery(document).one(loadedEvent, function () {
-        window.setTimeout(settleBaseline, 0);
-    });
-    signal.addEventListener('abort', function () {
-        mQuery(document).off(loadedEvent);
-    });
-
-    ['pointerdown', 'keydown'].forEach(function (type) {
-        document.addEventListener(type, function () {
+    ['pointerdown', 'keydown'].forEach((type) => {
+        document.addEventListener(type, () => {
             if (!form.isConnected) {
                 controller.abort();
-
                 return;
             }
-
             interacted = true;
             settleBaseline();
-        }, {capture: true, signal: signal});
+        }, {capture: true, signal});
     });
 
-    mQuery(form).on('input.formchange change.formchange', function () {
+    mQuery(form).on('input.formchange change.formchange', () => {
         interacted = true;
-
         if (refresh()) {
             userEdited = true;
         }
     });
-    signal.addEventListener('abort', function () {
-        mQuery(form).off('.formchange');
-    });
+    signal.addEventListener('abort', () => mQuery(form).off('.formchange'));
 
-    const observer = new MutationObserver(function () {
+    const observer = new MutationObserver(() => {
         if (interacted) {
             if (refresh()) {
                 userEdited = true;
@@ -200,21 +189,16 @@ Mautic.initializeFormChangeTracking = function (formName) {
         }
     });
     observer.observe(form, {childList: true, subtree: true});
-    signal.addEventListener('abort', function () {
-        observer.disconnect();
-    });
+    signal.addEventListener('abort', () => observer.disconnect());
 
-    cancelButtons.forEach(function (button) {
-        mQuery(button).on('click.formchange', function (event) {
+    cancelButtons.forEach((button) => {
+        mQuery(button).on('click.formchange', (event) => {
             if (discardConfirmed || !refresh()) {
                 discardConfirmed = false;
-
                 return;
             }
-
             event.preventDefault();
             event.stopImmediatePropagation();
-
             if (mQuery('.confirmation-modal').length) {
                 return;
             }
@@ -226,37 +210,37 @@ Mautic.initializeFormChangeTracking = function (formName) {
                     'data-cancel-text': mauticLang['mautic.core.form.cancel'],
                     'data-confirm-callback': 'confirmFormDiscard',
                 })
-                .data('discard', function () {
+                .data('discard', () => {
                     discarded = true;
                     discardConfirmed = true;
                     button.click();
                 });
 
             Mautic.showConfirmation(dialogTrigger[0], mauticLang['mautic.core.form.discard_changes']);
-
-            mQuery('.confirmation-modal').one('hidden.bs.modal', function () {
+            mQuery('.confirmation-modal').one('hidden.bs.modal', () => {
                 if (discarded) {
                     return;
                 }
-
-                mQuery('.toolbar-form-buttons button').prop('disabled', false);
-                Mautic.stopIconSpinPostEvent();
+                let controls = mQuery(form).find('.bottom-form-buttons button');
+                cancelIds.forEach((id) => {
+                    controls = controls.add(findButtons(id)
+                        .closest('.modal-form-buttons, .toolbar-form-buttons').find('button'));
+                });
+                controls.prop('disabled', false);
+                controls.find('.ri-spin').each((index, icon) => {
+                    Object.keys(MauticVars.iconClasses || {}).forEach((id) => {
+                        if (icon.classList.contains(id)) {
+                            Mautic.stopIconSpinPostEvent(id);
+                        }
+                    });
+                });
             });
         });
     });
-
-    signal.addEventListener('abort', function () {
-        mQuery(cancelButtons).off('click.formchange');
-    });
+    signal.addEventListener('abort', () => mQuery(cancelButtons).off('click.formchange'));
 };
 
-/**
- * Confirmation callback: proceeds with the cancel the user confirmed discarding.
- *
- * @param {string} action
- * @param {HTMLElement} dialogTrigger
- */
-Mautic.confirmFormDiscard = function (action, dialogTrigger) {
+Mautic.confirmFormDiscard = (action, dialogTrigger) => {
     Mautic.dismissConfirmation();
     mQuery(dialogTrigger).data('discard')();
 };

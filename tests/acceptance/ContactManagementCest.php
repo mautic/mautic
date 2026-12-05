@@ -232,6 +232,63 @@ JS);
         $I->click(ContactPage::$cancelButton);
     }
 
+    public function quickAddCanKeepEditingAfterCancellingChanges(AcceptanceTester $I): void
+    {
+        $I->amOnPage(ContactPage::$URL);
+        $I->waitForElementClickable(ContactPage::$quickAddButton, AcceptanceTester::TIMEOUT);
+        $I->click(ContactPage::$quickAddButton);
+        $cancel = '#MauticSharedModal .modal-form-buttons .btn-cancel';
+        $I->waitForText('Close', AcceptanceTester::TIMEOUT, $cancel);
+        $I->fillField(ContactPage::$firstNameField, 'Unsaved contact');
+        $I->waitForText('Cancel', AcceptanceTester::TIMEOUT, $cancel);
+        $I->click($cancel);
+        $I->waitForElementVisible('.confirmation-modal', AcceptanceTester::TIMEOUT);
+        $I->click("//div[contains(@class, 'confirmation-modal')]//button[normalize-space()='Cancel']");
+        $I->waitForJS("return document.querySelector('.confirmation-modal') === null;", AcceptanceTester::TIMEOUT);
+        $I->seeInField(ContactPage::$firstNameField, 'Unsaved contact');
+        $I->assertTrue($I->executeJS('return !document.querySelector('.json_encode($cancel).').disabled;'));
+        $I->click($cancel);
+        $I->waitForElementVisible('.confirmation-modal #confirm', AcceptanceTester::TIMEOUT);
+        $I->click('.confirmation-modal #confirm');
+        $I->waitForElementNotVisible(ContactPage::$quickAddModal, AcceptanceTester::TIMEOUT);
+        $I->dontSeeInDatabase('test_leads', ['firstname' => 'Unsaved contact']);
+    }
+
+    public function importFileReplacementIsDetectedWithIdenticalMetadata(AcceptanceTester $I): void
+    {
+        $I->amOnPage('/s/contacts/import/new');
+        $I->waitForElementVisible('#lead_import_file', AcceptanceTester::TIMEOUT);
+        $result = $I->executeJS(<<<'JS'
+            const input = document.querySelector('#lead_import_file');
+            const form = input.form;
+            const choose = (content) => {
+                const selection = new DataTransfer();
+                selection.items.add(new File([content], 'contacts.csv', {type: 'text/csv', lastModified: 1000}));
+                input.files = selection.files;
+            };
+            const empty = Mautic.getFormSnapshot(form);
+            const emptyStable = Mautic.getFormSnapshot(form) === empty;
+            choose('A,1');
+            Mautic.initializeFormChangeTracking(form.name);
+            const original = Mautic.getFormSnapshot(form);
+            const unchangedStable = Mautic.getFormSnapshot(form) === original;
+            choose('B,2');
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+            const replacementDetected = Mautic.getFormSnapshot(form) !== original;
+            choose('');
+            const emptyFile = Mautic.getFormSnapshot(form);
+            const emptyFileStable = Mautic.getFormSnapshot(form) === emptyFile;
+            choose('');
+            const emptyReplacementDetected = Mautic.getFormSnapshot(form) !== emptyFile;
+            return {emptyStable, unchangedStable, replacementDetected, emptyFileStable, emptyReplacementDetected};
+        JS);
+        $I->assertIsArray($result);
+        foreach ($result as $scenario => $passed) {
+            $I->assertTrue($passed, $scenario);
+        }
+        $I->see('Cancel', 'form[name="lead_import"] .btn-cancel');
+    }
+
     public function cancelEditContactShowsCloseUntilChangedAndAsksBeforeDiscarding(
         AcceptanceTester $I,
         ContactStep $contact,
@@ -249,14 +306,22 @@ JS);
         // Changing a field switches the button to Cancel
         $I->fillField(ContactPage::$firstNameField, 'UnsavedFirstName');
         $I->waitForText('Cancel', AcceptanceTester::TIMEOUT, ContactPage::$cancelButton);
+        $I->executeJS(<<<'JS'
+            const group = document.createElement('div');
+            group.className = 'toolbar-form-buttons';
+            group.innerHTML = '<button id="unrelated-pending" disabled>Pending</button>';
+            document.body.append(group);
+        JS);
 
         // Cancel with unsaved changes asks first, and Cancel in the dialog keeps the edits
         $I->click(ContactPage::$cancelButton);
         $I->waitForElementVisible('.confirmation-modal', AcceptanceTester::TIMEOUT);
         $I->see('You have unsaved changes. Discard them?', '.confirmation-modal .modal-title');
         $I->click("//div[contains(@class, 'confirmation-modal')]//button[normalize-space()='Cancel']");
-        $I->waitForElementNotVisible('.confirmation-modal', AcceptanceTester::TIMEOUT);
+        $I->waitForJS("return document.querySelector('.confirmation-modal') === null;", AcceptanceTester::TIMEOUT);
         $I->seeInField(ContactPage::$firstNameField, 'UnsavedFirstName');
+        $I->assertTrue($I->executeJS("return document.querySelector('#unrelated-pending').disabled;"));
+        $I->executeJS("document.querySelector('#unrelated-pending').parentElement.remove();");
 
         // Discard in the dialog leaves the form without saving
         $I->click(ContactPage::$cancelButton);
