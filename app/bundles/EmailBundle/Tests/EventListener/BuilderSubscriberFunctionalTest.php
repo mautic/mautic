@@ -12,6 +12,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
@@ -19,6 +20,17 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         $this->configParams['disable_trackable_urls'] = false;
+        if ('testLocalizedTextsAreUsedInSentEmail' === $this->name()) {
+            $this->configParams['locale'] = 'legacy fallback' === $this->dataName() ? 'it_IT' : 'en_US';
+            foreach (['unsubscribe_text', 'webview_text', 'default_signature_text'] as $key) {
+                $this->configParams[$key] = 'Legacy text';
+                $this->configParams[$key.'_translations'] = [
+                    'pt_BR' => '0',
+                    'pt'    => 'Base language text',
+                    'en_US' => 'Instance language text',
+                ];
+            }
+        }
         if (str_contains($this->dataSetAsString(), 'Invalid unsubscribe_text configured')) {
             $this->configParams['unsubscribe_text']  = '<a href="|some|">Unsubscribe</a> with invalid token within the href attribute.';
         }
@@ -59,6 +71,38 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
             $email        = $message->getTo()[0]->getAddress();
             $this->assertSame((string) $leads[$email]->getId(), $clickThrough['lead'], '"lead" parameter within the click through should match the contact\'s ID.');
         }
+    }
+
+    #[DataProvider('localizedTextProvider')]
+    public function testLocalizedTextsAreUsedInSentEmail(string $locale, string $expectedText): void
+    {
+        $segment = $this->createSegment('Localized texts', 'localized-texts');
+        $this->createContacts(1, $segment);
+        $email = $this->createEmail('Localized texts', $segment, '<html><body><p id="unsubscribe">{unsubscribe_text}</p><p id="webview">{webview_text}</p><p id="signature">{signature}</p></body></html>');
+        $email->setLanguage($locale);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->sendMessages($email, 1);
+        $this->assertQueuedEmailCount(1);
+        $message = $this->getMailerMessage();
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $crawler = new Crawler($message->getHtmlBody());
+        foreach (['unsubscribe', 'webview', 'signature'] as $id) {
+            $this->assertSame($expectedText, $crawler->filter('#'.$id)->text());
+        }
+        $this->assertNull($message->getHeaders()->get('List-Unsubscribe'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function localizedTextProvider(): iterable
+    {
+        yield 'exact locale with zero text' => ['pt_BR', '0'];
+        yield 'base language fallback' => ['pt_PT', 'Base language text'];
+        yield 'instance language fallback' => ['de_DE', 'Instance language text'];
+        yield 'legacy fallback' => ['fr_FR', 'Legacy text'];
     }
 
     private function createEmail(string $subject, LeadList $segment, string $emailContent): Email
