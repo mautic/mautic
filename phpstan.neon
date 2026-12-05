@@ -292,6 +292,7 @@ rules:
 	- Utils\PHPStan\Rule\PreferInterfaceInConstructorRule
 	- Utils\PHPStan\Rule\NoPropertyToPropertyAssignRule
 	- Utils\PHPStan\Rule\ControllerMethodMustReturnResponseRule
+	- Utils\PHPStan\Rule\MigrationForeignKeyColumnTypeRule
 
 	- Utils\PHPStan\Rule\NoServicesInBundleConfigRule
 	#- Utils\PHPStan\Rule\NoUnusedServiceAliasRule
