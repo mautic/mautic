@@ -8,6 +8,8 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Event\ListChangeEvent;
+use Mautic\LeadBundle\EventListener\WebhookSubscriber;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Webhook;
@@ -62,6 +64,39 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $queueWebhook   = $webhookQueueRepository->getEntity(1);
         $decodedPayload = json_decode($queueWebhook->getPayload(), true);
         $this->assertEquals('added', $decodedPayload['action']);
+    }
+
+    /**
+     * A contact deleted before its segment batch reaches the webhooks is skipped, and the other contacts of the batch are queued.
+     */
+    public function testOnSegmentBatchChangeSkipsADeletedContact(): void
+    {
+        $webhook        = $this->createWebhook();
+        $segment        = new LeadList();
+        $liveContact    = new Lead();
+        $deletedContact = new Lead();
+        $segment->setName('Webhook race segment');
+        $segment->setPublicName('Webhook race segment');
+        $segment->setAlias('webhook-race-segment');
+        $this->em->persist($segment);
+        $this->em->persist($liveContact);
+        $this->em->persist($deletedContact);
+        $this->em->flush();
+        $segmentId        = (int) $segment->getId();
+        $liveContactId    = $liveContact->getId();
+        $deletedContactId = $deletedContact->getId();
+        $this->em->clear();
+        $this->connection->delete($this->em->getClassMetadata(Lead::class)->getTableName(), ['id' => $deletedContactId]);
+
+        self::getContainer()->get(WebhookSubscriber::class)->onSegmentBatchChange(
+            new ListChangeEvent([['id' => $liveContactId], ['id' => $deletedContactId]], $this->em->find(LeadList::class, $segmentId), true)
+        );
+
+        $queuedContactIds = array_map(
+            fn (WebhookQueue $queuedWebhook): int => (int) json_decode((string) $queuedWebhook->getPayload(), true)['contact']['id'],
+            $this->em->getRepository(WebhookQueue::class)->findBy(['webhook' => $webhook->getId()])
+        );
+        $this->assertSame([$liveContactId], $queuedContactIds);
     }
 
     private function createWebhook(): Webhook
