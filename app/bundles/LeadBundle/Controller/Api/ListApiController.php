@@ -67,6 +67,11 @@ final class ListApiController extends CommonApiController
         parent::__construct($security, $translator, $entityResultHelper, $router, $formFactory, $appVersion, $requestStack, $doctrine, $modelFactory, $dispatcher, $coreParametersHelper);
     }
 
+    protected function getEntityFormOptions(): array
+    {
+        return ['localize_public_name' => false];
+    }
+
     /**
      * @deprecated This conversion won't be needed in couple of years.
      *

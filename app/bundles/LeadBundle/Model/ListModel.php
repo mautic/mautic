@@ -346,6 +346,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *      id: int,
      *      name: string,
      *      publicName: string,
+     *      publicNameTranslations: array<string, string>|null,
      *      alias: string
      *   }>
      */

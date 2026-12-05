@@ -371,26 +371,27 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:sortable_value_label_list_widget.html.php #}
 {% block sortable_value_label_list_widget %}
 {% if form.label.vars.value is not iterable and form.value.vars.value is not iterable %}
-<div class="input-group sortable-no-reorder">
+<div class="input-group sortable-no-reorder{{ isLocaleRow|default(false) ? ' d-flex flex-nowrap' : '' }}">
     {% if preaddon is not empty %}
-    <span class="input-group-addon preaddon" {% for k,v in preaddonAttr %}
+    {% set preaddonTag = preaddonAttr.onclick is defined ? 'button' : 'span' %}
+    <{{ preaddonTag }} class="input-group-addon preaddon{{ isLocaleRow|default(false) ? ' d-flex align-items-center w-auto flex-shrink-0' : '' }}"{% if preaddonTag == 'button' %} type="button" aria-label="{{ 'mautic.core.remove'|trans }}"{% endif %} {% for k,v in preaddonAttr %}
     {{ '%s="%s" '|format(k|escape, v|escape)|raw }}
     {% endfor %}>
-    <i class="{{ preaddon }}"></i>
-    </span>
+        <i class="{{ preaddon }}" aria-hidden="true"></i>
+    </{{ preaddonTag }}>
     {% endif %}
-    <div>
+    <div{% if isLocaleRow|default(false) %} class="w-100"{% endif %}>
         <div class="row">
             <div class="col-xs-6 me-0 pe-0 border-end-0">
-            {{ form_widget(form.label, {'attr': {'class': 'form-control sortable-label', 'placeholder': form.label.vars.label}}) }}
+            {{ form_widget(form.label, {'attr': {'class': (form.label.vars.attr.class ?? 'form-control') ~ ' sortable-label' ~ (isLocaleRow|default(false) ? ' d-block h-100' : ''), 'placeholder': form.label.vars.label, 'aria-label': form.label.vars.label|trans}}) }}
             </div>
             <div class="col-xs-6 ms-0 ps-0">
-            {{ form_widget(form.value, {'attr': {'class': 'form-control sortable-value', 'placeholder': form.value.vars.label}}) }}
+            {{ form_widget(form.value, {'attr': (form.value.vars.attr|merge({'class': 'form-control sortable-value' ~ (isLocaleRow|default(false) ? ' d-block' : ''), 'placeholder': form.value.vars.label, 'aria-label': form.value.vars.label|trans}))}) }}
             </div>
         </div>
     </div>
     {% if postaddon is not empty %}
-    <span class="input-group-addon postaddon" {% for k,v in postaddonAttr %}
+    <span class="input-group-addon postaddon{{ isLocaleRow|default(false) ? ' d-flex align-items-center w-auto flex-shrink-0' : '' }}" {% for k,v in postaddonAttr %}
     {{ '%s="%s" '|format(k|escape, v|escape)|raw }}
     {% endfor %}>
         <i class="{{ postaddon }}"></i>
@@ -445,7 +446,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     <div data-toggle="sortablelist" data-prefix="{{ form.vars.id }}" class="form-group col-xs-12 {{ feedbackClass }}" id="{{ form.vars.id }}_list" style="overflow:auto">
         {{ form_label(form, label) }}
         <a data-prototype="{{ datePrototype|raw }}"
-           class="btn btn-tertiary btn-sm btn-add-item" href="#" id="{{ form.vars.id }}_additem">
+           class="btn btn-tertiary {{ addValueButtonClass }} btn-add-item" href="#" id="{{ form.vars.id }}_additem">
             {{ addValueButton|trans }}
         </a>
         {{ block('sortablelist_errors') }}

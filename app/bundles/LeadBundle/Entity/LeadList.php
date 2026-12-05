@@ -94,6 +94,10 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
     #[ORM\Column(name: 'public_name', type: 'string', length: 191)]
     private $publicName;
 
+    /** @var array<string, string>|null */
+    #[ORM\Column(name: 'public_name_translations', type: 'json', nullable: true)]
+    private ?array $publicNameTranslations = null;
+
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
     #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
@@ -258,6 +262,19 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
         $this->publicName = $publicName;
 
         return $this;
+    }
+
+    /** @return array<string, string>|null */
+    public function getPublicNameTranslations(): ?array
+    {
+        return $this->publicNameTranslations;
+    }
+
+    /** @param array<string, string> $translations */
+    public function setPublicNameTranslations(array $translations): void
+    {
+        $this->isChanged('publicNameTranslations', $translations);
+        $this->publicNameTranslations = $translations;
     }
 
     public function setFilters(array $filters): static
