@@ -195,6 +195,57 @@ export const normalizationMixin = {
   },
 
   /**
+   * Adds RTL direction to Arabic text blocks that do not inherit an explicit direction.
+   *
+   * @param {string} html
+   * @returns {string}
+   */
+  normalizeTextDirection(html) {
+    // U+0600–U+06FF, U+0750–U+077F, and U+08A0–U+08FF.
+    const arabicPattern = /[؀-ۿݐ-ݿࢀ-ࣿ]/;
+    const textBlockSelector = 'p, li, ul, ol, blockquote, h1, h2, h3, h4, h5, h6';
+
+    if (typeof html !== 'string' || !arabicPattern.test(html)) {
+      return html;
+    }
+
+    const implementation = (this.frameDoc && this.frameDoc.implementation) || (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation || typeof implementation.createHTMLDocument !== 'function') {
+      return html;
+    }
+
+    const workingDocument = implementation.createHTMLDocument('');
+    workingDocument.body.innerHTML = html;
+    let contentChanged = false;
+
+    const hasExplicitDirection = (element) => {
+      for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+        if (node.hasAttribute('dir')) {
+          return true;
+        }
+        if (node.style && node.style.getPropertyValue('direction')) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    workingDocument.body.querySelectorAll(textBlockSelector).forEach(element => {
+      if (!arabicPattern.test(element.textContent || '') || hasExplicitDirection(element)) {
+        return;
+      }
+
+      element.setAttribute('dir', 'rtl');
+      if (!element.style.getPropertyValue('direction')) {
+        element.style.setProperty('direction', 'rtl');
+      }
+      contentChanged = true;
+    });
+
+    return contentChanged ? workingDocument.body.innerHTML : html;
+  },
+
+  /**
    * Getter for managed set of link color elements.
    *
    * @returns {WeakSet}
