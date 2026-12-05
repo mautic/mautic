@@ -18,6 +18,7 @@ use Mautic\EmailBundle\Helper\EmailAddressLinkMatcher;
 use Mautic\EmailBundle\Helper\EmailConfig;
 use Mautic\EmailBundle\Helper\EmailDefaultsHelper;
 use Mautic\EmailBundle\Helper\EmailPreviewHelper;
+use Mautic\EmailBundle\Helper\LocalizedConfigTextHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -355,9 +356,11 @@ final class PublicController extends CommonFormController
                     $params['secretHash'] = $mailHash->getEmailHash($urlEmail);
                 }
 
-                $action          = $this->generateUrl('mautic_email_unsubscribe', $params);
-                $viewParameters  = $this->getViewParams($lead, $idHash, $params);
-                $form            = $this->getFrequencyRuleForm($lead, $viewParameters, $data, true, $action, true);
+                $preferenceCenter = $email instanceof Email ? $emailDefaultsHelper->resolvePreferenceCenter($email) : null;
+                $publicNameLocale = $lead->getPreferredLocale() ?: $preferenceCenter?->getLanguage();
+                $action           = $this->generateUrl('mautic_email_unsubscribe', $params);
+                $viewParameters   = $this->getViewParams($lead, $idHash, $params);
+                $form             = $this->getFrequencyRuleForm($lead, $viewParameters, $data, true, $action, true, $publicNameLocale);
 
                 if ($session->get($successSessionName)) {
                     $viewParameters['successMessage'] = $this->translator->trans('mautic.email.preferences_center_success_message.text');
@@ -382,12 +385,11 @@ final class PublicController extends CommonFormController
                 $html = $this->getPreferenceCenterHtml(
                     $request,
                     $lead,
-                    $email,
+                    $preferenceCenter,
                     $formView,
                     $viewParameters,
                     $language ?? null,
                     $successSessionName,
-                    $emailDefaultsHelper,
                     $pageModel
                 );
 
@@ -476,9 +478,8 @@ final class PublicController extends CommonFormController
     /**
      * @param array<mixed> $viewParameters
      */
-    private function getPreferenceCenterHtml(Request $request, Lead $lead, ?Email $email, FormView $formView, array $viewParameters, ?string $language, string $successSessionName, EmailDefaultsHelper $emailDefaultsHelper, PageModel $pageModel): ?string
+    private function getPreferenceCenterHtml(Request $request, Lead $lead, ?Page $prefCenter, FormView $formView, array $viewParameters, ?string $language, string $successSessionName, PageModel $pageModel): ?string
     {
-        $prefCenter = $email instanceof Email ? $emailDefaultsHelper->resolvePreferenceCenter($email) : null;
         if (!$prefCenter instanceof Page) {
             return null;
         }
@@ -555,7 +556,7 @@ final class PublicController extends CommonFormController
                 if ($isCorrectHash) {
                     $email = $lead = false;
                     $model->removeDoNotContact($urlEmail);
-                    $message = $this->buildResubscribeSuccessMessage($urlEmail, $secretHash, $idHash);
+                    $message = $this->buildResubscribeSuccessMessage($urlEmail, $secretHash, $idHash, $stat->getEmail()?->getLanguage());
                 } else {
                     $email   = false;
                     $lead    = false;
@@ -1041,19 +1042,19 @@ final class PublicController extends CommonFormController
     {
         $model->setDoNotContact($stat, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
 
-        return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash);
+        return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash, $stat->getEmail()?->getLanguage());
     }
 
     private function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
     {
         $model->setDoNotContactLead($lead, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
 
-        return $this->getUnsubscribeText($urlEmail, $idHash);
+        return $this->getUnsubscribeText($urlEmail, $idHash, $lead->getPreferredLocale());
     }
 
-    private function getUnsubscribeText(string $email, string $idHash): string
+    private function getUnsubscribeText(string $email, string $idHash, ?string $locale = null): string
     {
-        $message = $this->coreParametersHelper->get('unsubscribe_message');
+        $message = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'unsubscribe_message', $locale);
         if (!$message) {
             $message = $this->translator->trans(
                 'mautic.email.unsubscribed.success',
@@ -1084,9 +1085,9 @@ final class PublicController extends CommonFormController
         );
     }
 
-    private function buildResubscribeSuccessMessage(string $emailAddress, string $unsubscribeHash, string $idHash): string
+    private function buildResubscribeSuccessMessage(string $emailAddress, string $unsubscribeHash, string $idHash, ?string $locale = null): string
     {
-        $message = $this->coreParametersHelper->get('resubscribe_message');
+        $message = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'resubscribe_message', $locale);
 
         if (!$message) {
             $message = $this->translator->trans(

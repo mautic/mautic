@@ -16,6 +16,7 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -60,7 +61,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             $this->configParams['show_contact_preferred_channels'] = 1;
         }
 
-        if ('testContactPreferencesFormRenderOnUnsubscribePage' === $this->name()) {
+        if (in_array($this->name(), ['testContactPreferencesFormRenderOnUnsubscribePage', 'testPreferenceCenterShowsLocalizedPublicNames'], true)) {
             $this->configParams['show_contact_segments'] = 1;
         }
 
@@ -943,6 +944,31 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $successMessage = $crawler->filter('div.pref-successmessage');
         $this->assertCount(1, $successMessage);
+    }
+
+    public function testPreferenceCenterShowsLocalizedPublicNames(): void
+    {
+        $lead = $this->createLead('pt_BR');
+        $this->getService(LeadModel::class)->saveEntity($lead);
+        $stat = $this->getStat(null, $lead);
+        $exact = $this->createSegment('Exact internal', 'Exact legacy', 'exact');
+        $exact->setPublicNameTranslations(['pt_BR' => 'Brasil', 'pt' => 'Português']);
+        $base = $this->createSegment('Base internal', 'Base legacy', 'base');
+        $base->setPublicNameTranslations(['pt' => 'Ofertas']);
+        $system = $this->createSegment('System internal', 'System legacy', 'system');
+        $system->setPublicNameTranslations(['en_US' => 'Updates']);
+        $legacy = $this->createSegment('Legacy internal', 'Original public name', 'legacy');
+        $this->em->flush();
+        $this->em->clear();
+
+        $crawler = $this->client->request(Request::METHOD_GET, $this->buildUnsubscribeUrl($stat));
+        self::assertResponseIsSuccessful();
+        $labels = $crawler->filter('#contact-segments label[for]')->each(static fn ($node): string => trim($node->text()));
+
+        $this->assertContains(sprintf('Brasil (%d)', $exact->getId()), $labels);
+        $this->assertContains(sprintf('Ofertas (%d)', $base->getId()), $labels);
+        $this->assertContains(sprintf('Updates (%d)', $system->getId()), $labels);
+        $this->assertContains(sprintf('Original public name (%d)', $legacy->getId()), $labels);
     }
 
     public function testContactPreferencesFormRenderOnUnsubscribePage(): void

@@ -49,9 +49,8 @@ trait FrequencyRuleTrait
     /**
      * @return true|FormInterface
      */
-    protected function getFrequencyRuleForm(Lead $lead, array &$viewParameters = [], &$data = null, bool $isPublic = false, $action = null, bool $isPreferenceCenter = false)
+    protected function getFrequencyRuleForm(Lead $lead, array &$viewParameters = [], &$data = null, bool $isPublic = false, $action = null, bool $isPreferenceCenter = false, ?string $publicNameLocale = null)
     {
-
         $leadChannels = $this->frequencyRuleLeadModel->getContactChannels($lead);
         $allChannels  = $this->frequencyRuleLeadModel->getPreferenceChannels();
         $leadLists    = $this->frequencyRuleLeadModel->getLists($lead, true, true, $isPublic, $isPreferenceCenter);
@@ -87,6 +86,7 @@ trait FrequencyRuleTrait
                 'channels'                 => $allChannels,
                 'public_view'              => $isPublic,
                 'preference_center_only'   => $isPreferenceCenter,
+                'public_name_locale'       => $publicNameLocale,
                 'allow_extra_fields'       => true,
             ]
         );
