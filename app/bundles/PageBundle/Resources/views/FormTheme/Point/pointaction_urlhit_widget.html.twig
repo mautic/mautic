@@ -26,11 +26,11 @@
             {%- set default = form.returns_within_unit.vars.data %}
             <div class="input-group-btn">
                 <button type="button" class="btn btn-ghost dropdown-toggle" data-bs-toggle="dropdown">
-                    <span class="returns_within_label">{{ timeFrames[default] }}</span> <span class="caret"></span>
+                    <span class="returns_within_label">{{ timeFrames[default] }}</span> <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
                 </button>
                 <ul class="dropdown-menu time-dropdown">
                     {%- for abbr, label in timeFrames %}
-                    <li><a href="#" data-time="{{ abbr }}" data-field="returns_within">{{ label }}</a></li>
+                    <li><a class="dropdown-item" href="#" data-time="{{ abbr }}" data-field="returns_within">{{ label }}</a></li>
                     {%- endfor %}
                 </ul>
             </div>
@@ -46,11 +46,11 @@
             {%- set default = form['returns_after_unit'].vars['data'] %}
             <div class="input-group-btn">
                 <button type="button" class="btn btn-ghost dropdown-toggle" data-bs-toggle="dropdown">
-                    <span class="returns_after_label">{{ timeFrames[default] }}</span> <span class="caret"></span>
+                    <span class="returns_after_label">{{ timeFrames[default] }}</span> <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
                 </button>
                 <ul class="dropdown-menu time-dropdown">
                     {%- for abbr, label in timeFrames %}
-                        <li><a href="#" data-time="{{ abbr }}" data-field="returns_after">{{ label }}</a></li>
+                        <li><a class="dropdown-item" href="#" data-time="{{ abbr }}" data-field="returns_after">{{ label }}</a></li>
                     {%- endfor %}
                 </ul>
             </div>
@@ -67,11 +67,11 @@
             {%- set default = form['accumulative_time_unit'].vars['data'] %}
             <div class="input-group-btn">
                 <button type="button" class="btn btn-ghost dropdown-toggle" data-bs-toggle="dropdown">
-                    <span class="accumulative_time_label">{{ timeFrames[default] }}</span> <span class="caret"></span>
+                    <span class="accumulative_time_label">{{ timeFrames[default] }}</span> <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
                 </button>
                 <ul class="dropdown-menu time-dropdown">
                     {%- for abbr, label in timeFrames %}
-                        <li><a href="#" data-time="{{ abbr }}" data-field="accumulative_time">{{ label }}</a></li>
+                        <li><a class="dropdown-item" href="#" data-time="{{ abbr }}" data-field="accumulative_time">{{ label }}</a></li>
                     {%- endfor %}
                 </ul>
             </div>

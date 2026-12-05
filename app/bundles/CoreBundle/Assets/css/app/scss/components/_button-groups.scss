@@ -14,6 +14,6 @@
 
 // The clickable button for toggling the menu
 // Remove the gradient and set the same inset shadow as the :active state
-.btn-group.open .dropdown-toggle {
+.btn-group .dropdown-toggle.show {
   @include box-shadow(none);
 }

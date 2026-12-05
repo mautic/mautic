@@ -574,6 +574,7 @@ Mautic.onPageLoad = function (container, response, inModal) {
                     } else {
                         mQuery("<a />")
                             .attr('id', mQuery(this).attr('id') + '_toolbar_mobile')
+                            .addClass('dropdown-item')
                             .html(mQuery(this).html())
                             .on('click.ajaxform', buttonClick)
                             .appendTo(mQuery('<li />').prependTo('.toolbar-form-buttons .toolbar-dropdown .dropdown-menu'))

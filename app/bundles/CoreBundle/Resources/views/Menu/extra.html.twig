@@ -19,7 +19,7 @@
                 {% set extras = child.getExtras() %}
 
                 {% if (extras.divider is defined and extras.divider is not empty) %}
-                    <li role="separator" class="divider"></li>
+                    <li role="separator" class="dropdown-divider"></li>
                 {% elseif (extras.header is defined and extras.header is not empty) %}
                     <li class="dropdown-header">{{ extras.header|trans|purify }}</li>
                 {% else %}
@@ -37,7 +37,7 @@
                         {% if (linkAttributes.target is not defined or linkAttributes.target is empty) %}
                             {% set linkAttributes = linkAttributes|merge({'data-toggle': 'ajax'}) %}
                         {% endif %}
-                        <a href="{{url}}"{{ parseMenuAttributes(linkAttributes) }}>
+                        <a href="{{url}}"{{ parseMenuAttributes(linkAttributes, {'class': 'dropdown-item'}) }}>
                             {% if (extras.iconClass is defined and extras.iconClass is not empty) %}
                             <span style="margin-top: 4px;" class="icon float-start fa {{ extras.iconClass }}"></span>
                             {% endif %}

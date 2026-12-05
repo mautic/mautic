@@ -2,11 +2,6 @@
 // Dropdown menus
 // --------------------------------------------------
 
-// Dropdown arrow/caret
-.caret {
-  margin-top: -1px;
-}
-
 // The dropdown menu (ul)
 .dropdown-menu {
   padding: 0;
@@ -14,11 +9,6 @@
   border-radius: var(--border-radius-md);
   @include background-blur();
   @include box-shadow(0 3px 6px rgba(0,0,0,.06));
-
-  // Dividers (basically an hr) within the dropdown
-  .divider {
-    margin: 5px 0;
-  }
 
   // reset panel style
   .panel {
@@ -123,18 +113,6 @@
     background-color: var(--support-error);
     &, i { color: var(--text-on-color); }
   }
-}
-
-.scrollable-menu {
-  height: auto;
-  max-height: 200px;
-  overflow-x: hidden;
-}
-
-ul.dropdown-menu-form {
-  padding: 0 5px 0 30px;
-  max-height: 300px;
-  overflow-y: auto;
 }
 
 .dropdown-toggle {
