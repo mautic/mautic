@@ -14,6 +14,7 @@ final class RedirectClickEvent extends Event
         private readonly Redirect $redirect,
         private readonly Request $request,
         private readonly bool $isClickTracked,
+        private readonly \DateTimeImmutable $clickedAt,
     ) {
     }
 
@@ -34,5 +35,10 @@ final class RedirectClickEvent extends Event
     public function isClickTracked(): bool
     {
         return $this->isClickTracked;
+    }
+
+    public function getClickedAt(): \DateTimeImmutable
+    {
+        return $this->clickedAt;
     }
 }

@@ -512,22 +512,22 @@ final class PublicController extends AbstractFormController
         $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
 
         $isHitTrackable = false;
+        $clickedAt      = new \DateTime();
         if (null !== $ct && '' !== $ct) {
             if ($isClickTrackable) {
                 // Search replace lead fields in the URL
                 try {
                     $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
+                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead, [], $clickedAt);
                 } catch (InvalidDecodedStringException $e) {
-                    // Invalid ct value so we must unset it
-                    // and process the request without it
+              
 
                     $logger->warning(sprintf('Invalid clickthrough value: %s', $ct), ['exception' => $e]);
 
                     $request->request->remove('ct');
                     $request->query->remove('ct');
                     $lead           = $contactRequestHelper->getContactFromQuery();
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
+                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead, [], $clickedAt);
                 }
 
                 if ($lead) {
@@ -546,7 +546,7 @@ final class PublicController extends AbstractFormController
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            $this->dispatcher->dispatch(new RedirectClickEvent($redirect, $request, $isClickTrackable));
+            $this->dispatcher->dispatch(new RedirectClickEvent($redirect, $request, $isClickTrackable, \DateTimeImmutable::createFromMutable($clickedAt)));
 
             if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {

@@ -55,7 +55,7 @@ final readonly class ScannerDiagnosticsClickSubscriber implements EventSubscribe
             $stat = $this->findStat($request);
 
             if ($stat instanceof Stat) {
-                $this->recorder->record(ScannerDiagnostic::EVENT_CLICK, $event->getRequest(), $stat, $event->getRedirect());
+                $this->recorder->record(ScannerDiagnostic::EVENT_CLICK, $event->getRequest(), $stat, $event->getRedirect(), $event->getClickedAt());
             }
         } catch (\Throwable $exception) {
             // The visitor is on the way to the link, and that mustn't depend on diagnostics

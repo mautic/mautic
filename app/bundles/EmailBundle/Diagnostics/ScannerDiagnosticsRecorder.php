@@ -64,14 +64,14 @@ class ScannerDiagnosticsRecorder
         return (bool) $this->coreParametersHelper->get('email_scanner_diagnostics_enabled');
     }
 
-    public function record(string $eventType, Request $request, ?Stat $stat, ?Redirect $redirect = null): void
+    public function record(string $eventType, Request $request, ?Stat $stat, ?Redirect $redirect = null, ?\DateTimeInterface $at = null): void
     {
         if (!$this->isEnabled()) {
             return;
         }
 
         try {
-            $this->insert($eventType, $request, $stat, $redirect);
+            $this->insert($eventType, $request, $stat, $redirect, $at);
         } catch (\Throwable $exception) {
             $this->logger->warning('Email scanner diagnostics could not be recorded: '.$exception->getMessage(), [
                 'event_type' => $eventType,
@@ -80,7 +80,7 @@ class ScannerDiagnosticsRecorder
         }
     }
 
-    private function insert(string $eventType, Request $request, ?Stat $stat, ?Redirect $redirect): void
+    private function insert(string $eventType, Request $request, ?Stat $stat, ?Redirect $redirect, ?\DateTimeInterface $at): void
     {
         if (!in_array($eventType, self::EVENT_TYPES, true)) {
             throw new \InvalidArgumentException(sprintf('Unknown event type "%s"', $eventType));
@@ -93,13 +93,12 @@ class ScannerDiagnosticsRecorder
             return;
         }
 
-        // A contact who turned activity tracking off is left out, as they are from open and click tracking
         $contact = $stat?->getLead();
         if ($contact instanceof Lead && !$this->trackingPreferenceHelper->allowsActivityTracking($contact)) {
             return;
         }
 
-        $now       = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now       = (null === $at ? new \DateTimeImmutable() : \DateTimeImmutable::createFromInterface($at))->setTimezone(new \DateTimeZone('UTC'));
         $ip        = $this->ipLookupHelper->getIpAddressFromRequest();
         $userAgent = (string) $request->headers->get('User-Agent', '');
         $dateSent  = $stat?->getDateSent();

@@ -62,8 +62,16 @@ final class ScannerClickFunctionalTest extends MauticMysqlTestCase
 
         $this->click($redirect, $this->createClickthrough($stat));
 
-        $this->assertInstanceOf(Hit::class, $this->em->getRepository(Hit::class)->findOneBy(['url' => self::URL]), 'the click hit is recorded');
-        $this->assertCount(1, $this->fetchRows());
+        $hit = $this->em->getRepository(Hit::class)->findOneBy(['url' => self::URL]);
+        $this->assertInstanceOf(Hit::class, $hit, 'the click hit is recorded');
+
+        $rows = $this->fetchRows();
+        $this->assertCount(1, $rows);
+
+        $dateHit = $hit->getDateHit();
+        $this->assertInstanceOf(\DateTimeInterface::class, $dateHit);
+        $hitAt = \DateTimeImmutable::createFromInterface($dateHit)->setTimezone(new \DateTimeZone('UTC'));
+        $this->assertSame($hitAt->format('Y-m-d H:i:s'), $rows[0]['date_added'], 'the click is judged at the time of its hit');
     }
 
     public function testSeveralLinksOfOneSendAreToldApartAndShareTheSendKey(): void

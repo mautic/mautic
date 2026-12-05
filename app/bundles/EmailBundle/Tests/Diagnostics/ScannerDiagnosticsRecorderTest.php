@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Diagnostics;
 
+use DeviceDetector\DeviceDetector;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,6 +24,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
+use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Mautic\PageBundle\Entity\Redirect;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -144,6 +146,28 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
             ],
             $types
         );
+    }
+
+    public function testARequestIsJudgedAtTheTimeItWasGiven(): void
+    {
+        $deviceDetector = $this->createStub(DeviceDetector::class);
+        $deviceDetector->method('isBot')->willReturn(false);
+        $deviceDetectorFactory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $deviceDetectorFactory->method('create')->willReturn($deviceDetector);
+        $botRatioHelper = new BotRatioHelper($deviceDetectorFactory, 0.6, 2, [], [self::IP]);
+
+        $stat = $this->createStat();
+        $stat->setDateSent(new \DateTime('2026-01-01 12:00:00', new \DateTimeZone('UTC')));
+        $clickedAt = new \DateTimeImmutable('2026-01-01 13:00:01', new \DateTimeZone('Europe/Paris'));
+
+        $this->createRecorder($botRatioHelper)->record(ScannerDiagnostic::EVENT_CLICK, $this->createRequest(), $stat, null, $clickedAt);
+
+        [, $data] = $this->getInserted();
+
+        $this->assertTrue($data['bot_ratio_flagged']);
+        $this->assertSame(1, $data['seconds_after_send']);
+        $this->assertSame('2026-01-01 12:00:01', $data['date_added']->format('Y-m-d H:i:s'));
+        $this->assertSame('UTC', $data['date_added']->getTimezone()->getName());
     }
 
     public function testNoContactDataOrRawIpIsStored(): void
@@ -445,7 +469,7 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
         $this->createRecorder()->record(ScannerDiagnostic::EVENT_CLICK, $this->createRequest(), $this->createStat());
     }
 
-    private function createRecorder(): ScannerDiagnosticsRecorder
+    private function createRecorder(?BotRatioHelper $botRatioHelper = null): ScannerDiagnosticsRecorder
     {
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
         $coreParametersHelper->method('get')->willReturnCallback(fn (string $name): mixed => $this->parameters[$name] ?? null);
@@ -454,7 +478,7 @@ final class ScannerDiagnosticsRecorderTest extends TestCase
             $this->connection,
             $coreParametersHelper,
             $this->ipLookupHelper,
-            $this->botRatioHelper,
+            $botRatioHelper ?? $this->botRatioHelper,
             $this->createTrackingPreferenceHelper(),
             $this->logger,
         );
