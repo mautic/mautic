@@ -169,7 +169,7 @@ final class BuilderSubscriber
 
         $locale          = $email instanceof Email ? $email->getLanguage() : null;
         $unsubscribeText = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'unsubscribe_text', $locale);
-        if (!$unsubscribeText) {
+        if ('' === $unsubscribeText) {
             $unsubscribeText = $this->translator->trans('mautic.email.unsubscribe.text', ['%link%' => '|URL|']);
         }
 
@@ -190,7 +190,7 @@ final class BuilderSubscriber
         $event->addToken('{resubscribe_url}', $resubscribeUrl);
 
         $webviewText = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'webview_text', $locale);
-        if (!$webviewText) {
+        if ('' === $webviewText) {
             $webviewText = $this->translator->trans('mautic.email.webview.text', ['%link%' => '|URL|']);
         }
         $webviewLink = $this->emailModel->buildUrl('mautic_email_webview', ['idHash' => $idHash]);

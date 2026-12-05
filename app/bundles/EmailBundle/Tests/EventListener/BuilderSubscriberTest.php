@@ -94,19 +94,21 @@ final class BuilderSubscriberTest extends TestCase
 
         $unsubscribeTokenizedText = '<a href="|URL|">Unsubscribe</a> {contactfield=companyname} {contactfield=lastname}';
 
-        $this->coreParametersHelper->expects($this->atLeast(11))->method('get')->willReturnMap([
-            ['unsubscribe_text_translations', null, []],
-            ['webview_text_translations', null, []],
-            ['default_signature_text_translations', null, []],
-            ['unsubscribe_text', null, $unsubscribeTokenizedText],
-            ['validate_unsubscribe_emails', null, true],
-            ['webview_text', null, 'Just a text'],
-            ['default_signature_text', null, 'Default Signature'],
-            ['brand_name', null, 'Brand Name'],
-            ['mailer_from_email', null, 'nobody@nowhere.com'],
-            ['mailer_from_name', null, 'No Body'],
-            ['secret_key', null, 'secret'],
-        ]);
+        $responses = [
+            'unsubscribe_text_translations'       => [],
+            'webview_text_translations'           => [],
+            'default_signature_text_translations' => [],
+            'unsubscribe_text'                    => $unsubscribeTokenizedText,
+            'validate_unsubscribe_emails'         => true,
+            'webview_text'                        => 'Just a text',
+            'default_signature_text'              => 'Default Signature',
+            'brand_name'                          => 'Brand Name',
+            'mailer_from_email'                   => 'nobody@nowhere.com',
+            'mailer_from_name'                    => 'No Body',
+            'secret_key'                          => 'secret',
+        ];
+        $this->coreParametersHelper->method('get')
+            ->willReturnCallback(fn (string $key): mixed => $responses[$key] ?? null);
         $emailHash = hash_hmac('sha256', 'lukas.sykora@acquia.com', 'secret');
         $this->emailModel
             ->method('buildUrl')

@@ -374,10 +374,10 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 <div class="input-group sortable-no-reorder{{ isLocaleRow|default(false) ? ' d-flex flex-nowrap' : '' }}">
     {% if preaddon is not empty %}
     {% set preaddonTag = preaddonAttr.onclick is defined ? 'button' : 'span' %}
-    <{{ preaddonTag }} class="input-group-addon preaddon{{ isLocaleRow|default(false) ? ' d-flex align-items-center w-auto flex-shrink-0' : '' }}"{% if preaddonTag == 'button' %} type="button" aria-label="{{ 'mautic.core.remove'|trans }}"{% endif %} {% for k,v in preaddonAttr %}
+    <{{ preaddonTag }} class="input-group-addon preaddon{{ isLocaleRow|default(false) ? ' d-flex align-items-center w-auto flex-shrink-0' : '' }}"{% if preaddonTag == 'button' %} type="button" aria-label="{{ 'mautic.core.remove'|trans|e('html_attr') }}"{% endif %} {% for k,v in preaddonAttr %}
     {{ '%s="%s" '|format(k|escape, v|escape)|raw }}
     {% endfor %}>
-        <i class="{{ preaddon }}" aria-hidden="true"></i>
+        <i class="{{ preaddon|e('html_attr') }}" aria-hidden="true"></i>
     </{{ preaddonTag }}>
     {% endif %}
     <div{% if isLocaleRow|default(false) %} class="w-100"{% endif %}>
@@ -446,7 +446,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     <div data-toggle="sortablelist" data-prefix="{{ form.vars.id }}" class="form-group col-xs-12 {{ feedbackClass }}" id="{{ form.vars.id }}_list" style="overflow:auto">
         {{ form_label(form, label) }}
         <a data-prototype="{{ datePrototype|raw }}"
-           class="btn btn-tertiary {{ addValueButtonClass }} btn-add-item" href="#" id="{{ form.vars.id }}_additem">
+           class="btn btn-tertiary {{ addValueButtonClass|e('html_attr') }} btn-add-item" href="#" id="{{ form.vars.id }}_additem">
             {{ addValueButton|trans }}
         </a>
         {{ block('sortablelist_errors') }}

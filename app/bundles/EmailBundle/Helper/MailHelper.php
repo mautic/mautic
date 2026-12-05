@@ -1232,7 +1232,7 @@ final class MailHelper
         */
 
         $unsubscribeBodyText = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'unsubscribe_text', $this->email?->getLanguage());
-        if (!$unsubscribeBodyText && $this->translator) {
+        if ('' === $unsubscribeBodyText && $this->translator) {
             $unsubscribeBodyText = $this->translator->trans('mautic.email.unsubscribe.text', ['%link%' => '|URL|']);
         }
         if (!$this->email

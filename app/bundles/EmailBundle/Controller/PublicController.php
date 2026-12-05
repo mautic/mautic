@@ -1055,7 +1055,7 @@ final class PublicController extends CommonFormController
     private function getUnsubscribeText(string $email, string $idHash, ?string $locale = null): string
     {
         $message = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'unsubscribe_message', $locale);
-        if (!$message) {
+        if ('' === $message) {
             $message = $this->translator->trans(
                 'mautic.email.unsubscribed.success',
                 [
@@ -1089,7 +1089,7 @@ final class PublicController extends CommonFormController
     {
         $message = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'resubscribe_message', $locale);
 
-        if (!$message) {
+        if ('' === $message) {
             $message = $this->translator->trans(
                 'mautic.email.resubscribed.success',
                 [
