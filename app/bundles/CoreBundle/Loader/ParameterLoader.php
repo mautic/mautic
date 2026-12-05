@@ -128,7 +128,11 @@ final class ParameterLoader
 
         // Parallel test runs (paratest) give each worker its own local config file so the
         // per-test backup/restore of config/local.php does not race between processes.
-        if (false !== ($workerConfigFile = getenv('MAUTIC_LOCAL_CONFIG_FILE')) && '' !== $workerConfigFile) {
+        // Only honored when TEST_TOKEN is set, so a regular install is never redirected.
+        if (
+            false !== ($testToken = getenv('TEST_TOKEN')) && '' !== $testToken
+            && false !== ($workerConfigFile = getenv('MAUTIC_LOCAL_CONFIG_FILE')) && '' !== $workerConfigFile
+        ) {
             $paths['local_config'] = $workerConfigFile;
         }
 
