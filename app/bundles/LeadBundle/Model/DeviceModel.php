@@ -33,6 +33,21 @@ final class DeviceModel extends FormModel
         return $this->leadDeviceRepository;
     }
 
+    /**
+     * The devices lose their tracking ID, so a device ID a browser still holds no longer leads back to the contact.
+     *
+     * @param string[] $trackingIds
+     */
+    public function forgetTrackingIds(array $trackingIds): void
+    {
+        foreach ($this->leadDeviceRepository->findByTrackingIds($trackingIds) as $device) {
+            $device->setTrackingId(null);
+            $this->em->persist($device);
+        }
+
+        $this->em->flush();
+    }
+
     public function getPermissionBase(): string
     {
         return 'lead:leads';
