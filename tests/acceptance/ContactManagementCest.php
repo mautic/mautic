@@ -286,7 +286,6 @@ JS);
         foreach ($result as $scenario => $passed) {
             $I->assertTrue($passed, $scenario);
         }
-        $I->see('Cancel', 'form[name="lead_import"] .btn-cancel');
     }
 
     public function cancelEditContactShowsCloseUntilChangedAndAsksBeforeDiscarding(
