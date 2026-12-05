@@ -17,7 +17,7 @@ This document lists the maintainers of the Mautic project, their roles, and how 
 
 ## Overview
 
-This document contains a list of maintainers in this repo. See [Maintainer Responsibilities](https://contribute.mautic.org/governance/governance#6-2-1-expectations-and-duties-of-maintainers) that explains what the role of maintainer means, what maintainers do in this and other repos, and how they should be doing it. If you're interested in contributing, and becoming a maintainer, see [CONTRIBUTING](CONTRIBUTING.md).
+This document contains a list of maintainers in this repo. See [Maintainer Responsibilities](https://contribute.mautic.org/governance/governance#6-2-1-expectations-and-duties-of-maintainers) that explains what the role of maintainer means, what maintainers do in this and other repos, and how they should be doing it. If you're interested in contributing, and becoming a maintainer, see [CONTRIBUTING](.github/CONTRIBUTING.md).
 
 ## Current maintainers
 
@@ -49,7 +49,7 @@ For a complete list of contributors who have participated in this project, see t
 
 ## How to Become a Maintainer
 
-If you are interested in becoming a maintainer, please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to contribute effectively. After consistent contributions, you may be invited to join the maintainers team. More information can also be found in the Governance Model.
+If you are interested in becoming a maintainer, please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) for guidelines on how to contribute effectively. After consistent contributions, you may be invited to join the maintainers team. More information can also be found in the Governance Model.
 
 ## Contact
 
