@@ -520,7 +520,8 @@ final class PublicController extends AbstractFormController
                     $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
                     $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead, [], $clickedAt);
                 } catch (InvalidDecodedStringException $e) {
-              
+                    // Invalid ct value so we must unset it
+                    // and process the request without it
 
                     $logger->warning(sprintf('Invalid clickthrough value: %s', $ct), ['exception' => $e]);
 
