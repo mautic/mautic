@@ -576,6 +576,24 @@ final class TrackableModelTest extends TestCase
         $this->assertSame($excludedContent, $processedContent[1]);
     }
 
+    public function testScannerHoneypotTokenIsNotConvertedToATrackable(): void
+    {
+        $model       = $this->getModel();
+        $honeypotUrl = 'https://mautic.ddev.site/email/check/abc123hash';
+
+        [$content, $trackables] = $model->parseContentForTrackables(
+            '<a href="{scanner_honeypot_url}" aria-hidden="true" data-mautic-disable-tracking="true"></a><a href="https://example.org/offer">Offer</a>',
+            ['{scanner_honeypot_url}' => $honeypotUrl],
+            'email',
+            1
+        );
+
+        $this->assertCount(1, $trackables);
+        $this->assertSame('https://example.org/offer', reset($trackables)->getRedirect()->getUrl());
+        $this->assertStringContainsString('href="{scanner_honeypot_url}"', (string) $content);
+        $this->assertStringNotContainsString($honeypotUrl, (string) $content);
+    }
+
     public function testTokenizedDoNotTrackUrlIsNotRewrittenAfterTokenExpansion(): void
     {
         $model = $this->getModel();
@@ -693,6 +711,7 @@ TEXT;
             [
                 '{webview_url}',
                 '{unsubscribe_url}',
+                '{scanner_honeypot_url}',
                 '{trackable=(.*?)}',
             ]
         );
