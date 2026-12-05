@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
@@ -98,5 +99,20 @@ class ListLeadRepository extends CommonRepository
                 ['listId' => $listId]
             );
         } while ($deletedRows > 0);
+    }
+
+    /**
+     * Removes the contact from the segment unless it was manually added, and returns whether a row was deleted.
+     * Nothing is deleted, and no error is thrown, when the contact is no longer a member of the segment.
+     */
+    public function deleteMember(int $segmentId, int $contactId): bool
+    {
+        $table = $this->getTableName();
+
+        return 1 === $this->getEntityManager()->getConnection()->executeStatement(
+            "DELETE FROM {$table} WHERE leadlist_id = :segmentId AND lead_id = :contactId AND manually_added = :false",
+            ['segmentId' => $segmentId, 'contactId' => $contactId, 'false' => false],
+            ['segmentId' => Types::INTEGER, 'contactId' => Types::INTEGER, 'false' => Types::BOOLEAN]
+        );
     }
 }
