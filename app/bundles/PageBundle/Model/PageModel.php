@@ -34,6 +34,7 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -128,6 +129,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
         private readonly RedirectRepository $redirectRepository,
         private readonly TrackableRepository $trackableRepository,
         private readonly LeadRepository $leadRepository,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
         // Optional, so existing constructor calls keep working. The container always passes it.
         ?AggregateAnalyticsHelper $aggregateAnalyticsHelper = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
     ) {
@@ -478,14 +480,18 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
+        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value of its own that links it to nothing else
+        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId() ?? bin2hex(random_bytes(12))));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.
         $this->em->persist($hit);
         $this->em->flush();
 
-        if ($hit->getId()) {
+        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            // A contact who turned tracking off keeps no hit ID, which would link their next page view to an earlier one
+            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
+        } elseif ($hit->getId()) {
             $this->cookieHelper->setCookie(
                 name: 'mautic_referer_id',
                 value: $hit->getId(),

@@ -87,6 +87,11 @@ final readonly class LeadSubscriber implements EventSubscriberInterface
 
     public function onLeadChange(LeadChangeEvent $event): void
     {
+        // A contact without a tracking ID, like one who turned tracking off, doesn't take over the earlier visitor's downloads
+        if (null === $event->getNewTrackingId()) {
+            return;
+        }
+
         $this->assetModel->getDownloadRepository()->updateLeadByTrackingId(
             $event->getNewLead()->getId(),
             $event->getNewTrackingId(),
