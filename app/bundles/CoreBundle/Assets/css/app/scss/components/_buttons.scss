@@ -50,12 +50,6 @@
     vertical-align: -.05em;
   }
 
-  // caret
-  // ---------------------
-  > .caret {
-    margin-top: -1px;
-  }
-
   // Rounded buttons
   // ---------------------
   &.btn-rounded {
@@ -256,7 +250,6 @@
 .dropdown-menu > .active > a,
 .open > a,
 .btn-group .dropdown-toggle,
-.btn-group.open .dropdown-toggle,
 .navbar-toggle {
   @include outline();
 }
