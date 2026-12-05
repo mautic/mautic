@@ -31,6 +31,7 @@ final class ScannerClickFunctionalTest extends MauticMysqlTestCase
     {
         $this->configParams['email_scanner_diagnostics_enabled'] = 'testNothingIsRecordedWhenDiagnosticsAreOff' !== $this->name();
         $this->configParams['anonymize_ip']                      = false;
+        $this->configParams['track_link_clicks']                 = 'testAClickIsNotRecordedWhenLinkClickTrackingIsOff' !== $this->name();
 
         parent::setUp();
     }
@@ -108,6 +109,17 @@ final class ScannerClickFunctionalTest extends MauticMysqlTestCase
 
         $this->assertCount(0, $this->fetchRows());
         $this->assertInstanceOf(Hit::class, $this->em->getRepository(Hit::class)->findOneBy(['url' => self::URL]), 'the click is handled as it always was');
+    }
+
+    public function testAClickIsNotRecordedWhenLinkClickTrackingIsOff(): void
+    {
+        $stat     = $this->createStat();
+        $redirect = $this->createRedirect(self::URL, 'click-redirect-16');
+
+        $this->click($redirect, $this->createClickthrough($stat));
+
+        $this->assertCount(0, $this->fetchRows());
+        $this->assertNotInstanceOf(Hit::class, $this->em->getRepository(Hit::class)->findOneBy(['url' => self::URL]), 'Mautic itself does not track the click');
     }
 
     public function testAContactWhoTurnedTrackingOffIsNotRecorded(): void

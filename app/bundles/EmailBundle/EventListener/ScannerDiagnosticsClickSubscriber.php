@@ -44,8 +44,10 @@ final readonly class ScannerDiagnosticsClickSubscriber implements EventSubscribe
     {
         $request = $event->getRequest();
 
-        // hitPage() rejects a logged-in user and a Blocked-Tracking cookie before it looks at bots.
-        if (!$this->recorder->isEnabled() || !$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
+        // A click Mautic doesn't track isn't recorded either. hitPage()'s result can't stand in for this, since it
+        // also leaves out the clicks the bot check flags, so its earlier checks for a logged-in user and a
+        // Blocked-Tracking cookie are repeated here instead.
+        if (!$this->recorder->isEnabled() || !$event->isClickTracked() || !$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
             return;
         }
 

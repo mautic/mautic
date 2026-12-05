@@ -530,8 +530,6 @@ final class PublicController extends AbstractFormController
                     $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
                 }
 
-                $this->dispatcher->dispatch(new RedirectClickEvent($redirect, $request));
-
                 if ($lead) {
                     try {
                         $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
@@ -547,6 +545,8 @@ final class PublicController extends AbstractFormController
                 // No contact data goes into a URL for another site, so contact tokens fall back to their default or to nothing
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
+
+            $this->dispatcher->dispatch(new RedirectClickEvent($redirect, $request, $isClickTrackable));
 
             if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {
