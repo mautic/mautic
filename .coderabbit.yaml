@@ -55,7 +55,7 @@ reviews:
     - label: "deprecation"
       instructions: "Apply when the PR deprecates code, templates or configuration."
     - label: "bc-break"
-      instructions: "Apply when the PR breaks backward compatibility or edits an UPGRADE-*.md file with removals. A changed service constructor is not a BC break."
+      instructions: "Apply when the PR breaks backward compatibility or edits an UPGRADE-*.md file with removals. A changed service constructor is not a BC break, unless plugins are meant to extend the class."
     - label: "API"
       instructions: "Apply when the PR changes the REST API."
     - label: "CI"
