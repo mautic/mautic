@@ -8,8 +8,11 @@ use Mautic\CoreBundle\Helper\TrackingPixelHelper;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
+use Mautic\EmailBundle\Diagnostics\ScannerDiagnosticsRecorder;
+use Mautic\EmailBundle\Diagnostics\ScannerHoneypotLink;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\ScannerDiagnostic;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
 use Mautic\EmailBundle\Form\Type\EmailPreviewOptionsType;
@@ -70,6 +73,8 @@ final class PublicController extends CommonFormController
 
     private LoggerInterface $mauticLogger;
 
+    private ScannerDiagnosticsRecorder $scannerDiagnosticsRecorder;
+
     #[Required]
     public function autowirePublicController(
         LeadModel $leadModel,
@@ -79,6 +84,7 @@ final class PublicController extends CommonFormController
         MailHashHelper $mailHashHelper,
         EmailAddressLinkMatcher $emailAddressLinkMatcher,
         LoggerInterface $mauticLogger,
+        ScannerDiagnosticsRecorder $scannerDiagnosticsRecorder,
     ): void {
         $this->leadModel = $leadModel;
         $this->emailModel = $emailModel;
@@ -87,6 +93,7 @@ final class PublicController extends CommonFormController
         $this->mailHashHelper = $mailHashHelper;
         $this->emailAddressLinkMatcher = $emailAddressLinkMatcher;
         $this->mauticLogger = $mauticLogger;
+        $this->scannerDiagnosticsRecorder = $scannerDiagnosticsRecorder;
     }
 
     public function indexAction(Request $request, AnalyticsHelper $analyticsHelper, string $idHash): Response
@@ -106,7 +113,8 @@ final class PublicController extends CommonFormController
 
             if ($copy = $stat->getStoredCopy()) {
                 $subject = $copy->getSubject();
-                $content = $copy->getBody();
+                // The honeypot link is for the sent email only, so it isn't shown in the web view
+                $content = ScannerHoneypotLink::removeFrom((string) $copy->getBody());
 
                 // Replace tokens
                 if (is_array($tokens)) {
@@ -145,6 +153,14 @@ final class PublicController extends CommonFormController
             return TrackingPixelHelper::getResponse($request);
         }
 
+        if ($this->scannerDiagnosticsRecorder->isEnabled()) {
+            $stat = $this->emailModel->getEmailStatus($idHash);
+
+            if ($stat instanceof Stat) {
+                $this->scannerDiagnosticsRecorder->record(ScannerDiagnostic::EVENT_OPEN, $request, $stat);
+            }
+        }
+
         try {
             $messageBus->dispatch(new EmailHitNotification($idHash, $request));
         } catch (\Exception $exception) {
@@ -154,6 +170,21 @@ final class PublicController extends CommonFormController
         }
 
         return TrackingPixelHelper::getResponse($request);
+    }
+
+    public function scannerCheckAction(Request $request, string $idHash): Response
+    {
+        $stat = $this->scannerDiagnosticsRecorder->isEnabled() ? $this->emailModel->getEmailStatus($idHash) : null;
+
+        if ($stat instanceof Stat) {
+            $this->scannerDiagnosticsRecorder->record(ScannerDiagnostic::EVENT_HONEYPOT, $request, $stat);
+        }
+
+        $response = new Response();
+        $response->headers->set('Cache-Control', 'no-store');
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+        return $response;
     }
 
     public function validateEmailAction(Request $request, string $action, string $secretHash, string $idHash): Response
@@ -178,7 +209,6 @@ final class PublicController extends CommonFormController
 
         $contentTemplate = $this->themeHelper->checkForTwigTemplate('@themes/'.$themeName.'/html/email-validation.html.twig');
 
-        // Use the same theme that was found above.
         if (preg_match('#^@themes/([^/]+)/#', $contentTemplate, $matches)) {
             $themeName = $matches[1];
         }
