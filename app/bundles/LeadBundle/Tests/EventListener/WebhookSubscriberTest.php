@@ -324,6 +324,32 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $example->onSegmentBatchChange($changeEvent);
     }
 
+    /**
+     * A webhook that is unpublished while a batch is handled is left out for the rest of that batch.
+     */
+    public function testSegmentBatchChangeLeavesOutAWebhookUnpublishedDuringTheBatch(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([new Lead(), new Lead()]);
+
+        $webhookEventToUnpublish = $this->createWebhookEvent();
+        $webhookEventToKeep      = $this->createWebhookEvent();
+        $webhookModel            = $this->createWebhookModel([$webhookEventToUnpublish, $webhookEventToKeep]);
+
+        $queuedWebhookEvents = [];
+        $webhookModel->method('queueWebhooks')
+            ->willReturnCallback(static function (array $webhookEvents) use (&$queuedWebhookEvents, $webhookEventToUnpublish): void {
+                $queuedWebhookEvents[] = $webhookEvents;
+                $webhookEventToUnpublish->getWebhook()->setIsPublished(false);
+            });
+
+        $subscriber = new WebhookSubscriber($webhookModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+
+        $this->assertSame([[$webhookEventToUnpublish, $webhookEventToKeep], [1 => $webhookEventToKeep]], $queuedWebhookEvents);
+    }
+
     public function testOnSegmentBatchChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
