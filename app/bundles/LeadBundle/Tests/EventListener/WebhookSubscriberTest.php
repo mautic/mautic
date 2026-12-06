@@ -267,6 +267,26 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $example->onSegmentChange($changeEvent);
     }
 
+    /**
+     * A segment batch change looks its webhooks up once, whatever the number of contacts in the batch.
+     */
+    public function testSegmentBatchChangeLooksItsWebhooksUpOnce(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([new Lead(), new Lead(), new Lead()]);
+
+        $webhookEvents = [$this->createWebhookEvent()];
+        $webhookModel  = $this->createWebhookModel($webhookEvents, $this->once());
+
+        $webhookModel->expects($this->exactly(3))
+            ->method('queueWebhooks')
+            ->with($webhookEvents);
+
+        $subscriber = new WebhookSubscriber($webhookModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+    }
+
     public function testOnSegmentBatchChangeWithObjectContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
