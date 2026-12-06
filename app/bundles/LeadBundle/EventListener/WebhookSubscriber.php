@@ -11,6 +11,7 @@ use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\Event\PointsChangeEvent;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\WebhookBundle\Entity\Event as WebhookEvent;
 use Mautic\WebhookBundle\Event\WebhookBuilderEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use Mautic\WebhookBundle\WebhookEvents;
@@ -288,8 +289,8 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
                 $detachContactReference = true;
             }
 
-            $this->webhookModel->queueWebhooksByType(
-                LeadEvents::LEAD_LIST_CHANGE,
+            $this->webhookModel->queueWebhooks(
+                array_filter($webhookEvents, static fn (WebhookEvent $webhookEvent): bool => $webhookEvent->getWebhook()->getIsPublished()),
                 [
                     'contact'  => $contact,
                     'segment'  => $changeEvent->getList(),
