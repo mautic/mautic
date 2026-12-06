@@ -228,6 +228,20 @@
             }
         ) }}
     </div>
+    {% if searchValue is empty %}
+    <div class="mt-md">
+        {{ include('@MauticCore/Components/lead-space.html.twig', {
+            variant: 'medium',
+            heading: 'mautic.webhook.contentblock.heading',
+            description: 'mautic.webhook.contentblock.copy',
+            media: {
+                src: 'app/bundles/WebhookBundle/Assets/images/google-deepmind-erunoELfh50-unsplash.jpg'
+            },
+            gradientStyleScheme: 'with-gradient',
+            gradientStyleSchemeColor: '#ebe7f0',
+        }) }}
+    </div>
+    {% endif %}
 {% else %}
     {% if searchValue is not empty %}
         {{- include('@MauticCore/Helper/noresults.html.twig') -}}

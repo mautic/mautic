@@ -1,3 +1,28 @@
+{{ include('@MauticCore/Components/lead-space.html.twig', {
+    variant: 'medium',
+    heading: 'mautic.lead.list.block.heading',
+    description: 'mautic.lead.list.block.subheading',
+    media: {
+        src: 'app/bundles/LeadBundle/Assets/images/kim-carpenter-IHIgnhLvz5Q-unsplash.jpg',
+    },
+    gradientStyleScheme: 'with-gradient',
+    gradientStyleSchemeColor: '#812407',
+    buttons: [
+        permissions['lead:leads:create'] ? {
+            'label': 'mautic.lead.action.add',
+            'icon': 'ri-arrow-right-line',
+            'href': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
+            'attributes': {'id': 'contacts-lead-space-import', 'data-toggle': 'ajax'}
+        } : null,
+        permissions['lead:leads:create'] ? {
+            'label': 'mautic.lead.action.create_new_contact',
+            'icon': 'ri-add-line',
+            'href': path('mautic_contact_action', {'objectAction': 'new'}),
+            'attributes': {'data-toggle': 'ajax'}
+        } : null,
+    ],
+}) }}
+
 <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
     {% set childContainer %}
         <div class="mb-16">
@@ -33,8 +58,6 @@
                 }) }}
             </div>
         </div>
-
-
         {% endset %}
 
         {{ include('@MauticCore/Components/content-group.html.twig', {
@@ -44,14 +67,13 @@
         {% endset %}
 
         {{ include('@MauticCore/Components/content-block.html.twig', {
-            heading: 'mautic.lead.list.block.heading',
-            subheading: 'mautic.lead.list.block.subheading',
-            copy: 'mautic.lead.list.block.copy',
+            heading: 'mautic.lead.list.block.unified.heading',
+            subheading: 'mautic.lead.list.block.copy',
             childContainer: childContainer,
             cta: permissions['lead:leads:create'] ? {
                 'label': 'mautic.lead.action.add',
                 'link': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
-                'attributes': {'data-toggle': 'ajax'}
+                'attributes': {'id': 'contacts-introduction-import', 'data-toggle': 'ajax'}
             } : null
         }) }}
 </div>
