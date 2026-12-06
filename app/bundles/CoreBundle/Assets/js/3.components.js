@@ -78,6 +78,12 @@ Mautic.updateProgressBar = function (container, value, percent, max) {
     );
 };
 
+Mautic.updateTabCount = function (id, count) {
+    const $counter = mQuery('#' + id).attr('aria-label', count);
+    const $text = $counter.find('span');
+    ($text.length ? $text : $counter).html(count);
+};
+
 /**
  * Update the arc and value text of a gauge
  *
