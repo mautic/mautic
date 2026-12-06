@@ -199,6 +199,32 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $dispatcher->dispatch($event, LeadEvents::COMPANY_POST_DELETE);
     }
 
+    /**
+     * A segment change with no webhook listening to it loads no contact and queues nothing.
+     */
+    public function testSegmentBatchChangeWithoutAWebhookLoadsNoContact(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([['id' => 1], ['id' => 2]]);
+
+        $leadModel      = $this->createMock(LeadModel::class);
+        $webhookModel   = $this->createWebhookModel([]);
+        $leadRepository = $this->createMock(LeadRepository::class);
+
+        $leadModel->expects($this->never())
+            ->method('getEntity');
+
+        $leadRepository->expects($this->never())
+            ->method('detachEntity');
+
+        $webhookModel->expects($this->never())
+            ->method('queueWebhooks');
+
+        $subscriber = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+    }
+
     public function testOnSegmentChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
