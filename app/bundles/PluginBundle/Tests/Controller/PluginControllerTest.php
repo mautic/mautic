@@ -5,10 +5,39 @@ declare(strict_types=1);
 namespace Mautic\PluginBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\PluginBundle\Entity\Integration;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PluginControllerTest extends MauticMysqlTestCase
 {
+    public function testManagePluginsRendersEnabledIntegrationsInTheirOwnSection(): void
+    {
+        $this->testSymfonyCommand('mautic:plugins:install');
+        $cardSelector = '#integrationCards [data-integration-name]';
+        $cardName     = static fn (Crawler $card): ?string => $card->attr('data-integration-name');
+        $crawler      = $this->client->request(Request::METHOD_GET, '/s/plugins');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#integrationCards section[data-integration-group="enabled"].d-none');
+        $originalOrder = $crawler->filter($cardSelector)->each($cardName);
+
+        $repository = $this->em->getRepository(Integration::class);
+        foreach (['Twilio', 'Gmail'] as $name) {
+            $integration = $repository->findOneBy(['name' => $name]);
+            $this->assertInstanceOf(Integration::class, $integration);
+            $integration->setIsPublished(true);
+        }
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#integrationCards section[data-integration-group="enabled"]:not(.d-none) > h2');
+        self::assertSelectorExists('#integrationCards section[data-integration-group="other"]:not(.d-none) > h2');
+        $this->assertSame(['enabled', 'other'], $crawler->filter('#integrationCards section')->each(static fn (Crawler $section): ?string => $section->attr('data-integration-group')));
+        $this->assertSame(['Gmail', 'Twilio'], $crawler->filter('section[data-integration-group="enabled"] [data-integration-name]')->each($cardName));
+        $this->assertSame(array_values(array_diff($originalOrder, ['Gmail', 'Twilio'])), $crawler->filter('section[data-integration-group="other"] [data-integration-name]')->each($cardName));
+    }
+
     public function testConfigurePluginSuccessValidation(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
