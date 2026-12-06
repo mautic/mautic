@@ -148,7 +148,8 @@ reviews:
           https://contribute.mautic.org/en/latest/contributing/developer.html#backward-compatibility-breaks).
           Do not ask for optional constructor arguments or default values to
           keep the old signature. This does not apply to classes that plugins
-          create with `new`, such as events, entities and DTOs.
+          create with `new` or are meant to extend, such as events, entities,
+          DTOs and abstract base classes like `AbstractIntegration`.
         - Constructor dependency injection instead of pulling services from
           the container; no new static or global state.
         - Database: avoid N+1 queries and unbounded queries on large tables
