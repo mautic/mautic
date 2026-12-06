@@ -143,6 +143,12 @@ reviews:
           major branch and need an entry in that branch's UPGRADE-*.md file;
           otherwise ask for a deprecation instead (`@deprecated` stating the
           version it will be removed in and the replacement).
+          Changing the constructor of a service is not a BC break, because
+          services are autowired (see
+          https://contribute.mautic.org/en/latest/contributing/developer.html#backward-compatibility-breaks).
+          Do not ask for optional constructor arguments or default values to
+          keep the old signature. This does not apply to classes that plugins
+          create with `new`, such as events, entities and DTOs.
         - Constructor dependency injection instead of pulling services from
           the container; no new static or global state.
         - Database: avoid N+1 queries and unbounded queries on large tables
