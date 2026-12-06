@@ -231,7 +231,7 @@ Mautic.initQuantitySteppers = function () {
         root.querySelector('[data-quantity-announcement]').textContent = text;
     }
 
-    function setValue(root, next, silentAnnouncement) {
+    function setValue(root, next) {
         const {input} = parts(root);
         const current = Number(input.value) || 0;
         const direction = Math.sign(next - current);
@@ -241,9 +241,7 @@ Mautic.initQuantitySteppers = function () {
         sync(root);
         input.dispatchEvent(new Event('input', {bubbles: true}));
         input.dispatchEvent(new Event('change', {bubbles: true}));
-        if (!silentAnnouncement) {
-            announce(root, String(next));
-        }
+        announce(root, String(next));
     }
 
     function change(root, delta, announceLimit = true) {
