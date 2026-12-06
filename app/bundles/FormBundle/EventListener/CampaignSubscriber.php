@@ -16,6 +16,8 @@ use Mautic\FormBundle\Form\Type\CampaignEventFormSubmitType;
 use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Model\FormModel;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final readonly class CampaignSubscriber implements EventSubscriberInterface
@@ -26,6 +28,8 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         private FormFieldHelper $formFieldHelper,
         private FormRepository $formRepository,
         private SubmissionRepository $submissionRepository,
+        #[Autowire(service: 'monolog.logger.mautic')]
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -120,6 +124,13 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         $field = $this->formModel->findFormFieldByAlias($form, $event->getConfig()['field']);
 
+        if (!$field) {
+            $this->logger->warning(sprintf('Form field value condition of campaign event %s is not met: form %d has no field "%s".', $event->getEvent()['id'], $form->getId(), $event->getConfig()['field']));
+            $event->setResult(false);
+
+            return;
+        }
+
         $filter = $this->formFieldHelper->getFieldFilter($field->getType());
         $value  = InputHelper::_($event->getConfig()['value'], $filter);
 
@@ -130,7 +141,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             $event->getConfig()['field'],
             $value,
             $operators[$event->getConfig()['operator']]['expr'],
-            $field ? $field->getType() : null
+            $field->getType()
         );
 
         $event->setChannel('form', $form->getId());
