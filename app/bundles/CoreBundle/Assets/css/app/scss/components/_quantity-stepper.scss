@@ -2,12 +2,12 @@
     --quantity-stepper-height: 40px;
     --quantity-stepper-button: 32px;
     --quantity-stepper-value: 32px;
-    --quantity-stepper-padding: 4px;
-    --quantity-stepper-font-size: 14px;
+    --quantity-stepper-padding: var(--spacing-02);
+    --quantity-stepper-font-size: var(--body-compact-01-font-size);
 
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--spacing-02);
     height: var(--quantity-stepper-height);
     padding: 0 var(--quantity-stepper-padding);
     border-radius: var(--bs-border-radius-pill);
@@ -19,10 +19,10 @@
     --quantity-stepper-height: 32px;
     --quantity-stepper-button: 24px;
     --quantity-stepper-value: 24px;
-    --quantity-stepper-padding: 4px;
-    --quantity-stepper-font-size: 12px;
+    --quantity-stepper-padding: var(--spacing-02);
+    --quantity-stepper-font-size: var(--label-01-font-size);
 
-    gap: 2px;
+    gap: var(--spacing-01);
 }
 
 .quantity-stepper--lg {
@@ -30,7 +30,7 @@
     --quantity-stepper-button: 40px;
     --quantity-stepper-value: 40px;
     --quantity-stepper-padding: 6px;
-    --quantity-stepper-font-size: 16px;
+    --quantity-stepper-font-size: var(--body-compact-02-font-size);
 }
 
 .quantity-stepper__button {
@@ -86,7 +86,7 @@
     width: calc(var(--quantity-stepper-digits, 2) * 1ch);
     min-width: calc(var(--quantity-stepper-value) - 8px);
     height: 100%;
-    padding: 0 4px;
+    padding: 0 var(--spacing-02);
     border: 0;
     background: transparent;
     color: transparent;
