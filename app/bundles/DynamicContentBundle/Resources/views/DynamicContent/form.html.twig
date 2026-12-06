@@ -75,10 +75,10 @@
                                                                     id="available_{{ object }}_{{ value }}"
                                                                     data-field-object="{{ object }}"
                                                                     data-field-type="{{ params.properties.type }}"
-                                                                                    data-field-list="{{ list|json_encode|e('html_attr') }}"
-                                                                                    data-field-callback="{{ callback|e('html_attr') }}"
-                                                                                    data-field-operators="{{ operators|json_encode|e('html_attr') }}"
-                                                                                    class="segment-filter {{ icon }}">{{ params.label|trans }}</option>
+                                                                    data-field-list="{{ list|json_encode|e('html_attr') }}"
+                                                                    data-field-callback="{{ callback|e('html_attr') }}"
+                                                                    data-field-operators="{{ operators|json_encode|e('html_attr') }}"
+                                                                    class="segment-filter {{ icon }}">{{ params.label|trans }}</option>
                                                         {% endfor %}
                                                     </optgroup>
                                                 {% endfor %}
