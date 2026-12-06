@@ -8,6 +8,8 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Entity\Field;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\FormEvents;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -122,6 +124,60 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame('form', $event->getChannel());
         $this->assertSame($result, $event->getResult());
+    }
+
+    /**
+     * A form field value condition on a field the form no longer has is not met, and the campaign run carries on.
+     */
+    public function testFieldValueConditionOnARemovedFieldIsNotMet(): void
+    {
+        $form = new Form();
+        $form->setName('Removed field form');
+        $form->setAlias('removedfield');
+        $form->setFormType('campaign');
+
+        $field = new Field();
+        $field->setLabel('Email');
+        $field->setAlias('email');
+        $field->setType('email');
+        $field->setForm($form);
+        $form->addField('email', $field);
+
+        $contact = new Lead();
+        $contact->setEmail('removed@field.example');
+
+        $this->em->persist($form);
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $campaign      = new Campaign();
+        $campaignEvent = new Event();
+        $campaign->setName('Removed field campaign');
+        $campaignEvent->setName('Removed field condition');
+        $campaignEvent->setType('form.field_value');
+        $campaignEvent->setEventType('condition');
+        $campaignEvent->setProperties(['form' => $form->getId(), 'field' => 'removed_field', 'value' => 'anything', 'operator' => '=']);
+        $campaignEvent->setCampaign($campaign);
+        $campaign->addEvent(1, $campaignEvent);
+
+        $this->em->persist($campaign);
+        $this->em->persist($campaignEvent);
+        $this->em->flush();
+
+        $event = new CampaignExecutionEvent(
+            [
+                'lead'            => $contact,
+                'event'           => $campaignEvent,
+                'eventDetails'    => null,
+                'systemTriggered' => false,
+                'eventSettings'   => [],
+            ],
+            null
+        );
+
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event, FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
+
+        $this->assertFalse($event->getResult());
     }
 
     public static function valueProvider(): \Generator
