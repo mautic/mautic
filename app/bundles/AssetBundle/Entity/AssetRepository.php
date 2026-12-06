@@ -18,6 +18,11 @@ class AssetRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
+    private const SEARCH_COMMAND_IS_IMAGE = 'mautic.asset.asset.searchcommand.isimage';
+    private const SEARCH_COMMAND_IS_VIDEO = 'mautic.asset.asset.searchcommand.isvideo';
+    private const SEARCH_COMMAND_IS_AUDIO = 'mautic.asset.asset.searchcommand.isaudio';
+    private const SEARCH_COMMAND_IS_DOCUMENT = 'mautic.asset.asset.searchcommand.isdocument';
+
     /**
      * Get a list of entities.
      *
@@ -93,17 +98,17 @@ class AssetRepository extends CommonRepository
         $unique          = $this->generateRandomParameterName();
         $returnParameter = false; // returning a parameter that is not used will lead to a Doctrine error
         $mediaCommandMap = [
-            'mautic.asset.asset.searchcommand.isimage' => [
+            self::SEARCH_COMMAND_IS_IMAGE => [
                 ['image/%'],
                 ['application/photoshop', 'application/x-photoshop'],
                 ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'tif', 'tiff', 'psd', 'ico'],
             ],
-            'mautic.asset.asset.searchcommand.isvideo' => [
+            self::SEARCH_COMMAND_IS_VIDEO => [
                 ['video/%'],
                 [],
                 ['mp4', 'webm', 'ogv', 'mov', 'wmv', 'avi', 'mkv', 'mpeg'],
             ],
-            'mautic.asset.asset.searchcommand.isaudio' => [
+            self::SEARCH_COMMAND_IS_AUDIO => [
                 ['audio/%'],
                 [],
                 ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac'],
@@ -136,12 +141,12 @@ class AssetRepository extends CommonRepository
                 $expr            = '('.$q->expr()->eq('a.language', ":{$unique}").' OR '.$q->expr()->like('a.language', ":{$langUnique}").')';
                 $returnParameter = true;
                 break;
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isimage'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isimage', [], null, 'en_US'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isvideo'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isvideo', [], null, 'en_US'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isaudio'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isaudio', [], null, 'en_US'):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_IMAGE):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_IMAGE, [], null, 'en_US'):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_VIDEO):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_VIDEO, [], null, 'en_US'):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_AUDIO):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_AUDIO, [], null, 'en_US'):
                 foreach ($mediaCommandMap as $key => [$patterns, $exactMimes, $extensions]) {
                     if (in_array($command, [
                         $this->translator->trans($key),
@@ -152,8 +157,8 @@ class AssetRepository extends CommonRepository
                     }
                 }
                 break;
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isdocument'):
-            case $this->translator->trans('mautic.asset.asset.searchcommand.isdocument', [], null, 'en_US'):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_DOCUMENT):
+            case $this->translator->trans(self::SEARCH_COMMAND_IS_DOCUMENT, [], null, 'en_US'):
                 [$expr, $forceParameters] = $this->buildMediaExpression(
                     [],
                     [
@@ -259,10 +264,10 @@ class AssetRepository extends CommonRepository
             'mautic.asset.asset.searchcommand.ispending',
             'mautic.core.searchcommand.category',
             'mautic.asset.asset.searchcommand.lang',
-            'mautic.asset.asset.searchcommand.isimage',
-            'mautic.asset.asset.searchcommand.isvideo',
-            'mautic.asset.asset.searchcommand.isdocument',
-            'mautic.asset.asset.searchcommand.isaudio',
+            self::SEARCH_COMMAND_IS_IMAGE,
+            self::SEARCH_COMMAND_IS_VIDEO,
+            self::SEARCH_COMMAND_IS_DOCUMENT,
+            self::SEARCH_COMMAND_IS_AUDIO,
             'mautic.project.searchcommand.name',
         ];
 
