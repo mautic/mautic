@@ -37,6 +37,7 @@ use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailEvent;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\EmailBundle\Helper\SendCursorStore;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
 use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -304,6 +305,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createStub(SendCursorStore::class),
         );
 
         $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
@@ -604,6 +606,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createStub(SendCursorStore::class),
         );
 
         $contacts = [
@@ -750,6 +753,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createStub(SendCursorStore::class),
         );
 
         $email = new class() extends Email {

@@ -210,6 +210,8 @@ return [
         'email_draft_enabled'                                               => false,
         'theme_email_default'                                               => 'blank',
         'mailer_memory_msg_limit'                                           => 100,
+        'email_broadcast_cursor_enabled'                                    => false,
+        'email_broadcast_cursor_rescan_interval'                            => 300,
         Mautic\EmailBundle\Form\Type\ConfigType::MINIFY_EMAIL_HTML          => false,
         'bot_helper_bot_ratio_threshold'                                    => 0.6,
         'bot_helper_time_email_threshold'                                   => 2, // seconds

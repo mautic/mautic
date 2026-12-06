@@ -77,6 +77,7 @@ parameters:
 				- app/bundles/CoreBundle/Tests/Functional/Doctrine/Paginator/SimplePaginatorTest.php
 				- app/bundles/CoreBundle/Tests/Functional/Service/LocalFileAdapterServiceTest.php
 				- app/bundles/CoreBundle/Tests/Traits/LoggerTrait.php
+				- app/bundles/EmailBundle/Tests/Functional/BroadcastSendCursorTest.php
 				- app/bundles/PageBundle/Tests/EventListener/PreferencePageTest.php
 				- app/bundles/UserBundle/Tests/Controller/LoginUserWithSamlTrait.php
 		- identifier: missingType.generics
