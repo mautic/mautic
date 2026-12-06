@@ -17,8 +17,8 @@ reviews:
     - path: "**/*.php"
       instructions: |
         Check for:
-        - Backward compatibility: public/protected methods, constructor
-          signatures, events, services and config keys can be used by
+        - Backward compatibility: public/protected methods, events, services
+          and config keys can be used by
           third-party plugins. Breaking changes are only accepted on the next
           major branch and need an entry in that branch's UPGRADE-*.md file;
           otherwise ask for a deprecation instead (`@deprecated` stating the
