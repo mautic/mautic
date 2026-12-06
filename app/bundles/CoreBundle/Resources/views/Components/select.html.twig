@@ -1,0 +1,157 @@
+{% set name = name|default('select') %}
+{% set id = id|default(name|replace({'[': '-', ']': '', ' ': '-', '.': '-'})) %}
+{% set labelText = labelText|default(null) %}
+{% set labelPosition = labelPosition|default('top') %}
+{% set options = options|default([]) %}
+{% set value = value|default(null) %}
+{% set helpText = helpText|default(null) %}
+{% set help_id = help_id|default(helpText ? id ~ '-help' : null) %}
+{% set feedback_id = feedback_id|default(id ~ '-feedback') %}
+{% set render_feedback = render_feedback is defined ? render_feedback : true %}
+{% set size = size|default(null) %}
+{% set disabled = disabled|default(false) %}
+{% set required = required|default(false) %}
+{% set multiple = multiple|default(false) %}
+{% set wrapperClass = wrapperClass|default('') %}
+{% set describedby = describedby|default([]) %}
+{% set attributes = attributes|default({}) %}
+{% set icon = icon|default(null) %}
+{% set variant = variant|default('default') %}
+{% set invalidText = invalidText|default(null) %}
+{% set invalid = invalid|default(false) %}
+{% if invalid and invalidText %}{% set describedby = describedby|merge([id ~ '-invalid']) %}{% endif %}
+{% set select_class = variant == 'fluid' ? (multiple ? 'form-control' : 'form-select not-chosen') : 'form-select' %}
+{% set common_label_html %}
+    {% if labelText %}
+    <label for="{{ id|e('html_attr') }}" class="form-label">
+        {% if icon %}
+        <i class="{{ icon|e('html_attr') }} me-4" aria-hidden="true"></i>
+    {% endif %}
+        {{ labelText|trans }}
+    </label>
+    {% endif %}
+{% endset %}
+
+{% if size in ['sm', 'lg'] %}
+    {% set select_class = select_class ~ ' form-select-' ~ size %}
+{% endif %}
+
+{% if attributes.class is defined %}
+    {% set select_class = select_class ~ ' ' ~ attributes.class %}
+{% endif %}
+
+{% if invalid %}
+    {% set select_class = select_class ~ ' is-invalid' %}
+{% endif %}
+
+{% if help_id and helpText and not invalid %}
+    {% set describedby = describedby|merge([help_id]) %}
+{% endif %}
+
+{% if wrapperClass is defined and wrapperClass is not empty and variant != 'fluid' %}
+<div class="{{ wrapperClass|e('html_attr') }}">
+{% endif %}
+
+{% if variant == 'fluid' %}
+<div class="form-fluid {{ multiple ? 'form-fluid--multiselect' : 'form-fluid--select' }}{{ (wrapperClass ? ' ' ~ wrapperClass : '')|e('html_attr') }}">
+    {% block fluid_select_label %}
+    {% if labelText %}
+    <div class="form-fluid__label text-helper">
+        <label for="{{ id|e('html_attr') }}" class="form-label type-label-01 mb-0">{{ labelText|trans }}</label>
+    </div>
+    {% endif %}
+    {% endblock %}
+{% else %}
+    {% if labelPosition == 'top' %}
+        {{ common_label_html }}
+    {% endif %}
+{% endif %}
+
+{% block select_control %}
+    <select
+        class="{{ select_class|trim|e('html_attr') }}"
+        id="{{ id|e('html_attr') }}"
+        name="{{ name|e('html_attr') }}"
+        {% if describedby is not empty %}aria-describedby="{{ describedby|join(' ')|e('html_attr') }}"{% endif %}
+        {% if invalid %}aria-invalid="true"{% endif %}
+        {% if disabled %}disabled{% endif %}
+        {% if required %}required{% endif %}
+        {% if multiple %}multiple{% endif %}
+        {% for attribute, attribute_value in attributes %}
+            {% if attribute != 'class' %}
+                {{ attribute|e('html_attr') }}="{{ attribute_value|e('html_attr') }}"
+            {% endif %}
+        {% endfor %}
+    >
+        {% if placeholder is defined %}
+            {% if placeholder is same as(null) %}
+            <option value="" hidden {% if value is same as(null) or value == '' %}selected{% endif %}></option>
+            {% else %}
+            <option value="" {% if value is same as(null) or value == '' %}selected{% endif %}>{{ placeholder|trans }}</option>
+            {% endif %}
+        {% endif %}
+        {% for option in options %}
+            {% if option.options is defined %}
+            <optgroup label="{{ option.label|default('')|trans|e('html_attr') }}">
+                {% set children = option.options %}
+            {% else %}
+                {% set children = [option] %}
+            {% endif %}
+            {% for child in children %}
+                {% set option_value = child.value|default('') %}
+                {% set selected = multiple ? option_value in (value|default([])) : option_value == value %}
+                <option
+                    value="{{ option_value|e('html_attr') }}"
+                    {% if selected %}selected{% endif %}
+                    {% if child.disabled|default(false) %}disabled{% endif %}
+                >
+                    {{ child.label|default('')|trans }}
+                </option>
+            {% endfor %}
+            {% if option.options is defined %}
+            </optgroup>
+            {% endif %}
+        {% endfor %}
+    </select>
+{% endblock %}
+
+{% if variant == 'fluid' %}
+    {% if multiple %}
+    <i class="form-fluid__chevron ri-arrow-down-s-line" aria-hidden="true"></i>
+    {% endif %}
+    {% block fluid_select_help %}
+    {% if helpText and not invalid %}
+    <div id="{{ help_id|e('html_attr') }}" class="form-text">{{ helpText|trans }}</div>
+    {% endif %}
+    {% endblock %}
+    {% if invalid and invalidText %}
+    <div id="{{ id|e('html_attr') }}-invalid" class="invalid-feedback d-flex justify-content-between align-items-center">
+        <span class="text-danger">{{ invalidText|trans }}</span>
+        <i class="ri-error-warning-fill text-danger" aria-hidden="true"></i>
+    </div>
+    {% endif %}
+</div>
+{% else %}
+    {% if labelPosition == 'bottom' %}
+        {{ common_label_html }}
+    {% endif %}
+
+    {% if helpText and not invalid %}
+        <div id="{{ help_id|e('html_attr') }}" class="form-text">{{ helpText|trans }}</div>
+    {% endif %}
+
+    {% if invalid and invalidText %}
+        <div id="{{ id|e('html_attr') }}-invalid" class="invalid-feedback d-flex justify-content-between align-items-center">
+            <span class="text-danger">{{ invalidText|trans }}</span>
+            <i class="ri-error-warning-fill text-danger" aria-hidden="true"></i>
+        </div>
+    {% endif %}
+
+    {% if render_feedback and not (invalid and invalidText) %}
+        <div id="{{ feedback_id|e('html_attr') }}" class="invalid-feedback" hidden aria-live="polite"></div>
+    {% endif %}
+{% endif %}
+
+{% if wrapperClass is defined and wrapperClass is not empty and variant != 'fluid' %}
+</div>
+{% endif %}
