@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\RandomHelper\RandomHelperInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Entity\LeadDeviceRepository;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -22,6 +23,7 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
         private readonly RandomHelperInterface $randomHelper,
         private readonly RequestStack $requestStack,
         private readonly CorePermissions $security,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
     }
 
@@ -49,7 +51,18 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
             return null;
         }
 
-        return $this->leadDeviceRepository->getByTrackingId($trackingId);
+        $device = $this->leadDeviceRepository->getByTrackingId($trackingId);
+        if (null === $device || $this->contactTrackingPreferenceHelper->allowsActivityTracking($device->getLead())) {
+            return $device;
+        }
+
+        // A tracking ID that outlived the contact's choice to turn tracking off is forgotten the first time it is used
+        $device->setTrackingId(null);
+        $this->entityManager->persist($device);
+        $this->entityManager->flush();
+        $this->clearTrackingCookies();
+
+        return null;
     }
 
     /**
@@ -68,6 +81,19 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
             $device = $existingDevice;
         }
 
+        // The device of a contact who turned tracking off gets no tracking ID, so nothing is stored or sent that would recognise them again
+        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($device->getLead())) {
+            $device->setTrackingId(null);
+            $this->entityManager->persist($device);
+            $this->entityManager->flush();
+            $this->clearTrackingCookies();
+
+            // Replaces a device tracked earlier in the request, so its tracking ID isn't taken for this contact's
+            $this->trackedDevice = $device;
+
+            return $device;
+        }
+
         if (empty($device->getTrackingId())) {
             // Ensure all devices have a tracking ID (new devices will not and pre 2.13.0 devices may not)
             $device->setTrackingId($this->getUniqueTrackingIdentifier());
@@ -76,18 +102,19 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
             $this->entityManager->flush();
         }
 
-        $this->createTrackingCookies($device);
-
         // Store the device in case a service uses this within the same session
         $this->trackedDevice = $device;
+
+        $this->createTrackingCookies($device);
 
         return $device;
     }
 
     public function clearTrackingCookies(): void
     {
-        $this->cookieHelper->deleteCookie('mautic_device_id');
-        $this->cookieHelper->deleteCookie('mtc_id');
+        // SameSite=None like when they were written, so the browser also takes the expiry from a request sent by another site
+        $this->cookieHelper->deleteCookie('mautic_device_id', sameSite: Cookie::SAMESITE_NONE);
+        $this->cookieHelper->deleteCookie('mtc_id', sameSite: Cookie::SAMESITE_NONE);
     }
 
     public function reset(): void
