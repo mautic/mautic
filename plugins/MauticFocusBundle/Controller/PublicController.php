@@ -26,7 +26,9 @@ final class PublicController extends CommonController
     public function generateAction($id): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
         $focus = $this->focusModel->getEntity($id);
 
         if ($focus) {

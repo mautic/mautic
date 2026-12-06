@@ -139,13 +139,21 @@ final class MailHelperTest extends TestCase
 
     protected function setUp(): void
     {
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         // Some local environments do not have ext-imap loaded, but Mailbox uses these
         // constants in method signatures and class loading fails without them.
-        defined('SORTARRIVAL') || define('SORTARRIVAL', 0);
-        defined('SE_UID') || define('SE_UID', 1);
-        defined('FT_PEEK') || define('FT_PEEK', 2);
+        if (!defined('SORTARRIVAL')) {
+            define('SORTARRIVAL', 0);
+        }
+        if (!defined('SE_UID')) {
+            define('SE_UID', 1);
+        }
+        if (!defined('FT_PEEK')) {
+            define('FT_PEEK', 2);
+        }
 
         $this->contactRepository    = $this->createMock(LeadRepository::class);
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);

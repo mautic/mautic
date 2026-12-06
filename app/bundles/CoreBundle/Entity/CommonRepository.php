@@ -374,7 +374,7 @@ abstract class CommonRepository extends ServiceEntityRepository
         }
 
         if (isset($args['hydration_mode'])) {
-            $hydrationMode = constant('\\Doctrine\\ORM\\Query::'.strtoupper($args['hydration_mode']));
+            $hydrationMode = \Doctrine\ORM\Query::{strtoupper($args['hydration_mode'])};
             $query->setHydrationMode($hydrationMode);
         } else {
             $hydrationMode = Query::HYDRATE_OBJECT;
