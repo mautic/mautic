@@ -23,7 +23,7 @@ final class FieldMenuFunctionalTest extends MauticMysqlTestCase
     public function testCustomFieldsSettingsMenu(int $permission, bool $canView, bool $canManage): void
     {
         $role = $this->createRole('Custom fields');
-        $this->createPermission($role, 'lead:leads', 1);
+        $this->createPermission($role, 'lead:leads', 2);
         $this->createPermission($role, 'lead:fields', $permission);
         $user = $this->createUser('fields@example.com', 'fields', 'Fields', 'User', $role);
         $this->em->flush();
