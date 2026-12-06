@@ -64,6 +64,75 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('added', $decodedPayload['action']);
     }
 
+    /**
+     * A segment rebuild that runs in several batches queues one webhook for every contact it adds and for every contact it removes.
+     */
+    public function testSegmentRebuildQueuesAWebhookForEveryContactOfEveryBatch(): void
+    {
+        /** @var ListModel $segmentModel */
+        $segmentModel = self::getContainer()->get(ListModel::class);
+
+        $this->createWebhook();
+
+        $contactIds = [];
+        foreach (['one', 'two', 'three', 'four', 'five'] as $name) {
+            $contact = new Lead();
+            $contact->setEmail($name.'@rebuild.example');
+            $this->em->persist($contact);
+            $this->em->flush();
+            $contactIds[] = $contact->getId();
+        }
+
+        $segment = new LeadList();
+        $segment->setName('Rebuilt segment');
+        $segment->setPublicName('Rebuilt segment');
+        $segment->setAlias('rebuilt-segment');
+        $segment->setFilters([
+            [
+                'glue'     => 'and',
+                'field'    => 'email',
+                'object'   => 'lead',
+                'type'     => 'email',
+                'filter'   => 'rebuild.example',
+                'display'  => null,
+                'operator' => 'like',
+            ],
+        ]);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
+        $this->assertSame(['added' => $contactIds], $this->findQueuedContactIdsByAction());
+
+        $this->connection->executeStatement(
+            sprintf('UPDATE %s SET email = REPLACE(email, ?, ?)', $this->em->getClassMetadata(Lead::class)->getTableName()),
+            ['rebuild.example', 'left.example']
+        );
+
+        $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
+        $this->assertSame(['added' => $contactIds, 'removed' => $contactIds], $this->findQueuedContactIdsByAction());
+    }
+
+    /**
+     * Returns the contact IDs of the queued webhooks, sorted, grouped by the segment action of their payload.
+     *
+     * @return array<string, int[]>
+     */
+    private function findQueuedContactIdsByAction(): array
+    {
+        $contactIdsByAction = [];
+        foreach ($this->em->getRepository(WebhookQueue::class)->findAll() as $queuedWebhook) {
+            $payload                                  = json_decode((string) $queuedWebhook->getPayload(), true);
+            $contactIdsByAction[$payload['action']][] = (int) $payload['contact']['id'];
+        }
+
+        foreach (array_keys($contactIdsByAction) as $action) {
+            sort($contactIdsByAction[$action]);
+        }
+
+        return $contactIdsByAction;
+    }
+
     private function createWebhook(): Webhook
     {
         $webhook = new Webhook();

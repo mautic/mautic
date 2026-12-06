@@ -16,8 +16,11 @@ use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\WebhookBundle\Entity\Event as WebhookEvent;
+use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\MockObject\Rule\InvocationOrder;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
@@ -196,6 +199,32 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $dispatcher->dispatch($event, LeadEvents::COMPANY_POST_DELETE);
     }
 
+    /**
+     * A segment change with no webhook listening to it loads no contact and queues nothing.
+     */
+    public function testSegmentBatchChangeWithoutAWebhookLoadsNoContact(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([['id' => 1], ['id' => 2]]);
+
+        $leadModel      = $this->createMock(LeadModel::class);
+        $webhookModel   = $this->createWebhookModel([]);
+        $leadRepository = $this->createMock(LeadRepository::class);
+
+        $leadModel->expects($this->never())
+            ->method('getEntity');
+
+        $leadRepository->expects($this->never())
+            ->method('detachEntity');
+
+        $webhookModel->expects($this->never())
+            ->method('queueWebhooks');
+
+        $subscriber = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+    }
+
     public function testOnSegmentChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
@@ -213,8 +242,9 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('detachEntity')
             ->with($contactEntity);
 
-        $leadModel    = $this->createMock(LeadModel::class);
-        $webhookModel = $this->createMock(WebhookModel::class);
+        $leadModel     = $this->createMock(LeadModel::class);
+        $webhookEvents = [$this->createWebhookEvent()];
+        $webhookModel  = $this->createWebhookModel($webhookEvents);
 
         $leadModel->expects($this->once())
             ->method('getEntity')
@@ -222,9 +252,9 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->willReturn($contactEntity);
 
         $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
+            ->method('queueWebhooks')
             ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
+                $webhookEvents,
                 [
                     'contact'  => $contactEntity,
                     'segment'  => $changeEvent->getList(),
@@ -235,6 +265,26 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentChange($changeEvent);
+    }
+
+    /**
+     * A segment batch change looks its webhooks up once, whatever the number of contacts in the batch.
+     */
+    public function testSegmentBatchChangeLooksItsWebhooksUpOnce(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([new Lead(), new Lead(), new Lead()]);
+
+        $webhookEvents = [$this->createWebhookEvent()];
+        $webhookModel  = $this->createWebhookModel($webhookEvents, $this->once());
+
+        $webhookModel->expects($this->exactly(3))
+            ->method('queueWebhooks')
+            ->with($webhookEvents);
+
+        $subscriber = new WebhookSubscriber($webhookModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        $subscriber->onSegmentBatchChange($changeEvent);
     }
 
     public function testOnSegmentBatchChangeWithObjectContact(): void
@@ -248,7 +298,8 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $changeEvent->method('wasAdded')->willReturn(true);
 
         $leadModel      = $this->createMock(LeadModel::class);
-        $webhookModel   = $this->createMock(WebhookModel::class);
+        $webhookEvents  = [$this->createWebhookEvent()];
+        $webhookModel   = $this->createWebhookModel($webhookEvents);
         $leadRepository = $this->createMock(LeadRepository::class);
 
         $leadRepository->expects($this->never())
@@ -258,9 +309,9 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('getEntity');
 
         $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
+            ->method('queueWebhooks')
             ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
+                $webhookEvents,
                 [
                     'contact'  => $contactEntity,
                     'segment'  => $changeEvent->getList(),
@@ -271,6 +322,32 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentBatchChange($changeEvent);
+    }
+
+    /**
+     * A webhook that is unpublished while a batch is handled is left out for the rest of that batch.
+     */
+    public function testSegmentBatchChangeLeavesOutAWebhookUnpublishedDuringTheBatch(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([new Lead(), new Lead()]);
+
+        $webhookEventToUnpublish = $this->createWebhookEvent();
+        $webhookEventToKeep      = $this->createWebhookEvent();
+        $webhookModel            = $this->createWebhookModel([$webhookEventToUnpublish, $webhookEventToKeep]);
+
+        $queuedWebhookEvents = [];
+        $webhookModel->method('queueWebhooks')
+            ->willReturnCallback(static function (array $webhookEvents) use (&$queuedWebhookEvents, $webhookEventToUnpublish): void {
+                $queuedWebhookEvents[] = $webhookEvents;
+                $webhookEventToUnpublish->getWebhook()->setIsPublished(false);
+            });
+
+        $subscriber = new WebhookSubscriber($webhookModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+
+        $this->assertSame([[$webhookEventToUnpublish, $webhookEventToKeep], [1 => $webhookEventToKeep]], $queuedWebhookEvents);
     }
 
     public function testOnSegmentBatchChangeWithArrayContact(): void
@@ -286,7 +363,8 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $changeEvent->method('wasAdded')->willReturn(true);
 
         $leadModel      = $this->createMock(LeadModel::class);
-        $webhookModel   = $this->createMock(WebhookModel::class);
+        $webhookEvents  = [$this->createWebhookEvent()];
+        $webhookModel   = $this->createWebhookModel($webhookEvents);
         $leadRepository = $this->createMock(LeadRepository::class);
 
         $leadRepository->expects($this->once())
@@ -299,9 +377,9 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->willReturn($contactEntity);
 
         $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
+            ->method('queueWebhooks')
             ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
+                $webhookEvents,
                 [
                     'contact'  => $contactEntity,
                     'segment'  => $changeEvent->getList(),
@@ -312,5 +390,36 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentBatchChange($changeEvent);
+    }
+
+    /**
+     * Returns a webhook model that finds the given webhook events for the segment change event. Only that lookup and queueWebhooks() are mocked.
+     *
+     * @param WebhookEvent[] $webhookEvents
+     */
+    private function createWebhookModel(array $webhookEvents, ?InvocationOrder $lookupCount = null): WebhookModel&\PHPUnit\Framework\MockObject\MockObject
+    {
+        $webhookModel = $this->getMockBuilder(WebhookModel::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEventWebooksByType', 'queueWebhooks'])
+            ->getMock();
+
+        $webhookModel->expects($lookupCount ?? $this->atLeastOnce())
+            ->method('getEventWebooksByType')
+            ->with(LeadEvents::LEAD_LIST_CHANGE)
+            ->willReturn($webhookEvents);
+
+        return $webhookModel;
+    }
+
+    /**
+     * Returns a webhook event that belongs to a published webhook.
+     */
+    private function createWebhookEvent(): WebhookEvent
+    {
+        $webhookEvent = new WebhookEvent();
+        $webhookEvent->setWebhook(new Webhook());
+
+        return $webhookEvent;
     }
 }
