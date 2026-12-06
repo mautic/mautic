@@ -275,6 +275,11 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
 
     private function doSegmentChange(ListChangeEvent $changeEvent): void
     {
+        $webhookEvents = $this->webhookModel->getEventWebooksByType(LeadEvents::LEAD_LIST_CHANGE);
+        if ([] === $webhookEvents) {
+            return;
+        }
+
         $contacts               = $changeEvent->getLeads() ?? [$changeEvent->getLead()];
         $detachContactReference = false;
         foreach ($contacts as $contact) {
