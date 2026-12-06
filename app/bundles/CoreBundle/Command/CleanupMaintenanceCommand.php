@@ -50,6 +50,9 @@ Deletes records of anonymous <options=bold>and inactive identified</> contacts o
 <info>php %command.full_name% --dry-run</info>
 Shows you how many records of anonymous contacts <info>%command.name%</info> will purge.
 
+Form submissions have their own retention period in the form settings of the configuration. If it is set, <info>%command.name%</info> also deletes
+the form submissions older than that period, regardless of <info>--days-old</info> and <info>--gdpr</info>.
+
 The <info>%command.name%</info> command dispatches the <info>CoreEvents::MAINTENANCE_CLEANUP_DATA</info> event in order to purge old data (data must be supported by event listeners, as not all data is applicable to be purged).
 TXT
 )]

@@ -13,6 +13,7 @@ use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Helper\FormUploader;
+use Mautic\FormBundle\Helper\SubmissionFileRemover;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Lead;
@@ -23,6 +24,7 @@ use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTestCase
@@ -313,8 +315,14 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $command = new DeleteSubmissionsOfDeletedContactsCommand(
             self::getContainer()->get(FormRepository::class),
             self::getContainer()->get(SubmissionRepository::class),
-            self::getContainer()->get(FormUploader::class),
-            $this->createStub(FileUploader::class),
+            new SubmissionFileRemover(
+                self::getContainer()->get(SubmissionRepository::class),
+                self::getContainer()->get(FormUploader::class),
+                $this->createStub(FileUploader::class),
+                new NullLogger(),
+                self::getContainer()->get(LockFactory::class),
+                new Filesystem()
+            ),
             self::getContainer()->get(TranslatorInterface::class),
             new NullLogger()
         );
@@ -325,7 +333,12 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $display = $commandTester->getDisplay();
         $this->assertStringContainsString('1 form submissions were kept, because their uploaded files could not be deleted.', $display);
         $this->assertStringContainsString('Deleted 0 form submissions of deleted contacts', $display);
-        $this->assertFileExists($file);
+        $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
+        $storedFileName = $this->connection->fetchOne(
+            'SELECT document FROM '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias'])
+        );
+        $this->assertIsString($storedFileName);
+        $this->assertFileExists(dirname($file).'/'.$storedFileName);
         $this->assertSame(['Locked'], $this->getResultsNames($form));
     }
 
