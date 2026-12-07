@@ -31,6 +31,8 @@ class NotificationModel extends FormModel
 
     private NotificationRepository $notificationRepository;
 
+    private ?array $updateInformation = null;
+
     #[Required]
     public function autowireNotificationModel(
         PathsHelper $pathsHelper,
@@ -203,6 +205,11 @@ class NotificationModel extends FormModel
      * @return array{version?: string, announcement?: string, message?: string}
      */
     public function getUpdateInformation(): array
+    {
+        return $this->updateInformation ??= $this->loadUpdateInformation();
+    }
+
+    private function loadUpdateInformation(): array
     {
         if ($this->disableUpdates || !$this->userHelper->getUser()->isAdmin()) {
             return [];
