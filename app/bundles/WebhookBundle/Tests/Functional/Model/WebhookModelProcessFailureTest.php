@@ -24,6 +24,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         $this->configParams['queue_mode']             = WebhookModel::IMMEDIATE_PROCESS;
         $this->configParams['disable_auto_unpublish'] = 'testDisableAutoUnpublishIsEnabled' === $this->name();
+        $this->configParams['webhook_disable_limit']  = 2;
         parent::setUp();
 
         $this->webhookModel                = self::$kernel->getContainer()->get(WebhookModel::class);
@@ -67,12 +68,13 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testWebhookIsNotUnpublishedIfModifiedRecently(): void
@@ -80,12 +82,13 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setDateModified(new \DateTime('-1 day'));
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testWebhookIsUnpublishedIfNotModifiedRecently(): void
@@ -93,24 +96,26 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testDisableAutoUnpublishIsEnabled(): void
     {
         $webhook = $this->createWebhook();
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     private function createWebhook(): Webhook
