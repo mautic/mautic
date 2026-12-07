@@ -40,7 +40,7 @@ final class ContactPage
 
     public static $dropDown   = 'button#core-options';
 
-    public static $delete     = '#toolbar > div.std-toolbar.open > ul > li:nth-child(5) > a';
+    public static $delete     = '#toolbar > div.std-toolbar > ul.dropdown-menu.show > li:nth-child(5) > a';
 
     // Contact Page
     public static $quickAddButton     = '.quickadd';
