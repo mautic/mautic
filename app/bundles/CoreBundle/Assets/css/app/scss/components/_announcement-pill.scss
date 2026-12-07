@@ -15,7 +15,6 @@
     color: var(--text-primary);
     font-family: inherit;
     font-size: 13px;
-    line-height: 1;
     text-decoration: none;
     cursor: pointer;
     transition: background-color 200ms;
@@ -25,7 +24,7 @@
     }
 
     &:hover {
-        background-color: var(--layer-hover);
+        background-color: color-mix(in srgb, var(--layer-01) 60%, var(--background));
         color: var(--text-primary);
         text-decoration: none;
     }
@@ -43,10 +42,11 @@
 .announcement-pill__tag {
     padding: var(--spacing-01) var(--spacing-03);
     border-radius: 999px;
-    background-color: var(--layer-accent);
+    background-color: var(--layer-01);
     color: var(--text-primary);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 16px;
 
     .announcement-pill--solid & {
         background-color: var(--text-primary);
@@ -61,7 +61,7 @@
 .announcement-pill__arrow {
     flex-shrink: 0;
     margin-inline-start: -2px;
-    color: var(--text-secondary);
+    color: var(--text-helper);
     transition: color 200ms;
 
     .announcement-pill:hover & {
@@ -102,7 +102,8 @@
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
 
-    &::before {
+    &::before,
+    &::after {
         content: '';
         position: absolute;
         inset-block: 0;
@@ -117,8 +118,8 @@
         animation: announcement-pill-sweep-load 900ms 500ms var(--announcement-pill-ease), announcement-pill-fade-load 900ms 500ms var(--announcement-pill-ease);
     }
 
-    .announcement-pill[data-shimmer='once']:hover &::before,
-    .announcement-pill[data-shimmer='hover']:hover &::before {
+    .announcement-pill[data-shimmer='once']:hover &::after,
+    .announcement-pill[data-shimmer='hover']:hover &::after {
         animation: announcement-pill-sweep 900ms var(--announcement-pill-ease), announcement-pill-fade 900ms var(--announcement-pill-ease);
     }
 
