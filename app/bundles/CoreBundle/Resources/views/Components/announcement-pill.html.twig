@@ -15,15 +15,15 @@
 {% endif %}
 <{{ element }}
     {% if has_href %}href="{{ href|e('html_attr') }}"{% if target is defined and target %} target="{{ target|e('html_attr') }}" rel="noopener noreferrer"{% endif %}{% endif %}
-    class="{{ classes|join(' ') }}"
+    class="{{ classes|join(' ')|e('html_attr') }}"
     data-shimmer="{{ shimmer|e('html_attr') }}"
     {% for name, value in attributes|default({}) %} {{ name|e('html_attr') }}="{{ value|e('html_attr') }}"{% endfor %}
 >
     {% if has_tag %}<span class="announcement-pill__tag">{{ tag|trans }}</span>{% endif %}
     <span class="announcement-pill__label">{{ label|trans(label_params|default({})) }}</span>
-    <svg class="announcement-pill__arrow" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    {% if has_href %}<svg class="announcement-pill__arrow" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path class="announcement-pill__arrow-stem" d="M1.5 6h7"/>
         <path class="announcement-pill__arrow-head" d="M4.5 2.5 8 6 4.5 9.5"/>
-    </svg>
+    </svg>{% endif %}
     <span class="announcement-pill__shimmer" aria-hidden="true"></span>
 </{{ element }}>
