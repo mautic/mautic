@@ -152,7 +152,6 @@ JS);
 
     public function createContactFromQuickAdd(
         AcceptanceTester $I,
-        ContactStep $contact,
     ): void {
         $email = sprintf('quickadd%s@example.com', time());
 
