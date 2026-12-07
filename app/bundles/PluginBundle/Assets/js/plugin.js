@@ -82,7 +82,7 @@ Mautic.integrationOnLoad = function(container, response) {
             const group = response.enabled ? 'enabled' : 'other';
             const destination = document.querySelector(`#integrationCards [data-integration-group="${group}"] .card-group`);
             const item = card.closest('.card-group__item');
-            if (destination && item.parentElement !== destination) {
+            if (destination && item && item.parentElement !== destination) {
                 const order = Number(card.dataset.integrationOrder);
                 const nextCard = Array.from(destination.querySelectorAll('[data-integration-order]'))
                     .find(candidate => Number(candidate.dataset.integrationOrder) > order);
