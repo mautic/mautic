@@ -6,6 +6,7 @@ namespace Mautic\WebhookBundle\Tests\Functional\Model;
 
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
+use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
 use Mautic\WebhookBundle\Entity\Event;
@@ -16,6 +17,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 {
+    use ClientMockTrait;
+
     private WebhookModel $webhookModel;
 
     private MockHandler $clientMockHandler;
@@ -59,6 +62,23 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         yield 'no previous logs' => [[], true, 1];
         yield 'at least one successful previous log' => [[200, 403], true, 3];
         yield 'all failed previous logs' => [[401, 403], false, 3];
+    }
+
+    /**
+     * A webhook not edited recently stays published and is marked unhealthy when its first answer fails, because the disable limit is not reached yet.
+     */
+    public function testWebhookStaysPublishedAfterItsFirstFailedAnswer(): void
+    {
+        $this->getClientMockHandler()->append(new Response(500));
+        $webhook = $this->createWebhook();
+        $webhook->setWebhookUrl('https://httpbin.org/post');
+
+        $this->em->flush();
+        $this->processWebhook($webhook);
+
+        $this->assertTrue($webhook->getIsPublished());
+        $this->assertInstanceOf(\DateTimeImmutable::class, $webhook->getMarkedUnhealthyAt());
+        $this->assertNumberOfLogs(1);
     }
 
     public function test404DoesNotProduceRedundantLog(): void
