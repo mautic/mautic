@@ -947,8 +947,10 @@ var Mautic = {
         }
 
         if (notifications.updatePill !== undefined) {
+            var updatePill = mQuery('<div>').html(notifications.updatePill).html().trim();
+
             mQuery('[data-update-pill]').each(function () {
-                if (mQuery(this).html().trim() !== notifications.updatePill) {
+                if (mQuery(this).html().trim() !== updatePill) {
                     mQuery(this).html(notifications.updatePill);
                 }
             }).toggleClass('hide', !notifications.updatePill);
