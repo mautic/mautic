@@ -299,7 +299,7 @@ final class PluginController extends FormController
                 return new JsonResponse(
                     [
                         'closeModal'    => 1,
-                        'enabled'       => $entity->getIsPublished(),
+                        'enabled'       => $entity->isPublished(),
                         'name'          => $integrationObject->getName(),
                         'mauticContent' => 'integrationConfig',
                         'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
