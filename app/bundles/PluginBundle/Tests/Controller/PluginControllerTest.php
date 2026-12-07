@@ -26,6 +26,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
 
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
+        $this->assertFalse(json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['enabled']);
     }
 
     public function testConfigurePluginValidationError(): void
@@ -50,7 +51,13 @@ final class PluginControllerTest extends MauticMysqlTestCase
     public function testReturnPluginVersion(): void
     {
         $this->testSymfonyCommand('mautic:plugins:install');
-        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/plugins/info/MauticFocusBundle');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
+        $this->assertResponseIsSuccessful();
+        $card = $crawler->filter('#integrationCards [data-integration-name="MauticFocusBundle"]');
+        $this->assertCount(1, $card);
+        $this->assertSame('ajaxmodal', $card->attr('data-toggle'));
+        $this->assertSame('#IntegrationEditModal', $card->attr('data-target'));
+        $this->client->xmlHttpRequest(Request::METHOD_GET, $card->attr('href'));
 
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
