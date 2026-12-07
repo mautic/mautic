@@ -8,7 +8,7 @@
 {% endif %}
 
 {% block preHeader %}
-    {% include '@MauticCore/Helper/button.html.twig' with {
+    {% include '@MauticCore/Components/button.html.twig' with {
         buttons: [
             {
                 label: 'mautic.core.close_back'|trans({'%target%': 'mautic.marketplace.marketplace'|trans}),
@@ -128,13 +128,13 @@
         {% endif %}
         <hr>
         <div class="d-flex gap-3 mt-12">
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 tags: [
                     {
                         type: 'read-only',
                         color: 'warning',
                         label: packageDetail.githubInfo.stars|escape,
-                        icon: 'ri-star-s-fill ri-lg',
+                        renderIcon: 'ri-star-s-fill ri-lg',
                         attributes: {
                             'title': 'marketplace.package.github.stars'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -145,7 +145,7 @@
                         type: 'read-only',
                         color: 'warm-gray',
                         label: packageDetail.packageBase.downloads|escape,
-                        icon: 'ri-download-line',
+                        renderIcon: 'ri-download-line',
                         attributes: {
                             'title': 'marketplace.package.total.downloads'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -160,7 +160,7 @@
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'marketplace.package.type.resource'|trans
                                 : 'marketplace.package.type.plugin'|trans),
-                        icon: packageDetail.packageBase.type == 'mautic-theme'
+                        renderIcon: packageDetail.packageBase.type == 'mautic-theme'
                             ? 'ri-paint-brush-line marketplace-icon'
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'ri-folder-download-line'

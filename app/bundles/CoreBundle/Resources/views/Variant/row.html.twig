@@ -52,7 +52,7 @@
                 <div class="col-xs-11">
                     {% if canMakeWinner %}
                         <div class="me-5 float-start" data-bs-toggle="tooltip" title="{{ 'mautic.core.ab_test.make_winner'|trans }}">
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: 'mautic.core.ab_test.make_winner',

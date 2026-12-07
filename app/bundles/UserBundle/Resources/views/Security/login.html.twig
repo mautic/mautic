@@ -53,7 +53,7 @@
 		<input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate')|escape }}"/>
 		<div class="mt-24 ps-16 row-no-gutters justify-content-end">
 			<div class="col-xs-6">
-				{% include '@MauticCore/Helper/button.html.twig' with {
+				{% include '@MauticCore/Components/button.html.twig' with {
 					buttons: [{
 						label: 'mautic.user.auth.form.loginbtn',
 						variant: 'primary',

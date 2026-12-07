@@ -38,7 +38,7 @@
                                             <span> {{ 'mautic.lead.import.start.instructions.sample.description'|trans }}</span>
                                         </div>
                                         <div class="col-md-4 align-items-end justify-content-center">
-                                            {% include '@MauticCore/Helper/button.html.twig' with {
+                                            {% include '@MauticCore/Components/button.html.twig' with {
                                                 'buttons': [
                                                     {
                                                         'label': 'mautic.core.download',
@@ -56,7 +56,7 @@
                                     </div>
                                 </div>
                             {% endset %}
-                            {% include '@MauticCore/Helper/accordion.html.twig' with {
+                            {% include '@MauticCore/Components/accordion.html.twig' with {
                                 'items': [
                                     {
                                         'title': 'mautic.lead.import.csv_settings',

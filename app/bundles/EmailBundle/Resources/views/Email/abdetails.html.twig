@@ -58,7 +58,7 @@
                     {% endif %}
 
                     <div class="d-flex flex-column gap-12 abtest-sidebar-actions w-100">
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',
                                 variant: 'tertiary',
@@ -72,7 +72,7 @@
                         } %}
 
                         {% if emailStatus.hasChildren() %}
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [{
                                     label: 'mautic.email.ab_test.form.abtest.schedule.sending',
                                     variant: 'primary',
@@ -96,7 +96,7 @@
                         }) }}
                     </div>
                     <div class="d-flex flex-column gap-12 abtest-sidebar-actions w-100">
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',
                                 variant: 'tertiary',
@@ -108,7 +108,7 @@
                                 }
                             }]
                         } %}
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.email.reschedule.send',
                                 variant: 'primary',
@@ -134,7 +134,7 @@
                         </div>
                     {% endif %}
                     <div class="mt-16">
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.core.ab_test.stats',
                                 variant: 'tertiary',
@@ -149,7 +149,7 @@
 
                 {% else %}
                     <div class="mt-16">
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.core.ab_test.stats',
                                 variant: 'tertiary',

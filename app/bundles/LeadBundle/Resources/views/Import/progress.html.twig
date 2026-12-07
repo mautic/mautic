@@ -59,7 +59,7 @@ Variables
                 } %}
                 <h2 class="mt-24 pb-12 text-start">{{ header|trans({'object': object}) }}</h2>
                 <div class="row-no-gutters align-items-center gap-12">
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: import.object == 'lead' ? 'mautic.lead.leads'
                                 : import.object == 'company' ? 'mautic.company.company'
@@ -95,7 +95,7 @@ Variables
                 <h4 class="mb-16 text-start fw-semibold">{{ 'mautic.lead.segments.contacts.imported_database'|trans }}</h4>
                 <div class="row-no-gutters justify-content-between align-items-center mb-12">
                     <span class="d-flex align-items-center gap-5"><i class="ri-add-box-fill ri-lg"></i>{{'mautic.lead.import.stats.created'|trans}}</span>
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: import.insertedCount,
                             color: 'warm-gray',
@@ -105,7 +105,7 @@ Variables
                 </div>
                 <div class="row-no-gutters justify-content-between align-items-center mb-12">
                     <span class="d-flex align-items-center gap-5"><i class="ri-refresh-fill ri-lg"></i>{{'mautic.lead.import.stats.merged'|trans}}</span>
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: import.updatedCount,
                             color: 'warm-gray',
@@ -115,7 +115,7 @@ Variables
                 </div>
                 <div class="row-no-gutters justify-content-between align-items-center mb-12">
                     <span class="d-flex align-items-center gap-5"><i class="ri-checkbox-fill ri-lg"></i>{{'mautic.lead.import.stats.ignored'|trans}}</span>
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: import.ignoredCount,
                             color: 'warm-gray',
@@ -166,7 +166,7 @@ Variables
             {% endif %}
             <div class="d-flex gap-1 justify-content-between p-0">
                 {% if not complete %}
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [
                                 {
                                     label: 'mautic.core.form.cancel',
@@ -197,7 +197,7 @@ Variables
                             'search': 'mautic.lead.lead.searchcommand.import_id'|trans ~ ':' ~ import.id
                         }) %}
                         <div class="d-flex align-items-start">
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: 'mautic.lead.import.import_again',
@@ -220,7 +220,7 @@ Variables
                                 ]
                             } %}
                         </div>
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [
                                 {
                                     label: 'mautic.lead.list.view'|trans({'%objects%': objectName}),

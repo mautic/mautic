@@ -5,11 +5,11 @@
         <!-- Add to segments -->
         {% set segments = getEntities('Mautic\\LeadBundle\\Entity\\LeadList', action.properties.addToLists) %}
         {% for segment in segments %}
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 'tags': [{
                     'label': segment.name,
                     'color': 'green',
-                    'icon': 'ri-pie-chart-line',
+                    'renderIcon': 'ri-pie-chart-line',
                     'attributes': {
                         'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': segment.id }),
                         'target': '_blank'
@@ -23,11 +23,11 @@
         <!-- Remove from segments -->
         {% set segments = getEntities('Mautic\\LeadBundle\\Entity\\LeadList', action.properties.removeFromLists) %}
         {% for segment in segments %}
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 'tags': [{
                     'label': segment.name,
                     'color': 'red',
-                    'icon': 'ri-pie-chart-line',
+                    'renderIcon': 'ri-pie-chart-line',
                     'attributes': {
                         'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': segment.id }),
                         'target': '_blank'

@@ -4,6 +4,18 @@
 
 - The minimum required PHP version has been increased from **8.2** to **8.4**.
 
+## Twig component paths
+
+Accordion, button and tag templates moved to `@MauticCore/Components/`. Includes of the old `@MauticCore/Helper/` paths still work. Update overrides of templates used by core views to the new paths:
+
+| Previous path | New path |
+|---|---|
+| `Helper/accordion.html.twig` | `Components/accordion.html.twig` |
+| `Helper/button.html.twig` | `Components/button.html.twig` |
+| `Helper/_tag.html.twig` | `Components/tag.html.twig` |
+
+Tags accept `renderIcon`, `iconOnly` and `className`; `icon`, `icon_only` and `attributes.class` remain supported.
+
 ## Removed code
 
 ### Social media integrations

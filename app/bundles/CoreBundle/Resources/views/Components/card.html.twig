@@ -49,7 +49,7 @@
 {% set common_tags_content %}
     {% if tags is defined %}
         <div class="mt-16">
-            {% include '@MauticCore/Helper/_tag.html.twig' with {'tags': tags} %}
+            {% include '@MauticCore/Components/tag.html.twig' with {'tags': tags} %}
         </div>
     {% endif %}
 {% endset %}
@@ -74,7 +74,7 @@
                     {{ common_tags_content }}
                     <div class="card__footer-wrapper">
                         {% if cta is defined %}
-                            {% include '@MauticCore/Helper/button.html.twig' with {'buttons': [cta|merge({'variant': 'link', 'icon': 'ri-arrow-right-line', 'attributes': {'class': 'type-body-02'}})]} %}
+                            {% include '@MauticCore/Components/button.html.twig' with {'buttons': [cta|merge({'variant': 'link', 'icon': 'ri-arrow-right-line', 'attributes': {'class': 'type-body-02'}})]} %}
                         {% endif %}
                     </div>
                 </div>

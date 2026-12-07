@@ -135,7 +135,7 @@
                     {{ item.getDescription()|purify }}
                 </td>
                 <td class="visible-md visible-lg">
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: 'mautic.user.role.list.viewusers_count'|trans({'%count%': i.user_count}),
                             color: 'gray',

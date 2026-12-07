@@ -121,7 +121,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="visible-md visible-lg">
-                                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                                    {% include '@MauticCore/Components/tag.html.twig' with {
                                         tags: [{
                                             label: 'mautic.lead.list.viewleads_count'|trans({'%count%': tagsCount[item.getId()]}),
                                             color: 'gray',

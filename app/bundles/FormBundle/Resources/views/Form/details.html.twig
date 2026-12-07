@@ -85,25 +85,25 @@
     {% if showNoIndex %}
         {% set tags = tags|merge([{
             label: 'mautic.core.tag.search_index.disabled'|trans,
-            icon: 'ri-eye-off-fill',
+            renderIcon: 'ri-eye-off-fill',
             color: 'blue',
-            icon_only: true
+            iconOnly: true
         }]) %}
     {% endif %}
 
     {% if showKiosk %}
         {% set tags = tags|merge([{
             label: 'mautic.form.tag.kioskmode.label'|trans,
-            icon: 'ri-spy-fill',
+            renderIcon: 'ri-spy-fill',
             color: 'blue',
-            icon_only: true
+            iconOnly: true
         }]) %}
     {% endif %}
 
     {% if showLanguage %}
         {% set tags = tags|merge([{
             label: activeForm.language()|language_name,
-            icon: 'ri-translate-2',
+            renderIcon: 'ri-translate-2',
             color: 'warm-gray',
             attributes: {
                 'data-bs-toggle': 'tooltip',
@@ -114,7 +114,7 @@
     {% endif %}
 
     {% if tags is not empty %}
-        {% include '@MauticCore/Helper/_tag.html.twig' with { tags: tags } %}
+        {% include '@MauticCore/Components/tag.html.twig' with { tags: tags } %}
     {% endif %}
 {% endblock %}
 
@@ -296,7 +296,7 @@
                 <h5 class="mt-24 fw-bold">{{ 'mautic.form.form.header.landingpages'|trans }}</h5>
                 <p class="mt-5 mb-24">{{ 'mautic.form.form.help.landingpages'|trans }}</p>
                 <h5 class="mt-24 mb-12 fw-bold">{{ 'mautic.form.form.header.external_cms'|trans }}</h5>
-                {% include '@MauticCore/Helper/button.html.twig' with {
+                {% include '@MauticCore/Components/button.html.twig' with {
                     buttons: [
                         {
                             label: 'mautic.form.form.header.embedded',
@@ -346,7 +346,7 @@
                                    onclick="this.setSelectionRange(0, this.value.length);"
                                    onfocus="this.setSelectionRange(0, this.value.length);"/>
                             <span class="input-group-btn">
-                                {% include '@MauticCore/Helper/button.html.twig' with {
+                                {% include '@MauticCore/Components/button.html.twig' with {
                                     buttons: [
                                         {
                                             label: 'mautic.core.open_link',
