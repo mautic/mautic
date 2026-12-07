@@ -507,5 +507,10 @@ final class ButtonHelper
         ];
 
         $removeFrom['attr']['class'] = trim(str_replace($search, '', $removeFrom['attr']['class']).' dropdown-item');
+
+        if (isset($button['confirm'])) {
+            $removeFrom['btnClass'] = $removeFrom['attr']['class'];
+            unset($removeFrom['attr']['class']);
+        }
     }
 }
