@@ -11,7 +11,7 @@ Update includes, macro imports and overrides of these templates to the new paths
 | Previous path | New path |
 |---|---|
 | `@MauticCore/Helper/accordion.html.twig` | `@MauticCore/Components/accordion.html.twig` |
-| `@MauticCore/Helper/accordion.html.twig::generate_id` | `@MauticCore/Components/accordion.html.twig::generateId` |
+| `@MauticCore/Helper/accordion.html.twig::generate_id` | `@MauticCore/Components/accordion.html.twig::generate_id` |
 | `@MauticCore/Helper/button.html.twig` | `@MauticCore/Components/button.html.twig` |
 | `@MauticCore/Helper/_tag.html.twig` | `@MauticCore/Components/tag.html.twig` |
 
