@@ -61,7 +61,7 @@ final class ButtonHelperTest extends TestCase
         $this->assertStringNotContainsString('btn-ghost', $anchor);
     }
 
-    public function testConfirmItemWithButtonClassRendersDropdownItemAsOnlyClassAttribute(): void
+    public function testConfirmItemWithButtonClassStripsButtonClassesInDropdown(): void
     {
         $html = $this->renderDropdownItem([
             'confirm' => [
@@ -75,6 +75,23 @@ final class ButtonHelperTest extends TestCase
         $anchor = $this->openingAnchorTag($html);
         $this->assertSame(1, substr_count($anchor, 'class="'));
         $this->assertStringContainsString('class="dropdown-item"', $anchor);
+    }
+
+    public function testDeleteTemplateItemKeepsDropdownItemClass(): void
+    {
+        $html = $this->renderDropdownItem([
+            'confirm' => [
+                'btnText'       => 'Delete',
+                'template'      => 'delete',
+                'confirmText'   => 'Are you sure?',
+                'confirmAction' => '/delete/1',
+            ],
+        ]);
+
+        $anchor = $this->openingAnchorTag($html);
+        $this->assertSame(1, substr_count($anchor, 'class="'));
+        $this->assertStringContainsString('dropdown-item', $anchor);
+        $this->assertStringContainsString('danger', $anchor);
     }
 
     public function testPlainDropdownItemKeepsDropdownItemClass(): void
