@@ -15,6 +15,7 @@
     color: var(--text-primary);
     font-family: inherit;
     font-size: 13px;
+    line-height: 1;
     text-decoration: none;
     cursor: pointer;
     transition: background-color 200ms;
@@ -24,7 +25,7 @@
     }
 
     &:hover {
-        background-color: color-mix(in srgb, var(--layer-01) 60%, var(--background));
+        background-color: var(--layer-hover);
         color: var(--text-primary);
         text-decoration: none;
     }
@@ -42,11 +43,10 @@
 .announcement-pill__tag {
     padding: var(--spacing-01) var(--spacing-03);
     border-radius: 999px;
-    background-color: var(--layer-01);
+    background-color: var(--layer-accent);
     color: var(--text-primary);
     font-size: 12px;
-    font-weight: 500;
-    line-height: 16px;
+    font-weight: 600;
 
     .announcement-pill--solid & {
         background-color: var(--text-primary);
@@ -61,7 +61,7 @@
 .announcement-pill__arrow {
     flex-shrink: 0;
     margin-inline-start: -2px;
-    color: var(--text-helper);
+    color: var(--text-secondary);
     transition: color 200ms;
 
     .announcement-pill:hover & {
