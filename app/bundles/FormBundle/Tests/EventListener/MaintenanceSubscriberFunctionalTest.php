@@ -87,10 +87,9 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 
     public function testSubmissionStatisticsAreKept(): void
     {
-        $form      = $this->createFormViaApi($this->getPayLoad());
-        $submitted = new \DateTime('-31 days');
+        $form = $this->createFormViaApi($this->getPayLoad());
         $this->createSubmission($form, 'Old', '-31 days');
-        self::getContainer()->get(SubmissionTotalRepository::class)->increment($form['id'], $submitted);
+        self::getContainer()->get(SubmissionTotalRepository::class)->increment($form['id'], new \DateTime('-31 days'));
         $totalsBefore = $this->getSubmissionTotals();
         $this->assertNotSame([], $totalsBefore);
 
@@ -110,9 +109,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->createSubmission($form, 'Old', '-31 days');
         $this->createSubmission($form, 'New', '-29 days');
 
-        $commandTester = $this->runCleanup($options);
-
-        $this->assertSame(1, $this->getStat($commandTester->getDisplay()));
+        $this->assertSame(1, $this->getStat($this->runCleanup($options)->getDisplay()));
         $this->assertSame(['New'], $this->getResultsNames($form));
     }
 
@@ -177,9 +174,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->createSubmission($form, 'Old 2', '-60 days');
         $this->createSubmission($form, 'New', '-1 day');
 
-        $commandTester = $this->runCleanup(['--dry-run' => true]);
-
-        $this->assertSame(2, $this->getStat($commandTester->getDisplay()));
+        $this->assertSame(2, $this->getStat($this->runCleanup(['--dry-run' => true])->getDisplay()));
         $this->assertSame(['Old 1', 'Old 2', 'New'], $this->getResultsNames($form));
         $this->assertSame(3, $this->getSubmissionCount($form));
         $this->assertFileExists($file);
@@ -460,25 +455,19 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testAllBatchesAreDeleted(): void
     {
         $form       = $this->createFormViaApi($this->getPayLoad());
-        $table      = MAUTIC_TABLE_PREFIX.'form_submissions';
-        $submitted  = (new \DateTime('-31 days', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
         $batchLimit = 1000;
-        $rows       = array_fill(0, $batchLimit + 5, sprintf("(%d, '%s', 'https://example.com/form')", $form['id'], $submitted));
-        $this->connection->executeStatement("INSERT INTO {$table} (form_id, date_submitted, referer) VALUES ".implode(', ', $rows));
+        $this->connection->executeStatement('INSERT INTO '.MAUTIC_TABLE_PREFIX.'form_submissions (form_id, date_submitted, referer) VALUES '.implode(', ', array_fill(0, $batchLimit + 5, sprintf("(%d, '%s', 'https://example.com/form')", $form['id'], (new \DateTime('-31 days', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))));
         $this->connection->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'forms SET submission_count = ? WHERE id = ?', [$batchLimit + 5, $form['id']]);
         $keptSubmissionId = $this->createSubmission($form, 'New', '-1 day');
 
-        $commandTester = $this->runCleanup();
-
-        $this->assertSame($batchLimit + 5, $this->getStat($commandTester->getDisplay()));
+        $this->assertSame($batchLimit + 5, $this->getStat($this->runCleanup()->getDisplay()));
         $this->assertSame([$keptSubmissionId], $this->getSubmissionIds());
         $this->assertSame(1, $this->getSubmissionCount($form));
     }
 
     public function testTheDeletedSubmissionsAreWrittenToTheAuditLog(): void
     {
-        $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'Old', '-31 days');
+        $this->createSubmission($this->createFormViaApi($this->getPayLoad()), 'Old', '-31 days');
 
         $this->runCleanup();
 
@@ -558,8 +547,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function createUploadedFile(array $form, string $fileName, string $fieldAlias = 'document'): string
     {
-        $fieldIds = array_column($form['fields'], 'id', 'alias');
-        $field    = $this->em->find(Field::class, $fieldIds[$fieldAlias]);
+        $field = $this->em->find(Field::class, array_column($form['fields'], 'id', 'alias')[$fieldAlias]);
         $this->assertInstanceOf(Field::class, $field);
 
         $filePath = self::getContainer()->get(FormUploader::class)->getCompleteFilePath($field, $fileName);
