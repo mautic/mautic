@@ -379,6 +379,27 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertCount(0, $unlocked->filter('input.btn-check[tabindex="-1"]'));
     }
 
+    public function testSegmentedControlRendersDisabledOnceWhenAttributeAndChoiceAreDisabled(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render([
+            'form' => $formFactory->createNamed('mode', SegmentedControlType::class, 'a', [
+                'choice_translation_domain' => false,
+                'choices'                   => ['A' => 'a', 'B' => 'b'],
+                'attr'                      => ['disabled' => 'disabled'],
+            ])->createView(),
+        ]);
+
+        preg_match_all('/<input[^>]*>/', $html, $inputs);
+        $this->assertCount(2, $inputs[0]);
+        foreach ($inputs[0] as $input) {
+            $this->assertSame(1, substr_count($input, ' disabled'));
+        }
+    }
+
     public function testSegmentedControlComponentRendersSizeEqualWidthDurationAndIcons(): void
     {
         $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
