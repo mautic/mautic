@@ -122,9 +122,9 @@ final class CheckboxComponentTest extends TestCase
                 'id'         => 'attr_item',
                 'value'      => '1',
                 'label'      => 'Attr',
-                'className'  => 'list-checkbox',
+                'className'  => 'list-checkbox extra-class',
                 'attributes' => [
-                    'class'       => 'extra-class',
+                    'class'       => 'attr-only-class',
                     'data-toggle' => 'selectrow',
                     'data-note'   => '"><script>alert(1)</script>',
                     'required'    => true,
@@ -135,6 +135,7 @@ final class CheckboxComponentTest extends TestCase
         ]);
 
         $this->assertStringContainsString('class="form-check-input&#x20;list-checkbox&#x20;extra-class"', $output);
+        $this->assertStringNotContainsString('attr-only-class', $output);
         $this->assertStringContainsString('data-toggle="selectrow"', $output);
         $this->assertStringContainsString('data-note="&quot;&gt;&lt;script&gt;', $output);
         $this->assertStringContainsString(' required', $output);
