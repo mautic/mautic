@@ -40,6 +40,34 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 
     private const STAT_LABEL_KEY = 'mautic.maintenance.form_submissions';
 
+    private const SUBMITTED_BEFORE_RETENTION = '-31 days';
+
+    private const SUBMITTED_WITHIN_RETENTION = '-29 days';
+
+    private const SUBMITTED_YESTERDAY = '-1 day';
+
+    private const FILE_FIELD_ALIAS = 'document';
+
+    private const SECOND_FILE_FIELD_ALIAS = 'contract';
+
+    private const FILE_NAME = 'report.pdf';
+
+    private const LOCKED_FILE_NAME = 'locked.pdf';
+
+    private const OLD_FILE_NAME = 'old.pdf';
+
+    private const NEWER_FILE_CONTENT = 'Newer personal data';
+
+    private const OLD_SUBMISSION_NAME = 'Old';
+
+    private const NEW_SUBMISSION_NAME = 'New';
+
+    private const LOCKED_SUBMISSION_NAME = 'Locked';
+
+    private const NEW_FILE_NAME = 'new.pdf';
+
+    private const PARTLY_DELETED_SUBMISSION_NAME = 'Partly deleted';
+
     protected $useCleanupRollback = false;
 
     /**
@@ -67,17 +95,17 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $formB   = $this->createFormViaApi($this->getPayLoad());
         $contact = $this->createContact('contact@example.com');
 
-        $this->createSubmission($formA, 'Old with contact', '-31 days', $contact);
+        $this->createSubmission($formA, 'Old with contact', self::SUBMITTED_BEFORE_RETENTION, $contact);
         $this->createSubmission($formA, 'Old without contact', '-400 days');
-        $keptSubmissionId = $this->createSubmission($formA, 'New', '-29 days', $contact);
-        $this->createSubmission($formB, 'Old B', '-31 days');
+        $keptSubmissionId = $this->createSubmission($formA, self::NEW_SUBMISSION_NAME, self::SUBMITTED_WITHIN_RETENTION, $contact);
+        $this->createSubmission($formB, 'Old B', self::SUBMITTED_BEFORE_RETENTION);
         $this->assertSame(3, $this->getSubmissionCount($formA));
 
         $commandTester = $this->runCleanup();
 
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertSame(3, $this->getStat($commandTester->getDisplay()));
-        $this->assertSame(['New'], $this->getResultsNames($formA));
+        $this->assertSame([self::NEW_SUBMISSION_NAME], $this->getResultsNames($formA));
         $this->assertSame([], $this->getResultsNames($formB));
         $this->assertSame([$keptSubmissionId], $this->getSubmissionIds());
         $this->assertSame(1, $this->getSubmissionCount($formA), 'The deleted submissions must no longer count toward the submission limit.');
@@ -88,8 +116,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testSubmissionStatisticsAreKept(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'Old', '-31 days');
-        self::getContainer()->get(SubmissionTotalRepository::class)->increment($form['id'], new \DateTime('-31 days'));
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION);
+        self::getContainer()->get(SubmissionTotalRepository::class)->increment($form['id'], new \DateTime(self::SUBMITTED_BEFORE_RETENTION));
         $totalsBefore = $this->getSubmissionTotals();
         $this->assertNotSame([], $totalsBefore);
 
@@ -106,11 +134,11 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testTheOptionsOfTheCommandDoNotChangeTheRetentionPeriod(array $options): void
     {
         $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'Old', '-31 days');
-        $this->createSubmission($form, 'New', '-29 days');
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION);
+        $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_WITHIN_RETENTION);
 
         $this->assertSame(1, $this->getStat($this->runCleanup($options)->getDisplay()));
-        $this->assertSame(['New'], $this->getResultsNames($form));
+        $this->assertSame([self::NEW_SUBMISSION_NAME], $this->getResultsNames($form));
     }
 
     /**
@@ -126,34 +154,34 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testSubmissionsAreKeptWithoutARetentionPeriod(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'Old', '-4000 days');
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, '-4000 days');
 
         $commandTester = $this->runCleanup(['--days-old' => 1]);
 
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertNull($this->getStat($commandTester->getDisplay()), 'Without a retention period the cleanup must not report form submissions.');
-        $this->assertSame(['Old'], $this->getResultsNames($form));
+        $this->assertSame([self::OLD_SUBMISSION_NAME], $this->getResultsNames($form));
         $this->assertSame(1, $this->getSubmissionCount($form));
     }
 
     public function testNothingIsDeletedWhenNoSubmissionIsOlderThanTheRetentionPeriod(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'New', '-29 days');
+        $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_WITHIN_RETENTION);
 
         $commandTester = $this->runCleanup();
 
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertSame(0, $this->getStat($commandTester->getDisplay()));
-        $this->assertSame(['New'], $this->getResultsNames($form));
+        $this->assertSame([self::NEW_SUBMISSION_NAME], $this->getResultsNames($form));
         $this->assertSame(1, $this->getSubmissionCount($form));
     }
 
     public function testOldSubmissionsAreDeletedWhenTheFormResultsTableIsMissing(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad());
-        $this->createSubmission($form, 'Old', '-31 days');
-        $keptSubmissionId = $this->createSubmission($form, 'New', '-1 day');
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION);
+        $keptSubmissionId = $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_YESTERDAY);
         $this->connection->executeStatement(
             'DROP TABLE '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias'])
         );
@@ -169,13 +197,13 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testDryRunCountsTheSubmissionsAndDeletesNothing(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $file = $this->createUploadedFile($form, 'old.pdf');
-        $this->createSubmission($form, 'Old 1', '-31 days', null, ['document' => 'old.pdf']);
+        $file = $this->createUploadedFile($form, self::OLD_FILE_NAME);
+        $this->createSubmission($form, 'Old 1', self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::OLD_FILE_NAME]);
         $this->createSubmission($form, 'Old 2', '-60 days');
-        $this->createSubmission($form, 'New', '-1 day');
+        $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_YESTERDAY);
 
         $this->assertSame(2, $this->getStat($this->runCleanup(['--dry-run' => true])->getDisplay()));
-        $this->assertSame(['Old 1', 'Old 2', 'New'], $this->getResultsNames($form));
+        $this->assertSame(['Old 1', 'Old 2', self::NEW_SUBMISSION_NAME], $this->getResultsNames($form));
         $this->assertSame(3, $this->getSubmissionCount($form));
         $this->assertFileExists($file);
     }
@@ -183,63 +211,45 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testUploadedFilesOfDeletedSubmissionsAreDeleted(): void
     {
         $form     = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $oldFile  = $this->createUploadedFile($form, 'old.pdf');
-        $keptFile = $this->createUploadedFile($form, 'new.pdf');
-        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'old.pdf']);
-        $this->createSubmission($form, 'New', '-1 day', null, ['document' => 'new.pdf']);
+        $oldFile  = $this->createUploadedFile($form, self::OLD_FILE_NAME);
+        $keptFile = $this->createUploadedFile($form, self::NEW_FILE_NAME);
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::OLD_FILE_NAME]);
+        $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_YESTERDAY, null, [self::FILE_FIELD_ALIAS => self::NEW_FILE_NAME]);
 
         $this->runCleanup();
 
         $this->assertFileDoesNotExist($oldFile);
         $this->assertFileExists($keptFile);
-        $this->assertSame(['New'], $this->getResultsNames($form));
+        $this->assertSame([self::NEW_SUBMISSION_NAME], $this->getResultsNames($form));
     }
 
     public function testSubmissionIsKeptWhenItsUploadedFileCannotBeDeleted(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $file = $this->createUploadedFile($form, 'locked.pdf');
-        $this->createSubmission($form, 'Locked', '-31 days', null, ['document' => 'locked.pdf']);
-        $this->createSubmission($form, 'Old without file', '-31 days');
+        $file = $this->createUploadedFile($form, self::LOCKED_FILE_NAME);
+        $this->createSubmission($form, self::LOCKED_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::LOCKED_FILE_NAME]);
+        $this->createSubmission($form, 'Old without file', self::SUBMITTED_BEFORE_RETENTION);
 
         // A file uploader that cannot delete the file, for example because of missing permissions.
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover(
-                $submissionRepository,
-                self::getContainer()->get(FormUploader::class),
-                $this->createStub(FileUploader::class),
-                new NullLogger(),
-                self::getContainer()->get(LockFactory::class),
-                new Filesystem()
-            ),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
-
-        $this->em->clear();
-        $event = new MaintenanceEvent(365, false, false);
-        $subscriber->onDataCleanup($event);
+        $event = $this->runSubscriber($this->createSubscriber($this->createStub(FileUploader::class)));
 
         $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
         $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
-        $claimedFileName = (string) $this->getStoredFileName($form, 'document');
+        $claimedFileName = (string) $this->getStoredFileName($form, self::FILE_FIELD_ALIAS);
         $this->assertFileExists(dirname($file).'/'.$claimedFileName);
         $this->assertNotSame($claimedFileName, InputHelper::filename($claimedFileName), 'No upload must be able to get the new name of the file.');
-        $this->assertSame(['Locked'], $this->getResultsNames($form));
+        $this->assertSame([self::LOCKED_SUBMISSION_NAME], $this->getResultsNames($form));
         $this->assertSame(1, $this->getSubmissionCount($form));
     }
 
     public function testDeletedFileIsForgottenWhenAnotherFileOfTheSubmissionCannotBeDeleted(): void
     {
         $fields   = $this->getFieldsWithFileField();
-        $fields[] = ['label' => 'Contract', 'type' => 'file', 'alias' => 'contract', 'properties' => ['allowed_file_size' => 1, 'allowed_file_extensions' => ['pdf']]];
+        $fields[] = ['label' => 'Contract', 'type' => 'file', 'alias' => self::SECOND_FILE_FIELD_ALIAS, 'properties' => ['allowed_file_size' => 1, 'allowed_file_extensions' => ['pdf']]];
         $form     = $this->createFormViaApi($this->getPayLoad(['fields' => $fields]));
-        $deleted  = $this->createUploadedFile($form, 'report.pdf');
-        $locked   = $this->createUploadedFile($form, 'locked.pdf', 'contract');
-        $this->createSubmission($form, 'Partly deleted', '-31 days', null, ['document' => 'report.pdf', 'contract' => 'locked.pdf']);
+        $deleted  = $this->createUploadedFile($form, self::FILE_NAME);
+        $locked   = $this->createUploadedFile($form, self::LOCKED_FILE_NAME, self::SECOND_FILE_FIELD_ALIAS);
+        $this->createSubmission($form, self::PARTLY_DELETED_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::FILE_NAME, self::SECOND_FILE_FIELD_ALIAS => self::LOCKED_FILE_NAME]);
 
         // A file uploader that can delete one of the two files only.
         $fileUploader = $this->createStub(FileUploader::class);
@@ -248,99 +258,70 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
                 unlink($path);
             }
         });
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
+        $subscriber = $this->createSubscriber($fileUploader);
 
-        $this->em->clear();
-        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
+        $this->runSubscriber($subscriber);
 
         $this->assertFileDoesNotExist($deleted);
-        $this->assertNull($this->getStoredFileName($form, 'document'));
-        $this->assertFileExists(dirname($locked).'/'.$this->getStoredFileName($form, 'contract'));
-        $this->assertSame(['Partly deleted'], $this->getResultsNames($form));
+        $this->assertNull($this->getStoredFileName($form, self::FILE_FIELD_ALIAS));
+        $this->assertFileExists(dirname($locked).'/'.$this->getStoredFileName($form, self::SECOND_FILE_FIELD_ALIAS));
+        $this->assertSame([self::PARTLY_DELETED_SUBMISSION_NAME], $this->getResultsNames($form));
 
         // A newer submission gets the name of the deleted file. The next run must not delete this file.
-        (new Filesystem())->dumpFile($deleted, 'Newer personal data');
-        $this->em->clear();
-        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
+        (new Filesystem())->dumpFile($deleted, self::NEWER_FILE_CONTENT);
+        $this->runSubscriber($subscriber);
 
         $this->assertFileExists($deleted);
-        $this->assertSame(['Partly deleted'], $this->getResultsNames($form));
+        $this->assertSame([self::PARTLY_DELETED_SUBMISSION_NAME], $this->getResultsNames($form));
     }
 
     public function testFileUploadedUnderTheSameNameDuringTheCleanupIsKept(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $file = $this->createUploadedFile($form, 'report.pdf');
-        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+        $file = $this->createUploadedFile($form, self::FILE_NAME);
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::FILE_NAME]);
 
         // A newer submission uploads a file with the same name right after the cleanup deleted the old file.
         $fileUploader = $this->createStub(FileUploader::class);
         $fileUploader->method('delete')->willReturnCallback(static function (string $path) use ($file): void {
             unlink($path);
-            (new Filesystem())->dumpFile($file, 'Newer personal data');
+            (new Filesystem())->dumpFile($file, self::NEWER_FILE_CONTENT);
         });
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
-
-        $this->em->clear();
-        $event = new MaintenanceEvent(365, false, false);
-        $subscriber->onDataCleanup($event);
+        $event = $this->runSubscriber($this->createSubscriber($fileUploader));
 
         $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
         $this->assertSame([], $this->getResultsNames($form));
-        $this->assertStringEqualsFile($file, 'Newer personal data');
-        $this->assertSame(['report.pdf'], array_values(array_diff(scandir(dirname($file)), ['.', '..'])));
+        $this->assertStringEqualsFile($file, self::NEWER_FILE_CONTENT);
+        $this->assertSame([self::FILE_NAME], array_values(array_diff(scandir(dirname($file)), ['.', '..'])));
     }
 
     public function testClaimedFileIsDeletedLaterEvenIfItsNewNameWasNotStored(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $file = $this->createUploadedFile($form, 'report.pdf');
-        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+        $file = $this->createUploadedFile($form, self::FILE_NAME);
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::FILE_NAME]);
 
         // The first run cannot delete the file.
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $this->createStub(FileUploader::class), new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
-        $this->em->clear();
-        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
-        $claimedFile = dirname($file).'/'.$this->getStoredFileName($form, 'document');
+        $this->runSubscriber($this->createSubscriber($this->createStub(FileUploader::class)));
+        $claimedFile = dirname($file).'/'.$this->getStoredFileName($form, self::FILE_FIELD_ALIAS);
         $this->assertFileExists($claimedFile);
 
         // The new name was not stored, and a newer submission uploaded a file with the old name in the meantime.
-        $this->connection->executeStatement("UPDATE {$submissionRepository->getResultsTableName($form['id'], $form['alias'])} SET document = 'report.pdf'");
-        (new Filesystem())->dumpFile($file, 'Newer personal data');
+        $this->connection->executeStatement('UPDATE '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']).' SET '.self::FILE_FIELD_ALIAS." = '".self::FILE_NAME."'");
+        (new Filesystem())->dumpFile($file, self::NEWER_FILE_CONTENT);
 
         $this->runCleanup();
 
         $this->assertFileDoesNotExist($claimedFile);
-        $this->assertStringEqualsFile($file, 'Newer personal data');
+        $this->assertStringEqualsFile($file, self::NEWER_FILE_CONTENT);
         $this->assertSame([], $this->getResultsNames($form));
     }
 
     public function testSubmissionKeepsItsFileNameWhenTheFileCannotBeRenamed(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $file = $this->createUploadedFile($form, 'locked.pdf');
-        $this->createSubmission($form, 'Locked', '-31 days', null, ['document' => 'locked.pdf']);
+        $file = $this->createUploadedFile($form, self::LOCKED_FILE_NAME);
+        $this->createSubmission($form, self::LOCKED_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::LOCKED_FILE_NAME]);
 
         $filesystem = $this->createStub(Filesystem::class);
         $filesystem->method('rename')->willThrowException(new IOException('The file cannot be renamed.'));
@@ -349,68 +330,40 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $logger->expects($this->once())->method('error')->willReturnCallback(static function (string $message, array $context) use (&$loggedFileNames): void {
             $loggedFileNames[] = $context['fileName'];
         });
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover(
-                $submissionRepository,
-                self::getContainer()->get(FormUploader::class),
-                self::getContainer()->get(FileUploader::class),
-                $logger,
-                self::getContainer()->get(LockFactory::class),
-                $filesystem
-            ),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
-
-        $this->em->clear();
-        $event = new MaintenanceEvent(365, false, false);
-        $subscriber->onDataCleanup($event);
+        $event = $this->runSubscriber($this->createSubscriber(self::getContainer()->get(FileUploader::class), $logger, $filesystem));
 
         $this->assertSame([$this->getStatLabel() => 0], $event->getStats());
-        $this->assertSame(['locked.pdf'], $loggedFileNames);
+        $this->assertSame([self::LOCKED_FILE_NAME], $loggedFileNames);
         $this->assertFileExists($file);
-        $this->assertSame('locked.pdf', $this->getStoredFileName($form, 'document'));
-        $this->assertSame(['Locked'], $this->getResultsNames($form));
+        $this->assertSame(self::LOCKED_FILE_NAME, $this->getStoredFileName($form, self::FILE_FIELD_ALIAS));
+        $this->assertSame([self::LOCKED_SUBMISSION_NAME], $this->getResultsNames($form));
     }
 
     public function testSubmissionStoresTheNewFileNameBeforeTheFileIsDeleted(): void
     {
         $form = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $this->createUploadedFile($form, 'report.pdf');
-        $this->createSubmission($form, 'Old', '-31 days', null, ['document' => 'report.pdf']);
+        $this->createUploadedFile($form, self::FILE_NAME);
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => self::FILE_NAME]);
 
         // If the run stops right after the file is deleted, the submission must not know the name "report.pdf" anymore.
         $storedFileNames = [];
         $fileUploader    = $this->createStub(FileUploader::class);
         $fileUploader->method('delete')->willReturnCallback(function (string $path) use ($form, &$storedFileNames): void {
-            $storedFileNames[basename($path)] = $this->getStoredFileName($form, 'document');
+            $storedFileNames[basename($path)] = $this->getStoredFileName($form, self::FILE_FIELD_ALIAS);
             unlink($path);
         });
-        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
-        $subscriber           = new MaintenanceSubscriber(
-            self::getContainer()->get(CoreParametersHelper::class),
-            self::getContainer()->get(FormRepository::class),
-            $submissionRepository,
-            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, new NullLogger(), self::getContainer()->get(LockFactory::class), new Filesystem()),
-            self::getContainer()->get(TranslatorInterface::class)
-        );
-
-        $this->em->clear();
-        $subscriber->onDataCleanup(new MaintenanceEvent(365, false, false));
+        $this->runSubscriber($this->createSubscriber($fileUploader));
 
         $this->assertCount(1, $storedFileNames);
         $this->assertSame(array_keys($storedFileNames), array_values($storedFileNames), 'The submission must store the new name of the file before the file is deleted.');
-        $this->assertNotSame('report.pdf', array_key_first($storedFileNames));
+        $this->assertNotSame(self::FILE_NAME, array_key_first($storedFileNames));
         $this->assertSame([], $this->getResultsNames($form));
     }
 
     public function testNameOfAMissingFileIsForgottenBeforeTheSubmissionIsDeleted(): void
     {
         $formData     = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
-        $submissionId = $this->createSubmission($formData, 'Old', '-31 days', null, ['document' => 'missing.pdf']);
+        $submissionId = $this->createSubmission($formData, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => 'missing.pdf']);
         $this->em->clear();
         $form = $this->em->find(Form::class, $formData['id']);
         $this->assertInstanceOf(Form::class, $form);
@@ -424,8 +377,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
             static fn (): int => 0
         );
 
-        $this->assertNull($this->getStoredFileName($formData, 'document'), 'A newer upload can get the name of the missing file, so the submission must not know it anymore.');
-        $this->assertSame(['Old'], $this->getResultsNames($formData));
+        $this->assertNull($this->getStoredFileName($formData, self::FILE_FIELD_ALIAS), 'A newer upload can get the name of the missing file, so the submission must not know it anymore.');
+        $this->assertSame([self::OLD_SUBMISSION_NAME], $this->getResultsNames($formData));
     }
 
     public function testFilesOfAFormAreDeletedByOneProcessAtATime(): void
@@ -456,9 +409,9 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     {
         $form       = $this->createFormViaApi($this->getPayLoad());
         $batchLimit = 1000;
-        $this->connection->executeStatement('INSERT INTO '.MAUTIC_TABLE_PREFIX.'form_submissions (form_id, date_submitted, referer) VALUES '.implode(', ', array_fill(0, $batchLimit + 5, sprintf("(%d, '%s', 'https://example.com/form')", $form['id'], (new \DateTime('-31 days', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))));
+        $this->connection->executeStatement('INSERT INTO '.MAUTIC_TABLE_PREFIX.'form_submissions (form_id, date_submitted, referer) VALUES '.implode(', ', array_fill(0, $batchLimit + 5, sprintf("(%d, '%s', 'https://example.com/form')", $form['id'], (new \DateTime(self::SUBMITTED_BEFORE_RETENTION, new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))));
         $this->connection->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'forms SET submission_count = ? WHERE id = ?', [$batchLimit + 5, $form['id']]);
-        $keptSubmissionId = $this->createSubmission($form, 'New', '-1 day');
+        $keptSubmissionId = $this->createSubmission($form, self::NEW_SUBMISSION_NAME, self::SUBMITTED_YESTERDAY);
 
         $this->assertSame($batchLimit + 5, $this->getStat($this->runCleanup()->getDisplay()));
         $this->assertSame([$keptSubmissionId], $this->getSubmissionIds());
@@ -467,7 +420,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 
     public function testTheDeletedSubmissionsAreWrittenToTheAuditLog(): void
     {
-        $this->createSubmission($this->createFormViaApi($this->getPayLoad()), 'Old', '-31 days');
+        $this->createSubmission($this->createFormViaApi($this->getPayLoad()), self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION);
 
         $this->runCleanup();
 
@@ -476,6 +429,28 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertIsString($details);
         $this->assertSame(1, Serializer::decode($details)['stats'][$this->getStatLabel()] ?? null);
+    }
+
+    private function createSubscriber(FileUploader $fileUploader, LoggerInterface $logger = new NullLogger(), Filesystem $filesystem = new Filesystem()): MaintenanceSubscriber
+    {
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+
+        return new MaintenanceSubscriber(
+            self::getContainer()->get(CoreParametersHelper::class),
+            self::getContainer()->get(FormRepository::class),
+            $submissionRepository,
+            new SubmissionFileRemover($submissionRepository, self::getContainer()->get(FormUploader::class), $fileUploader, $logger, self::getContainer()->get(LockFactory::class), $filesystem),
+            self::getContainer()->get(TranslatorInterface::class)
+        );
+    }
+
+    private function runSubscriber(MaintenanceSubscriber $subscriber): MaintenanceEvent
+    {
+        $this->em->clear();
+        $event = new MaintenanceEvent(365, false, false);
+        $subscriber->onDataCleanup($event);
+
+        return $event;
     }
 
     /**
@@ -537,7 +512,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     {
         return [
             ['label' => 'Name', 'type' => 'text', 'alias' => 'name'],
-            ['label' => 'Document', 'type' => 'file', 'alias' => 'document', 'properties' => ['allowed_file_size' => 1, 'allowed_file_extensions' => ['pdf']]],
+            ['label' => 'Document', 'type' => 'file', 'alias' => self::FILE_FIELD_ALIAS, 'properties' => ['allowed_file_size' => 1, 'allowed_file_extensions' => ['pdf']]],
             ['label' => 'Submit', 'type' => 'button'],
         ];
     }
@@ -545,7 +520,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, mixed> $form
      */
-    private function createUploadedFile(array $form, string $fileName, string $fieldAlias = 'document'): string
+    private function createUploadedFile(array $form, string $fileName, string $fieldAlias = self::FILE_FIELD_ALIAS): string
     {
         $field = $this->em->find(Field::class, array_column($form['fields'], 'id', 'alias')[$fieldAlias]);
         $this->assertInstanceOf(Field::class, $field);
