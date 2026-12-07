@@ -1,3 +1,7 @@
+[data-update-pill].hide {
+    display: none !important;
+}
+
 .announcement-pill {
     --announcement-pill-ease: cubic-bezier(0.23, 1, 0.32, 1);
     position: relative;
