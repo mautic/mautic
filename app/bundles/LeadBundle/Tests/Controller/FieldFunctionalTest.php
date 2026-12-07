@@ -47,7 +47,7 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
     {
         $crawler = $this->client->request(Request::METHOD_GET, 's/contacts/fields/new');
 
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $this->assertCount(2, $crawler->filter('#leadfield_object input[name="leadfield[object]"]'));
 
         $form = $crawler->selectButton('Save')->form();
@@ -58,7 +58,7 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
 
         $this->client->submit($form);
 
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $field = $this->em->getRepository(LeadField::class)->findOneBy(['label' => 'Company custom field']);
         $this->assertInstanceOf(LeadField::class, $field);
         $this->assertSame('company', $field->getObject());
