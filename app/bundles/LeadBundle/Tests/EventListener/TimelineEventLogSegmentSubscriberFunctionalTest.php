@@ -58,14 +58,48 @@ final class TimelineEventLogSegmentSubscriberFunctionalTest extends MauticMysqlT
     }
 
     /**
+     * The segment rebuild sends rows with an "id" key, not contact entities. A deleted contact in such a batch is skipped, and the other contacts get their timeline row.
+     */
+    public function testBatchChangeWithContactRowsSkipsADeletedContact(): void
+    {
+        $segment        = new LeadList();
+        $liveContact    = new Lead();
+        $deletedContact = new Lead();
+        $segment->setName('Timeline rows segment');
+        $segment->setPublicName('Timeline rows segment');
+        $segment->setAlias('timeline-rows-segment');
+        $this->em->persist($segment);
+        $this->em->persist($liveContact);
+        $this->em->persist($deletedContact);
+        $this->em->flush();
+        $this->connection->delete($this->em->getClassMetadata(Lead::class)->getTableName(), ['id' => $deletedContact->getId()]);
+        $rows = [['id' => (string) $liveContact->getId()], ['id' => (string) $deletedContact->getId()]];
+
+        self::getContainer()->get(TimelineEventLogSegmentSubscriber::class)->onBatchChange(new ListChangeEvent($rows, $segment, false));
+
+        $this->assertTrue($this->em->isOpen());
+        $this->assertSame([$liveContact->getId()], $this->fetchLogContactIds((int) $segment->getId(), 'removed'));
+    }
+
+    /**
      * Returns the IDs of the contacts with an "added to segment" timeline row for the segment, in ascending order.
      *
      * @return list<int>
      */
     private function fetchAddedLogContactIds(int $segmentId): array
     {
+        return $this->fetchLogContactIds($segmentId, 'added');
+    }
+
+    /**
+     * Returns the IDs of the contacts with a timeline row of the given segment action for the segment, in ascending order.
+     *
+     * @return list<int>
+     */
+    private function fetchLogContactIds(int $segmentId, string $action): array
+    {
         $table = $this->em->getClassMetadata(LeadEventLog::class)->getTableName();
 
-        return array_map(intval(...), $this->connection->fetchFirstColumn("SELECT lead_id FROM {$table} WHERE bundle = 'lead' AND object = 'segment' AND action = 'added' AND object_id = ? ORDER BY lead_id", [$segmentId]));
+        return array_map(intval(...), $this->connection->fetchFirstColumn("SELECT lead_id FROM {$table} WHERE bundle = 'lead' AND object = 'segment' AND action = ? AND object_id = ? ORDER BY lead_id", [$action, $segmentId]));
     }
 }
