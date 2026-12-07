@@ -697,7 +697,17 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `.embed-responsive-item` | Remove from the child; the ratio is now defined on the wrapper |
     | `.media-left`, `.media-middle`, `.media-bottom` | Flex utilities such as `.d-flex`, `.align-items-center` and `.flex-shrink-0` |
 
-    `.carousel-control .icon-prev`/`.icon-next` (use `.carousel-control-prev`/`.carousel-control-next`) only lost their standalone rules. Dropdown compatibility styles were removed too. `.dropdown-menu-left`, `.dropdown-menu-right`, `.dropdown-backdrop` and `.pull-right > .dropdown-menu` are gone; use `.dropdown-menu-start` or `.dropdown-menu-end` instead. The `.caret` class is gone: dropdown toggles no longer show a caret (`$enable-caret: false`), and collapsible headers use the `ri-arrow-down-s-line` icon. Dropdown menus open with `.show` on the menu and the toggle, not with `.open` on the parent. Dividers use `.dropdown-divider` instead of `.divider`. Sidebar `.open` items are unchanged.
+    `.carousel-control .icon-prev`/`.icon-next` (use `.carousel-control-prev`/`.carousel-control-next`) only lost their standalone rules. Dropdown compatibility styles were removed too:
+
+    | Removed class | Bootstrap 5 replacement |
+    |---|---|
+    | `.dropdown-menu-left` | `.dropdown-menu-start` |
+    | `.dropdown-menu-right`, `.pull-right > .dropdown-menu` | `.dropdown-menu-end` |
+    | `.dropdown-backdrop` | Removed with no replacement |
+    | `.caret` | Removed with no replacement. Dropdown toggles no longer show a caret (`$enable-caret: false`) |
+    | `.divider` | `.dropdown-divider` |
+
+    `.dropdown-header` keeps its name, but its styling now lives in `app/bundles/CoreBundle/Assets/css/app/scss/components/_dropdowns.scss` instead of the Bootstrap 3 compatibility layer, with different spacing, border and font. Collapsible headers use the `ri-arrow-down-s-line` icon. Dropdown menus open with `.show` on the menu and the toggle, not with `.open` on the parent. Sidebar `.open` items are unchanged.
 
     The removed mixins are `hide-text`, `text-hide`, `img-retina`, `resizable`, `animation-name`, `animation-duration`, `animation-timing-function`, `animation-delay`, `animation-iteration-count`, `animation-direction`, `animation-fill-mode`, `content-columns`, `hyphens`, `scaleX`, `scaleY`, `skew`, `rotate`, `rotateX`, `rotateY`, `perspective-origin`, `transform-origin`, `transition-delay`, `gradient-horizontal`, `gradient-directional`, `gradient-horizontal-three-colors`, `gradient-vertical-three-colors`, `gradient-radial`, and `make-xs-column`, `make-xs-column-offset`, `make-xs-column-push`, `make-xs-column-pull`, `make-sm-column`, `make-sm-column-offset`, `make-sm-column-push`, `make-sm-column-pull`, `make-md-column`, `make-md-column-offset`, `make-md-column-push`, `make-md-column-pull`, `make-lg-column`, `make-lg-column-offset`, `make-lg-column-push`, and `make-lg-column-pull`. They have no direct replacement. Other Bootstrap 3 SCSS mixins and variables remain defined in `_bootstrap-3-compatibility.scss` and `_bootstrap-mautic-custom-variables.scss`.
 
