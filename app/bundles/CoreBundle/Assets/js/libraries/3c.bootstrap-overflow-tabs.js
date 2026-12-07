@@ -104,6 +104,7 @@
                         $(this).attr('data-original-dimension', (isVertical) ? $(this).outerHeight(true) : $(this).outerWidth(true));
                         // Move the rightmost item to top of dropdown menu if we are running out of space
                         dropdown.children('ul.dropdown-menu').prepend(this);
+                        $(this).children('a').addClass('dropdown-item');
                     }
                     // @todo on shrinking resize some menu items are still in drop down when bootstrap mobile navigation is displaying
                 });
@@ -118,6 +119,7 @@
                     if (dimension < parent_dimension) {
                         // Restore the topmost dropdown item to the main menu
                         dropdown.before(this);
+                        $(this).children('a').removeClass('dropdown-item');
                     }
                     else {
                         // If the topmost item can't be restored, don't look any further
