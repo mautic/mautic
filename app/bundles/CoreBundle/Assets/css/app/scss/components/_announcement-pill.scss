@@ -9,7 +9,7 @@
     padding-block: 0;
     padding-inline: var(--spacing-03) var(--spacing-04);
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--border-radius-sm, 0px);
     background-color: var(--background);
     box-shadow: inset 0 0 0 1px var(--border-subtle), 0 1px 2px rgba(0, 0, 0, 0.04);
     color: var(--text-primary);
@@ -22,6 +22,14 @@
 
     &.announcement-pill--no-tag {
         padding-inline-start: var(--spacing-04);
+    }
+
+    &.announcement-pill--static {
+        cursor: default;
+
+        &:hover {
+            background-color: var(--background);
+        }
     }
 
     &:hover {
@@ -42,7 +50,7 @@
 
 .announcement-pill__tag {
     padding: var(--spacing-01) var(--spacing-03);
-    border-radius: 999px;
+    border-radius: var(--border-radius-sm, 0px);
     background-color: var(--layer-accent);
     color: var(--text-primary);
     font-size: 12px;
