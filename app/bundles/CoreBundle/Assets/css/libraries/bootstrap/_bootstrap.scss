@@ -57,6 +57,11 @@ $gutters: (
 @import "forms";
 @import "buttons";
 @import "transitions";
+
+$dropdown-link-color:       var(--text-secondary);
+$dropdown-link-hover-color: var(--text-primary);
+$dropdown-link-hover-bg:    var(--layer-hover-translucent);
+
 @import "dropdown";
 @import "button-group";
 @import "nav";
