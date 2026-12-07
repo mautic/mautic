@@ -79,6 +79,7 @@ final class DefaultController extends CommonController
                 'viewParameters'  => [
                     'showNewIndicator' => $showNewIndicator,
                     'notifications'    => $notifications,
+                    'update'           => $this->notificationModel->getUpdateInformation(),
                 ],
             ]
         );

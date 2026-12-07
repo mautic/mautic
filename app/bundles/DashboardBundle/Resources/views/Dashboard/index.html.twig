@@ -64,18 +64,6 @@
   </div>
   {% endif %}
 
-  {% if update.version is defined %}
-  <div class="pt-16 ps-16">
-      {{ include('@MauticCore/Components/announcement-pill.html.twig', {
-          tag: 'mautic.dashboard.update_available.tag',
-          label: 'mautic.dashboard.update_available',
-          label_params: {'%version%': update.version},
-          href: update.announcement,
-          target: '_blank'
-      }) }}
-  </div>
-  {% endif %}
-
   <div class="row pt-16 ms-0">
       <div class="col-sm-12">
         <div class="d-flex flex-row flex-nowrap gap-12 align-items-center justify-content-between">
