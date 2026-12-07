@@ -85,25 +85,25 @@
     {% if showNoIndex %}
         {% set tags = tags|merge([{
             label: 'mautic.core.tag.search_index.disabled'|trans,
-            renderIcon: 'ri-eye-off-fill',
+            icon: 'ri-eye-off-fill',
             color: 'blue',
-            iconOnly: true
+            icon_only: true
         }]) %}
     {% endif %}
 
     {% if showKiosk %}
         {% set tags = tags|merge([{
             label: 'mautic.form.tag.kioskmode.label'|trans,
-            renderIcon: 'ri-spy-fill',
+            icon: 'ri-spy-fill',
             color: 'blue',
-            iconOnly: true
+            icon_only: true
         }]) %}
     {% endif %}
 
     {% if showLanguage %}
         {% set tags = tags|merge([{
             label: activeForm.language()|language_name,
-            renderIcon: 'ri-translate-2',
+            icon: 'ri-translate-2',
             color: 'warm-gray',
             attributes: {
                 'data-bs-toggle': 'tooltip',

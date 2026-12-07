@@ -6,15 +6,13 @@
 
 ## Twig component paths
 
-Accordion, button and tag templates moved to `@MauticCore/Components/`. Includes of the old `@MauticCore/Helper/` paths still work. Update overrides of templates used by core views to the new paths:
+Update includes, macro imports and overrides of these templates to the new paths:
 
 | Previous path | New path |
 |---|---|
-| `Helper/accordion.html.twig` | `Components/accordion.html.twig` |
-| `Helper/button.html.twig` | `Components/button.html.twig` |
-| `Helper/_tag.html.twig` | `Components/tag.html.twig` |
-
-Tags accept `renderIcon`, `iconOnly` and `className`; `icon`, `icon_only` and `attributes.class` remain supported.
+| `@MauticCore/Helper/accordion.html.twig` | `@MauticCore/Components/accordion.html.twig` |
+| `@MauticCore/Helper/button.html.twig` | `@MauticCore/Components/button.html.twig` |
+| `@MauticCore/Helper/_tag.html.twig` | `@MauticCore/Components/tag.html.twig` |
 
 ## Removed code
 

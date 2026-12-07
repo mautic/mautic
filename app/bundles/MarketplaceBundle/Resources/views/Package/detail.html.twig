@@ -134,7 +134,7 @@
                         type: 'read-only',
                         color: 'warning',
                         label: packageDetail.githubInfo.stars|escape,
-                        renderIcon: 'ri-star-s-fill ri-lg',
+                        icon: 'ri-star-s-fill ri-lg',
                         attributes: {
                             'title': 'marketplace.package.github.stars'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -145,7 +145,7 @@
                         type: 'read-only',
                         color: 'warm-gray',
                         label: packageDetail.packageBase.downloads|escape,
-                        renderIcon: 'ri-download-line',
+                        icon: 'ri-download-line',
                         attributes: {
                             'title': 'marketplace.package.total.downloads'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -160,7 +160,7 @@
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'marketplace.package.type.resource'|trans
                                 : 'marketplace.package.type.plugin'|trans),
-                        renderIcon: packageDetail.packageBase.type == 'mautic-theme'
+                        icon: packageDetail.packageBase.type == 'mautic-theme'
                             ? 'ri-paint-brush-line marketplace-icon'
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'ri-folder-download-line'
