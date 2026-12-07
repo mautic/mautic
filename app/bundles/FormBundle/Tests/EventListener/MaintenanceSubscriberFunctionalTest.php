@@ -331,8 +331,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertFileExists($claimedFile);
 
         // The new name was not stored, and a newer submission uploaded a file with the old name in the meantime.
-        $table = $submissionRepository->getResultsTableName($form['id'], $form['alias']);
-        $this->connection->executeStatement("UPDATE {$table} SET document = 'report.pdf'");
+        $this->connection->executeStatement("UPDATE {$submissionRepository->getResultsTableName($form['id'], $form['alias'])} SET document = 'report.pdf'");
         (new Filesystem())->dumpFile($file, 'Newer personal data');
 
         $this->runCleanup();
@@ -599,9 +598,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function getStoredFileName(array $form, string $fieldAlias): ?string
     {
-        $table = self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']);
-
-        return $this->connection->fetchOne("SELECT {$fieldAlias} FROM {$table} ORDER BY submission_id LIMIT 1") ?: null;
+        return $this->connection->fetchOne('SELECT '.$fieldAlias.' FROM '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']).' ORDER BY submission_id LIMIT 1') ?: null;
     }
 
     /**
@@ -611,8 +608,6 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function getResultsNames(array $form): array
     {
-        $table = self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']);
-
-        return $this->connection->fetchFirstColumn("SELECT name FROM {$table} ORDER BY submission_id");
+        return $this->connection->fetchFirstColumn('SELECT name FROM '.self::getContainer()->get(SubmissionRepository::class)->getResultsTableName($form['id'], $form['alias']).' ORDER BY submission_id');
     }
 }

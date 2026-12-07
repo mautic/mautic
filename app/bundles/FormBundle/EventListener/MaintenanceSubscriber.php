@@ -71,8 +71,7 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
         $deleted               = 0;
 
         foreach ($this->formRepository->findBy(['id' => $formIds], ['id' => 'ASC']) as $form) {
-            $resultsTableName = $this->submissionRepository->getResultsTableName($form->getId(), $form->getAlias());
-            $deleted += $this->deleteSubmissionsOfForm($form, $date, isset($existingResultsTables[$resultsTableName]));
+            $deleted += $this->deleteSubmissionsOfForm($form, $date, isset($existingResultsTables[$this->submissionRepository->getResultsTableName($form->getId(), $form->getAlias())]));
         }
 
         return $deleted;
