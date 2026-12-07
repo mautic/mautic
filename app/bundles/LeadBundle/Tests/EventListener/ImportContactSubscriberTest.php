@@ -18,7 +18,10 @@ use Mautic\LeadBundle\EventListener\ImportContactSubscriber;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\Form;
+use Symfony\Component\Form\Forms;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -95,6 +98,39 @@ final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
         $subscriber->onValidateImport($event);
 
         $this->assertSame(['name' => 'Bud'], $event->getMatchedFields());
+    }
+
+    #[DataProvider('companyMappingProvider')]
+    public function testRequiredCompanyNameMapping(string $mappedField, bool $isValid): void
+    {
+        $fieldList = $this->createStub(FieldList::class);
+        $fieldList->method('getFieldList')->willReturnMap([
+            [false, false, ['isPublished' => true, 'object' => 'lead', 'isRequired' => true], []],
+            [false, false, ['isPublished' => true, 'object' => 'company', 'isRequired' => true], ['companyname' => 'Company Name']],
+        ]);
+        $form = Forms::createFormFactory()->createBuilder()->add('organization', TextType::class)->getForm();
+        $form->submit(['organization' => $mappedField]);
+        $event      = new ImportValidateEvent('contacts', $form);
+        $subscriber = new ImportContactSubscriber(
+            $fieldList,
+            $this->getCorePermissionsFake(),
+            $this->getLeadModelFake(),
+            $this->createStub(TranslatorInterface::class)
+        );
+
+        $subscriber->onValidateImport($event);
+
+        $this->assertSame($isValid, !$event->hasErrors());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function companyMappingProvider(): iterable
+    {
+        yield 'Primary company' => ['company', true];
+        yield 'Company Name' => ['companyname', true];
+        yield 'Company City without a name' => ['companycity', false];
     }
 
     public function testOnImportInitForUknownObject(): void
