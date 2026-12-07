@@ -40,7 +40,7 @@
             ]
         } %}
         {% if tooltip is defined and tooltip is not empty %}<i class="ri-question-line"></i>{% endif %}
-        <ul class="pull-{{ pull }} page-list-actions dropdown-menu" role="menu">
+        <ul class="page-list-actions dropdown-menu{% if pull == 'right' %} dropdown-menu-end{% endif %}" role="menu">
             {% if templateButtons.edit is defined and templateButtons.edit is not empty %}
             {{ buttonAdd({
                 attr: editAttr|merge({

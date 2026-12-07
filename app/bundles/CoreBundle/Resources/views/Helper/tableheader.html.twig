@@ -53,7 +53,7 @@
                     }
                 ]
             } %}
-            <ul class="pull-{{ pull }} page-list-actions dropdown-menu" role="menu">
+            <ul class="page-list-actions dropdown-menu{% if pull == 'right' %} dropdown-menu-end{% endif %}" role="menu">
                 {{ buttonsRender() }}
             </ul>
         </div>
