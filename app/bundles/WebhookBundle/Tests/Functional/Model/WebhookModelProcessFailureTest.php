@@ -128,7 +128,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         $this->getClientMockHandler()->append(new Response($statusCode));
         $webhook = $this->createWebhook();
-        $webhook->setWebhookUrl('https://httpbin.org/post');
+        $webhook->setWebhookUrl('https://8.8.8.8');
         foreach ($logStatusCodes as $logStatusCode) {
             $this->createWebhookLog($webhook, $logStatusCode);
         }
