@@ -93,7 +93,7 @@ final class BootstrapMarkupTest extends TestCase
             'attributes' => ['data-bs-toggle' => 'modal'],
         ]]]);
 
-        $button = (new Crawler($html))->filter('button#show-preview.preview-action.btn--icon-only[aria-label="Show preview"]');
+        $button = new Crawler($html)->filter('button#show-preview.preview-action.btn--icon-only[aria-label="Show preview"]');
         $this->assertSame('button', $button->attr('type'));
         $this->assertSame('modal', $button->attr('data-bs-toggle'));
         $this->assertCount(1, $button->filter('i.ri-eye-line'));
