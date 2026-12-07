@@ -75,6 +75,37 @@ final class ConfigControllerTest extends MauticMysqlTestCase
         $this->assertNotNull($crawler->filter('#integration_config_apiKeys_auto_update_1')->attr('checked'));
     }
 
+    public function testApplyReturnsSavedIntegrationStateWithoutClosingModal(): void
+    {
+        $crawler = $this->client->request('GET', $this->configRoute);
+        $this->assertResponseIsSuccessful();
+
+        $form = $crawler->selectButton('integration_config[buttons][apply]')->form();
+
+        $isPublishedField = $form['integration_config[isPublished]'];
+        $this->assertInstanceOf(ChoiceFormField::class, $isPublishedField);
+        $isPublishedField->select('1');
+
+        $form['integration_config[apiKeys][apikey]']->setValue(self::API_KEY);
+
+        $autoUpdateField = $form['integration_config[apiKeys][auto_update]'];
+        $this->assertInstanceOf(ChoiceFormField::class, $autoUpdateField);
+        $autoUpdateField->select('1');
+
+        $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], $this->createAjaxHeaders());
+
+        self::assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Clearbit', $data['name']);
+        $this->assertTrue($data['enabled']);
+        $this->assertArrayNotHasKey('closeModal', $data);
+
+        $this->em->clear();
+        $integration = $this->em->getRepository(Integration::class)->findOneBy(['name' => 'Clearbit']);
+        $this->assertInstanceOf(Integration::class, $integration);
+        $this->assertTrue($integration->isPublished());
+    }
+
     private function saveConfigForm(): void
     {
         $crawler = $this->client->request('GET', $this->configRoute);
