@@ -77,6 +77,59 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('A value is required.', $crawler->filter('#integration_details_apiKeys div')->html());
     }
 
+    public function testApplyingValidConfigReturnsSavedIntegrationState(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
+        $form    = $crawler->selectButton('integration_details[buttons][apply]')->form();
+
+        $form->setValues([
+            'integration_details' => [
+                'isPublished' => 1,
+                'apiKeys'     => [
+                    'username' => 'valid_username',
+                    'password' => 'valid_password',
+                ],
+            ],
+        ]);
+
+        $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], [
+            'HTTP_X-Requested-With' => 'XMLHttpRequest',
+            'HTTP_X-CSRF-Token'     => $this->getCsrfToken('mautic_ajax_post'),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame('Twilio', $data['name']);
+        $this->assertTrue($data['enabled']);
+        $this->assertArrayNotHasKey('closeModal', $data);
+    }
+
+    public function testApplyingInvalidConfigDoesNotReturnIntegrationState(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
+        $form    = $crawler->selectButton('integration_details[buttons][apply]')->form();
+
+        $form->setValues([
+            'integration_details' => [
+                'isPublished' => 1,
+                'apiKeys'     => [
+                    'username' => '',
+                    'password' => 'bbb',
+                ],
+            ],
+        ]);
+
+        $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], [
+            'HTTP_X-Requested-With' => 'XMLHttpRequest',
+            'HTTP_X-CSRF-Token'     => $this->getCsrfToken('mautic_ajax_post'),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertArrayNotHasKey('name', $data);
+        $this->assertArrayNotHasKey('enabled', $data);
+    }
+
     public function testReturnPluginVersion(): void
     {
         $this->testSymfonyCommand('mautic:plugins:install');

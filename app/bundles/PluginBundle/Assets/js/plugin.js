@@ -95,8 +95,11 @@ Mautic.integrationOnLoad = function(container, response) {
 };
 
 Mautic.integrationConfigOnLoad = function(container, response) {
-    if (response?.closeModal) {
+    if (response?.name) {
         Mautic.integrationOnLoad(container, response);
+    }
+
+    if (response?.closeModal) {
         return;
     }
 
