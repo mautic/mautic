@@ -72,12 +72,12 @@ Mautic.refreshIntegrationForm = function() {
 };
 
 Mautic.integrationOnLoad = function(container, response) {
-    if (response && response.name) {
-        var integration = '.integration-' + response.name;
-        if (response.enabled) {
-            mQuery(integration).removeClass('integration-disabled');
-        } else {
-            mQuery(integration).addClass('integration-disabled');
+    if (response?.name && typeof response.enabled === 'boolean') {
+        const card = document.querySelector(`#integrationCards [data-integration-name="${CSS.escape(response.name)}"]`);
+        if (card) {
+            card.querySelectorAll('[data-integration-status]').forEach(status => {
+                status.classList.toggle('d-none', (status.dataset.integrationStatus === 'enabled') !== response.enabled);
+            });
         }
     } else {
         Mautic.filterIntegrations();
@@ -129,61 +129,24 @@ Mautic.integrationConfigOnLoad = function(container) {
 };
 
 Mautic.filterIntegrations = function(update) {
-    var filter = mQuery('#integrationFilter').val();
+    const filter = document.getElementById('integrationFilter')?.value ?? '';
+    const container = document.getElementById('integrationCards');
 
     if (update) {
-        mQuery.ajax({
-            url: mauticAjaxUrl,
-            type: "POST",
-            data: "action=plugin:setIntegrationFilter&plugin=" + filter
-        });
+        Mautic.ajaxActionRequest('plugin:setIntegrationFilter', {plugin: filter});
     }
 
-    //activate shuffles
-    if (mQuery('.native-integrations').length) {
-        //give a slight delay in order for images to load so that shuffle starts out with correct dimensions
-        setTimeout(function () {
-            var Shuffle = window.Shuffle,
-                element = document.querySelector('.native-integrations'),
-                shuffleOptions = {
-                    itemSelector: '.shuffle-item'
-                };
-
-            // Using global variable to make it available outside of the scope of this function
-            window.nativeIntegrationsShuffleInstance = new Shuffle(element, shuffleOptions);
-
-            window.nativeIntegrationsShuffleInstance.filter(function($el) {
-                if (filter) {
-                    return mQuery($el).hasClass('plugin' + filter);
-                } else {
-                    // Shuffle.js has a bug. It hides the first item when we reset the filter.
-                    // This fixes it.
-                    mQuery(shuffleOptions.itemSelector).first().css('transform', '');
-                    return true;
-                }
-            });
-
-            // Update shuffle on sidebar minimize/maximize
-            mQuery("html")
-                .on("fa.sidebar.minimize", function() {
-                    setTimeout(function() {
-                        window.nativeIntegrationsShuffleInstance.update();
-                    }, 1000);
-                })
-                .on("fa.sidebar.maximize", function() {
-                    setTimeout(function() {
-                        window.nativeIntegrationsShuffleInstance.update();
-                    }, 1000);
-                });
-
-            // This delay is needed so that the tab has time to render and the sizes are correctly calculated
-            mQuery('#plugin-nav-tabs a').click(function () {
-                setTimeout(function() {
-                    window.nativeIntegrationsShuffleInstance.update();
-                }, 500);
-            });
-        }, 500);
+    if (!container) {
+        return;
     }
+
+    let hasMatches = false;
+    container.querySelectorAll('[data-plugin-id]').forEach(card => {
+        const matches = !filter || card.dataset.pluginId === filter;
+        card.closest('.card-group__item').classList.toggle('d-none', !matches);
+        hasMatches = matches || hasMatches;
+    });
+    container.querySelector('[data-integration-filter-empty]').classList.toggle('d-none', hasMatches);
 };
 
 Mautic.getIntegrationLeadFields = function (integration, el, settings) {
