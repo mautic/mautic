@@ -174,7 +174,7 @@
                                         <span class="text-secondary">{{ footerCopy|trans }}</span>
                                     {% endif %}
                                     {% if showFooterIcon %}
-                                        <i class="{{ ctaIcons[ctaType] }} text-interactive fs-20 ms-auto" aria-hidden="true"></i>
+                                        <i class="{{ ctaIcons[ctaType]|e('html_attr') }} text-interactive fs-20 ms-auto" aria-hidden="true"></i>
                                     {% endif %}
                                 </div>
                             {% endif %}
