@@ -9658,6 +9658,36 @@ parameters:
 			path: app/bundles/WebhookBundle/Security/Permissions/WebhookPermissions.php
 
 		-
+			message: '#^Foreign key column "role_id" references "roles" but its type is hard\-coded as "integer unsigned"\. Legacy installations can have a signed "roles\.id", which makes the foreign key fail\. Use \$this\-\>getColumnTypeSignedOrUnsigned\(\$schema, ''roles'', ''id''\) to match the referenced column\.$#'
+			identifier: mautic.migrationForeignKeyColumnType
+			count: 1
+			path: app/migrations/Version20250127092203.php
+
+		-
+			message: '#^Foreign key column "redirect_event_id" references "\$this\-\>getTableName\(\)" but its type is hard\-coded as "INT UNSIGNED"\. Legacy installations can have a signed "\$this\-\>getTableName\(\)\.id", which makes the foreign key fail\. Use \$this\-\>getColumnTypeSignedOrUnsigned\(\$schema, ''\<table\>'', ''id''\) to match the referenced column\.$#'
+			identifier: mautic.migrationForeignKeyColumnType
+			count: 1
+			path: app/migrations/Version20250512114846.php
+
+		-
+			message: '#^Foreign key column "translation_parent_id" references "sms_messages" but its type is hard\-coded as "integer unsigned"\. Legacy installations can have a signed "sms_messages\.id", which makes the foreign key fail\. Use \$this\-\>getColumnTypeSignedOrUnsigned\(\$schema, ''sms_messages'', ''id''\) to match the referenced column\.$#'
+			identifier: mautic.migrationForeignKeyColumnType
+			count: 1
+			path: app/migrations/Version20250828070131.php
+
+		-
+			message: '#^Foreign key column "translation_parent_id" references "push_notifications" but its type is hard\-coded as "integer unsigned"\. Legacy installations can have a signed "push_notifications\.id", which makes the foreign key fail\. Use \$this\-\>getColumnTypeSignedOrUnsigned\(\$schema, ''push_notifications'', ''id''\) to match the referenced column\.$#'
+			identifier: mautic.migrationForeignKeyColumnType
+			count: 1
+			path: app/migrations/Version20250923135527.php
+
+		-
+			message: '#^Foreign key column "user_id" references "users" but its type is hard\-coded as "integer unsigned"\. Legacy installations can have a signed "users\.id", which makes the foreign key fail\. Use \$this\-\>getColumnTypeSignedOrUnsigned\(\$schema, ''users'', ''id''\) to match the referenced column\.$#'
+			identifier: mautic.migrationForeignKeyColumnType
+			count: 1
+			path: app/migrations/Version20261022064630.php
+
+		-
 			message: '#^Method MauticPlugin\\GrapesJsBuilderBundle\\Helper\\FileManager\:\:getFullUrl\(\) has parameter \$fileName with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
