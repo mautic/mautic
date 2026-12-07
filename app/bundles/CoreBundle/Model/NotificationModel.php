@@ -141,7 +141,7 @@ class NotificationModel extends FormModel
     /**
      * Get content for notifications.
      *
-     * The third element is kept for backwards compatibility and is always empty; use getUpdateInformation() instead.
+     * The third element is deprecated since 7.0 and will be removed in 8.0; use getUpdateInformation() instead.
      *
      * @param bool $includeRead
      * @param int  $limit
@@ -165,7 +165,38 @@ class NotificationModel extends FormModel
             }
         }
 
-        return [$notifications, $showNewIndicator, ['isNew' => false, 'message' => '']];
+        return [$notifications, $showNewIndicator, $this->getDeprecatedUpdateNotice()];
+    }
+
+    /**
+     * @return array{isNew: bool, message: string}
+     */
+    private function getDeprecatedUpdateNotice(): array
+    {
+        $updateData = $this->getUpdateInformation();
+        $message    = '';
+        $isNew      = false;
+
+        if (isset($updateData['version'])) {
+            $announcement = $this->translator->trans(
+                'mautic.core.updater.update.announcement_link',
+                ['%announcement%' => $updateData['announcement'] ?? '']
+            );
+
+            $message = $this->translator->trans(
+                $updateData['message'] ?? '',
+                ['%version%' => $updateData['version'], '%announcement%' => $announcement]
+            );
+
+            $alreadyNotified = $this->getSession()->get('mautic.update.notified');
+
+            if (empty($alreadyNotified) || $alreadyNotified != $updateData['version']) {
+                $isNew = true;
+                $this->getSession()->set('mautic.update.notified', $updateData['version']);
+            }
+        }
+
+        return ['isNew' => $isNew, 'message' => $message];
     }
 
     /**
