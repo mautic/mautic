@@ -145,6 +145,7 @@
                 // Restore dropdown items to the main menu
                 dropdown.children('ul.dropdown-menu').children().each(function() {
                     dropdown.before(this);
+                    $(this).children('a').removeClass('dropdown-item');
                 });
                 // Remove the dropdown menu
                 dropdown.remove();
