@@ -568,7 +568,7 @@
                 {% endset %}
                 
                 {% include '@MauticCore/Components/tile.html.twig' with {
-                    'type': 'base',
+                    'variant': 'base',
                     'content': tagContent
                 } %}
             
@@ -596,7 +596,7 @@
                 {% endset %}
                 
                 {% include '@MauticCore/Components/tile.html.twig' with {
-                    'type': 'expandable-interactive',
+                    'variant': 'expandable-interactive',
                     'aboveFoldContent': aboveContent,
                     'belowFoldContent': belowContent
                 } %}
@@ -627,7 +627,7 @@
                         </div>
                     {% endset %}
 
-                    {% include '@MauticCore/Components/tile.html.twig' with {'type': 'base', 'content': content} %}
+                    {% include '@MauticCore/Components/tile.html.twig' with {'variant': 'base', 'content': content} %}
                 {% else %}
                     {% set aboveContent %}
                         {{ companyHeader }}
@@ -647,7 +647,7 @@
                     {% endset %}
 
                     {% include '@MauticCore/Components/tile.html.twig' with {
-                        'type': 'expandable-interactive',
+                        'variant': 'expandable-interactive',
                         'aboveFoldContent': aboveContent,
                         'belowFoldContent': belowContent
                     } %}
@@ -659,7 +659,7 @@
                     <div class="clearfix"></div>
                 {% endset %}
 
-                {% include '@MauticCore/Components/tile.html.twig' with {'type': 'base', 'content': content} %}
+                {% include '@MauticCore/Components/tile.html.twig' with {'variant': 'base', 'content': content} %}
             {% endif %}
         </div>
         <div class="p-12">
@@ -677,8 +677,8 @@
                             {% for key, list in segments %}
                                 {% set tag = {
                                     'label': list.name|purify,
+                                    'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                     'attributes': {
-                                        'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                         'data-toggle': 'ajax'
                                     },
                                     'color': cycle(classes, key)
@@ -688,7 +688,7 @@
                         </div>
                     {% endset %}
                     
-                    {% include '@MauticCore/Components/tile.html.twig' with {'type': 'base', 'content': content} %}
+                    {% include '@MauticCore/Components/tile.html.twig' with {'variant': 'base', 'content': content} %}
                 {% else %}
                     {% set aboveContent %}
                         <div class="d-flex justify-content-between">
@@ -699,8 +699,8 @@
                             {% for key, list in segments|slice(0, 8) %}
                                 {% set tag = {
                                     'label': list.name|purify,
+                                    'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                     'attributes': {
-                                        'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                     'data-toggle': 'ajax'
                                 },
                                 'color': cycle(classes, key)
@@ -715,8 +715,8 @@
                         {% for key, list in segments|slice(8) %}
                             {% set tag = {
                                 'label': list.name|purify,
+                                'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                 'attributes': {
-                                    'href': path('mautic_segment_action', {'objectAction': 'view', 'objectId': list.id}),
                                     'data-toggle': 'ajax'
                                 },
                                 'color': cycle(classes, key + 8)
@@ -727,7 +727,7 @@
                     {% endset %}
                     
                     {% include '@MauticCore/Components/tile.html.twig' with {
-                        'type': 'expandable-interactive',
+                        'variant': 'expandable-interactive',
                         'aboveFoldContent': aboveContent,
                         'belowFoldContent': belowContent
                     } %}
@@ -742,7 +742,7 @@
                 <div class="clearfix"></div>
                 {% endset %}
                 
-                {% include '@MauticCore/Components/tile.html.twig' with {'type': 'base', 'content': content} %}
+                {% include '@MauticCore/Components/tile.html.twig' with {'variant': 'base', 'content': content} %}
             {% endif %}
         </div>
 
@@ -764,10 +764,10 @@
             <span>{{ companyName|purify }}</span>
         </a>
         {% include '@MauticCore/Components/button.html.twig' with {'buttons': [{
-            'onclick': 'Mautic.setAsPrimaryCompany(' ~ company.id ~ ', ' ~ leadId ~ ');',
-            'icon': 'ri-check-line',
+            'onClick': 'Mautic.setAsPrimaryCompany(' ~ company.id ~ ', ' ~ leadId ~ ');',
+            'renderIcon': 'ri-check-line',
             'size': 'sm',
-            'icon_only': true,
+            'iconOnly': true,
             'variant': 'ghost',
             'label': 'mautic.lead.company.set.primary'|trans
         }]} %}
@@ -778,16 +778,16 @@
     <div id="tagLabel{{ tag.id }}">
         {% include '@MauticCore/Components/tag.html.twig' with {'tags': [{
             'label': tag.tag|purify,
-            'attributes': {
-                'href': path('mautic_tagmanager_action', {
+            'href': path('mautic_tagmanager_action', {
                     'objectAction': 'view',
                     'objectId': tag.id
                 }),
+            'attributes': {
                 'data-toggle': 'ajax',
             },
             'color': 'blue',
-            'type': 'dismissible',
-            'dismissible_onclick':
+            'variant': 'dismissible',
+            'onDismiss':
             'Mautic.removeTagFromLead(this, ' ~ leadId ~ ', ' ~ tag.id ~ ', event);'
         }]} %}
     </div>

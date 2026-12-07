@@ -191,12 +191,12 @@
                                 label: 'mautic.form.form.viewresults'|trans({'%count%': i.submission_count}),
                                 color: 'gray',
                                 size: 'sm',
+                                id: 'page-results-count-' ~ item.id,
+                                href: (0 != (i.submission_count)) ? path('mautic_page_results', {'objectId': item.id}) : null,
                                 attributes: {
-                                    id: 'page-results-count-' ~ item.id,
-                                    href: path('mautic_page_results', {'objectId': item.id}),
                                     'data-toggle': 'ajax',
                                     'data-menu-link': 'mautic_page_index'
-                                }|filter((v, k) => 0 != (i.submission_count) or (k != 'href' and k != 'data-toggle'))
+                                }|filter((v, k) => 0 != (i.submission_count) or k != 'data-toggle')
                             }]
                         } %}
                     </td>
@@ -233,7 +233,7 @@
             {{ include('@MauticCore/Components/content-block.html.twig', {
                 heading: 'mautic.page.contentblock.heading',
                 subheading: 'mautic.page.contentblock.subheading',
-                childContainer: childContainer,
+                content: childContainer,
             }) }}
         </div>
     {% endif %}

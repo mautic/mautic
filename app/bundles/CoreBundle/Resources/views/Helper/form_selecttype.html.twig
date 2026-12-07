@@ -47,7 +47,7 @@
                         {% if typeOneDifferences is defined and typeOneDifferences is not empty %}
                             <div class="layer-two mt-12 text-secondary">
                                 {% include '@MauticCore/Components/list--styled.html.twig' with {
-                                    'type': 'unordered',
+                                    'variant': 'unordered',
                                     'style': 'none',
                                     'items': typeOneDifferences
                                 } %}
@@ -56,10 +56,10 @@
                         {% endset %}
 
                         {% include '@MauticCore/Components/tile.html.twig' with {
-                            'type': 'clickable',
-                            'onclick': typeOneOnClick,
+                            'variant': 'clickable',
+                            'onClick': typeOneOnClick,
                             'content': typeOneContent,
-                            'icon': typeOneIconClass|default('')
+                            'renderIcon': typeOneIconClass|default('')
                         } %}
                     </div>
                     <div class="col-md-6">
@@ -90,7 +90,7 @@
                         {% if typeTwoDifferences is defined and typeTwoDifferences is not empty %}
                             <div class="layer-two mt-12 text-secondary">
                                 {% include '@MauticCore/Components/list--styled.html.twig' with {
-                                    'type': 'unordered',
+                                    'variant': 'unordered',
                                     'style': 'none',
                                     'items': typeTwoDifferences
                                 } %}
@@ -99,10 +99,10 @@
                         {% endset %}
 
                         {% include '@MauticCore/Components/tile.html.twig' with {
-                            'type': 'clickable',
-                            'onclick': typeTwoOnClick,
+                            'variant': 'clickable',
+                            'onClick': typeTwoOnClick,
                             'content': typeTwoContent,
-                            'icon': typeTwoIconClass|default('')
+                            'renderIcon': typeTwoIconClass|default('')
                         } %}
                     </div>
                 </div>

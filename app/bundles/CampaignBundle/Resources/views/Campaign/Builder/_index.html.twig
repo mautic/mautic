@@ -34,9 +34,9 @@
         <div class="row">
             <div class="me-0 ms-0 ps-5 pe-5 campaign-group-container col-md-4" id="DecisionGroupSelector">
                 {% include '@MauticCore/Components/tile.html.twig' with {
-                    'type': 'clickable',
+                    'variant': 'clickable',
                     'content': decisionTileContent,
-                    'icon': 'ri-node-tree',
+                    'renderIcon': 'ri-node-tree',
                     'attributes': {
                         'data-type': 'Decision'
                     }
@@ -44,9 +44,9 @@
             </div>
             <div class="me-0 ms-0 ps-5 pe-5 campaign-group-container col-md-4" id="ActionGroupSelector">
                 {% include '@MauticCore/Components/tile.html.twig' with {
-                    'type': 'clickable',
+                    'variant': 'clickable',
                     'content': actionTileContent,
-                    'icon': 'ri-function-add-line',
+                    'renderIcon': 'ri-function-add-line',
                     'attributes': {
                         'data-type': 'Action'
                     }
@@ -54,9 +54,9 @@
             </div>
             <div class="me-0 ms-0 ps-5 pe-5 campaign-group-container col-md-4" id="ConditionGroupSelector">
                 {% include '@MauticCore/Components/tile.html.twig' with {
-                    'type': 'clickable',
+                    'variant': 'clickable',
                     'content': conditionTileContent,
-                    'icon': 'ri-filter-3-line',
+                    'renderIcon': 'ri-filter-3-line',
                     'attributes': {
                         'data-type': 'Condition'
                     }
@@ -67,9 +67,9 @@
             <div class="me-0 ms-0 ps-5 pe-5 mt-12 campaign-group-container col-md-12">
                 <div id="CampaignPasteContainer">
                     {% include '@MauticCore/Components/tile.html.twig' with {
-                        'type': 'clickable',
+                        'variant': 'clickable',
                         'content': cloneTileContent,
-                        'icon': 'ri-file-copy-line',
+                        'renderIcon': 'ri-file-copy-line',
                         'href': path(route, {
                             'objectAction': 'insert',
                             'campaignId': campaignId,

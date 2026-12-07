@@ -1,10 +1,10 @@
-{% if type == 'card-in-card' %}
+{% if variant == 'card-in-card' %}
     {% set firstCard = cards|first %}
     {% include '@MauticCore/Components/card-in-card.html.twig' with firstCard %}
     <div class="card-group" grid-mode="condensed" style="--card-group--cards-in-row: {{ cardsPerRow|default(3) }};">
         {% for card in cards|slice(1) %}
             <div class="card-group__item">
-                {% include '@MauticCore/Components/card.html.twig' with card|merge({type: 'default'}) %}
+                {% include '@MauticCore/Components/card.html.twig' with card|merge({variant: 'default'}) %}
             </div>
         {% endfor %}
     </div>
@@ -15,7 +15,7 @@
         {% endif %}
         {% for card in cards %}
             <div class="card-group__item">
-                {% include '@MauticCore/Components/card.html.twig' with card|merge({type: type}) %}
+                {% include '@MauticCore/Components/card.html.twig' with card|merge({variant: variant}) %}
             </div>
         {% endfor %}
     </div>

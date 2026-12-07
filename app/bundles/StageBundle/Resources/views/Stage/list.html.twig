@@ -196,11 +196,11 @@
                                 label: 'mautic.lead.list.viewleads_count'|trans({'%count%': stageContactCount}),
                                 color: 'gray',
                                 size: 'sm',
+                                id: 'stage-contacts-count-' ~ item.id,
+                                href: (0 != (stageContactCount)) ? stageContactsUrl : null,
                                 attributes: {
-                                    id: 'stage-contacts-count-' ~ item.id,
-                                    href: stageContactsUrl,
                                     'data-toggle': 'ajax'
-                                }|filter((v, k) => 0 != (stageContactCount) or (k != 'href' and k != 'data-toggle'))
+                                }|filter((v, k) => 0 != (stageContactCount) or k != 'data-toggle')
                             }]
                         } %}
                     </td>
@@ -241,7 +241,7 @@
                     heading: 'mautic.stage.contentblock.heading',
                     subheading: 'mautic.stage.contentblock.subheading',
                     copy: 'mautic.stage.contentblock.copy',
-                    childContainer: childContainer,
+                    content: childContainer,
                 }) }}
             </div>
         {% endif %}

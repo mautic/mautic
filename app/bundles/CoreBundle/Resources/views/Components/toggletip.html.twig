@@ -1,10 +1,10 @@
 {% set classes = ['btn', 'btn-nospin', 'btn-ghost'] %}
-{% set is_icon_only = not (label is defined and label) %}
-{% set size_class = is_icon_only and not (size is defined and size) ? 'btn-toggletip' : (size is defined and size ? 'btn-' ~ size : 'btn-xs') %}
-{% set classes = classes|merge([size_class]) %}
+{% set iconOnly = not (label is defined and label) %}
+{% set sizeClass = iconOnly and not (size is defined and size) ? 'btn-toggletip' : (size is defined and size ? 'btn-' ~ size : 'btn-xs') %}
+{% set classes = classes|merge([sizeClass]) %}
 
-{% if is_icon_only %}
-    {% set classes = classes|merge(['btn--icon-only', icon|default('ri-information-2-line'), 'ri-1x']) %}
+{% if iconOnly %}
+    {% set classes = classes|merge(['btn--icon-only', renderIcon|default('ri-information-2-line'), 'ri-1x']) %}
 {% else %}
     {% set classes = classes|merge(['gap-5']) %}
 {% endif %}
@@ -18,13 +18,13 @@
         data-bs-html="{{ html is defined and html ? 'true' : 'false' }}"
         data-bs-trigger="{{ trigger|default('focus') }}"
         {% if selector is defined and selector %} data-selector="{{ selector }}" {% endif %}
-        {% if title is defined and title %} title="{{ title|trans }}" {% endif %}
+        {% if heading is defined and heading %} title="{{ heading|trans }}" {% endif %}
         {% if content is defined and content %} data-bs-content="{{ content|trans }}" {% endif %}
         aria-haspopup="true"
-        aria-label="{% if aria_label is defined and aria_label %}{{ aria_label }}{% elseif not is_icon_only and label is defined and label %}{{ label|trans }}{% elseif is_icon_only %}{{ 'mautic.core.toggletip'|trans }}{% endif %}"
+        aria-label="{% if ariaLabel is defined and ariaLabel %}{{ ariaLabel }}{% elseif not iconOnly and label is defined and label %}{{ label|trans }}{% elseif iconOnly %}{{ 'mautic.core.toggletip'|trans }}{% endif %}"
     >
-        {% if not is_icon_only %}
-            <i class="{{ icon|default('ri-information-2-line') }} ri-1x"></i>
+        {% if not iconOnly %}
+            <i class="{{ renderIcon|default('ri-information-2-line') }} ri-1x"></i>
         {% endif %}
         {% if label is defined and label %} {{ label|trans }} {% endif %}
     </button>

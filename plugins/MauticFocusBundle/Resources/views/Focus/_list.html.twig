@@ -108,7 +108,7 @@
                 </div>
 
                 {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                    type: 'default',
+                    variant: 'default',
                     eyebrow: 'mautic.focus.onboarding.eyebrow',
                     heading: 'mautic.focus.onboarding.purpose.heading',
                     copy: 'mautic.focus.onboarding.purpose.copy',
@@ -118,7 +118,7 @@
                 <div class="row">
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'web--banners',
                             heading: 'mautic.focus.onboarding.style.bar.heading',
                             copy: 'mautic.focus.onboarding.style.bar.copy',
@@ -126,7 +126,7 @@
                     </div>
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'design-and-development--01',
                             heading: 'mautic.focus.onboarding.style.modal.heading',
                             copy: 'mautic.focus.onboarding.style.modal.copy',
@@ -134,7 +134,7 @@
                     </div>
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'notifications',
                             heading: 'mautic.focus.onboarding.style.notification.heading',
                             copy: 'mautic.focus.onboarding.style.notification.copy',
@@ -142,7 +142,7 @@
                     </div>
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'maximize',
                             heading: 'mautic.focus.onboarding.style.fullpage.heading',
                             copy: 'mautic.focus.onboarding.style.fullpage.copy',
@@ -153,7 +153,7 @@
 
                 {{ include('@MauticCore/Components/content-group.html.twig', {
                     heading: 'mautic.focus.onboarding.styles.heading',
-                    childContainer: focusFeaturesContainer,
+                    content: focusFeaturesContainer,
                 }) }}
                 {% endset %}
                 
@@ -161,7 +161,7 @@
                     heading: 'mautic.focus.onboarding.heading',
                     subheading: 'mautic.focus.onboarding.subheading',
                     copy: '',
-                childContainer: childContainer,
+                content: childContainer,
             }) }}
         </div>
     {% endif %}

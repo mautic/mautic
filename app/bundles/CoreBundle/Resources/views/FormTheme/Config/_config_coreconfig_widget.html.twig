@@ -42,10 +42,10 @@
                 {% endset %}
 
                 {% include '@MauticCore/Components/accordion.html.twig' with {
-                    'accordionId': 'coreconfig-technical-paths',
+                    'id': 'coreconfig-technical-paths',
                     'items': [
                         {
-                            'title': 'mautic.core.config.technical_paths',
+                            'heading': 'mautic.core.config.technical_paths',
                             'content': technicalPathsContent
                         }
                     ]
@@ -111,14 +111,14 @@
                         {% endset %}
 
                         {% include '@MauticCore/Components/accordion.html.twig' with {
-                            'accordionId': 'coreconfig-pagination-display',
+                            'id': 'coreconfig-pagination-display',
                             'items': [
                                 {
-                                    'title': 'mautic.core.config.pagination_and_display',
+                                    'heading': 'mautic.core.config.pagination_and_display',
                                     'content': paginationContent
                                 },
                                 {
-                                    'title': 'mautic.core.config.date_formats',
+                                    'heading': 'mautic.core.config.date_formats',
                                     'content': dateFormatsContent
                                 }
                             ]
@@ -180,14 +180,14 @@
                     {% endset %}
 
                     {% include '@MauticCore/Components/accordion.html.twig' with {
-                        'accordionId': 'coreconfig-trust-settings',
+                        'id': 'coreconfig-trust-settings',
                         'items': [
                             {
-                                'title': 'mautic.core.config.trust_settings',
+                                'heading': 'mautic.core.config.trust_settings',
                                 'content': trustSettingsContent
                             },
                             {
-                                'title': 'mautic.core.config.response_headers',
+                                'heading': 'mautic.core.config.response_headers',
                                 'content': responseHeadersContent
                             }
                         ]
@@ -284,23 +284,23 @@
                     {% endset %}
 
                     {% include '@MauticCore/Components/accordion.html.twig' with {
-                        'accordionId': 'coreconfig-ip-lookup',
+                        'id': 'coreconfig-ip-lookup',
                         'items': [
                             {
-                                'title': 'mautic.core.config.ip_lookup',
+                                'heading': 'mautic.core.config.ip_lookup',
                                 'content': ipLookupContent
                             },
                             {
-                                'title': 'mautic.core.config.tracking_settings',
+                                'heading': 'mautic.core.config.tracking_settings',
                                 'content': trackingContent
                             },
                             {
-                                'title': 'mautic.core.config.link_shorteners',
-                                'padding_inline': false,
+                                'heading': 'mautic.core.config.link_shorteners',
+                                'paddingInline': false,
                                 'content': shortenerContent
                             },
                             {
-                                'title': 'mautic.core.config.allowed.remote.domains.title',
+                                'heading': 'mautic.core.config.allowed.remote.domains.title',
                                 'content': allowedRemoteDomainsContent
                             }
                         ]

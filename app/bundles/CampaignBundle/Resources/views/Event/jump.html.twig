@@ -28,17 +28,16 @@
                     'campaignId': campaignId
                 }),
                 variant: 'secondary',
-                icon: 'ri-pencil-line',
+                renderIcon: 'ri-pencil-line',
                 size: 'xs',
-                icon_only: true,
+                iconOnly: true,
                 label: 'mautic.campaign.event.edit.btn.tooltip'|trans,
+                className: 'btn-edit',
                 attributes: {
                     'data-toggle': 'ajaxmodal',
                     'data-prevent-dismiss': 'true',
                     'data-target': '#CampaignEventModal',
-                    'data-method': 'POST',
-                    'class': 'btn-edit'
-                }
+                    'data-method': 'POST',}
             },
             {
                 href: path(route, {
@@ -48,18 +47,17 @@
                 }),
                 variant: 'primary',
                 danger: true,
-                icon: 'ri-delete-bin-line',
+                renderIcon: 'ri-delete-bin-line',
                 size: 'xs',
-                icon_only: true,
+                iconOnly: true,
                 label: 'mautic.campaign.event.remove.btn.tooltip'|trans,
+                className: 'btn-delete',
                 attributes: {
                     'data-toggle': 'ajax-delete',
                     'data-target': 'CampaignEvent_' ~ event['id'],
                     'data-ignore-formexit': 'true',
                     'data-method': 'POST',
-                    'data-hide-loadingbar': 'true',
-                    'class': 'btn-delete'
-                }
+                    'data-hide-loadingbar': 'true',}
             }
         ]
     } %}

@@ -2,7 +2,7 @@
     <div class="panel shadow-none rounded-0 border-0 mt-12 mb-0">
         <div class="panel-body pt-5">
             {% include '@MauticCore/Components/card.html.twig' with {
-                type: 'link',
+                variant: 'link',
                 heading: 'mautic.core.ab_test.create',
                 copy: 'mautic.core.ab_test.create.description',
                 href: path('mautic_abtest_generate', {'objectId': email.getId()}),
@@ -62,7 +62,7 @@
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',
                                 variant: 'tertiary',
-                                icon: 'ri-add-line',
+                                renderIcon: 'ri-add-line',
                                 wide: true,
                                 href: path('mautic_email_action', {'objectAction': 'abTest', 'objectId': parentId}),
                                 attributes: {
@@ -76,7 +76,7 @@
                                 buttons: [{
                                     label: 'mautic.email.ab_test.form.abtest.schedule.sending',
                                     variant: 'primary',
-                                    icon: 'ri-send-plane-line',
+                                    renderIcon: 'ri-send-plane-line',
                                     wide: true,
                                     href: path('mautic_email_action', {'objectAction': 'scheduleSend', 'objectId': parentId}),
                                     attributes: {
@@ -100,7 +100,7 @@
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',
                                 variant: 'tertiary',
-                                icon: 'ri-add-line',
+                                renderIcon: 'ri-add-line',
                                 wide: true,
                                 href: path('mautic_email_action', {'objectAction': 'abTest', 'objectId': parentId}),
                                 attributes: {
@@ -112,7 +112,7 @@
                             buttons: [{
                                 label: 'mautic.email.reschedule.send',
                                 variant: 'primary',
-                                icon: 'ri-time-line',
+                                renderIcon: 'ri-time-line',
                                 wide: true,
                                 href: path('mautic_email_action', {'objectAction': 'scheduleSend', 'objectId': parentId}),
                                 attributes: {
@@ -138,7 +138,7 @@
                             buttons: [{
                                 label: 'mautic.core.ab_test.stats',
                                 variant: 'tertiary',
-                                icon: 'ri-pie-chart-line',
+                                renderIcon: 'ri-pie-chart-line',
                                 attributes: {
                                     'data-bs-toggle': 'modal',
                                     'data-bs-target': '#abStatsModal'
@@ -153,7 +153,7 @@
                             buttons: [{
                                 label: 'mautic.core.ab_test.stats',
                                 variant: 'tertiary',
-                                icon: 'ri-pie-chart-line',
+                                renderIcon: 'ri-pie-chart-line',
                                 attributes: {
                                     'data-bs-toggle': 'modal',
                                     'data-bs-target': '#abStatsModal'

@@ -17,12 +17,11 @@
                 label: 'mautic.core.close_back'|trans({'%target%': targetLabel|default('mautic.core.close_back.fallback'|trans)}),
                 size: 'xs',
                 variant: 'tertiary',
-                icon: 'ri-arrow-left-line',
+                renderIcon: 'ri-arrow-left-line',
                 href: closeUrl is defined and closeUrl ? closeUrl : path(indexRoute, routeVars.close|default({})),
+                className: 'btn-back mb-24',
                 attributes: {
-                    'data-toggle': 'ajax',
-                    'class': 'btn-back mb-24'
-                }
+                    'data-toggle': 'ajax',}
             }
         ]
     } %}
@@ -49,15 +48,14 @@
                 buttons: [
                     {
                         variant: 'primary',
-                        icon_only: true,
-                        icon: 'ri-arrow-down-s-line',
+                        iconOnly: true,
+                        renderIcon: 'ri-arrow-down-s-line',
                         label: 'mautic.core.options',
+                        className: 'dropdown-toggle',
+                        type: 'button',
                         attributes: {
-                            'class': 'dropdown-toggle',
                             'data-bs-toggle': 'dropdown',
-                            'aria-expanded': 'false',
-                            'type': 'button'
-                        }
+                            'aria-expanded': 'false',}
                     }
                 ]
             } %}

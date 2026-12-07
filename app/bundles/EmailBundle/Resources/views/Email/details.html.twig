@@ -146,14 +146,14 @@
         {% include '@MauticCore/Components/tag.html.twig' with { tags: [
             {
                 color: 'high-contrast',
-                icon: emailType == 'list' ? 'ri-pie-chart-line' : 'ri-mail-open-line',
+                renderIcon: emailType == 'list' ? 'ri-pie-chart-line' : 'ri-mail-open-line',
                 label: 'mautic.email.type.' ~ emailType ~ '.header'
             }
         ] } %}
 
         {% if email.isVariant and not email.isVariant(true) %}
             {% include '@MauticCore/Components/tag.html.twig' with { tags: [
-                { color: 'blue', label: 'mautic.email.icon_tooltip.abtest', icon: 'ri-a-b', icon_only: true }
+                { color: 'blue', label: 'mautic.email.icon_tooltip.abtest', renderIcon: 'ri-a-b', iconOnly: true }
             ] } %}
         {% endif %}
         {% if email.isVariant(true) %}
@@ -161,9 +161,9 @@
                 {
                     color: 'warm-gray',
                     label: 'mautic.core.variant_of'|trans({'%parent%' : variants.parent.getName()}),
-                    icon: 'ri-organization-chart',
+                    renderIcon: 'ri-organization-chart',
+                    href: path('mautic_email_action', {'objectAction' : 'view', 'objectId' : variants.parent.id}),
                     attributes: {
-                        href: path('mautic_email_action', {'objectAction' : 'view', 'objectId' : variants.parent.id}),
                         'data-toggle': 'ajax'
                     }
                 }
@@ -172,7 +172,7 @@
 
         {% if email.isTranslation and not email.isTranslation(true) %}
             {% include '@MauticCore/Components/tag.html.twig' with { tags: [
-                { color: 'blue', label: 'mautic.core.icon_tooltip.translation', icon: 'ri-translate', icon_only: true }
+                { color: 'blue', label: 'mautic.core.icon_tooltip.translation', renderIcon: 'ri-translate', iconOnly: true }
             ] } %}
         {% endif %}
         {% if email.isTranslation(true) %}
@@ -180,9 +180,9 @@
                 {
                     color: 'warm-gray',
                     label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.name}),
-                    icon: 'ri-translate',
+                    renderIcon: 'ri-translate',
+                    href: path('mautic_email_action', {'objectAction' : 'view', 'objectId' : translations.parent.id}),
                     attributes: {
-                        href: path('mautic_email_action', {'objectAction' : 'view', 'objectId' : translations.parent.id}),
                         'data-toggle': 'ajax'
                     }
                 }
@@ -193,7 +193,7 @@
             {% include '@MauticCore/Components/tag.html.twig' with {
                 tags: [{
                     label: email.language|language_name,
-                    icon: 'ri-translate-2',
+                    renderIcon: 'ri-translate-2',
                     color: 'warm-gray',
                     attributes: {
                         'data-bs-toggle': 'tooltip',
@@ -551,13 +551,11 @@
                                         {
                                             label: 'mautic.core.open_link',
                                             variant: 'ghost',
-                                            icon_only: true,
-                                            icon: 'ri-external-link-line',
-                                            attributes: {
-                                                'id': 'content_preview_url_button',
-                                                'type': 'button'
-                                            },
-                                            onclick: 'window.open("' ~ previewUrl ~ '", "_blank");'
+                                            iconOnly: true,
+                                            renderIcon: 'ri-external-link-line',
+                                            id: 'content_preview_url_button',
+                                            type: 'button',
+                                            onClick: 'window.open("' ~ previewUrl ~ '", "_blank");'
                                         }
                                     ]
                                 } %}
@@ -591,8 +589,8 @@
                           } %}
                           {% if canViewSegment %}
                               {% set segmentTag = segmentTag|merge({
+                                  href: path('mautic_segment_action', {'objectAction': 'view', 'objectId': segment.id}),
                                   attributes: {
-                                      href: path('mautic_segment_action', {'objectAction': 'view', 'objectId': segment.id}),
                                       'data-toggle': 'ajax'
                                   }
                               }) %}

@@ -18,7 +18,7 @@
     
     {% set childContainer %}
     {% include '@MauticCore/Components/card-group.html.twig' with {
-        type: (not showVariants and not showTranslations) ? 'pictogram' : 'link',
+        variant: (not showVariants and not showTranslations) ? 'pictogram' : 'link',
         gridMode: 'narrow',
         cardsPerRow: 3, 
         cards: cards
@@ -27,7 +27,7 @@
     
     {% include '@MauticCore/Components/content-block.html.twig' with {
         subheading: 'mautic.core.suggested_actions',
-        childContainer: childContainer
+        content: childContainer
     } %}
 </div>
 {% endif %}

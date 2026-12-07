@@ -145,14 +145,14 @@
                             </div>
 
                             {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                                type: 'default',
+                                variant: 'default',
                                 eyebrow: 'mautic.point.insight.understand.eyebrow',
                                 heading: 'mautic.point.insight.understand.heading',
                                 copy: 'mautic.point.insight.understand.copy',
                             }) }}
 
                             {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                                type: 'default',
+                                variant: 'default',
                                 eyebrow: 'mautic.point.insight.purpose.eyebrow',
                                 heading: 'mautic.point.insight.purpose.heading',
                                 copy: 'mautic.point.insight.purpose.copy',
@@ -167,7 +167,7 @@
                                 </div>
                                 <div class="type-body-02">
                                     {% include '@MauticCore/Components/list--styled.html.twig' with {
-                                        'type': 'ordered',
+                                        'variant': 'ordered',
                                         'style': 'numbers',
                                         'items': [
                                             'mautic.point.insight.onboarding.step1',
@@ -182,14 +182,14 @@
 
                             {{ include('@MauticCore/Components/content-group.html.twig', {
                                 heading: 'mautic.point.insight.onboarding.group.heading',
-                                childContainer: triggersUseContainer
+                                content: triggersUseContainer
                             }) }}
                         {% endset %}
 
                         {{ include('@MauticCore/Components/content-block.html.twig', {
                             heading: 'mautic.point.insight.empty.heading',
                             subheading: 'mautic.point.insight.empty.subheading',
-                            childContainer: childContainer,
+                            content: childContainer,
                         }) }}
                     </div>
                 {% endif %}

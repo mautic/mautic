@@ -29,7 +29,7 @@
           {% for child in form.children %}
               {% if child.vars.value not in builtin %}
                 {% include '@MauticCore/Components/checkbox.html.twig' with {
-                    items: [{ id: child.vars.id, name: child.vars.full_name, value: child.vars.value, checked: child.vars.checked, disabled: child.vars.disabled, label: child.vars.label, label_html: child.vars.label_html, translation_domain: child.vars.translation_domain, label_translation_parameters: child.vars.label_translation_parameters, attributes: attr|default({})|merge(child.vars.attr) }]
+                    items: [{ id: child.vars.id, name: child.vars.full_name, value: child.vars.value, checked: child.vars.checked, disabled: child.vars.disabled, label: child.vars.translation_domain is same as(false) ? child.vars.label : child.vars.label|trans(child.vars.label_translation_parameters, child.vars.translation_domain), labelHtml: child.vars.label_html, className: (attr|default({})|merge(child.vars.attr)).class|default(''), attributes: (attr|default({})|merge(child.vars.attr))|filter((value, name) => name != 'class') }]
                 } only %}
               {% else %}
                   {{ child.isRendered() }}

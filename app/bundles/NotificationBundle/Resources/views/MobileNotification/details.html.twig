@@ -51,7 +51,7 @@
         ? [{ color: 'warm-gray', label: 'mautic.core.icon_tooltip.translation' }]
         : [])
         |merge(notification.isTranslation(true)
-        ? [{ color: 'warm-gray', label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.name}), icon: 'ri-translate' }]
+        ? [{ color: 'warm-gray', label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.name}), renderIcon: 'ri-translate' }]
         : [])
     %}
 

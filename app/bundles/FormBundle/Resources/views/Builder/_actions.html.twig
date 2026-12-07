@@ -13,15 +13,14 @@
           {
               variant: 'ghost',
               label: 'mautic.core.form.edit',
-              icon_only: true,
-              icon: 'ri-edit-line text-interactive',
+              iconOnly: true,
+              renderIcon: 'ri-edit-line text-interactive',
               size: 'sm',
               href: path(route, {'objectAction': 'edit', 'objectId': id, 'formId': formId}),
+              className: 'btn-edit',
               attributes: {
                   'data-toggle': 'ajaxmodal',
-                  'data-target': '#formComponentModal',
-                  'class': 'btn-edit'
-              }
+                  'data-target': '#formComponentModal',}
           }
       ]
   } %}
@@ -33,9 +32,9 @@
                 label: 'mautic.form.builder.formfield.remove_row',
                 variant: 'ghost',
                 danger: 'true',
-                icon_only: 'true',
+                iconOnly: 'true',
                 size: 'sm',
-                icon: 'ri-delete-bin-line text-danger',
+                renderIcon: 'ri-delete-bin-line text-danger',
                 href: path(route, {'objectAction': 'delete', 'objectId': id, 'formId': formId}),
                 attributes: {
                     'data-hide-panel': 'true',

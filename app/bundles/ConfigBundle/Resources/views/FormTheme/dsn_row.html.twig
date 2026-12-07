@@ -42,7 +42,7 @@
                             <span class="text-muted">{{ 'mautic.config.dsn.using_current_dsn'|trans }}:</span>
                             {% include '@MauticCore/Components/code-snippet.html.twig' with {
                                 variant: 'inline',
-                                innerText: form.vars.currentDsn|default('n/a'),
+                                text: form.vars.currentDsn|default('n/a'),
                             } %}
                         </div>
                     </div>

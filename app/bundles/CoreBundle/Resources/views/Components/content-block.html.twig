@@ -21,16 +21,15 @@
         {% endif %}
     {% endif %}
 
-    {% if childContainer is defined %}
-        {{ childContainer|raw }}
+    {% if content is defined %}
+        {{ content|raw }}
     {% endif %}
 
     {% if cta is defined and cta %}
     <div class="mt-32">
         {% set cta = cta|merge({
             'variant': 'link',
-            'icon': 'ri-arrow-right-line',
-            'href': cta.link,
+            'renderIcon': 'ri-arrow-right-line'
         }) %}
         {% include '@MauticCore/Components/button.html.twig' with {buttons: [cta]} %}
     </div>

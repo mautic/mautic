@@ -64,27 +64,27 @@
         </div>
         {% endset %}
         {% include '@MauticCore/Components/uishell.html.twig' with {
-            Header: {
+            header: {
                 ariaLabel: 'mautic.focus.builder',
                 children: {
-                    HeaderName: {
+                    headerName: {
                         prefix: entity.name is empty ? '' : 'mautic.focus.focus_item',
                         children: entity.name|default('mautic.focus.unsaved'),
                     },
-                    'HeaderNavigation': {
+                    'headerNavigation': {
                         'children': [
                             {
-                                'HeaderMenuDropdown': {
+                                'headerMenuDropdown': {
                                     'menuLinkName': 'mautic.focus.preview',
                                     'renderMenuContent': previewWebsiteMenu,
                                 },
                             },
                         ],
                     },
-                    HeaderGlobal: {
+                    headerGlobal: {
                         children: [
                             {
-                                'HeaderGlobalAction': {
+                                'headerGlobalAction': {
                                     ariaLabel: 'mautic.core.close.builder',
                                     onClick: 'Mautic.closeFocusBuilder(this);',
                                     renderActionIcon: 'ri-close-line',

@@ -85,25 +85,25 @@
     {% if showNoIndex %}
         {% set tags = tags|merge([{
             label: 'mautic.core.tag.search_index.disabled'|trans,
-            icon: 'ri-eye-off-fill',
+            renderIcon: 'ri-eye-off-fill',
             color: 'blue',
-            icon_only: true
+            iconOnly: true
         }]) %}
     {% endif %}
 
     {% if showKiosk %}
         {% set tags = tags|merge([{
             label: 'mautic.form.tag.kioskmode.label'|trans,
-            icon: 'ri-spy-fill',
+            renderIcon: 'ri-spy-fill',
             color: 'blue',
-            icon_only: true
+            iconOnly: true
         }]) %}
     {% endif %}
 
     {% if showLanguage %}
         {% set tags = tags|merge([{
             label: activeForm.language()|language_name,
-            icon: 'ri-translate-2',
+            renderIcon: 'ri-translate-2',
             color: 'warm-gray',
             attributes: {
                 'data-bs-toggle': 'tooltip',
@@ -313,18 +313,17 @@
                             variant: 'tertiary',
                             size: 'sm',
                             wide: true,
+                            className: 'ms-0',
                             attributes: {
                                 'data-bs-toggle': 'modal',
-                                'data-bs-target': '#modal-manual-copy',
-                                'class': 'ms-0'
-                            }
+                                'data-bs-target': '#modal-manual-copy',}
                         }
                     ]
                 } %}
             {% endset %}
 
             {{ include('@MauticCore/Components/tile.html.twig', {
-                'type': 'expandable-interactive',
+                'variant': 'expandable-interactive',
                 'aboveFoldContent': aboveFoldContent,
                 'belowFoldContent': belowFoldContent
             }) }}
@@ -352,12 +351,10 @@
                                             label: 'mautic.core.open_link',
                                             variant: 'ghost',
                                             size: 'md',
-                                            icon_only: true,
-                                            icon: 'ri-external-link-line',
-                                            attributes: {
-                                                'type': 'button'
-                                            },
-                                            onclick: 'window.open("' ~ previewUrl|e('js') ~ '", "_blank");'
+                                            iconOnly: true,
+                                            renderIcon: 'ri-external-link-line',
+                                            type: 'button',
+                                            onClick: 'window.open("' ~ previewUrl|e('js') ~ '", "_blank");'
                                         }
                                     ]
                                 } %}
@@ -384,21 +381,21 @@
         <h3>{{ 'mautic.form.form.help.automaticcopy.js'|trans }}</h3>
         {{ include('@MauticCore/Components/code-snippet.html.twig', {
             'variant': 'single',
-            'innerText': ('<script type="text/javascript" src="' ~ url('mautic_form_generateform', {'id': activeForm.id}) ~ '"></script>')
+            'text': ('<script type="text/javascript" src="' ~ url('mautic_form_generateform', {'id': activeForm.id}) ~ '"></script>')
         }) }}
         <h3 class="pt-24">{{ 'mautic.form.form.help.automaticcopy.iframe'|trans }}</h3>
         {{ include('@MauticCore/Components/code-snippet.html.twig', {
             'variant': 'single',
-            'innerText': ('<iframe src="' ~ url('mautic_form_preview', {'id': activeForm.id}) ~ '" width="300" height="300" title="' ~ ('mautic.form.form.iframe.title'|trans) ~ '"><p>Your browser does not support iframes.</p></iframe>')
+            'text': ('<iframe src="' ~ url('mautic_form_preview', {'id': activeForm.id}) ~ '" width="300" height="300" title="' ~ ('mautic.form.form.iframe.title'|trans) ~ '"><p>Your browser does not support iframes.</p></iframe>')
         }) }}
         <i>{{ 'mautic.form.form.help.automaticcopy.iframe.note'|trans }}</i>
     {% endset %}
 
     {{ include('@MauticCore/Components/modal.html.twig', {
         id: 'modal-automatic-copy',
-        modalLabel: 'mautic.form.form.header.copy',
-        modalHeading: 'mautic.form.form.header.embedded',
-        modalContent: automaticCopyModalContent,
+        eyebrow: 'mautic.form.form.header.copy',
+        heading: 'mautic.form.form.header.embedded',
+        content: automaticCopyModalContent,
         buttons: [
             {
                 label: 'mautic.core.close'|trans,
@@ -416,14 +413,14 @@
         <h4 class="mt-12 mb-12">{{ 'mautic.form.form.help.selfhosted.script'|trans }}</h4>
         {{ include('@MauticCore/Components/code-snippet.html.twig', {
             'variant': 'multi',
-            'innerText': formScript,
+            'text': formScript,
             'className': 'code-snippet--scrollable'
         }) }}
 
         <h4 class="mt-12 mb-12">{{ 'mautic.form.form.help.selfhosted.body'|trans }}</h4>
         {{ include('@MauticCore/Components/code-snippet.html.twig', {
             'variant': 'multi',
-            'innerText': formContent,
+            'text': formContent,
             'className': 'code-snippet--scrollable'
         }) }}
     {% endset %}
@@ -431,9 +428,9 @@
     {{ include('@MauticCore/Components/modal.html.twig', {
         id: 'modal-manual-copy',
         size: 'lg',
-        modalLabel: 'mautic.form.form.header.copy',
-        modalHeading: 'mautic.form.form.header.selfhosted',
-        modalContent: manualCopyModalContent,
+        eyebrow: 'mautic.form.form.header.copy',
+        heading: 'mautic.form.form.header.selfhosted',
+        content: manualCopyModalContent,
         hasScrollingContent: true,
         buttons: [
             {

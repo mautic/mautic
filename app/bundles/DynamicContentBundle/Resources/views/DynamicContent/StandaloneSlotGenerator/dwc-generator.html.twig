@@ -43,25 +43,23 @@
                         {% include '@MauticCore/Components/button.html.twig' with {
                         buttons: [
                         {
-                        icon: 'ri-code-s-slash-line ri-lg',
+                        renderIcon: 'ri-code-s-slash-line ri-lg',
                         label: 'mautic.dynamiccontent.generator.switch_html_tag',
-                        icon_only: true,
+                        iconOnly: true,
                         variant: 'ghost',
                         size: 'sm',
-                        attributes: {
-                        'class': 'm-0',
-                        'type': 'button'
-                        }
+                        className: 'm-0',
+                        type: 'button'
                         },
                         {
-                        icon: 'ri-question-line ri-lg',
+                        renderIcon: 'ri-question-line ri-lg',
                         label: 'mautic.dynamiccontent.generator.more_information.html',
-                        icon_only: true,
+                        iconOnly: true,
                         variant: 'ghost',
                         size: 'sm',
+                        className: 'm-0',
+                        type: 'button',
                         attributes: {
-                        'class': 'm-0',
-                        'type': 'button',
                         'data-bs-toggle': 'popover',
                         'title': 'mautic.dynamiccontent.generator.html_tag_title'|trans,
                         'data-bs-content': 'mautic.dynamiccontent.generator.html_tag_info'|trans,
@@ -90,30 +88,27 @@
                         {% include '@MauticCore/Components/button.html.twig' with {
                         buttons: [
                         {
-                        icon: 'ri-brackets-line ri-lg',
+                        renderIcon: 'ri-brackets-line ri-lg',
                         label: 'mautic.dynamiccontent.generator.switch_code_wrapper',
-                        icon_only: true,
+                        iconOnly: true,
                         variant: 'ghost',
                         size: 'sm',
-                        attributes: {
-                        'class': 'm-0',
-                        'type': 'button'
-                        }
+                        className: 'm-0',
+                        type: 'button'
                         },
                         {
-                        icon: 'ri-question-line ri-lg',
+                        renderIcon: 'ri-question-line ri-lg',
                         label: 'mautic.dynamiccontent.generator.more_information.plugins',
-                        icon_only: true,
+                        iconOnly: true,
                         variant: 'ghost',
                         size: 'sm',
+                        className: 'm-0',
+                        type: 'button',
                         attributes: {
-                        'class': 'm-0',
                         'data-bs-toggle': 'popover',
                         'title': 'mautic.dynamiccontent.generator.when_to_change_brackets'|trans,
                         'data-bs-content': 'mautic.dynamiccontent.generator.joomla_syntax_info'|trans,
-                        'data-bs-container': 'body',
-                        'type': 'button'
-                        }
+                        'data-bs-container': 'body',}
                         }
                         ]
                         } %}
@@ -136,13 +131,11 @@
         buttons: [
         {
         label: 'mautic.dynamiccontent.generator.copy_dynamic_content_slot',
-        icon: 'ri-clipboard-line',
+        renderIcon: 'ri-clipboard-line',
         variant: 'secondary',
         size: 'xl',
         wide: 'true',
-        attributes: {
-            'class': 'dwc--generator-copy'
-        }
+        className: 'dwc--generator-copy'
         }
         ]
         } %}

@@ -93,14 +93,14 @@
             <div class="mt-24 mb-24">
                 {% if security.isGranted('lead:leads:viewown') %}
                 {% include '@MauticCore/Components/contained-list.html.twig' with {
-                    title: 'mautic.core.useful_links',
+                    heading: 'mautic.core.useful_links',
                     items: [
                         {
                             label: 'mautic.lead.segments.contacts.tag'|trans,
-                            link: path('mautic_contact_index', {
+                            href: path('mautic_contact_index', {
                                 'search': ('mautic.lead.lead.searchcommand.tag'|trans) ~ ':' ~ ('"' ~ tag.tag ~ '"')
                             }),
-                            icon: 'ri-user-6-line'
+                            renderIcon: 'ri-user-6-line'
                         }
                     ],
                     variant: 'interactive'

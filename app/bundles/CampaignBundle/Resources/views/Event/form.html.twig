@@ -71,11 +71,9 @@
                                         value: day.vars.value,
                                         checked: day.vars.checked,
                                         disabled: day.vars.disabled,
-                                        label: day.vars.label,
-                                        label_html: day.vars.label_html,
-                                        translation_domain: day.vars.translation_domain,
-                                        label_translation_parameters: day.vars.label_translation_parameters,
-                                        attributes: day.vars.attr
+                                        label: day.vars.translation_domain is same as(false) ? day.vars.label : day.vars.label|trans(day.vars.label_translation_parameters, day.vars.translation_domain),
+                                        labelHtml: day.vars.label_html,
+                                        className: (day.vars.attr).class|default(''), attributes: (day.vars.attr)|filter((value, name) => name != 'class')
                                     }]
                                 } only %}
                             {% endfor %}

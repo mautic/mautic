@@ -135,8 +135,8 @@
                     {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: '',
-                            icon: item.icon,
-                            icon_only: true,
+                            renderIcon: item.icon,
+                            iconOnly: true,
                             color: 'gray'
                         }]
                     } %}
@@ -156,7 +156,7 @@
                         </div>
                     {% endset %}
                     <div class="col-12 col-lg-6 col-xl-3">
-                        {% include '@MauticCore/Components/tile.html.twig' with {type: 'base', content: tileContent, className: 'h-100'} only %}
+                        {% include '@MauticCore/Components/tile.html.twig' with {variant: 'base', content: tileContent, className: 'h-100'} only %}
                     </div>
                 {% endfor %}
             {% endfor %}
@@ -164,7 +164,7 @@
             </div>
 
             {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                type: 'default',
+                variant: 'default',
                 eyebrow: 'mautic.lead.field.shouldbe.faq',
                 heading: 'mautic.lead.field.shouldbe.faq.heading',
                 copy: 'mautic.lead.field.shouldbe.faq.copy',
@@ -175,7 +175,7 @@
             {% include '@MauticCore/Components/content-block.html.twig' with {
                 heading: 'mautic.lead.field.shouldbe.heading',
                 subheading: 'mautic.lead.field.shouldbe.subheading',
-                childContainer: tilesHtml,
+                content: tilesHtml,
 
             } only %}
         {% endset %}
@@ -187,15 +187,15 @@
                 'data-bs-toggle': 'modal',
                 'data-bs-target': '#' ~ fieldGuidanceModalId
             },
-            type: 'link',
-            ctaType: 'modal'
+            variant: 'link',
+            cta: {destinationType: 'modal'}
         } only %}
         </div>
         {% include '@MauticCore/Components/modal.html.twig' with {
             id: fieldGuidanceModalId,
-            modalLabel: 'mautic.lead.field.shouldbe.label',
-            modalContent: shouldBeFieldModalContent,
-            type: 'expressive',
+            eyebrow: 'mautic.lead.field.shouldbe.label',
+            content: shouldBeFieldModalContent,
+            variant: 'expressive',
             size: 'lg',
             hasScrollingContent: true
         } only %}

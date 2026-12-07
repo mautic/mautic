@@ -24,15 +24,15 @@
 
     {% set tags = tags
         |merge(entity.isTranslation and not entity.isTranslation(true)
-            ? [{ color: 'blue', label: 'mautic.core.icon_tooltip.translation', icon_only: true, icon: 'ri-translate' }]
+            ? [{ color: 'blue', label: 'mautic.core.icon_tooltip.translation', iconOnly: true, renderIcon: 'ri-translate' }]
             : [])
         |merge(entity.isTranslation(true)
             ? [{ 
                 color: 'warm-gray', 
                 label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.getName()}), 
-                icon: 'ri-translate',
+                renderIcon: 'ri-translate',
+                href: path('mautic_dynamicContent_action', {'objectAction': 'view', 'objectId': translations.parent.id}),
                 attributes: {
-                    'href': path('mautic_dynamicContent_action', {'objectAction': 'view', 'objectId': translations.parent.id}),
                     'data-toggle': 'ajax'
                 }
             }]

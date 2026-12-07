@@ -57,7 +57,7 @@
 {% set tags = [
     {
         color: 'high-contrast',
-        icon: smsType == 'list' ? 'ri-pie-chart-line' : 'ri-message-2-line',
+        renderIcon: smsType == 'list' ? 'ri-pie-chart-line' : 'ri-message-2-line',
         label: smsType == 'list'
             ? 'mautic.sms.type.list.header'
             : (smsType == 'template' ? 'mautic.sms.type.template.header' : type)
@@ -70,7 +70,7 @@
     ? [{ color: 'warm-gray', label: 'mautic.core.icon_tooltip.translation' }]
     : [])
     |merge(sms.isTranslation(true)
-    ? [{ color: 'warm-gray', label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.name}), icon: 'ri-translate' }]
+    ? [{ color: 'warm-gray', label: 'mautic.core.translation_of'|trans({'%parent%' : translations.parent.name}), renderIcon: 'ri-translate' }]
     : [])
 %}
 

@@ -1,7 +1,7 @@
-{% set listTag = type == 'ordered' ? 'ol' : 'ul' %}
+{% set listTag = variant == 'ordered' ? 'ol' : 'ul' %}
 {% set listClass = [
     'list',
-    type == 'ordered' ? 'list--ordered' : 'list--unordered',
+    variant == 'ordered' ? 'list--ordered' : 'list--unordered',
     style == 'alphabet' ? 'list--alphabet' :
     style == 'numbers' ? 'list--numbers' :
     style == 'checkmark' ? 'list--check' :

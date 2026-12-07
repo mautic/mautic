@@ -15,6 +15,31 @@ Update includes, macro imports and overrides of these templates to the new paths
 | `@MauticCore/Helper/button.html.twig` | `@MauticCore/Components/button.html.twig` |
 | `@MauticCore/Helper/_tag.html.twig` | `@MauticCore/Components/tag.html.twig` |
 
+## Twig component options
+
+Update Twig includes that pass these component options. The previous names are no longer accepted.
+
+| Component | Previous options | New options |
+|---|---|---|
+| Accordion | `accordionId`, `items[].title`, `items[].padding_inline` | `id`, `items[].heading`, `items[].paddingInline` |
+| Button | `icon`, `icon_only`, `onclick`, `tooltip_placement`, `attributes.class`, `attributes.id`, `attributes.type` | `renderIcon`, `iconOnly`, `onClick`, `tooltipPlacement`, `className`, `id`, `type` |
+| Tag | `icon`, `icon_only`, `type`, `dismissible_onclick`, `attributes.class`, `attributes.id`, `attributes.href` | `renderIcon`, `iconOnly`, `variant`, `onDismiss`, `className`, `id`, `href` |
+| Modal | `type`, `modalAriaLabel`, `modalLabel`, `modalHeading`, `modalContent`, `modalAttributes` | `variant`, `ariaLabel`, `eyebrow`, `heading`, `content`, `attributes` |
+| Tile | `type`, `icon`, `onclick`, `title` | `variant`, `renderIcon`, `onClick`, `heading` |
+| Card, Card Group, Content Item, Content Item Row, Styled List | `type` | `variant` |
+| Card | `ctaType` | `cta.destinationType` |
+| Content Block, Content Group, Content Section | `childContainer` | `content` |
+| Content Block, Content Group, Content Item, Content Item Row | `cta.link` | `cta.href` |
+| Contained List | `title`, `items[].link`, `items[].icon` | `heading`, `items[].href`, `items[].renderIcon` |
+| Toggletip | `title`, `icon`, `aria_label` | `heading`, `renderIcon`, `ariaLabel` |
+| Text Input, Password Input | `labelText`, `describedby` | `label`, `ariaDescribedBy` |
+| Form Control | `icon`, `describedby`, `help_id`, `feedback_id`, `render_feedback` | `renderIcon`, `ariaDescribedBy`, `helpId`, `feedbackId`, `renderFeedback` |
+| Input Group | `addons_prepend`, `addons_append`, `control.describedby` | `prependAddons`, `appendAddons`, `control.ariaDescribedBy` |
+| Checkbox | `label_html`, `translation_domain`, `label_translation_parameters` | `labelHtml`; pass translated text as `label` |
+| Checkbox, Form Control, Input Group, Text Input, Password Input | `attributes.class` | `className` |
+| Code Snippet | `innerText`, `copyText`, `copyButtonDescription` | `text` (unescaped text for display and copy), `copyButtonLabel` |
+| UI Shell | `Header` and nested `Header*` keys, `tooltipAlignment` | `header` and nested `header*` keys, `tooltipPlacement` |
+
 ## Removed code
 
 ### Social media integrations

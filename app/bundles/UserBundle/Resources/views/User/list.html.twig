@@ -96,10 +96,10 @@
 
 		{% include '@MauticCore/Components/modal.html.twig' with {
 			id: 'InviteUserModal',
-			modalLabel: 'mautic.user.invite.title',
-			modalContent: include('@MauticUser/User/invite.html.twig', { form: inviteForm }),
-			type: 'expressive',
-			modalAttributes: modalAttributes,
+			eyebrow: 'mautic.user.invite.title',
+			content: include('@MauticUser/User/invite.html.twig', { form: inviteForm }),
+			variant: 'expressive',
+			attributes: modalAttributes,
 			buttons: [
 				{
 					'label': 'mautic.core.form.cancel'|trans,

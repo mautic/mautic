@@ -28,13 +28,11 @@
                     {
                         label: 'mautic.project.popover.view.details'|trans,
                         href: path('mautic_project_action', {'objectAction': 'view', 'objectId': project.id}),
-                        icon: 'ri-arrow-right-line',
+                        renderIcon: 'ri-arrow-right-line',
                         variant: 'tertiary',
                         size: 'sm',
                         wide: true,
-                        attributes: {
-                            class: 'project-popover__action mb-5'
-                        }
+                        className: 'project-popover__action mb-5'
                     }
                 ]) %}
             {% endif %}
@@ -44,13 +42,11 @@
                     {
                         label: 'mautic.project.popover.edit'|trans,
                         href: path('mautic_project_action', {'objectAction': 'edit', 'objectId': project.id}),
-                        icon: 'ri-edit-line',
+                        renderIcon: 'ri-edit-line',
                         variant: 'tertiary',
                         size: 'sm',
                         wide: true,
-                        attributes: {
-                            class: 'project-popover__action ms-0'
-                        }
+                        className: 'project-popover__action ms-0'
                     }
                 ]) %}
             {% endif %}

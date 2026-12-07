@@ -1,35 +1,35 @@
 {% set id = id|default(name|default('input-group')|replace({'[': '-', ']': '', ' ': '-', '.': '-'})) %}
 {% set label = label|default(null) %}
 {% set helpText = helpText|default(null) %}
-{% set help_id = helpText ? id ~ '-help' : null %}
-{% set feedback_id = id ~ '-feedback' %}
+{% set helpId = helpText ? id ~ '-help' : null %}
+{% set feedbackId = id ~ '-feedback' %}
 {% set size = size|default(null) %}
 {% set wrapperClass = wrapperClass|default('') %}
-{% set addons_prepend = addons_prepend|default([]) %}
-{% set addons_append = addons_append|default([]) %}
+{% set prependAddons = prependAddons|default([]) %}
+{% set appendAddons = appendAddons|default([]) %}
 {% set control = control|default({}) %}
 {% set attributes = attributes|default({}) %}
-{% set control_describedby = [] %}
-{% if control.describedby is defined and control.describedby is not null %}
-    {% set control_describedby = control.describedby %}
+{% set ariaDescribedBy = [] %}
+{% if control.ariaDescribedBy is defined and control.ariaDescribedBy is not null %}
+    {% set ariaDescribedBy = control.ariaDescribedBy %}
 {% endif %}
-{% if control_describedby is not iterable %}
-    {% set control_describedby = [control_describedby] %}
+{% if ariaDescribedBy is not iterable %}
+    {% set ariaDescribedBy = [ariaDescribedBy] %}
 {% endif %}
-{% if help_id and help_id not in control_describedby %}
-    {% set control_describedby = control_describedby|merge([help_id]) %}
+{% if helpId and helpId not in ariaDescribedBy %}
+    {% set ariaDescribedBy = ariaDescribedBy|merge([helpId]) %}
 {% endif %}
-{% set group_class = 'input-group' %}
+{% set groupClass = 'input-group' %}
 
 {% if size in ['sm', 'lg'] %}
-    {% set group_class = group_class ~ ' input-group-' ~ size %}
+    {% set groupClass = groupClass ~ ' input-group-' ~ size %}
 {% endif %}
 
-{% if attributes.class is defined %}
-    {% set group_class = group_class ~ ' ' ~ attributes.class %}
+{% if className is defined %}
+    {% set groupClass = groupClass ~ ' ' ~ className %}
 {% endif %}
 
-{% set group_class = group_class ~ ' has-validation' %}
+{% set groupClass = groupClass ~ ' has-validation' %}
 
 <div class="{% if wrapperClass %}{{ wrapperClass }}{% endif %}">
     {% if label %}
@@ -39,38 +39,38 @@
     {% endif %}
 
     <div
-        class="{{ group_class|trim }}"
-        {% for attribute, attribute_value in attributes %}
+        class="{{ groupClass|trim }}"
+        {% for attribute, attributeValue in attributes %}
             {% if attribute != 'class' %}
-                {{ attribute }}="{{ attribute_value }}"
+                {{ attribute }}="{{ attributeValue }}"
             {% endif %}
         {% endfor %}
     >
-        {% for addon in addons_prepend %}
+        {% for addon in prependAddons %}
             <span class="input-group-text position-relative prepend">{{ addon|purify }}</span>
         {% endfor %}
 
-        {% set control_type = control.component|default('form-control') %}
-        {% set control_context = control|merge({
+        {% set controlType = control.component|default('form-control') %}
+        {% set controlContext = control|merge({
             id: control.id|default(id ~ '-control'),
             label: null,
             helpText: null,
             wrapperClass: '',
-            help_id: help_id,
-            feedback_id: feedback_id,
-            render_feedback: false,
-            describedby: control_describedby,
+            helpId: helpId,
+            feedbackId: feedbackId,
+            renderFeedback: false,
+            ariaDescribedBy: ariaDescribedBy,
         }) %}
-        {% include '@MauticCore/Components/' ~ control_type ~ '.html.twig' with control_context only %}
+        {% include '@MauticCore/Components/' ~ controlType ~ '.html.twig' with controlContext only %}
 
-        {% for addon in addons_append %}
+        {% for addon in appendAddons %}
             <span class="input-group-text position-relative append">{{ addon|trans }}</span>
         {% endfor %}
     </div>
 
     {% if helpText %}
-        <div id="{{ help_id }}" class="form-text">{{ helpText|trans }}</div>
+        <div id="{{ helpId }}" class="form-text">{{ helpText|trans }}</div>
     {% endif %}
 
-    <div id="{{ feedback_id }}" class="invalid-feedback" hidden aria-live="polite"></div>
+    <div id="{{ feedbackId }}" class="invalid-feedback" hidden aria-live="polite"></div>
 </div>

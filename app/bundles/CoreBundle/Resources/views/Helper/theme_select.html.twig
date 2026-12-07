@@ -45,13 +45,13 @@
                                     {
                                         label: isFavorite ? 'mautic.core.theme.favorite.remove' : 'mautic.core.theme.favorite.add',
                                         variant: 'ghost',
-                                        icon_only: true,
-                                        icon: isFavorite ? 'ri-star-fill' : 'ri-star-line',
+                                        iconOnly: true,
+                                        renderIcon: isFavorite ? 'ri-star-fill' : 'ri-star-line',
                                         size: 'sm',
+                                        type: 'button',
+                                        id: ('theme-favorite-' ~ type ~ '-' ~ themeKey)|e('html_attr'),
+                                        className: 'theme-favorite-toggle',
                                         attributes: {
-                                            'type': 'button',
-                                            'id': ('theme-favorite-' ~ type ~ '-' ~ themeKey)|e('html_attr'),
-                                            'class': 'theme-favorite-toggle',
                                             'data-theme-favorite': themeKey|e('html_attr'),
                                             'data-label-add': 'mautic.core.theme.favorite.add'|trans|e('html_attr'),
                                             'data-label-remove': 'mautic.core.theme.favorite.remove'|trans|e('html_attr'),
@@ -76,19 +76,19 @@
                                     href: '#',
                                     label: 'mautic.core.select',
                                     variant: 'tertiary',
+                                    type: 'button',
+                                    className: 'btn-wide mt-16 select-theme-link' ~ (isSelected ? ' hide' : ''),
                                     attributes: {
-                                        'type': 'button',
                                         'data-theme': themeKey,
-                                        'class': 'btn-wide mt-16 select-theme-link' ~ (isSelected ? ' hide' : ''),
-                                        'onclick': "mQuery('#dynamic-content-tab').addClass('hidden')"
+                                        'onClick': "mQuery('#dynamic-content-tab').addClass('hidden')"
                                     },
                                 },
                                 {
                                     label: 'mautic.core.form.filters.selected',
                                     variant: 'tertiary',
+                                    type: 'button',
+                                    className: 'btn-wide mt-16 select-theme-selected' ~ (not isSelected ? ' hide' : ''),
                                     attributes: {
-                                        'type': 'button',
-                                        'class': 'btn-wide mt-16 select-theme-selected' ~ (not isSelected ? ' hide' : ''),
                                         'disabled': ''
                                     },
                                 }
@@ -104,8 +104,8 @@
                                 {% if tag == 'adaptative' %}
                                     {% set tagObj = tagObj|merge({
                                         'color': 'brand',
-                                        'icon_only': true,
-                                        'icon': 'ri-pantone-fill'
+                                        'iconOnly': true,
+                                        'renderIcon': 'ri-pantone-fill'
                                     }) %}
                                 {% endif %}
                                 {% set tags = tags|merge([tagObj]) %}
@@ -149,19 +149,19 @@
                           href: '#',
                           label: 'mautic.core.select',
                           variant: 'tertiary',
+                          type: 'button',
+                          className: 'btn-wide mt-16 select-theme-link' ~ (isCodeMode ? ' hide' : ''),
                           attributes: {
-                              'type': 'button',
                               'data-theme': codeMode,
-                              'class': 'btn-wide mt-16 select-theme-link' ~ (isCodeMode ? ' hide' : ''),
-                              'onclick': "mQuery('#dynamic-content-tab').removeClass('hidden')"
+                              'onClick': "mQuery('#dynamic-content-tab').removeClass('hidden')"
                           },
                       },
                       {
                           label: 'mautic.core.form.filters.selected',
                           variant: 'tertiary',
+                          type: 'button',
+                          className: 'btn-wide mt-16 select-theme-selected' ~ (not isCodeMode ? ' hide' : ''),
                           attributes: {
-                              'type': 'button',
-                              'class': 'btn-wide mt-16 select-theme-selected' ~ (not isCodeMode ? ' hide' : ''),
                               'disabled': 'disabled'
                           },
                       }
