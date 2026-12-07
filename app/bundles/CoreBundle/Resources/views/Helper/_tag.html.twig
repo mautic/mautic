@@ -33,7 +33,7 @@
         {% set classes = attributes.class is iterable ? classes|merge(attributes.class) : classes|merge([attributes.class]) %}
     {% endif %}
 
-    {% set other_attributes = attributes|filter((v, k) => k != 'class' and k != 'id') %}
+    {% set other_attributes = attributes|filter((v, k) => k not in ['class', 'id', 'href']) %}
     {% set truncated_label = translated_label %}
     {% set label_tooltip = '' %}
     {% if translated_label|striptags|length > 27 %}
