@@ -56,7 +56,8 @@ class NotificationModel extends FormModel
      */
     public function setDisableUpdates($disableUpdates): void
     {
-        $this->disableUpdates = $disableUpdates;
+        $this->disableUpdates    = $disableUpdates;
+        $this->updateInformation = null;
     }
 
     public function getRepository(): NotificationRepository
