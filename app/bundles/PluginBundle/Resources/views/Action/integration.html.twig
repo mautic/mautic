@@ -7,10 +7,8 @@
                 label: action.properties.integration,
                 renderIcon: 'ri-plug-line',
                 color: 'warm-gray',
-                attributes: securityIsGranted('plugin:plugins:manage') ? {
-                href: path('mautic_plugin_index'),
-                'target': '_blank'
-            } : {}
+                href: securityIsGranted('plugin:plugins:manage') ? path('mautic_plugin_index') : null,
+                attributes: securityIsGranted('plugin:plugins:manage') ? {'target': '_blank'} : {}
             }
         ]
     } %}

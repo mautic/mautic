@@ -30,10 +30,8 @@
                             label: asset.title,
                             renderIcon: 'ri-file-line',
                             color: 'warm-gray',
-                            attributes: securityIsGranted('asset:assets:viewother') ? {
-                            href: path('mautic_asset_action', {'objectAction': 'view', 'objectId': asset.id}),
-                            'target': '_blank'
-                        } : {}
+                            href: securityIsGranted('asset:assets:viewother') ? path('mautic_asset_action', {'objectAction': 'view', 'objectId': asset.id}) : null,
+                            attributes: securityIsGranted('asset:assets:viewother') ? {'target': '_blank'} : {}
                         }
                     ]
                 } %}
