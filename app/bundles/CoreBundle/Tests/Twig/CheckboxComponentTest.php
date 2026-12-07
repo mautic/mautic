@@ -42,10 +42,10 @@ final class CheckboxComponentTest extends TestCase
     public function testLabelHtmlIsRenderedOnlyWhenEnabled(): void
     {
         $html = $this->render([
-            'items' => [['id' => 'html_on', 'value' => '1', 'label' => 'Read <a href="/x">docs</a>', 'label_html' => true]],
+            'items' => [['id' => 'html_on', 'value' => '1', 'label' => 'Read <a href="/x">docs</a>', 'labelHtml' => true]],
         ]);
         $plain = $this->render([
-            'items' => [['id' => 'html_off', 'value' => '1', 'label' => 'Read <a href="/x">docs</a>', 'label_html' => false]],
+            'items' => [['id' => 'html_off', 'value' => '1', 'label' => 'Read <a href="/x">docs</a>', 'labelHtml' => false]],
         ]);
 
         $this->assertStringContainsString('<a href="/x">docs</a>', $html);
