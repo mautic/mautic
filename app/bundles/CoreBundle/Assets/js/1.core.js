@@ -946,6 +946,10 @@ var Mautic = {
             mQuery('#mauticLastNotificationId').val(notifications.lastId);
         }
 
+        if (notifications.updatePill !== undefined) {
+            mQuery('[data-update-pill]').html(notifications.updatePill).toggleClass('hide', !notifications.updatePill);
+        }
+
         if (notifications.hasNewNotifications) {
             if (mQuery('#newNotificationIndicator').hasClass('hide')) {
                 mQuery('#newNotificationIndicator').removeClass('hide');
