@@ -142,3 +142,10 @@
 
 @include announcement-pill-keyframes('');
 @include announcement-pill-keyframes('-load');
+
+@media (prefers-reduced-motion: reduce) {
+    .announcement-pill,
+    .announcement-pill * {
+        transition: none;
+    }
+}

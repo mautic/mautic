@@ -1,4 +1,4 @@
-{% if update.version is defined %}
+{% if update.version is defined and update.announcement is defined %}
 {% set updatePill %}
     {{ include('@MauticCore/Components/announcement-pill.html.twig', {
         tag: 'mautic.core.update_available.tag',
@@ -18,7 +18,7 @@
     </a>
     <div class="dropdown-menu">
         <div class="panel panel-default">
-            {% if update.version is defined %}
+            {% if update.version is defined and update.announcement is defined %}
             <div class="d-lg-none px-12 pt-12">{{ updatePill }}</div>
             {% endif %}
             <div class="panel-heading pt-12">

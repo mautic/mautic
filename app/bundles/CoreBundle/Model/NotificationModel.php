@@ -191,7 +191,15 @@ class NotificationModel extends FormModel
             $updateData = json_decode(file_get_contents($cacheFile), true);
         }
 
-        return is_array($updateData) ? $updateData : [];
+        if (!is_array($updateData)) {
+            return [];
+        }
+
+        if (isset($updateData['announcement']) && !preg_match('#^https?://#i', $updateData['announcement'])) {
+            unset($updateData['announcement']);
+        }
+
+        return $updateData;
     }
 
     private function isDuplicate(int $userId, string $deduplicate, ?\DateTime $from = null): bool
