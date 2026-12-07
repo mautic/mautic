@@ -21,9 +21,6 @@
 >
     {% if has_tag %}<span class="announcement-pill__tag">{{ tag|trans }}</span>{% endif %}
     <span class="announcement-pill__label">{{ label|trans(label_params|default({})) }}</span>
-    {% if has_href %}<svg class="announcement-pill__arrow" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-        <path class="announcement-pill__arrow-stem" d="M1.5 6h7"/>
-        <path class="announcement-pill__arrow-head" d="M4.5 2.5 8 6 4.5 9.5"/>
-    </svg>{% endif %}
+    {% if has_href %}<i class="ri-arrow-right-line announcement-pill__arrow" aria-hidden="true"></i>{% endif %}
     <span class="announcement-pill__shimmer" aria-hidden="true"></span>
 </{{ element }}>

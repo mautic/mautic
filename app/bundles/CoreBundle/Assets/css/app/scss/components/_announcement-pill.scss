@@ -80,27 +80,6 @@
     }
 }
 
-.announcement-pill__arrow-stem {
-    opacity: 0;
-    transform: scaleX(0);
-    transform-box: fill-box;
-    transform-origin: right;
-    transition: transform 200ms var(--announcement-pill-ease), opacity 200ms var(--announcement-pill-ease);
-
-    .announcement-pill:hover & {
-        opacity: 1;
-        transform: scaleX(1);
-    }
-}
-
-.announcement-pill__arrow-head {
-    transition: transform 200ms var(--announcement-pill-ease);
-
-    .announcement-pill:hover & {
-        transform: translateX(1.5px);
-    }
-}
-
 .announcement-pill__shimmer {
     position: absolute;
     inset: 0;
