@@ -1,4 +1,4 @@
-<li class="d-none d-lg-flex align-items-center me-8{{ update.version is defined ? '' : ' hide' }}" data-update-pill><div class="d-flex align-items-center">{{ include('@MauticCore/Notification/update_pill.html.twig') }}</div></li>
+<li class="d-none d-lg-flex align-items-center me-8{{ update.version is defined ? '' : ' hide' }}" data-update-pill>{{ include('@MauticCore/Notification/update_pill.html.twig') }}</li>
 <li class="dropdown dropdown-custom" id="notificationsDropdown">
     <a href="javascript: void(0);" onclick="Mautic.showNotifications();" class="dropdown-toggle dropdown-notification" data-bs-toggle="dropdown" aria-label={{ 'mautic.core.notifications'|trans }}>
         {% set hideClass = showNewIndicator ? '' : ' hide' %}

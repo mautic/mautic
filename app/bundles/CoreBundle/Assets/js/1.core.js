@@ -947,7 +947,11 @@ var Mautic = {
         }
 
         if (notifications.updatePill !== undefined) {
-            mQuery('[data-update-pill]').html(notifications.updatePill).toggleClass('hide', !notifications.updatePill);
+            mQuery('[data-update-pill]').each(function () {
+                if (mQuery(this).html().trim() !== notifications.updatePill) {
+                    mQuery(this).html(notifications.updatePill);
+                }
+            }).toggleClass('hide', !notifications.updatePill);
         }
 
         if (notifications.hasNewNotifications) {
