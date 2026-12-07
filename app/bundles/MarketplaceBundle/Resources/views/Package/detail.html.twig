@@ -120,18 +120,41 @@
 {% block content %}
 <div class="col-md-9">
     {% set packageType = packageDetail.packageBase.type %}
-    {% set typeLabel = {
+    {% set typeLabels = {
         'mautic-plugin': 'marketplace.package.type.plugin',
         'mautic-theme': 'marketplace.package.type.theme',
         'mautic-resource': 'marketplace.package.type.resource',
-    }[packageType] ?? 'marketplace.package.type.other' %}
+    } %}
+    {% set marketplaceUrl = marketplaceWebsiteUrl|trim('/', 'right') %}
+    {% set leadSpaceTags = [{
+        color: 'gray',
+        label: typeLabels[packageType] ?? 'marketplace.package.type.other',
+        attributes: typeLabels[packageType] is defined ? {
+            href: path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_LIST'), {search: 'type:' ~ packageType}),
+            'data-toggle': 'ajax',
+        } : {},
+    }] %}
+    {% for constraint in latestVersion.mauticVersionConstraints|default([]) %}
+        {% set version = constraint|slice(1) %}
+        {% set label = constraint starts with '^' and version matches '/^[0-9]+[.][0-9]+([.][0-9]+)?$/D' ? 'v' ~ version|split('.')|slice(0, 2)|join('.') ~ '+' : constraint %}
+        {% set leadSpaceTags = leadSpaceTags|merge([{
+            color: 'blue',
+            icon: 'ri-git-repository-fill',
+            label: label,
+            attributes: {
+                id: 'marketplace-supported-version-' ~ loop.index,
+                href: marketplaceUrl ~ '/browse?' ~ {mautic: [constraint]}|url_encode,
+                title: 'marketplace.package.compatibility'|trans,
+            },
+        }]) %}
+    {% endfor %}
     {% include '@MauticCore/Components/lead-space.html.twig' with {
         variant: 'short',
         headingTag: 'h1',
         translateHeading: false,
         heading: latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()),
-        tags: [{type: 'read-only', color: 'gray', label: typeLabel|trans}],
-        media: {src: bannerUrl ?? getOverridableUrl('images/placeholder-image.png'), referrerPolicy: 'no-referrer'},
+        tags: leadSpaceTags,
+        media: {src: bannerUrl ?? (marketplaceUrl ~ '/assets/images/package_placeholder.jpg'), referrerPolicy: 'no-referrer'},
         gradientStyleScheme: bannerUrl ? 'with-gradient' : 'without-gradient',
         gradientStyleSchemeColor: bannerUrl ? '#000000' : '#e6e6e6',
     } only %}
