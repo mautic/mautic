@@ -334,6 +334,98 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
         // We made it this far so all of the emails were processed despite a bad email in the batch
     }
 
+    #[TestDox('A full tokenized batch is sent with the hash of a contact who is in that batch')]
+    public function testFullBatchDoesNotCarryTheContactWhoDidNotFit(): void
+    {
+        /** @var Email&MockObject $emailMock */
+        $emailMock = $this->createMock(Email::class);
+        $emailMock->method('getId')->willReturn(1);
+        $emailMock->method('getFromAddress')->willReturn('test@mautic.com');
+        $emailMock->method('getSubject')->willReturn('Subject');
+        $emailMock->method('getCustomHtml')->willReturn('<html>Hello</html>');
+
+        $transport = new BatchTransport(false, 1);
+        $mailer    = new Mailer($transport);
+
+        $this->fromEmaiHelper->method('getFromAddressConsideringOwner')
+            ->willReturn(new AddressDTO('someone@somewhere.com'));
+
+        $this->coreParametersHelper->method('get')->willReturnCallback(
+            fn ($param): string => match ($param) {
+                'mailer_from_email' => 'nobody@nowhere.com',
+                'secret_key'        => 'secret',
+                default             => '',
+            }
+        );
+
+        $themeHelper = $this->createMock(ThemeHelper::class);
+        $themeHelper->expects($this->never())
+            ->method('checkForTwigTemplate');
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->never())
+            ->method('getReference');
+
+        /** @var MailHelper&MockObject $mailHelper */
+        $mailHelper = $this->getMockBuilder(MailHelper::class)
+            ->setConstructorArgs([
+                $mailer,
+                $this->fromEmaiHelper,
+                $this->coreParametersHelper,
+                $this->mailbox,
+                $this->loggerMock,
+                $this->mailHashHelper,
+                $this->createStub(Router::class),
+                $this->twig,
+                $themeHelper,
+                $this->pathsHelper,
+                $this->dispatcher,
+                new RequestStack(),
+                $entityManager,
+                $this->assetModel,
+                $this->trackableModel,
+                $this->redirectModel,
+                $this->sMimeHelper,
+                $this->emailStatModel,
+                $this->createStub(CopyRepository::class),
+            ])
+            ->onlyMethods(['createEmailStat'])
+            ->getMock();
+
+        $mailHelper->method('createEmailStat')
+            ->willReturnCallback(
+                function () use ($emailMock): Stat {
+                    $stat = new Stat();
+                    $stat->setEmail($emailMock);
+
+                    return $stat;
+                }
+            );
+
+        $mailHelper->enableQueue();
+
+        $model = new SendEmailToContact($mailHelper, $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($emailMock);
+
+        foreach ([$this->contacts[0], $this->contacts[1]] as $contact) {
+            $model->setContact($contact)->send();
+        }
+
+        $model->finalFlush();
+
+        $metadatas  = $transport->getMetadatas();
+        $leadHashes = $transport->getLeadIdHashes();
+        $this->assertCount(2, $metadatas);
+        $this->assertCount(2, $leadHashes);
+
+        foreach ($metadatas as $index => $metadata) {
+            $hashes = array_column($metadata, 'hashId');
+            $this->assertContains($leadHashes[$index], $hashes);
+        }
+
+        $this->assertNotContains($leadHashes[0], array_column($metadatas[1], 'hashId'));
+    }
+
     #[TestDox('Test a tokenized transport that fills tokens correctly')]
     public function testBatchQueueContactsHaveTokensHydrated(): void
     {

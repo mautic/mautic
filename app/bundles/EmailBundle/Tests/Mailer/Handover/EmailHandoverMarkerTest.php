@@ -10,24 +10,97 @@ use Mautic\EmailBundle\Mailer\Handover\EmailHandoverMarker;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Header\UnstructuredHeader;
 use Symfony\Component\Mime\Message;
 
 final class EmailHandoverMarkerTest extends TestCase
 {
-    public function testWritesUniqueHashesFromMetadataAndLeadHash(): void
+    public function testWritesUniqueHashesFromMetadata(): void
     {
         $repository = $this->createMock(StatRepository::class);
         $repository->expects($this->once())
             ->method('markHandedOver')
-            ->with(['hash-a', 'hash-b'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(2);
+            ->with(['hash-a'], $this->isInstanceOf(\DateTimeInterface::class))
+            ->willReturn(1);
 
         $message = new MauticMessage();
         $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
         $message->addMetadata('b@example.com', ['hashId' => 'hash-a']);
+        $message->updateLeadIdHash('hash-a');
+
+        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+    }
+
+    public function testWritesTheLeadHashWhenTheMessageHasNoRecipientMetadata(): void
+    {
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-b'], $this->isInstanceOf(\DateTimeInterface::class))
+            ->willReturn(1);
+
+        $message = new MauticMessage();
         $message->updateLeadIdHash('hash-b');
 
         (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+    }
+
+    public function testFullBatchDoesNotStampOrRememberTheNextContact(): void
+    {
+        $when       = new \DateTime('2026-12-08 10:15:00');
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-batch'], $this->identicalTo($when))
+            ->willReturn(1);
+
+        $marker  = new EmailHandoverMarker($repository);
+        $message = $this->messageWith([
+            'queued@example.com' => ['hashId' => 'hash-batch'],
+        ], 'hash-next');
+        $message->text('Hello');
+        $marker->attachTrackingHashes($message);
+
+        $header = $message->getHeaders()->get(EmailHandoverMarker::HASH_HEADER);
+        $this->assertInstanceOf(UnstructuredHeader::class, $header);
+        $this->assertSame('hash-batch', $header->getBody());
+
+        $marker->markHandedOverFromMessage($message, $when);
+
+        $next = new Stat();
+        $next->setTrackingHash('hash-next');
+        $marker->applyToStat($next);
+        $this->assertNull($next->getDateHandover());
+
+        $queued = new Stat();
+        $queued->setTrackingHash('hash-batch');
+        $marker->applyToStat($queued);
+        $this->assertNull($queued->getDateHandover());
+    }
+
+    public function testLateStatForTheSentBatchDoesNotTakeTheNextContactsTime(): void
+    {
+        $when       = new \DateTime('2026-12-08 10:15:00');
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-batch'], $this->identicalTo($when))
+            ->willReturn(0);
+
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($this->messageWith([
+            'queued@example.com' => ['hashId' => 'hash-batch'],
+        ], 'hash-next'), $when);
+
+        $late = new Stat();
+        $late->setTrackingHash('hash-batch');
+        $marker->applyToStat($late);
+        $this->assertSame($when, $late->getDateHandover());
+
+        $next = new Stat();
+        $next->setTrackingHash('hash-next');
+        $marker->applyToStat($next);
+        $this->assertNull($next->getDateHandover());
     }
 
     public function testSkipsHashWhenNoStatWillBeStored(): void

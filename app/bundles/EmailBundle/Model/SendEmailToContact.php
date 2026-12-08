@@ -138,20 +138,24 @@ class SendEmailToContact
 
         $this->mailer->setTokens($tokens);
         $this->mailer->setLead($contact);
-        $this->mailer->setIdHash(); // auto generates
+
+        $added = false;
 
         try {
-            if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
-                $this->failContact();
-            }
+            $added = $this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname']);
         } catch (BatchQueueMaxException) {
-            // Queue full so flush then try again
+            // Queue full so flush then try again. Keep the current id hash until that
+            // flush, so the sent batch does not carry the contact who has not been added.
             $this->flush(false);
 
-            if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
-                $this->failContact();
-            }
+            $added = $this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname']);
         }
+
+        if (!$added) {
+            $this->failContact();
+        }
+
+        $this->mailer->setIdHash(); // auto generates
 
         return $this;
     }

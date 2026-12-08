@@ -99,11 +99,9 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->dispatchSent($message);
 
         $includedHandover = $this->reloadStat($included)->getDateHandover();
-        $leadHandover     = $this->reloadStat($fromLead)->getDateHandover();
         $this->assertInstanceOf(\DateTimeInterface::class, $includedHandover);
-        $this->assertInstanceOf(\DateTimeInterface::class, $leadHandover);
-        $this->assertSame($includedHandover->format('Y-m-d H:i:s'), $leadHandover->format('Y-m-d H:i:s'));
         $this->assertEqualsWithDelta(time(), $includedHandover->getTimestamp(), 5);
+        $this->assertNull($this->reloadStat($fromLead)->getDateHandover());
         $this->assertNull($this->reloadStat($excluded)->getDateHandover());
         $this->assertNull($this->reloadStat($untouched)->getDateHandover());
 
@@ -115,7 +113,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         );
 
         $this->assertSame($includedHandover->format('Y-m-d H:i:s'), $this->reloadStat($included)->getDateHandover()?->format('Y-m-d H:i:s'));
-        $this->assertSame($leadHandover->format('Y-m-d H:i:s'), $this->reloadStat($fromLead)->getDateHandover()?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 18:00:00', $this->reloadStat($fromLead)->getDateHandover()?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-08 10:15:00', $this->reloadStat($timed)->getDateHandover()?->format('Y-m-d H:i:s'));
         $this->assertNull($this->reloadStat($excluded)->getDateHandover());
     }

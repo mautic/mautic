@@ -91,8 +91,10 @@ final class EmailHandoverMarker
             $hashes[$hash] = true;
         }
 
+        // Metadata lists who this message was actually sent to. leadIdHash is a single
+        // field and, once a tokenized batch is full, already points at the next contact.
         $leadHash = $message->getLeadIdHash();
-        if (is_string($leadHash) && '' !== $leadHash && !isset($excluded[$leadHash])) {
+        if ([] === $hashes && is_string($leadHash) && '' !== $leadHash && !isset($excluded[$leadHash])) {
             $hashes[$leadHash] = true;
         }
 
