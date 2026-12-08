@@ -14,10 +14,14 @@ final class TestKernel extends \AppTestKernel
     public function __construct()
     {
         // pin the platform version, so Doctrine does not open a connection to detect it
-        \defined('MAUTIC_DB_SERVER_VERSION') || \define('MAUTIC_DB_SERVER_VERSION', '8.4');
+        if (!\defined('MAUTIC_DB_SERVER_VERSION')) {
+            \define('MAUTIC_DB_SERVER_VERSION', '8.4');
+        }
 
         // the phpunit.xml.dist config is not used when a single test file is run, so make the environment explicit
-        \defined('IS_PHPUNIT') || \define('IS_PHPUNIT', true);
+        if (!\defined('IS_PHPUNIT')) {
+            \define('IS_PHPUNIT', true);
+        }
         $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = 'test';
 
         // the container is compiled once, so the env variables have to be loaded on every boot

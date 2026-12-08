@@ -457,7 +457,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
                 }
             }
 
-            defined('MAUTIC_OFFLINE') || define('MAUTIC_OFFLINE', 1);
+            if (!defined('MAUTIC_OFFLINE')) {
+                define('MAUTIC_OFFLINE', 1);
+            }
 
             try {
                 // Get the URLs base path

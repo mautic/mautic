@@ -110,7 +110,7 @@ final class UserProviderTest extends TestCase
         $existingUser = $this->newUser();
         $existingUser->setPassword('existing-password');
         new \ReflectionProperty(User::class, 'id')->setValue($existingUser, 42);
-        $provider->method('loadUserByIdentifier')->willReturn($existingUser);
+        $provider->expects($this->once())->method('loadUserByIdentifier')->willReturn($existingUser);
 
         $result = $provider->saveUser($this->newUser());
 

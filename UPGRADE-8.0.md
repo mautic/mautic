@@ -646,6 +646,37 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     `.fs-1` also sets a large font size in Bootstrap 5. Templates that still use it for flex-shrink must switch to `.flex-shrink-1`.
 
+- The Bootstrap Vertical Tabs stylesheet `app/bundles/CoreBundle/Assets/css/libraries/bootstrap/_bootstrap-vertical-tabs.scss`, its `@import` in `_libraries.scss`, and the `.modal-body.p-0 .tabs-left`/`.tabs-right` border-radius override in `app/bundles/CoreBundle/Assets/css/app/scss/_custom.scss` were removed.
+
+    | Removed class | Replacement |
+    |---|---|
+    | `.tabs-left` | Bootstrap vertical navigation with `.nav` and `.flex-column`, placed on the left with the surrounding layout |
+    | `.tabs-right` | Bootstrap vertical navigation with `.nav` and `.flex-column`, placed on the right with the surrounding layout |
+    | `.vertical-text` | None; remove this class. |
+    | `vertical` and `verticalTabColWidth` options on `@MauticCore/Helper/tabs.html.twig` | Passing either option is ignored; the helper renders horizontal tabs. Callers must build `.nav.flex-column`, placement, and overflow themselves. |
+
+    The helper no longer adds the `.box-layout` wrapper or the `.col-xs-*`, `.height-auto`, `.border-end`, `.ps-0`, and `.pt-0` classes; callers must build their own grid. For example:
+
+    ```html
+    <div class="row">
+      <ul class="nav nav-tabs flex-column col-md-3" role="tablist">...</ul>
+      <div class="tab-content col-md-9">...</div>
+    </div>
+    ```
+
+    Tab sorting and the overflow plugin now handle horizontal lists only. `Mautic.activateSortableTabs` sorts along the x axis only, so drag sorting on vertical tabs was removed with no replacement. Do not call `Mautic.activateOverflowTabs` (`$.fn.overflowNavs`) on vertical lists; use Bootstrap's vertical navigation without the plugin or provide a vertical overflow container. The Dynamic Content tabs in the email editor no longer use `.tabs-left`.
+
+- The category templates were replaced as follows:
+
+    | Removed template | Replacement |
+    |---|---|
+    | `@MauticCore/Modules/category--inline.html.twig` | Include `@MauticCore/Components/category.html.twig` with `type: 'inline'`. |
+    | `@MauticCore/Modules/category--expanded.html.twig` | Include `@MauticCore/Components/category.html.twig` with `type: 'expanded'` (the default). |
+
+    Uncategorized items in the expanded type now render their text with `text-secondary`.
+
+- Category colours must be a 3- or 6-digit hex value, with or without `#`, or empty. Saving a category with another value, such as `Blue` or `rgb(255, 0, 0)`, fails with `Enter a valid 3- or 6-digit hex color.`, both in the category form and through the API, so API clients must send a hex or empty value. Existing categories that store another value render with the gray label colour until their colour is changed to a 3- or 6-digit hex value. Existing 4- and 8-digit hex values keep their colour on display.
+
 - Custom typography classes removed in favour of Bootstrap 5 utilities. The `.text-success`, `.text-warning`, `.text-danger` colours and the remaining `.fs-*` sizes now come from the Bootstrap `$utilities` maps in `_bootstrap.scss`, so those class names still work. `.text-danger` now uses the theme error text colour (`--text-error`) instead of a fixed red, and links with `.text-danger`, `.text-success`, `.text-warning` or `.text-white` no longer darken on hover.
     | Removed class | Replacement |
     |---|---|
@@ -666,6 +697,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     The Mautic `.page-header` rules in `_type.scss` (15px padding, top margin, no bottom border), their `.container` and `.container-xs` to `.container-lg` negative-margin resets, the `.content-only .page-header` override and the `.blockquote-reverse` rule were removed. The Bootstrap 3 compatibility stylesheet still defines `.page-header` (bottom margin and 1px bottom border) and `.blockquote-reverse` (right padding and 5px right border), so those now apply. Add your own spacing classes where the old page header spacing is needed.
 
     The `$blockquote-small-color`, `$blockquote-font-size`, `$blockquote-border-color` and `$page-header-border-color` SCSS variables were removed from `_bootstrap-mautic-custom-variables.scss`. The compatibility stylesheet now supplies `!default` fallbacks, with fixed grey values instead of the theme tokens `var(--text-secondary)` and `var(--border-no-color)`.
+
 
 - Custom background colour classes removed. Bootstrap's `.bg-*` utilities now apply, with the Carbon colours for `.bg-primary`, `.bg-success`, `.bg-info`, `.bg-warning` and `.bg-danger`. The removed classes also forced the text colour, so add a text utility where the text must stay readable. The `bg-color` SCSS mixin and `app/bundles/CoreBundle/Assets/css/app/scss/components/_colors.scss` (with its `@import` in `app/bundles/CoreBundle/Assets/css/app.scss`) were removed.
     | Removed class | Bootstrap 5 replacement |
@@ -2007,6 +2039,9 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` and its overrides in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` and `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` type `$data` as `array|string`. Passing an object now throws; pass an array or a JSON string.
     - `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::limitString()` types `$value` as `array|string|int|float|bool|null`.
     - `Mautic\PluginBundle\Integration\AbstractIntegration::prepareFieldsForSync()` and its overrides in `MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration`, `MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration` and `MauticPlugin\MauticCrmBundle\Integration\ZohoIntegration` type `$object` as `array|string|null`. An override that leaves `$object` untyped stays compatible.
+- Methods that implicitly returned `null` (a bare `return;` or no return at the end) now return `null` explicitly and declare a native return type:
+    - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` and its override in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` now return `?Mautic\LeadBundle\Entity\Lead`. A plugin integration that overrides `getMauticLead()` must declare `: ?Lead` (or the narrower `: Lead`), otherwise PHP fails with a fatal incompatible-declaration error. Callers must handle `null`.
+    - `Mautic\ReportBundle\Model\ReportModel::exportResults()` now returns `StreamedResponse|Response|null` - `null` when a `$handle` is passed and the results are written to it. It also types `$format` as `string` and `$page` as `?int`; pass the page number as an integer.
 
 ### Native parameter and return types for plugin extension points
 

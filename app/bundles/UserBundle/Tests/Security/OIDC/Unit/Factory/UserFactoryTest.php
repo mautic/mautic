@@ -22,7 +22,7 @@ final class UserFactoryTest extends TestCase
         $role       = $this->createStub(Role::class);
         $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createStub(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')
@@ -58,7 +58,7 @@ final class UserFactoryTest extends TestCase
         $role       = $this->createStub(Role::class);
         $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createStub(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')
@@ -76,7 +76,7 @@ final class UserFactoryTest extends TestCase
         $role       = $this->createStub(Role::class);
         $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createMock(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')

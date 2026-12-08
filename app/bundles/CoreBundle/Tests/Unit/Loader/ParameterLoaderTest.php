@@ -37,6 +37,27 @@ final class ParameterLoaderTest extends TestCase
         $this->assertFalse($loader->getDefaultParameters()['api_enabled']);
     }
 
+    public function testLocalConfigFileOverrideIsIgnoredWithoutTestToken(): void
+    {
+        $root            = __DIR__.'/TestRoot/app';
+        $previousToken   = getenv('TEST_TOKEN');
+        $previousConfig  = getenv('MAUTIC_LOCAL_CONFIG_FILE');
+        $overrideFile    = '/tmp/local_override.php';
+
+        try {
+            putenv('MAUTIC_LOCAL_CONFIG_FILE='.$overrideFile);
+
+            putenv('TEST_TOKEN');
+            $this->assertNotSame($overrideFile, ParameterLoader::getLocalConfigFile($root, false));
+
+            putenv('TEST_TOKEN=1');
+            $this->assertSame($overrideFile, ParameterLoader::getLocalConfigFile($root, false));
+        } finally {
+            putenv(false === $previousToken ? 'TEST_TOKEN' : 'TEST_TOKEN='.$previousToken);
+            putenv(false === $previousConfig ? 'MAUTIC_LOCAL_CONFIG_FILE' : 'MAUTIC_LOCAL_CONFIG_FILE='.$previousConfig);
+        }
+    }
+
     public function testGetWebrootDirReturnsProjectRootWhenNoWebRootConfigured(): void
     {
         $tempDir = sys_get_temp_dir().'/mautic_test_'.uniqid();
@@ -157,6 +178,8 @@ final class ParameterLoaderTest extends TestCase
     {
         // The TestRoot fixture's local.php sets 'mailer_dsn' => 'foobar.com', which is mapped to
         // the MAUTIC_MAILER_DSN environment variable.
+        // Paratest workers point this to their own local config; use the TestRoot fixture instead.
+        putenv('MAUTIC_LOCAL_CONFIG_FILE');
         $_ENV['MAUTIC_MAILER_DSN']   = 'from-dotenv-file';
         $_ENV['SYMFONY_DOTENV_VARS'] = 'MAUTIC_MAILER_DSN';
 

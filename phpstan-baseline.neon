@@ -157,6 +157,12 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
 		-
+			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:convertToDateTime\(\) should return DateTime\|null but returns mixed\.$#'
+			identifier: return.type
+			count: 1
+			path: app/bundles/CampaignBundle/Entity/Event.php
+
+		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:getLogByContactAndRotation\(\) has parameter \$rotation with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -293,6 +299,18 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/CampaignBundle/Executioner/Helper/InactiveHelper.php
+
+		-
+			message: '#^Method Mautic\\CampaignBundle\\Executioner\\KickoffExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: app/bundles/CampaignBundle/Executioner/KickoffExecutioner.php
+
+		-
+			message: '#^Method Mautic\\CampaignBundle\\Executioner\\RealTimeExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: app/bundles/CampaignBundle/Executioner/RealTimeExecutioner.php
 
 		-
 			message: '#^Parameter \#1 \$hour of method DateTime\:\:setTime\(\) expects int, string given\.$#'
@@ -4692,7 +4710,6 @@ parameters:
 			count: 1
 			path: app/bundles/PluginBundle/Helper/IntegrationHelper.php
 
-
 		-
 			message: '#^Method Mautic\\PluginBundle\\Helper\\oAuthHelper\:\:encode\(\) has parameter \$string with no type specified\.$#'
 			identifier: missingType.parameter
@@ -4835,12 +4852,6 @@ parameters:
 			message: '#^Method Mautic\\PluginBundle\\Integration\\AbstractIntegration\:\:getLeadDoNotContactByDate\(\) has parameter \$records with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
-			message: '#^Method Mautic\\PluginBundle\\Integration\\AbstractIntegration\:\:getMauticLead\(\) should return Mautic\\LeadBundle\\Entity\\Lead but empty return statement found\.$#'
-			identifier: return.empty
-			count: 2
 			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
 
 		-
@@ -5048,6 +5059,12 @@ parameters:
 			path: app/bundles/PointBundle/Model/TriggerModel.php
 
 		-
+			message: '#^Variable \$totalPages in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.variable
+			count: 1
+			path: app/bundles/ReportBundle/Controller/ReportController.php
+
+		-
 			message: '#^Property Mautic\\ReportBundle\\Entity\\Report\:\:\$id \(int\) does not accept null\.$#'
 			identifier: assign.propertyType
 			count: 1
@@ -5110,12 +5127,6 @@ parameters:
 		-
 			message: '#^Method Mautic\\ReportBundle\\Model\\ReportModel\:\:exportResults\(\) has parameter \$handle with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ReportBundle/Model/ReportModel.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Model\\ReportModel\:\:exportResults\(\) should return Symfony\\Component\\HttpFoundation\\Response but empty return statement found\.$#'
-			identifier: return.empty
 			count: 1
 			path: app/bundles/ReportBundle/Model/ReportModel.php
 
@@ -6076,12 +6087,6 @@ parameters:
 		-
 			message: '#^Method MauticPlugin\\MauticCrmBundle\\Integration\\HubspotIntegration\:\:getLeads\(\) has parameter \$query with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Integration/HubspotIntegration.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Integration\\HubspotIntegration\:\:getMauticLead\(\) should return Mautic\\LeadBundle\\Entity\\Lead but empty return statement found\.$#'
-			identifier: return.empty
 			count: 1
 			path: plugins/MauticCrmBundle/Integration/HubspotIntegration.php
 
