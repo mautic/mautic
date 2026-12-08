@@ -894,6 +894,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertStringContainsString('Date field filter value &quot;'.$filter.'&quot; is invalid', (string) $this->client->getResponse()->getContent());
             $filtersTab = $crawler->filter('.tabs-container > .nav-tabs a[href="#filters"]');
             $this->assertSame('true', $filtersTab->attr('aria-selected'));
+            $this->assertCount(1, $crawler->filter('.tabs-container > .nav-tabs a[href="#filters"].text-danger'));
             $this->assertCount(1, $crawler->filter('.tabs-container > .tab-content > #filters.tab-pane.show.active'));
         } else {
             $this->assertStringNotContainsString('Date field filter value', (string) $this->client->getResponse()->getContent());

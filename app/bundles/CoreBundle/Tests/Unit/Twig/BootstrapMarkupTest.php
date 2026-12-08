@@ -55,6 +55,20 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertCount(0, $crawler->filter('[data-toggle], .tab-pane.in'));
     }
 
+    public function testTabsMarkOnlyFlaggedTabWithErrorIcon(): void
+    {
+        $html = $this->twig->render('Helper/nav_tabs.html.twig', [
+            'tabs' => [
+                ['id' => 'first', 'title' => 'first', 'content' => 'first content'],
+                ['id' => 'second', 'title' => 'second', 'content' => 'second content', 'hasErrors' => true],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('a.nav-link.text-danger[href="#second"] > i.ri-alert-line'));
+        $this->assertCount(0, $crawler->filter('a.nav-link[href="#first"].text-danger, a.nav-link[href="#first"] i'));
+    }
+
     public function testButtonGroupUsesSiblingInputsAndLabelsWithoutJavascript(): void
     {
         $form = Forms::createFormFactory()->createNamed('direction', ButtonGroupType::class, 'outgoing', [

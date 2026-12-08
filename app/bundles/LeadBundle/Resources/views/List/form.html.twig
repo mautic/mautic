@@ -142,17 +142,20 @@
 {% set detailsTab = {
     'title': 'mautic.core.details',
     'id': 'details',
-    'content': detailsTabContent
+    'content': detailsTabContent,
+    'hasErrors': formContainsErrors(form, ['filters', 'isPreferenceCenter', 'publicName'])
 } %}
 {% set filtersTab = {
     'title': 'mautic.core.filters',
     'id': 'filters',
-    'content': filtersTabContent
+    'content': filtersTabContent,
+    'hasErrors': formContainsErrors(form.filters)
 } %}
 {% set preferenceCenterTab = {
     'title': 'mautic.lead.list.quickfilter.preference_center',
     'id': 'preference-center',
-    'content': preferenceCenterTabContent
+    'content': preferenceCenterTabContent,
+    'hasErrors': formContainsErrors(form.isPreferenceCenter) or formContainsErrors(form.publicName)
 } %}
 {% set tabs = form.filters.vars.valid ? [detailsTab, filtersTab, preferenceCenterTab] : [filtersTab, detailsTab, preferenceCenterTab] %}
 

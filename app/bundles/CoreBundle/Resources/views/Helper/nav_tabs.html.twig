@@ -12,11 +12,11 @@
             {%- set tabId = tab.id|default(_self.generateTabId(tab.title)) -%}
             <li class="nav-item{% if loop.first %} active{% endif %}" role="presentation">
                 <a href="#{{ tabId }}"
-                   class="nav-link{% if loop.first %} active{% endif %}"
+                   class="nav-link{% if loop.first %} active{% endif %}{% if tab.hasErrors|default(false) %} text-danger{% endif %}"
                    aria-selected="{{ loop.first ? 'true' : 'false' }}"
                    aria-controls="{{ tabId }}"
                    role="tab"
-                   data-bs-toggle="tab">{{ tab.title|trans }}</a>
+                   data-bs-toggle="tab">{{ tab.title|trans }}{% if tab.hasErrors|default(false) %} <i class="ri-alert-line"></i>{% endif %}</a>
             </li>
         {% endfor %}
     </ul>
