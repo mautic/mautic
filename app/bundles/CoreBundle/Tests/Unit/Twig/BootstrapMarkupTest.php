@@ -367,11 +367,14 @@ final class BootstrapMarkupTest extends TestCase
 
         $locked = $render(['attr' => ['readonly' => 'readonly']]);
         $this->assertCount(1, $locked->filter('.segmented-control.segmented-control--locked'));
-        $this->assertCount(0, $locked->filter('input.btn-check:disabled'));
-        $this->assertCount(2, $locked->filter('input.btn-check[tabindex="-1"]'));
+        $this->assertCount(2, $locked->filter('input.btn-check:disabled'));
+        $this->assertCount(0, $locked->filter('input.btn-check[tabindex="-1"]'));
+        $this->assertSame('mode', $locked->filter('input[type="hidden"]')->attr('name'));
+        $this->assertSame('a', $locked->filter('input[type="hidden"]')->attr('value'));
 
         $disabled = $render(['attr' => ['disabled' => 'disabled']]);
         $this->assertCount(2, $disabled->filter('input.btn-check:disabled'));
+        $this->assertCount(0, $disabled->filter('input[type="hidden"]'));
 
         $unlocked = $render([]);
         $this->assertCount(0, $unlocked->filter('.segmented-control--locked'));
@@ -444,14 +447,19 @@ final class BootstrapMarkupTest extends TestCase
         $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
             'id'       => 'mode',
             'name'     => 'mode',
-            'value'    => 'a',
+            'value'    => 'b',
             'readonly' => true,
             'options'  => [
                 ['value' => 'a', 'label' => 'A', 'translation_domain' => false],
+                ['value' => 'b', 'label' => 'B', 'translation_domain' => false],
             ],
         ]);
         $crawler = new Crawler($html);
 
-        $this->assertCount(1, $crawler->filter('.segmented-control[aria-readonly="true"]'));
+        $this->assertCount(1, $crawler->filter('.segmented-control.segmented-control--locked[aria-readonly="true"]'));
+        $this->assertCount(2, $crawler->filter('input.btn-check:disabled'));
+        $this->assertCount(1, $crawler->filter('input[type="hidden"][name="mode"][value="b"]'));
+        $this->assertCount(1, $crawler->filter('input.btn-check[value="b"]:checked'));
+        $this->assertCount(0, $crawler->filter('input.btn-check[value="a"]:checked'));
     }
 }
