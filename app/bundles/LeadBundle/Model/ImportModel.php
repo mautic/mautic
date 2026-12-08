@@ -405,7 +405,7 @@ class ImportModel extends FormModel
         }
 
         $isPublished = (bool) $this->importRepository->getValue($import->getId(), 'is_published');
-        if ($isPublished && $import->getLastLineImported() < $import->getLineCount()) {
+        if ($isPublished && $this->hasLineLeft($file)) {
             $import->setStatus($import::DELAYED);
             $this->saveEntity($import);
         }
@@ -414,6 +414,14 @@ class ImportModel extends FormModel
         $file = null;
 
         return true;
+    }
+
+    /**
+     * Checks whether the file has a line left to import. The empty string read after a final line break is not a line.
+     */
+    private function hasLineLeft(\SplFileObject $file): bool
+    {
+        return !$file->eof() && '' !== $file->current();
     }
 
     /**
