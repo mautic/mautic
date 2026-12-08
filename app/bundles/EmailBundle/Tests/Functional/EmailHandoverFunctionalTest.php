@@ -7,8 +7,16 @@ namespace Mautic\EmailBundle\Tests\Functional;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\Event\SentMessageEvent;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mime\Email as MimeEmail;
+use Symfony\Component\Mime\RawMessage;
 
 final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
 {
@@ -36,7 +44,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
     {
         $stat = $this->sendToNewContact();
 
-        $this->assertInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
+        $this->assertHandedOverAroundNow($stat);
     }
 
     public function testQueuedSendWritesDateHandoverAfterConsume(): void
@@ -47,7 +55,69 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->consumeEmailTransport();
 
         $stat = $this->reloadStat($stat);
-        $this->assertInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
+        $this->assertHandedOverAroundNow($stat);
+    }
+
+    public function testSentMessageUpdatesEachRecipientHashAndKeepsTheFirstTime(): void
+    {
+        $included  = $this->persistStat('hash-included');
+        $fromLead  = $this->persistStat('hash-lead');
+        $excluded  = $this->persistStat('hash-excluded');
+        $untouched = $this->persistStat('hash-untouched');
+        $timed     = $this->persistStat('hash-timed');
+        $this->em->flush();
+
+        $repository = $this->em->getRepository(Stat::class);
+        $this->assertInstanceOf(StatRepository::class, $repository);
+        $repository->markHandedOver([], new \DateTime('2020-01-01 00:00:00'));
+        $repository->markHandedOver([''], new \DateTime('2020-01-01 00:00:00'));
+
+        $this->dispatchSent((new MimeEmail())
+            ->from('from@example.com')
+            ->to('to@example.com')
+            ->subject('Reset')
+            ->text('Reset'));
+
+        foreach ([$included, $fromLead, $excluded, $untouched, $timed] as $stat) {
+            $this->assertNull($this->reloadStat($stat)->getDateHandover());
+        }
+
+        $message = new MauticMessage();
+        $message->from('from@example.com');
+        $message->to('included@example.com');
+        $message->subject('Handover');
+        $message->html('<p>Hello</p>');
+        $message->updateLeadIdHash('hash-lead');
+        $metadata = new \ReflectionProperty(MauticMessage::class, 'metadata');
+        $metadata->setValue($message, [
+            'blank@example.com'    => ['hashId' => ''],
+            'number@example.com'   => ['hashId' => 12],
+            'excluded@example.com' => ['hashId' => 'hash-excluded', 'hashIdState' => false],
+            'included@example.com' => ['hashId' => 'hash-included'],
+        ]);
+
+        $this->dispatchSent($message);
+
+        $includedHandover = $this->reloadStat($included)->getDateHandover();
+        $leadHandover     = $this->reloadStat($fromLead)->getDateHandover();
+        $this->assertInstanceOf(\DateTimeInterface::class, $includedHandover);
+        $this->assertInstanceOf(\DateTimeInterface::class, $leadHandover);
+        $this->assertSame($includedHandover->format('Y-m-d H:i:s'), $leadHandover->format('Y-m-d H:i:s'));
+        $this->assertEqualsWithDelta(time(), $includedHandover->getTimestamp(), 5);
+        $this->assertNull($this->reloadStat($excluded)->getDateHandover());
+        $this->assertNull($this->reloadStat($untouched)->getDateHandover());
+
+        $first = new \DateTime('2026-12-08 10:15:00');
+        $repository->markHandedOver(['hash-timed'], $first);
+        $repository->markHandedOver(
+            ['hash-included', 'hash-lead', 'hash-timed', ''],
+            new \DateTime('2026-12-08 18:00:00')
+        );
+
+        $this->assertSame($includedHandover->format('Y-m-d H:i:s'), $this->reloadStat($included)->getDateHandover()?->format('Y-m-d H:i:s'));
+        $this->assertSame($leadHandover->format('Y-m-d H:i:s'), $this->reloadStat($fromLead)->getDateHandover()?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-08 10:15:00', $this->reloadStat($timed)->getDateHandover()?->format('Y-m-d H:i:s'));
+        $this->assertNull($this->reloadStat($excluded)->getDateHandover());
     }
 
     public function testWorkerFailureLeavesDateHandoverNull(): void
@@ -108,5 +178,32 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
             '--limit'      => 1,
             '--time-limit' => 10,
         ]);
+    }
+
+    private function assertHandedOverAroundNow(Stat $stat): void
+    {
+        $sent     = $stat->getDateSent();
+        $handover = $stat->getDateHandover();
+        $this->assertInstanceOf(\DateTimeInterface::class, $sent);
+        $this->assertInstanceOf(\DateTimeInterface::class, $handover);
+        $this->assertGreaterThanOrEqual($sent->getTimestamp(), $handover->getTimestamp());
+        $this->assertEqualsWithDelta(time(), $handover->getTimestamp(), 5);
+    }
+
+    private function persistStat(string $trackingHash): Stat
+    {
+        $stat = new Stat();
+        $stat->setEmailAddress($trackingHash.'@example.com');
+        $stat->setTrackingHash($trackingHash);
+        $stat->setDateSent(new \DateTime('2026-12-08 09:00:00'));
+        $this->em->persist($stat);
+
+        return $stat;
+    }
+
+    private function dispatchSent(RawMessage $message): void
+    {
+        $event = new SentMessageEvent(new SentMessage($message, Envelope::create($message)));
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
     }
 }

@@ -32,14 +32,66 @@ final class EmailHandoverMarkerTest extends TestCase
         $repository = $this->createMock(StatRepository::class);
         $repository->expects($this->never())->method('markHandedOver');
 
-        $message = new MauticMessage();
-        $metadata = new \ReflectionProperty(MauticMessage::class, 'metadata');
-        $metadata->setValue($message, [
+        $message = $this->messageWith([
             'a@example.com' => ['hashId' => 'hash-a', 'hashIdState' => false],
-        ]);
-        $message->updateLeadIdHash('hash-a');
+        ], 'hash-a');
 
         (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+    }
+
+    public function testWritesIncludedHashesAndSkipsExcludedOnes(): void
+    {
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-b'], $this->isInstanceOf(\DateTimeInterface::class));
+
+        $message = $this->messageWith([
+            'a@example.com' => ['hashId' => 'hash-a', 'hashIdState' => false],
+            'b@example.com' => ['hashId' => 'hash-b'],
+            'c@example.com' => ['hashId' => 'hash-b'],
+        ], 'hash-a');
+
+        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+    }
+
+    public function testSkipsBlankAndNonStringHashes(): void
+    {
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-ok'], $this->isInstanceOf(\DateTimeInterface::class));
+
+        $message = $this->messageWith([
+            'a@example.com' => ['hashId' => ''],
+            'b@example.com' => ['hashId' => 12],
+            'c@example.com' => [],
+            'd@example.com' => ['hashId' => 'hash-ok'],
+        ], '');
+
+        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+    }
+
+    public function testDoesNotQueryWhenAMauticMessageHasNoHash(): void
+    {
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->never())->method('markHandedOver');
+
+        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($this->messageWith([], null));
+    }
+
+    public function testForwardsTheGivenInstant(): void
+    {
+        $when       = new \DateTime('2026-12-08 10:15:00');
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-a'], $this->identicalTo($when));
+
+        $message = new MauticMessage();
+        $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
+
+        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message, $when);
     }
 
     public function testIgnoresMessagesThatAreNotMauticMessages(): void
@@ -48,5 +100,18 @@ final class EmailHandoverMarkerTest extends TestCase
         $repository->expects($this->never())->method('markHandedOver');
 
         (new EmailHandoverMarker($repository))->markHandedOverFromMessage(new Email());
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $metadata
+     */
+    private function messageWith(array $metadata, ?string $leadHash): MauticMessage
+    {
+        $message  = new MauticMessage();
+        $property = new \ReflectionProperty(MauticMessage::class, 'metadata');
+        $property->setValue($message, $metadata);
+        $message->updateLeadIdHash($leadHash);
+
+        return $message;
     }
 }
