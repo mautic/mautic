@@ -99,6 +99,18 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * A background import that its limit stops on the last row of the file ends imported in that run, and the empty line after a final line break does not need another run.
+     */
+    #[DataProvider('dataFinalLineEnding')]
+    public function testLimitedImportStoppedOnTheLastRowIsImportedInOneRun(string $finalLineEnding): void
+    {
+        $importId = $this->queueBackgroundImport($this->buildContactsCsv(10, $finalLineEnding));
+
+        $this->assertSame(Import::IMPORTED, $this->runImportWithLimit($importId, 10)->getStatus());
+        $this->assertSame(10, $this->em->getRepository(Lead::class)->count([]));
+    }
+
+    /**
      * @return mixed[]
      */
     public static function dataImportCSV(): iterable
