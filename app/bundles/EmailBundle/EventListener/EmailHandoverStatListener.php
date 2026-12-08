@@ -11,10 +11,10 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Mailer\Handover\EmailHandoverMarker;
 
 #[AsDoctrineListener(Events::prePersist)]
-final class EmailHandoverStatListener
+final readonly class EmailHandoverStatListener
 {
     public function __construct(
-        private readonly EmailHandoverMarker $marker,
+        private EmailHandoverMarker $marker,
     ) {
     }
 

@@ -9,11 +9,11 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Mailer\Event\SentMessageEvent;
 
-final class EmailHandoverSubscriber implements EventSubscriberInterface
+final readonly class EmailHandoverSubscriber implements EventSubscriberInterface
 {
     public function __construct(
-        private readonly EmailHandoverMarker $marker,
-        private readonly LoggerInterface $logger,
+        private EmailHandoverMarker $marker,
+        private LoggerInterface $logger,
     ) {
     }
 

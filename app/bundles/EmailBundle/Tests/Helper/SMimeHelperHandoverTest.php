@@ -24,7 +24,7 @@ final class SMimeHelperHandoverTest extends TestCase
         $prepared = $helper->signContent($message);
 
         $this->assertSame($message, $prepared);
-        $this->assertNull($prepared->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
+        $this->assertNotInstanceOf(\Symfony\Component\Mime\Header\HeaderInterface::class, $prepared->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
     }
 
     public function testSignedMessageCarriesItsOwnHashes(): void
@@ -45,9 +45,9 @@ final class SMimeHelperHandoverTest extends TestCase
 
             $this->assertNotSame($message, $signed);
             $header = $signed->getHeaders()->get(EmailHandoverMarker::HASH_HEADER);
-            $this->assertNotNull($header);
+            $this->assertInstanceOf(\Symfony\Component\Mime\Header\HeaderInterface::class, $header);
             $this->assertSame('hash-a hash-b', $header->getBody());
-            $this->assertNull($message->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
+            $this->assertNotInstanceOf(\Symfony\Component\Mime\Header\HeaderInterface::class, $message->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
         } finally {
             @unlink($directory.'/from@example.com.crt');
             @unlink($directory.'/from@example.com.pem');
@@ -59,12 +59,10 @@ final class SMimeHelperHandoverTest extends TestCase
     {
         $parameters = $this->createStub(CoreParametersHelper::class);
         $parameters->method('get')->willReturnCallback(
-            static function (string $name, mixed $default = null) use ($signingEnabled, $certificateDirectory): mixed {
-                return match ($name) {
-                    'smime_signing_enabled'   => $signingEnabled,
-                    'smime_certificates_path' => $certificateDirectory,
-                    default                   => $default,
-                };
+            static fn (string $name, mixed $default = null): mixed => match ($name) {
+                'smime_signing_enabled'   => $signingEnabled,
+                'smime_certificates_path' => $certificateDirectory,
+                default                   => $default,
             }
         );
 

@@ -50,7 +50,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
     public function testQueuedSendWritesDateHandoverAfterConsume(): void
     {
         $stat = $this->sendToNewContact();
-        $this->assertNull($stat->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
 
         $this->consumeEmailTransport();
 
@@ -79,7 +79,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
             ->text('Reset'));
 
         foreach ([$included, $fromLead, $excluded, $untouched, $timed] as $stat) {
-            $this->assertNull($this->reloadStat($stat)->getDateHandover());
+            $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($stat)->getDateHandover());
         }
 
         $message = new MauticMessage();
@@ -101,9 +101,9 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $includedHandover = $this->reloadStat($included)->getDateHandover();
         $this->assertInstanceOf(\DateTimeInterface::class, $includedHandover);
         $this->assertEqualsWithDelta(time(), $includedHandover->getTimestamp(), 5);
-        $this->assertNull($this->reloadStat($fromLead)->getDateHandover());
-        $this->assertNull($this->reloadStat($excluded)->getDateHandover());
-        $this->assertNull($this->reloadStat($untouched)->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($fromLead)->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($excluded)->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($untouched)->getDateHandover());
 
         $first = new \DateTime('2026-12-08 10:15:00');
         $repository->markHandedOver(['hash-timed'], $first);
@@ -115,7 +115,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($includedHandover->format('Y-m-d H:i:s'), $this->reloadStat($included)->getDateHandover()?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-08 18:00:00', $this->reloadStat($fromLead)->getDateHandover()?->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-08 10:15:00', $this->reloadStat($timed)->getDateHandover()?->format('Y-m-d H:i:s'));
-        $this->assertNull($this->reloadStat($excluded)->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($excluded)->getDateHandover());
     }
 
     public function testHandoverTimeIsStoredInUtc(): void
@@ -166,12 +166,12 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
     public function testWorkerFailureLeavesDateHandoverNull(): void
     {
         $stat = $this->sendToNewContact();
-        $this->assertNull($stat->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
 
         $this->consumeEmailTransport();
 
         $stat = $this->reloadStat($stat);
-        $this->assertNull($stat->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
     }
 
     private function sendToNewContact(): Stat

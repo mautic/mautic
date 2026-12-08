@@ -47,7 +47,7 @@ final class EmailHandoverMarker
             return;
         }
 
-        $when    = $when ?? new \DateTime();
+        $when ??= new \DateTime();
         $updated = $this->statRepository->markHandedOver($hashes, $when);
         if ($updated >= count($hashes)) {
             return;

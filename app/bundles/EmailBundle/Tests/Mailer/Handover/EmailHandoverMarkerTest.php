@@ -70,12 +70,12 @@ final class EmailHandoverMarkerTest extends TestCase
         $next = new Stat();
         $next->setTrackingHash('hash-next');
         $marker->applyToStat($next);
-        $this->assertNull($next->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $next->getDateHandover());
 
         $queued = new Stat();
         $queued->setTrackingHash('hash-batch');
         $marker->applyToStat($queued);
-        $this->assertNull($queued->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $queued->getDateHandover());
     }
 
     public function testLateStatForTheSentBatchDoesNotTakeTheNextContactsTime(): void
@@ -100,7 +100,7 @@ final class EmailHandoverMarkerTest extends TestCase
         $next = new Stat();
         $next->setTrackingHash('hash-next');
         $marker->applyToStat($next);
-        $this->assertNull($next->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $next->getDateHandover());
     }
 
     public function testSkipsHashWhenNoStatWillBeStored(): void
@@ -227,7 +227,7 @@ final class EmailHandoverMarkerTest extends TestCase
         $consumed = new Stat();
         $consumed->setTrackingHash('hash-a');
         $marker->applyToStat($consumed);
-        $this->assertNull($consumed->getDateHandover());
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $consumed->getDateHandover());
     }
 
     /**
