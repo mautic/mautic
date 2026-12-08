@@ -112,7 +112,8 @@ jobs:
                     repo=$(jq -er '.["subtree-splits"][0].target | capture("^git@github\\.com:mautic/(?<r>[^/]+)\\.git$").r' "$CONFIG_FILE")
                     echo "repo=$repo" >> "$GITHUB_OUTPUT"
 
-            # Short-lived token from the Mautic CI GitHub App, limited to this job's target repository
+            # Short-lived token from the Mautic CI GitHub App, limited to this job's target repository.
+            # Workflows permission is needed because most splits include .github/workflows files.
             -   uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
                 id: app-token
                 with:
@@ -121,6 +122,7 @@ jobs:
                     owner: mautic
                     repositories: ${{ steps.target.outputs.repo }}
                     permission-contents: write
+                    permission-workflows: write
 
             # Store the App token as git credentials, so the splitter action can push the new commits
             -   uses: frankdejonge/use-github-token@ae451b947d7d5975ca9aaadf04655bbd75dfbd85 # 1.1.1
