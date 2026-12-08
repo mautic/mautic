@@ -504,7 +504,10 @@ final class PublicController extends AbstractFormController
                     $request->request->remove('ct');
                     $request->query->remove('ct');
                     $lead           = $contactRequestHelper->getContactFromQuery();
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead, [], null, true);
+
+                    // The clickthrough value could not be verified, so this is not a
+                    // confirmed email click: keep the privacy signals in place.
+                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
                 }
 
                 if ($lead) {

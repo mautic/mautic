@@ -190,6 +190,52 @@ final class PublicControllerRedirectTest extends MauticMysqlTestCase
         $this->assertTrue($stat->isRead(), 'An explicit email click should mark the email stat as read.');
     }
 
+    public function testRedirectWithInvalidClickThroughIsTrackedWithoutPrivacySignal(): void
+    {
+        $url = 'https://example.com/test-invalid-clickthrough';
+
+        $redirect = new Redirect();
+        $redirect->setUrl($url);
+        $redirect->setRedirectId('57cf5a66a9f9414f301082cf3');
+        $this->em->persist($redirect);
+        $this->em->flush();
+
+        $this->logoutUser();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->getInvalidClickThroughValue()), [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $response = $this->client->getResponse();
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        self::assertResponseStatusCodeSame(Response::HTTP_FOUND);
+
+        $hit = $this->em->getRepository(Hit::class)->findOneBy(['url' => $url]);
+        $this->assertInstanceOf(Hit::class, $hit, 'A redirect without a privacy signal is tracked.');
+    }
+
+    public function testRedirectWithInvalidClickThroughIsNotTrackedWithPrivacySignal(): void
+    {
+        $url = 'https://example.com/test-invalid-clickthrough-privacy';
+
+        $redirect = new Redirect();
+        $redirect->setUrl($url);
+        $redirect->setRedirectId('57cf5a66a9f9414f301082cf4');
+        $this->em->persist($redirect);
+        $this->em->flush();
+
+        $this->logoutUser();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->getInvalidClickThroughValue()), [], [], ['REMOTE_ADDR' => '73.77.245.52', 'HTTP_DNT' => '1']);
+
+        $response = $this->client->getResponse();
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        self::assertResponseStatusCodeSame(Response::HTTP_FOUND);
+
+        $hit = $this->em->getRepository(Hit::class)->findOneBy(['url' => $url]);
+        $this->assertNotInstanceOf(Hit::class, $hit, 'A clickthrough value that cannot be verified is not an explicit email click, so the privacy signal still applies.');
+    }
+
     /**
      * @return iterable<string, array{header: string, value: string, emailAddress: string, emailName: string, emailSubject: string, trackingHash: string, redirectId: string}>
      */
@@ -226,5 +272,14 @@ final class PublicControllerRedirectTest extends MauticMysqlTestCase
                 'lead'   => $leadId,
             ]
         );
+    }
+
+    /**
+     * A clickthrough value that cannot be decoded, so the redirect cannot be
+     * attributed to a tracked email click.
+     */
+    private function getInvalidClickThroughValue(): string
+    {
+        return urlencode(base64_encode('not-a-clickthrough-value'));
     }
 }
