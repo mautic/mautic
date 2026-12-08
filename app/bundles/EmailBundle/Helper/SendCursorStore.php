@@ -12,15 +12,15 @@ use Mautic\EmailBundle\DTO\SendCursor;
  * Keeps where each thread of a segment email send stands in each segment between runs,
  * and tells when a run has to read the segment from its lowest contact again.
  */
-class SendCursorStore
+final readonly class SendCursorStore
 {
     private const KEY_PREFIX = 'mautic.email.send_cursor';
 
     private const LIFETIME = 604800;
 
     public function __construct(
-        private readonly CacheProviderInterface $cacheProvider,
-        private readonly CoreParametersHelper $coreParametersHelper,
+        private CacheProviderInterface $cacheProvider,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
