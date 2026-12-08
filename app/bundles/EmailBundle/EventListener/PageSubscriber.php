@@ -58,10 +58,9 @@ final readonly class PageSubscriber implements EventSubscriberInterface
                 if (!$stat->isRead()) {
                     // Mark it as read. A click is an explicit user action, so allow it through
                     // privacy signals (GPC/DNT) while still honoring bot/IP checks.
-                    $this->emailModel->hitEmail(
+                    $this->emailModel->hitExplicitActionEmail(
                         $stat,
-                        $this->requestStack->getCurrentRequest() ?: $event->getRequest(),
-                        isExplicitAction: true
+                        $this->requestStack->getCurrentRequest() ?: $event->getRequest()
                     );
                 }
             }

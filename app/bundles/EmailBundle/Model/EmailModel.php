@@ -428,7 +428,47 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         bool $activeRequest = true,
         ?\DateTimeInterface $hitDateTime = null,
         bool $throwDoctrineExceptions = false,
-        bool $isExplicitAction = false,
+    ): void {
+        $this->hitEmailInternal($stat, $request, $viaBrowser, $activeRequest, $hitDateTime, $throwDoctrineExceptions, false);
+    }
+
+    /**
+     * Mark an email stat as read when the read is the result of an explicit
+     * user action, such as a click on a tracked link in that email.
+     *
+     * The privacy signals (Sec-GPC, DNT) do not block the stat, while the HEAD,
+     * prefetch/prerender and bot/IP checks still do.
+     *
+     * @param Stat|string|null $stat                    The null is just for BC reasons, should be Stat|string
+     * @param bool             $throwDoctrineExceptions in asynchronous processing; we do not wish to ignore the error, rather let the messenger do the handling
+     *
+     * @throws OptimisticLockException|\Exception
+     */
+    public function hitExplicitActionEmail(
+        $stat,
+        Request $request,
+        bool $viaBrowser = false,
+        bool $activeRequest = true,
+        ?\DateTimeInterface $hitDateTime = null,
+        bool $throwDoctrineExceptions = false,
+    ): void {
+        $this->hitEmailInternal($stat, $request, $viaBrowser, $activeRequest, $hitDateTime, $throwDoctrineExceptions, true);
+    }
+
+    /**
+     * @param Stat|string|null $stat                    The null is just for BC reasons, should be Stat|string
+     * @param bool             $throwDoctrineExceptions in asynchronous processing; we do not wish to ignore the error, rather let the messenger do the handling
+     *
+     * @throws OptimisticLockException|\Exception
+     */
+    private function hitEmailInternal(
+        $stat,
+        Request $request,
+        bool $viaBrowser,
+        bool $activeRequest,
+        ?\DateTimeInterface $hitDateTime,
+        bool $throwDoctrineExceptions,
+        bool $isExplicitAction,
     ): void {
         if (!$stat instanceof Stat) {
             $stat = $this->getEmailStatus($stat);
@@ -440,7 +480,11 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             return;
         }
 
-        if (!$this->ipLookupHelper->isRequestTrackable($isExplicitAction)) {
+        $isTrackable = $isExplicitAction
+            ? $this->ipLookupHelper->isExplicitActionTrackable()
+            : $this->ipLookupHelper->isRequestTrackable();
+
+        if (!$isTrackable) {
             return;
         }
 

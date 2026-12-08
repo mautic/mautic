@@ -121,7 +121,7 @@ final class PageSubscriberTest extends TestCase
             ->willReturn($stat);
 
         $this->emailModel->expects($this->once())
-            ->method('hitEmail');
+            ->method('hitExplicitActionEmail');
 
         $this->realTimeExecutioner->expects($this->once())
             ->method('execute');

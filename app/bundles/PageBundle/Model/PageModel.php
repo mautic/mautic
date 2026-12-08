@@ -404,14 +404,50 @@ class PageModel extends FormModel implements GlobalSearchInterface
      *
      * @throws \Exception
      */
-    public function hitPage(Redirect|Page|null $page, Request $request, $code = '200', ?Lead $lead = null, $query = [], ?\DateTime $dateTime = null, bool $isExplicitAction = false): bool
+    public function hitPage(Redirect|Page|null $page, Request $request, $code = '200', ?Lead $lead = null, $query = [], ?\DateTime $dateTime = null): bool
+    {
+        return $this->hitPageInternal($page, $request, $code, $lead, $query, $dateTime, false);
+    }
+
+    /**
+     * Record a page hit that results from an explicit user action, such as a
+     * click on a tracked link in an email.
+     *
+     * The privacy signals (Sec-GPC, DNT) do not block the hit, while the HEAD,
+     * prefetch/prerender and bot/IP checks still do.
+     *
+     * @param string|int $code
+     * @param array      $query
+     *
+     * @return bool If hit is tracked or not
+     *
+     * @throws \Exception
+     */
+    public function hitExplicitActionPage(Redirect|Page|null $page, Request $request, $code = '200', ?Lead $lead = null, $query = [], ?\DateTime $dateTime = null): bool
+    {
+        return $this->hitPageInternal($page, $request, $code, $lead, $query, $dateTime, true);
+    }
+
+    /**
+     * @param string|int $code
+     * @param array      $query
+     *
+     * @return bool If hit is tracked or not
+     *
+     * @throws \Exception
+     */
+    private function hitPageInternal(Redirect|Page|null $page, Request $request, $code, ?Lead $lead, $query, ?\DateTime $dateTime, bool $isExplicitAction): bool
     {
         // Don't skew results with user hits
         if (!$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
             return false;
         }
 
-        if (!$this->ipLookupHelper->isRequestTrackable($isExplicitAction)) {
+        $isTrackable = $isExplicitAction
+            ? $this->ipLookupHelper->isExplicitActionTrackable()
+            : $this->ipLookupHelper->isRequestTrackable();
+
+        if (!$isTrackable) {
             return false;
         }
 

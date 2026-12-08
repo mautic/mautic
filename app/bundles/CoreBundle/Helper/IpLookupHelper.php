@@ -272,12 +272,25 @@ class IpLookupHelper
      * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
      * - DNT: 1 (Do Not Track - user preference)
      * - Known bots (existing IP/User-Agent filtering)
-     *
-     * When an explicit user action such as clicking a tracked email link is
-     * detected, callers can pass $isExplicitAction = true to allow the request
-     * through while still honoring HEAD, prefetch and bot checks.
      */
-    public function isRequestTrackable(bool $isExplicitAction = false): bool
+    public function isRequestTrackable(): bool
+    {
+        return $this->isTrackableRequest(false);
+    }
+
+    /**
+     * Determine if the current request should be tracked when it is the result
+     * of an explicit user action, such as a click on a tracked email link.
+     *
+     * The privacy signals (Sec-GPC, DNT) do not block such a request, while the
+     * HEAD, prefetch/prerender and bot/IP checks still do.
+     */
+    public function isExplicitActionTrackable(): bool
+    {
+        return $this->isTrackableRequest(true);
+    }
+
+    private function isTrackableRequest(bool $isExplicitAction): bool
     {
         $request = $this->requestStack->getCurrentRequest();
 
