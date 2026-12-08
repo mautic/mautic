@@ -122,7 +122,11 @@
                                       'disableToggle': item.disablePublishChange,
                                       'aditionalLabel': (item.columnIsNotCreated ? 'mautic.lead.field.being_created_in_background'|trans : '') ~ (item.getColumnIsNotRemoved() ? 'mautic.lead.field.being_removed_in_background'|trans : ''),
                           }) }}
-                          <a href="{{ path('mautic_contactfield_action', {'objectAction': 'edit', 'objectId': item.id}) }}" data-toggle="ajax">{{ item.label }}</a>
+                          {% if permissions['lead:fields:full'] %}
+                              <a href="{{ path('mautic_contactfield_action', {'objectAction': 'edit', 'objectId': item.id}) }}" data-toggle="ajax">{{ item.label }}</a>
+                          {% else %}
+                              {{ item.label }}
+                          {% endif %}
                           {{ customContent('lead.field.name', _context) }}
                       </span>
                       </td>
