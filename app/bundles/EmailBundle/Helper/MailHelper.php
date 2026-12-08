@@ -197,7 +197,7 @@ final class MailHelper
         private readonly SMimeHelper $sMimeHelper,
         private readonly EmailStatModel $emailStatModel,
         private readonly CopyRepository $copyRepository,
-        private readonly ?TranslatorInterface $translator = null,
+        private readonly TranslatorInterface $translator,
     ) {
         $this->transport  = $this->getTransport();
         $this->returnPath = $coreParametersHelper->get('mailer_return_path');
@@ -1232,7 +1232,7 @@ final class MailHelper
         */
 
         $unsubscribeBodyText = LocalizedConfigTextHelper::get($this->coreParametersHelper, 'unsubscribe_text', $this->email?->getLanguage());
-        if ('' === $unsubscribeBodyText && $this->translator) {
+        if ('' === $unsubscribeBodyText) {
             $unsubscribeBodyText = $this->translator->trans('mautic.email.unsubscribe.text', ['%link%' => '|URL|']);
         }
         if (!$this->email
