@@ -160,7 +160,7 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
 
         $savedWinner = $this->em->find(Lead::class, $winnerId);
         $this->assertInstanceOf(Lead::class, $savedWinner);
-        $this->assertNull($this->em->find(Lead::class, $loserId));
+        $this->assertNotInstanceOf(Lead::class, $this->em->find(Lead::class, $loserId));
 
         $auditLogs = $auditLogModel->getRepository()->getAuditLogs($savedWinner);
         $entries   = array_map(static fn (array $log): array => [$log['action'], $log['details']], $auditLogs);
