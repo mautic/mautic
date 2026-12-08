@@ -26,27 +26,47 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * Transfers one DNC record per channel and reason to the winner during a merge.
-     * Equivalent records stay with the loser until it is deleted.
+     * Keeps the latest email DNC record and transfers other channels per reason.
+     * The winning contact's email record takes precedence when timestamps match.
      */
     public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
-        $table = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
-        $sql   = <<<SQL
+        $table      = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
+        $connection = $this->getEntityManager()->getConnection();
+        $emailDncId = $connection->fetchOne(
+            "SELECT id FROM {$table}
+            WHERE lead_id IN (?, ?) AND channel = 'email'
+            ORDER BY date_added DESC, (lead_id = ?) DESC, id DESC
+            LIMIT 1 FOR UPDATE",
+            [$fromLeadId, $toLeadId, $toLeadId]
+        ) ?: null;
+
+        if (null !== $emailDncId) {
+            $connection->executeStatement(
+                "DELETE FROM {$table} WHERE lead_id = ? AND channel = 'email' AND id <> ?",
+                [$toLeadId, $emailDncId]
+            );
+        }
+
+        $sql = <<<SQL
             UPDATE {$table} AS losing_dnc
             LEFT JOIN {$table} AS existing_dnc
                 ON existing_dnc.lead_id IN (losing_dnc.lead_id, :winnerLeadId)
+                AND losing_dnc.channel <> 'email'
                 AND existing_dnc.channel = losing_dnc.channel
                 AND existing_dnc.reason = losing_dnc.reason
                 AND (existing_dnc.lead_id <> losing_dnc.lead_id OR existing_dnc.id < losing_dnc.id)
             SET losing_dnc.lead_id = :toLeadId
-            WHERE losing_dnc.lead_id = :fromLeadId AND existing_dnc.id IS NULL
+            WHERE losing_dnc.lead_id = :fromLeadId
+                AND existing_dnc.id IS NULL
+                AND (losing_dnc.channel <> 'email' OR losing_dnc.id = :emailDncId)
             SQL;
 
-        $this->getEntityManager()->getConnection()->executeStatement($sql, [
+        $connection->executeStatement($sql, [
             'winnerLeadId' => $toLeadId,
             'toLeadId'     => $toLeadId,
             'fromLeadId'   => $fromLeadId,
+            'emailDncId'   => $emailDncId,
         ]);
     }
 
