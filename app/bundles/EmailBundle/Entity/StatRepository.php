@@ -18,6 +18,30 @@ class StatRepository extends CommonRepository
     use TimelineTrait;
 
     /**
+     * @param list<string> $trackingHashes
+     */
+    public function markHandedOver(array $trackingHashes, \DateTimeInterface $when): void
+    {
+        $trackingHashes = array_values(array_unique(array_filter(
+            $trackingHashes,
+            static fn (string $hash): bool => '' !== $hash
+        )));
+
+        if ([] === $trackingHashes) {
+            return;
+        }
+
+        $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'email_stats')
+            ->set('date_handover', ':handedOver')
+            ->where('tracking_hash IN (:hashes)')
+            ->andWhere('date_handover IS NULL')
+            ->setParameter('handedOver', $when->format(DateTimeHelper::FORMAT_DB))
+            ->setParameter('hashes', $trackingHashes, ArrayParameterType::STRING)
+            ->executeStatement();
+    }
+
+    /**
      * @return mixed
      *
      * @throws \Doctrine\ORM\NoResultException
