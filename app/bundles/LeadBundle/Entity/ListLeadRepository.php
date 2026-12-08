@@ -56,16 +56,21 @@ class ListLeadRepository extends CommonRepository
     /**
      * Adds the contact to the segment as a member found by the segment filters, and returns whether a row was added.
      * No row is added, and no error is thrown, when the contact or the segment no longer exists or the contact is a member already.
+     * Any other error is thrown.
      */
     public function insertMember(int $segmentId, int $contactId, \DateTime $dateAdded): bool
     {
         $table = $this->getTableName();
 
-        return 1 === $this->getEntityManager()->getConnection()->executeStatement(
-            "INSERT IGNORE INTO {$table} (leadlist_id, lead_id, date_added, manually_removed, manually_added) VALUES (:segmentId, :contactId, :dateAdded, :false, :false)",
-            ['segmentId' => $segmentId, 'contactId' => $contactId, 'dateAdded' => $dateAdded, 'false' => false],
-            ['segmentId' => Types::INTEGER, 'contactId' => Types::INTEGER, 'dateAdded' => Types::DATETIME_MUTABLE, 'false' => Types::BOOLEAN]
-        );
+        try {
+            return 1 === $this->getEntityManager()->getConnection()->executeStatement(
+                "INSERT INTO {$table} (leadlist_id, lead_id, date_added, manually_removed, manually_added) VALUES (:segmentId, :contactId, :dateAdded, :false, :false)",
+                ['segmentId' => $segmentId, 'contactId' => $contactId, 'dateAdded' => $dateAdded, 'false' => false],
+                ['segmentId' => Types::INTEGER, 'contactId' => Types::INTEGER, 'dateAdded' => Types::DATETIME_MUTABLE, 'false' => Types::BOOLEAN]
+            );
+        } catch (\Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException|\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+            return false;
+        }
     }
 
     /**
