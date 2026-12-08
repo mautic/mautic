@@ -65,7 +65,7 @@ class LogRepository extends CommonRepository
      *
      * 0 = 100% responses failed
      * 1 = 100% responses are successful
-     * null = no log rows yet
+     * null = fewer than the required number of log rows
      *
      * @param int $webhookId
      * @param int $limit
@@ -94,6 +94,10 @@ class LogRepository extends CommonRepository
         if (isset($result['thecount'])) {
             $allCount = (int) $result['thecount'];
         } else {
+            return null;
+        }
+
+        if ($allCount < $limit) {
             return null;
         }
 

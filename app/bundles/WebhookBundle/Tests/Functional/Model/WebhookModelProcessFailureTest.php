@@ -56,8 +56,12 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     public static function dataFailureWithPreviousLogs(): iterable
     {
         yield 'no previous logs' => [[], true, 1];
+
         yield 'at least one successful previous log' => [[200, 403], true, 3];
-        yield 'all failed previous logs' => [[401, 403], false, 3];
+
+        yield 'fewer than 100 failed calls' => [[401, 403], true, 3];
+
+        yield '100 consecutive failed calls' => [array_fill(0, 99, 401), false, 100];
     }
 
     public function test404DoesNotProduceRedundantLog(): void
