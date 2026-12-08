@@ -27,12 +27,12 @@ final class EmailHandoverMarker
     ) {
     }
 
-    public function attachTrackingHashes(MauticMessage $message): void
+    public function attachTrackingHashes(MauticMessage $source, ?Message $target = null): void
     {
-        $headers = $message->getHeaders();
+        $headers = ($target ?? $source)->getHeaders();
         $headers->remove(self::HASH_HEADER);
 
-        $hashes = $this->collectTrackingHashes($message);
+        $hashes = $this->collectTrackingHashes($source);
         if ([] === $hashes) {
             return;
         }

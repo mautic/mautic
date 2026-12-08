@@ -16,27 +16,95 @@ use Psr\Log\LoggerInterface;
 
 final class SMimeHelperHandoverTest extends TestCase
 {
-    public function testUnsignedMessageKeepsTheHandoverHeader(): void
+    public function testUnsignedMessageDoesNotExposeTrackingHashes(): void
+    {
+        $helper  = $this->helper(false, sys_get_temp_dir());
+        $message = $this->messageWithTwoHashes();
+
+        $prepared = $helper->signContent($message);
+
+        $this->assertSame($message, $prepared);
+        $this->assertNull($prepared->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
+    }
+
+    public function testSignedMessageCarriesItsOwnHashes(): void
+    {
+        $directory = sys_get_temp_dir().'/mautic-smime-'.uniqid();
+        mkdir($directory);
+        $this->writeCertificate($directory, 'from@example.com');
+
+        try {
+            $helper  = $this->helper(true, $directory);
+            $message = $this->messageWithTwoHashes();
+            $message->from('from@example.com');
+            $message->to('a@example.com');
+            $message->subject('Signed');
+            $message->text('Hello');
+
+            $signed = $helper->signContent($message);
+
+            $this->assertNotSame($message, $signed);
+            $header = $signed->getHeaders()->get(EmailHandoverMarker::HASH_HEADER);
+            $this->assertNotNull($header);
+            $this->assertSame('hash-a hash-b', $header->getBody());
+            $this->assertNull($message->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
+        } finally {
+            @unlink($directory.'/from@example.com.crt');
+            @unlink($directory.'/from@example.com.pem');
+            @rmdir($directory);
+        }
+    }
+
+    private function helper(bool $signingEnabled, string $certificateDirectory): SMimeHelper
     {
         $parameters = $this->createStub(CoreParametersHelper::class);
-        $parameters->method('get')->willReturn(false);
+        $parameters->method('get')->willReturnCallback(
+            static function (string $name, mixed $default = null) use ($signingEnabled, $certificateDirectory): mixed {
+                return match ($name) {
+                    'smime_signing_enabled'   => $signingEnabled,
+                    'smime_certificates_path' => $certificateDirectory,
+                    default                   => $default,
+                };
+            }
+        );
 
-        $helper = new SMimeHelper(
+        return new SMimeHelper(
             $parameters,
             $this->createStub(Filesystem::class),
             $this->createStub(EncryptionHelper::class),
             $this->createStub(LoggerInterface::class),
             new EmailHandoverMarker($this->createStub(StatRepository::class)),
         );
+    }
 
+    private function messageWithTwoHashes(): MauticMessage
+    {
         $message = new MauticMessage();
         $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
-        $message->updateLeadIdHash('hash-b');
+        $message->addMetadata('b@example.com', ['hashId' => 'hash-b']);
 
-        $prepared = $helper->signContent($message);
+        return $message;
+    }
 
-        $header = $prepared->getHeaders()->get(EmailHandoverMarker::HASH_HEADER);
-        $this->assertNotNull($header);
-        $this->assertSame('hash-a hash-b', $header->getBody());
+    private function writeCertificate(string $directory, string $address): void
+    {
+        $key = openssl_pkey_new([
+            'private_key_bits' => 2048,
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+        ]);
+        $this->assertNotFalse($key);
+
+        $csr = openssl_csr_new(['commonName' => $address], $key);
+        $this->assertNotFalse($csr);
+
+        $certificate = openssl_csr_sign($csr, null, $key, 1);
+        $this->assertNotFalse($certificate);
+
+        $exportedCertificate = '';
+        $exportedKey         = '';
+        $this->assertTrue(openssl_x509_export($certificate, $exportedCertificate));
+        $this->assertTrue(openssl_pkey_export($key, $exportedKey));
+        $this->assertNotFalse(file_put_contents($directory.'/'.$address.'.crt', $exportedCertificate));
+        $this->assertNotFalse(file_put_contents($directory.'/'.$address.'.pem', $exportedKey));
     }
 }

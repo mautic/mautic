@@ -120,6 +120,33 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($this->reloadStat($excluded)->getDateHandover());
     }
 
+    public function testHandoverTimeIsStoredInUtc(): void
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
+
+        try {
+            $stat = $this->persistStat('hash-utc-'.uniqid());
+            $this->em->flush();
+
+            $when       = new \DateTime('2026-12-08 11:00:00');
+            $repository = $this->em->getRepository(Stat::class);
+            $this->assertInstanceOf(StatRepository::class, $repository);
+            $repository->markHandedOver([$stat->getTrackingHash()], $when);
+
+            $table = $this->em->getClassMetadata(Stat::class)->getTableName();
+            $raw   = $this->em->getConnection()->fetchOne(
+                'SELECT date_handover FROM '.$table.' WHERE tracking_hash = ?',
+                [$stat->getTrackingHash()]
+            );
+
+            $this->assertSame('2026-12-08 10:00:00', $raw);
+            $this->assertSame('2026-12-08 11:00:00', $this->reloadStat($stat)->getDateHandover()?->format('Y-m-d H:i:s'));
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
     public function testStatInsertedAfterSendStillReceivesHandoverTime(): void
     {
         $hash = 'hash-after-send-'.uniqid();

@@ -69,9 +69,6 @@ class SMimeHelper
      */
     public function signContent(MauticMessage $message): Message
     {
-        // The signed message is a new Mime message. The header is copied onto it, so the hash survives signing.
-        $this->handoverMarker->attachTrackingHashes($message);
-
         if (!$this->sMimeSigningEnabled()) {
             return $message;
         }
@@ -103,15 +100,19 @@ class SMimeHelper
         // Create Symfony's SMimeSigner with the certificate and private key file paths
         $signer = new SMimeSigner($certPaths['certPath'], $certPaths['keyPath']);
 
-        // Sign and return the signed message
         try {
-            return $signer->sign($message);
+            $signed = $signer->sign($message);
         } catch (\RuntimeException $e) {
             // Catch OpenSSL signing errors (e.g., invalid certificate, corrupted key)
             $this->logger->error('SMimeHelper: Failed to sign message', ['exception' => $e]);
 
             return $message;
         }
+
+        // Metadata does not survive signing. The header is only on the signed message that is sent.
+        $this->handoverMarker->attachTrackingHashes($message, $signed);
+
+        return $signed;
     }
 
     /**

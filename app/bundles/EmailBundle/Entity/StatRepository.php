@@ -36,7 +36,7 @@ class StatRepository extends CommonRepository
             ->set('date_handover', ':handedOver')
             ->where('tracking_hash IN (:hashes)')
             ->andWhere('date_handover IS NULL')
-            ->setParameter('handedOver', $when->format(DateTimeHelper::FORMAT_DB))
+            ->setParameter('handedOver', (new DateTimeHelper($when))->toUtcString())
             ->setParameter('hashes', $trackingHashes, ArrayParameterType::STRING)
             ->executeStatement();
     }
