@@ -103,10 +103,29 @@ jobs:
                     persist-credentials: false
                     fetch-depth: 0
 
-            # Add a personal access token to the repository secrets. This will allow the splitter action to push the new commits
+            # The target repository name can differ from the config name (e.g. plugin-grapesjs -> plugin-grapesjs-builder)
+            -   name: Resolve target repository
+                id: target
+                env:
+                    CONFIG_FILE: .github/workflows/gitsplit/${{ matrix.config }}.json
+                run: |
+                    repo=$(jq -er '.["subtree-splits"][0].target | capture("^git@github\\.com:mautic/(?<r>[^/]+)\\.git$").r' "$CONFIG_FILE")
+                    echo "repo=$repo" >> "$GITHUB_OUTPUT"
+
+            # Short-lived token from the Mautic CI GitHub App, limited to this job's target repository
+            -   uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+                id: app-token
+                with:
+                    client-id: ${{ vars.MAUTIC_CI_APP_CLIENT_ID }}
+                    private-key: ${{ secrets.MAUTIC_CI_APP_PRIVATE_KEY }}
+                    owner: mautic
+                    repositories: ${{ steps.target.outputs.repo }}
+                    permission-contents: write
+
+            # Store the App token as git credentials, so the splitter action can push the new commits
             -   uses: frankdejonge/use-github-token@ae451b947d7d5975ca9aaadf04655bbd75dfbd85 # 1.1.1
                 with:
-                    authentication: 'username:${{ secrets.ACCESS_TOKEN }}'
+                    authentication: 'x-access-token:${{ steps.app-token.outputs.token }}'
                     user_name: 'Mautic CI'
                     user_email: 'ci@mautic.org'
 
