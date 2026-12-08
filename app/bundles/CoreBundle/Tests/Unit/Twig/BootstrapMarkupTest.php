@@ -461,9 +461,41 @@ final class BootstrapMarkupTest extends TestCase
         $crawler = new Crawler($html);
 
         $this->assertCount(1, $crawler->filter('.segmented-control.segmented-control--lg.segmented-control--equal'));
-        $this->assertStringContainsString('--segmented-control-duration: 0.2s', $html);
+        $this->assertSame('--segmented-control-duration: 0.2s', $crawler->filter('.segmented-control')->attr('style'));
         $this->assertCount(1, $crawler->filter('label.btn > i.ri-star-line'));
         $this->assertCount(1, $crawler->filter('input.btn-check[value="b"]:checked'));
         $this->assertCount(0, $crawler->filter('input.btn-check[value="a"]:checked'));
+    }
+
+    public function testSegmentedControlComponentChecksFirstOptionWhenValueIsOmitted(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
+            'id'      => 'mode',
+            'name'    => 'mode',
+            'options' => [
+                ['value' => 'a', 'label' => 'A', 'translation_domain' => false],
+                ['value' => 'b', 'label' => 'B', 'translation_domain' => false],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('input.btn-check[value="a"]:checked'));
+        $this->assertCount(0, $crawler->filter('input.btn-check[value="b"]:checked'));
+    }
+
+    public function testSegmentedControlComponentExposesReadonlyState(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
+            'id'       => 'mode',
+            'name'     => 'mode',
+            'value'    => 'a',
+            'readonly' => true,
+            'options'  => [
+                ['value' => 'a', 'label' => 'A', 'translation_domain' => false],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('.segmented-control[aria-readonly="true"]'));
     }
 }
