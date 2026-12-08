@@ -120,6 +120,24 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($this->reloadStat($excluded)->getDateHandover());
     }
 
+    public function testStatInsertedAfterSendStillReceivesHandoverTime(): void
+    {
+        $hash = 'hash-after-send-'.uniqid();
+
+        $message = new MauticMessage();
+        $message->from('from@example.com');
+        $message->to('after@example.com');
+        $message->subject('Handover');
+        $message->html('<p>Hello</p>');
+        $message->updateLeadIdHash($hash);
+        $this->dispatchSent($message);
+
+        $stat = $this->persistStat($hash);
+        $this->em->flush();
+
+        $this->assertHandedOverAroundNow($this->reloadStat($stat));
+    }
+
     public function testWorkerFailureLeavesDateHandoverNull(): void
     {
         $stat = $this->sendToNewContact();

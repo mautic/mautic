@@ -7,6 +7,7 @@ namespace Mautic\EmailBundle\Helper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Helper\Filesystem;
+use Mautic\EmailBundle\Mailer\Handover\EmailHandoverMarker;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -38,6 +39,7 @@ class SMimeHelper
         private readonly Filesystem $filesystem,
         private readonly EncryptionHelper $encryptionHelper,
         private readonly LoggerInterface $logger,
+        private readonly EmailHandoverMarker $handoverMarker,
     ) {
     }
 
@@ -67,6 +69,9 @@ class SMimeHelper
      */
     public function signContent(MauticMessage $message): Message
     {
+        // The signed message is a new Mime message. The header is copied onto it, so the hash survives signing.
+        $this->handoverMarker->attachTrackingHashes($message);
+
         if (!$this->sMimeSigningEnabled()) {
             return $message;
         }

@@ -1787,6 +1787,12 @@ class MailHelper
         return $stat;
     }
 
+    public function deleteEmailStat(Stat $stat): void
+    {
+        $this->entityManager->remove($stat);
+        $this->entityManager->flush();
+    }
+
     /**
      * Check to see if a monitored email box is enabled and configured.
      *

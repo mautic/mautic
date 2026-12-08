@@ -1539,9 +1539,9 @@ final class LeadController extends FormController
                         $mailer->setEmail($emailEntity);
                     }
 
-                    // Ensure safe emoji for notification
+                    // Persist the stat before send so the handover update can find the row.
+                    $stat = $mailer->createEmailStat();
                     if ($mailer->send(true, false)) {
-                        $mailer->createEmailStat();
                         $this->addFlashMessage(
                             'mautic.lead.email.notice.sent',
                             [
@@ -1550,6 +1550,7 @@ final class LeadController extends FormController
                             ]
                         );
                     } else {
+                        $mailer->deleteEmailStat($stat);
                         $errors = $mailer->getErrors();
 
                         // Unset the array of failed email addresses

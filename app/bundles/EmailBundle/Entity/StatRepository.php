@@ -20,7 +20,7 @@ class StatRepository extends CommonRepository
     /**
      * @param list<string> $trackingHashes
      */
-    public function markHandedOver(array $trackingHashes, \DateTimeInterface $when): void
+    public function markHandedOver(array $trackingHashes, \DateTimeInterface $when): int
     {
         $trackingHashes = array_values(array_unique(array_filter(
             $trackingHashes,
@@ -28,10 +28,10 @@ class StatRepository extends CommonRepository
         )));
 
         if ([] === $trackingHashes) {
-            return;
+            return 0;
         }
 
-        $this->getEntityManager()->getConnection()->createQueryBuilder()
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'email_stats')
             ->set('date_handover', ':handedOver')
             ->where('tracking_hash IN (:hashes)')

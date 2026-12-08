@@ -4,29 +4,69 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Mailer\Handover;
 
+use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Symfony\Component\Mime\Header\UnstructuredHeader;
+use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\RawMessage;
 
 final class EmailHandoverMarker
 {
+    public const HASH_HEADER = 'X-Mautic-Handover-Hash';
+
+    /**
+     * Hashes whose row was not updated yet. A stat inserted later in this process picks the time up.
+     *
+     * @var array<string, \DateTimeInterface>
+     */
+    private array $pending = [];
+
     public function __construct(
         private readonly StatRepository $statRepository,
     ) {
     }
 
-    public function markHandedOverFromMessage(RawMessage $message, ?\DateTimeInterface $when = null): void
+    public function attachTrackingHashes(MauticMessage $message): void
     {
-        if (!$message instanceof MauticMessage) {
-            return;
-        }
+        $headers = $message->getHeaders();
+        $headers->remove(self::HASH_HEADER);
 
         $hashes = $this->collectTrackingHashes($message);
         if ([] === $hashes) {
             return;
         }
 
-        $this->statRepository->markHandedOver($hashes, $when ?? new \DateTime());
+        $headers->addTextHeader(self::HASH_HEADER, implode(' ', $hashes));
+    }
+
+    public function markHandedOverFromMessage(RawMessage $message, ?\DateTimeInterface $when = null): void
+    {
+        $hashes = $this->trackingHashesFrom($message);
+        if ([] === $hashes) {
+            return;
+        }
+
+        $when    = $when ?? new \DateTime();
+        $updated = $this->statRepository->markHandedOver($hashes, $when);
+        if ($updated >= count($hashes)) {
+            return;
+        }
+
+        foreach ($hashes as $hash) {
+            $this->pending[$hash] ??= $when;
+        }
+    }
+
+    public function applyToStat(Stat $stat): void
+    {
+        $hash = $stat->getTrackingHash();
+        if (!is_string($hash) || '' === $hash || null !== $stat->getDateHandover() || !isset($this->pending[$hash])) {
+            return;
+        }
+
+        $stat->setDateHandover($this->pending[$hash]);
+        unset($this->pending[$hash]);
     }
 
     /**
@@ -57,5 +97,33 @@ final class EmailHandoverMarker
         }
 
         return array_keys($hashes);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function trackingHashesFrom(RawMessage $message): array
+    {
+        if ($message instanceof Message) {
+            $header = $message->getHeaders()->get(self::HASH_HEADER);
+            if ($header instanceof UnstructuredHeader) {
+                $hashes = [];
+                foreach (preg_split('/\s+/', trim($header->getBody())) ?: [] as $hash) {
+                    if ('' !== $hash) {
+                        $hashes[$hash] = true;
+                    }
+                }
+
+                if ([] !== $hashes) {
+                    return array_keys($hashes);
+                }
+            }
+        }
+
+        if ($message instanceof MauticMessage) {
+            return $this->collectTrackingHashes($message);
+        }
+
+        return [];
     }
 }
