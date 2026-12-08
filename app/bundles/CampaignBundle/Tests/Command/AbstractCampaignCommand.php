@@ -45,7 +45,9 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
      */
     protected function setUp(): void
     {
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         // Everything needs to happen anonymously
         $this->defaultClientServer = $this->clientServer;

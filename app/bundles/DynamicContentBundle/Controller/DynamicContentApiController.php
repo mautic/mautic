@@ -32,7 +32,9 @@ final class DynamicContentApiController extends CommonController
     public function processAction(Request $request, $objectAlias): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
 
         $method = strtolower($request->getMethod());
         if (method_exists($this, $method.'Action')) {
