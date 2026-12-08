@@ -962,6 +962,7 @@ Mautic.initSegmentedControlDrag = function (control) {
             drag = null;
             if (event.type === 'pointerup' && !input.checked && !input.disabled) {
                 input.checked = true;
+                input.focus();
                 input.dispatchEvent(new Event('change', {bubbles: true}));
             }
             delete control.dataset.segmentedControlDragging;
