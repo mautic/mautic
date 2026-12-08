@@ -372,6 +372,7 @@ export const editorLifecycleMixin = {
     this.applyToolbarMaxWidth(this.toolbarContainer, toolbarMaxWidth);
     this.applyLinkUnderlineNormalization(this.el);
     this.applyIndentationNormalization(this.el);
+    this.bindPasteFontFamilyNormalization(ckeditor);
     this.editor.refresh();
     this.onResize();
 
@@ -387,6 +388,87 @@ export const editorLifecycleMixin = {
     }
 
     this.setCaret();
+  },
+
+  /**
+   * Normalize the block font family only after a clipboard paste. This keeps
+   * ordinary typing and deliberate mixed typography untouched while making
+   * the corrected content visible before the builder is closed.
+   *
+   * @param {Object} ckeditor
+   */
+  bindPasteFontFamilyNormalization(ckeditor) {
+    if (
+      !ckeditor?.model?.document?.on ||
+      !ckeditor?.data?.get ||
+      !ckeditor?.data?.set ||
+      this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo
+    ) {
+      return;
+    }
+
+    const editable = ckeditor.ui?.getEditableElement?.();
+    const editingDocument = ckeditor.editing?.view?.document;
+    if (!editable && !editingDocument?.on) {
+      return;
+    }
+
+    const state = {
+      pastePending: false,
+      applying: false,
+    };
+    const markPaste = () => {
+      state.pastePending = true;
+    };
+    const normalizePastedContent = () => {
+      if (state.applying || !state.pastePending) {
+        return;
+      }
+
+      state.pastePending = false;
+      const current = ckeditor.data.get();
+      const normalized = this.normalizeHomogeneousBlockFontFamilies(current);
+      if (normalized === current) {
+        return;
+      }
+
+      state.applying = true;
+      try {
+        ckeditor.data.set(normalized);
+      } finally {
+        state.applying = false;
+      }
+    };
+
+    const pasteEventHandler = () => markPaste();
+    editable?.addEventListener('paste', pasteEventHandler, true);
+    editingDocument?.on('clipboardInput', markPaste, { priority: 'low' });
+    ckeditor.model.document.on('change:data', normalizePastedContent, { priority: 'low' });
+    this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo = {
+      ckeditor,
+      editable,
+      editingDocument,
+      pasteEventHandler,
+      markPaste,
+      normalizePastedContent,
+    };
+  },
+
+  detachPasteFontFamilyNormalization() {
+    const info = this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo;
+    if (!info) {
+      return;
+    }
+
+    try {
+      info.editable?.removeEventListener('paste', info.pasteEventHandler, true);
+      info.editingDocument?.off('clipboardInput', info.markPaste);
+      info.ckeditor.model.document.off('change:data', info.normalizePastedContent);
+    } catch (error) {
+      // The editor may already have been destroyed during builder shutdown.
+    }
+
+    this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo = null;
   },
 
   /**
@@ -1110,6 +1192,7 @@ export const editorLifecycleMixin = {
     this.toolBarMObserver.disconnect();
     this.elementObserver.disconnect();
     this.gjsToolBarMObserver.disconnect();
+    this.detachPasteFontFamilyNormalization();
     this.detachFrameListeners();
     this.detachFrameBodyListeners();
     this.detachBodyWrapperListeners();

@@ -80,6 +80,81 @@ JS
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
     }
 
+    public function pastedParagraphsKeepTheSameFontFamily(AcceptanceTester $I): void
+    {
+        $emailName = 'Issue 18543 font paste '.date('YmdHis');
+
+        $I->amOnPage('/s/emails/new');
+        $I->waitForElementVisible(EmailsPage::SELECT_TRIGGERED_EMAIL, AcceptanceTester::TIMEOUT);
+        $I->click(EmailsPage::SELECT_TRIGGERED_EMAIL);
+        $I->waitForElementVisible(self::EMAIL_FORM, AcceptanceTester::TIMEOUT);
+        $I->fillField(EmailsPage::SUBJECT_FIELD, $emailName);
+        $I->fillField('emailform[name]', $emailName);
+
+        $I->executeJS(
+            <<<'JS'
+const theme = document.querySelector('.theme-list [data-theme="brienz"]');
+if (!theme) {
+    return false;
+}
+
+theme.click();
+return true;
+JS
+        );
+        $I->waitForJS(
+            "return document.querySelector('#emailform_template').value === 'brienz';",
+            AcceptanceTester::TIMEOUT
+        );
+
+        $this->openBuilder($I);
+        $this->waitForCanvasContent($I);
+        $I->switchToIFrame('iframe.gjs-frame');
+        $I->doubleClick(
+            '(//*[normalize-space(text()) and not(self::script) and not(self::style) and not(self::html) and not(self::head) and not(self::body)])[1]'
+        );
+        $I->waitForElementVisible(self::EDITABLE_CONTENT, AcceptanceTester::TIMEOUT);
+
+        $pasteDispatched = $I->executeJS(
+            <<<'JS'
+const html = arguments[0];
+const target = document.querySelector('[contenteditable="true"]');
+if (!target) {
+    return false;
+}
+
+target.focus();
+const range = document.createRange();
+range.selectNodeContents(target);
+const selection = window.getSelection();
+selection.removeAllRanges();
+selection.addRange(range);
+
+const data = new DataTransfer();
+data.setData('text/html', html);
+data.setData('text/plain', 'Hello from ChatGPT\nThis is the first body paragraph.\nThis is the second body paragraph.');
+target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+
+return true;
+JS,
+            [
+                '<p>Hello from ChatGPT</p><p style="font-family: Arial;">This is the first body paragraph.</p><p style="font-family: Arial;">This is the second body paragraph.</p>',
+            ]
+        );
+        $I->assertTrue((bool) $pasteDispatched);
+        $I->wait(1);
+        $families = $I->executeJS(
+            "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > p')).map((paragraph) => paragraph.style.fontFamily);"
+        );
+        $I->assertSame(['Arial', 'Arial', 'Arial'], $families);
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        $I->assertSame(3, preg_match_all('/font-family:\s*Arial/i', $savedHtml));
+    }
+
     private function editCanvasText(AcceptanceTester $I): void
     {
         $this->waitForCanvasContent($I);

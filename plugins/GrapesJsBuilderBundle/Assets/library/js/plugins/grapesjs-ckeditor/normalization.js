@@ -3,6 +3,88 @@
  */
 export const normalizationMixin = {
   /**
+   * Fills a missing font family on homogeneous block content when the
+   * remaining blocks all use the same explicit family.
+   *
+   * Clipboard HTML commonly contains the first line as an unstyled paragraph
+   * followed by paragraphs with an inline font family. In an email builder the
+   * unstyled paragraph then inherits the theme font while the rest keeps the
+   * clipboard font. Do not normalize mixed typography: more than one explicit
+   * family means the difference is intentional or cannot be determined safely.
+   *
+   * @param {string} html
+   * @returns {string}
+   */
+  normalizeHomogeneousBlockFontFamilies(html) {
+    if (typeof html !== 'string' || html.indexOf('font-family') === -1) {
+      return html;
+    }
+
+    const implementation =
+      (this.frameDoc && this.frameDoc.implementation) ||
+      (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation || typeof implementation.createHTMLDocument !== 'function') {
+      return html;
+    }
+
+    const workingDocument = implementation.createHTMLDocument('');
+    workingDocument.body.innerHTML = html;
+
+    const blocks = Array.from(workingDocument.body.children || []);
+    const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+    if (
+      blocks.length < 2 ||
+      blocks.some((element) => !blockTags.has(`${element.tagName || ''}`.toLowerCase()))
+    ) {
+      return html;
+    }
+
+    const blockTagNames = new Set(blocks.map((element) => `${element.tagName || ''}`.toLowerCase()));
+    if (blockTagNames.size !== 1) {
+      return html;
+    }
+
+    const isUsableFamily = (value) => {
+      const normalized = `${value || ''}`.trim().toLowerCase();
+
+      return (
+        normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
+      );
+    };
+
+    const descriptors = blocks
+      .map((element) => {
+        const value = element.style.getPropertyValue('font-family').trim();
+        if (!isUsableFamily(value)) {
+          return null;
+        }
+
+        return {
+          normalized: value.toLowerCase().replace(/\s+/g, ' '),
+          value,
+          priority: element.style.getPropertyPriority('font-family') || '',
+        };
+      })
+      .filter(Boolean);
+
+    const families = new Set(descriptors.map((descriptor) => descriptor.normalized));
+    if (families.size !== 1 || descriptors.length === blocks.length) {
+      return html;
+    }
+
+    const source = descriptors[0];
+    blocks.forEach((element) => {
+      if (isUsableFamily(element.style.getPropertyValue('font-family'))) {
+        return;
+      }
+
+      element.style.setProperty('font-family', source.value, source.priority);
+    });
+
+    return workingDocument.body.innerHTML;
+  },
+
+  /**
    * Gets the inline text color from an element.
    *
    * @param {HTMLElement} element
