@@ -131,6 +131,28 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($result);
     }
 
+    #[TestDox('Check that combined Sec-Purpose values are not trackable')]
+    public function testIsRequestTrackableWithCombinedSecPurposeHeader(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
+
+        $result = $this->getIpHelper($request)->isRequestTrackable();
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that a Sec-Purpose value with a parameter is not trackable')]
+    public function testIsRequestTrackableWithSecPurposeHeaderWithParameter(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-Purpose', 'prefetch; anonymous-client-ip');
+
+        $result = $this->getIpHelper($request)->isRequestTrackable();
+
+        $this->assertFalse($result);
+    }
+
     #[TestDox('Check that GPC requests are not trackable')]
     public function testIsRequestTrackableWithGpcHeader(): void
     {
@@ -204,6 +226,18 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
         $request->headers->set('DNT', '1');
         $request->headers->set('Purpose', 'prefetch');
+
+        $result = $this->getIpHelper($request)->isRequestTrackable(true);
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that explicit actions still respect combined prefetch headers')]
+    public function testIsRequestTrackableStillBlocksCombinedPrefetchForExplicitAction(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
 
         $result = $this->getIpHelper($request)->isRequestTrackable(true);
 

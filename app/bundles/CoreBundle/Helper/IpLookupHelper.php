@@ -290,10 +290,13 @@ class IpLookupHelper
             return false;
         }
 
-        // Skip prefetch requests (browser prefetching links)
-        $purpose = $request->headers->get('Purpose') ?? $request->headers->get('Sec-Purpose');
-        if ($purpose && in_array(strtolower($purpose), ['prefetch', 'prerender'], true)) {
-            return false;
+        // Skip prefetch requests (browser prefetching links). Either header can
+        // announce a speculative request and each one can carry several values
+        // ("prefetch;prerender"), so every token of both headers is checked.
+        foreach ([$request->headers->get('Purpose'), $request->headers->get('Sec-Purpose')] as $purpose) {
+            if (null !== $purpose && [] !== array_intersect(array_map(trim(...), explode(';', strtolower($purpose))), ['prefetch', 'prerender'])) {
+                return false;
+            }
         }
 
         if (!$isExplicitAction) {
