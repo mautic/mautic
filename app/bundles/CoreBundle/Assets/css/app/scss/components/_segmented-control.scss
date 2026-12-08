@@ -1,11 +1,11 @@
 .segmented-control {
     --segmented-control-padding: calc(var(--spacing-01) * 1.5);
-    --segmented-control-height: 36px;
-    --segmented-control-radius: 25px;
+    --segmented-control-height: calc(var(--spacing-07) + var(--spacing-02));
+    --segmented-control-radius: var(--border-radius-lg, 0px);
     --segmented-control-surface: var(--layer-02);
     --segmented-control-duration: 350ms;
-    --segmented-control-x: 0px;
-    --segmented-control-width: 0px;
+    --segmented-control-x: 0;
+    --segmented-control-width: 0;
     position: relative;
     isolation: isolate;
     display: inline-flex;
@@ -34,13 +34,13 @@
         margin: 0;
         padding: 0 calc(var(--spacing-04) + var(--spacing-01));
         border: 0;
-        border-radius: calc(var(--segmented-control-radius) - var(--segmented-control-padding)) !important;
+        border-radius: max(0px, calc(var(--segmented-control-radius) - var(--segmented-control-padding))) !important;
         background: transparent;
         box-shadow: none;
         color: var(--text-secondary);
         font-size: inherit;
-        font-weight: 500;
-        line-height: 1;
+        font-weight: var(--body-compact-01-font-weight);
+        line-height: var(--body-compact-01-line-height);
         white-space: nowrap;
         transition: color var(--duration-productive) var(--easing-standard-productive);
 
@@ -63,8 +63,8 @@
     }
 
     > .btn-check:focus-visible + .btn {
-        outline: 2px solid var(--focus);
-        outline-offset: -2px;
+        outline: var(--spacing-01) solid var(--focus);
+        outline-offset: calc(-1 * var(--spacing-01));
     }
 
     &:not(.is-initialized) > .btn-check:checked + .btn {
@@ -73,7 +73,7 @@
 
     &--sm {
         --segmented-control-padding: var(--spacing-01);
-        --segmented-control-height: 32px;
+        --segmented-control-height: var(--spacing-07);
         font-size: var(--typography-body-productive);
 
         > .btn {
@@ -83,7 +83,7 @@
 
     &--lg {
         --segmented-control-padding: var(--spacing-02);
-        --segmented-control-height: 44px;
+        --segmented-control-height: calc(var(--spacing-08) + var(--spacing-02));
         font-size: var(--typography-body-expressive);
 
         > .btn {
@@ -129,9 +129,8 @@
     inset-block: var(--segmented-control-padding);
     left: 0;
     inline-size: var(--segmented-control-width);
-    border-radius: calc(var(--segmented-control-radius) - var(--segmented-control-padding));
+    border-radius: max(0px, calc(var(--segmented-control-radius) - var(--segmented-control-padding)));
     background-color: var(--segmented-control-surface);
-    box-shadow: 0px 2px 5px rgba(0, 0, 0, 0.05);
     opacity: 0;
     translate: var(--segmented-control-x);
 
