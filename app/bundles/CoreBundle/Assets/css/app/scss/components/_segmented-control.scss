@@ -45,7 +45,7 @@
         }
     }
 
-    > .btn-check:checked + .btn {
+    &:not([data-segmented-control-dragging]) > .btn-check:checked + .btn {
         color: var(--text-primary);
     }
 
@@ -149,5 +149,9 @@
         @media (prefers-reduced-motion: reduce) {
             transition: none;
         }
+    }
+
+    [data-segmented-control-dragging] > & {
+        transition: scale var(--duration-productive) var(--easing-standard-productive);
     }
 }
