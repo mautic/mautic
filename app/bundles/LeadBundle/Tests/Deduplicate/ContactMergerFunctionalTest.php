@@ -8,12 +8,14 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\CompanyModel;
+use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\StageBundle\Entity\Stage;
 
@@ -170,6 +172,48 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($savedWinner, $savedDnc->getLead());
         $this->assertSame('email', $savedDnc->getChannel());
         $this->assertSame(DoNotContact::UNSUBSCRIBED, $savedDnc->getReason());
+    }
+
+    public function testMergedContactCanClearEmailDoNotContact(): void
+    {
+        $email  = 'merged-unsubscribe@example.com';
+        $winner = (new Lead())->setEmail($email);
+        $loser  = (new Lead())->setEmail($email);
+
+        /** @var DoNotContactModel $dncModel */
+        $dncModel       = self::getContainer()->get(DoNotContactModel::class);
+        $winnerEmailDnc = $dncModel->createDncRecord($winner, ['email' => 10], DoNotContact::UNSUBSCRIBED);
+        $dncModel->createDncRecord($loser, ['email' => 20], DoNotContact::UNSUBSCRIBED);
+        $winnerSmsDnc = $dncModel->createDncRecord($winner, 'sms', DoNotContact::MANUAL);
+        $loserSmsDnc  = $dncModel->createDncRecord($loser, 'sms', DoNotContact::UNSUBSCRIBED);
+
+        $this->em->persist($winner);
+        $this->em->persist($loser);
+        // Cover equivalent records already stored on the losing contact.
+        $this->em->persist(clone $loserSmsDnc);
+        $this->em->flush();
+
+        /** @var ContactMerger $merger */
+        $merger = self::getContainer()->get(ContactMerger::class);
+        $merger->merge($winner, $loser);
+        $this->em->clear();
+
+        $repository        = $this->em->getRepository(DoNotContact::class);
+        $emailCriteria     = ['lead' => $winner->getId(), 'channel' => 'email'];
+        $mergedEmailDncIds = array_map(static fn (DoNotContact $dnc): int => $dnc->getId(), $repository->findBy($emailCriteria));
+
+        /** @var EmailModel $emailModel */
+        $emailModel = self::getContainer()->get(EmailModel::class);
+        $emailModel->removeDoNotContact($email);
+
+        $this->assertCount(0, $repository->findBy($emailCriteria));
+        $this->assertSame([$winnerEmailDnc->getId()], $mergedEmailDncIds);
+
+        $smsDnc = $repository->findBy(['lead' => $winner->getId(), 'channel' => 'sms']);
+        $this->assertEqualsCanonicalizing(
+            [$winnerSmsDnc->getId(), $loserSmsDnc->getId()],
+            array_map(static fn (DoNotContact $dnc): int => $dnc->getId(), $smsDnc)
+        );
     }
 
     public function testMergedContactsPointsAreAccurate(): void

@@ -26,15 +26,28 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * Updates lead ID after a lead merge.
+     * Transfers one DNC record per channel and reason to the winner during a merge.
+     * Equivalent records stay with the loser until it is deleted.
      */
     public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
-        $this->getEntityManager()->getConnection()->update(
-            MAUTIC_TABLE_PREFIX.'lead_donotcontact',
-            ['lead_id' => $toLeadId],
-            ['lead_id' => $fromLeadId]
-        );
+        $table = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
+        $sql   = <<<SQL
+            UPDATE {$table} AS losing_dnc
+            LEFT JOIN {$table} AS existing_dnc
+                ON existing_dnc.lead_id IN (losing_dnc.lead_id, :winnerLeadId)
+                AND existing_dnc.channel = losing_dnc.channel
+                AND existing_dnc.reason = losing_dnc.reason
+                AND (existing_dnc.lead_id <> losing_dnc.lead_id OR existing_dnc.id < losing_dnc.id)
+            SET losing_dnc.lead_id = :toLeadId
+            WHERE losing_dnc.lead_id = :fromLeadId AND existing_dnc.id IS NULL
+            SQL;
+
+        $this->getEntityManager()->getConnection()->executeStatement($sql, [
+            'winnerLeadId' => $toLeadId,
+            'toLeadId'     => $toLeadId,
+            'fromLeadId'   => $fromLeadId,
+        ]);
     }
 
     /**
