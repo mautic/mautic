@@ -12,6 +12,7 @@ use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Persisters\Entity\EntityPersister;
 use Doctrine\ORM\UnitOfWork;
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
@@ -305,7 +306,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
-            $this->createStub(SendCursorStore::class),
+            $this->createSendCursorStore(),
         );
 
         $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
@@ -606,7 +607,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
-            $this->createStub(SendCursorStore::class),
+            $this->createSendCursorStore(),
         );
 
         $contacts = [
@@ -753,7 +754,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
-            $this->createStub(SendCursorStore::class),
+            $this->createSendCursorStore(),
         );
 
         $email = new class() extends Email {
@@ -984,6 +985,16 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
 
         return new ContactTrackingPreferenceHelper(new TrackingPreferenceRepository($managerRegistry), $this->createStub(EntityManagerInterface::class));
+    }
+
+    /**
+     * Builds a send cursor store from stubbed dependencies.
+     *
+     * @return SendCursorStore the store, never called while the cursor setting is off
+     */
+    private function createSendCursorStore(): SendCursorStore
+    {
+        return new SendCursorStore($this->createStub(CacheProviderInterface::class), $this->createStub(CoreParametersHelper::class));
     }
 
     /**
