@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Entity;
 
+use Doctrine\DBAL\Exception\DriverException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -84,6 +85,18 @@ final class ListLeadRepositoryTest extends MauticMysqlTestCase
 
         $this->assertFalse($this->listLeadRepository->insertMember($segmentId, $contactId, new \DateTime()));
         $this->assertSame(['date_added' => '2026-01-01 00:00:00', 'manually_added' => 1, 'manually_removed' => 0], $this->fetchMemberRow($segmentId, $contactId));
+    }
+
+    /**
+     * Any other insert error is thrown, such as a date the database cannot store.
+     */
+    public function testInsertMemberThrowsOtherInsertErrors(): void
+    {
+        [$segmentId, $contactId] = $this->createSegmentAndContact();
+
+        $this->expectException(DriverException::class);
+
+        $this->listLeadRepository->insertMember($segmentId, $contactId, (new \DateTime('2026-01-01 00:00:00'))->setDate(10000, 1, 1));
     }
 
     /**
