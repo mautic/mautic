@@ -11,12 +11,16 @@
     display: inline-flex;
     align-items: stretch;
     inline-size: fit-content;
+    max-inline-size: 100%;
     block-size: var(--segmented-control-height);
+    overflow-x: auto;
     padding: var(--segmented-control-padding);
     border-radius: var(--segmented-control-radius);
     background-color: var(--layer-01);
     font-size: var(--body-compact-01-font-size);
     box-shadow: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-subtle) transparent;
     user-select: none;
 
     > .btn {
@@ -95,7 +99,7 @@
     }
 
     &--draggable {
-        touch-action: pan-y;
+        touch-action: pan-x pan-y;
     }
 
     &--locked {

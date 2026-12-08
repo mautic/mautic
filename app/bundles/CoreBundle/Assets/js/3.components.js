@@ -856,6 +856,22 @@ Mautic.initSegmentedControl = function (container) {
             control.style.setProperty('--segmented-control-x', checked.offsetLeft + 'px');
             control.style.setProperty('--segmented-control-width', checked.offsetWidth + 'px');
             control.classList.add('is-initialized');
+
+            if (control.scrollWidth > control.clientWidth) {
+                const padding = window.getComputedStyle(control);
+                const paddingLeft = parseFloat(padding.paddingLeft);
+                const paddingRight = parseFloat(padding.paddingRight);
+                const checkedLeft = checked.offsetLeft;
+                const checkedRight = checkedLeft + checked.offsetWidth;
+                const visibleLeft = control.scrollLeft + paddingLeft;
+                const visibleRight = control.scrollLeft + control.clientWidth - paddingRight;
+
+                if (checkedLeft < visibleLeft) {
+                    control.scrollLeft = checkedLeft - paddingLeft;
+                } else if (checkedRight > visibleRight) {
+                    control.scrollLeft = checkedRight - control.clientWidth + paddingRight;
+                }
+            }
         };
 
         if (control.dataset.segmentedControlReady) {
