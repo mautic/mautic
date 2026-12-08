@@ -774,7 +774,14 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\LeadBundle\Event\FieldPostDeleteEvent` | `Mautic\CoreBundle\Event\EntityPostDelete` (check `instanceof LeadField`) |
     | `Mautic\LeadBundle\Event\LeadFieldEvent` | generic entity events above; `getField()` becomes `getEntity()` and `setField()` has no replacement |
 
-    `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches the generic `EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` events for message queue entities (guard on `Mautic\ChannelBundle\Entity\MessageQueue`); its `dispatchEvent()` override only keeps the `process_message_queue` and `process_batch_message_queue` actions. `Mautic\ChannelBundle\Event\MessageQueueEvent` was only used for the `post_save` action and is removed - listen to `Mautic\CoreBundle\Event\EntityPostSave` instead and replace `getMessageQueue()` with `getEntity()`. The `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` constant was never dispatched by name and is removed with no replacement.
+- Message queue (`Mautic\ChannelBundle\Entity\MessageQueue`) lifecycle events moved to the generic entity events. `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches `Mautic\CoreBundle\Event\EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` for message queue entities; its `dispatchEvent()` override only keeps the `process_message_queue` and `process_batch_message_queue` actions. Subscribe to the generic event and check `instanceof MessageQueue`:
+
+    | Removed | Replacement |
+    |---|---|
+    | `Mautic\ChannelBundle\Event\MessageQueueEvent` | `Mautic\CoreBundle\Event\EntityPostSave` (check `instanceof MessageQueue`) |
+    | `Mautic\ChannelBundle\Event\MessageQueueEvent::getMessageQueue()` | `Mautic\CoreBundle\Event\AbstractEntityEvent::getEntity()` |
+    | `Mautic\ChannelBundle\Event\MessageQueueEvent::setMessageQueue()` | None; modify the entity in place |
+    | `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` | None; it was never dispatched by name |
 
 ## Changed code
 
