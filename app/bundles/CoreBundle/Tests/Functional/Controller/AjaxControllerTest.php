@@ -10,6 +10,8 @@ use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\ChannelBundle\Entity\Channel;
 use Mautic\ChannelBundle\Entity\Message;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
@@ -44,8 +46,6 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
 
-    protected $useCleanupRollback = false;
-
     /**
      * All entities are created at once, to avoid a full database reset per search
      */
@@ -73,7 +73,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{string, mixed, string}>
+     * @return iterable<string, array{string, IdentifierInterface, string}>
      */
     private function dataForGlobalSearch(): iterable
     {
@@ -474,6 +474,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertCount(4, $crawler->filterXPath("//li[contains(@class, 'gsearch--results-item')]"));
     }
 
+    #[ResetDatabase]
     public function testDownloadIpLookupDataStoreError(): void
     {
         $configParams = $this->configParams;
@@ -523,6 +524,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertCount(0, $mockHandler);
     }
 
+    #[ResetDatabase]
     public function testGetIpLookupForm(): void
     {
         $configParams                   = $this->configParams;

@@ -27,10 +27,10 @@ final class ThemeFavoritesHelperTest extends TestCase
     {
         $this->user = new User();
 
-        $userHelper = $this->createMock(UserHelper::class);
+        $userHelper = $this->createStub(UserHelper::class);
         $userHelper->method('getUser')->willReturnCallback(fn (): User => $this->user);
 
-        $themeHelper = $this->createMock(ThemeHelperInterface::class);
+        $themeHelper = $this->createStub(ThemeHelperInterface::class);
         $themeHelper->method('getInstalledThemes')
             ->willReturnCallback(static fn (string $type): array => self::INSTALLED_THEMES[$type] ?? []);
 

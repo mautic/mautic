@@ -29,7 +29,6 @@ final class ConfigSubscriberTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->configEvent = $this->createMock(ConfigEvent::class);
         $clientFactory = $this->createStub(ClientFactoryInterface::class);
         $translator = $this->createStub(TranslatorInterface::class);
         $logger = $this->createStub(LoggerInterface::class);
@@ -75,7 +74,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testMetadataFileIsDetectedAsXml(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('<xml></xml>');
@@ -98,7 +98,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testMetadataFileFailsValidationIfNotXml(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('foobar');
@@ -114,7 +115,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testCertificatePassesValidationIfValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('-----BEGIN CERTIFICATE-----');
@@ -129,7 +131,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testCertificateFailsValidationIfNotValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('foobar');
@@ -145,7 +148,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testPrivateKeyPassesValidationIfValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('-----BEGIN RSA PRIVATE KEY-----');
@@ -160,7 +164,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testPrivateKeyFailsValidationIfNotValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $this->configEvent->expects($this->once())
             ->method('getFileContent')
             ->willReturn('foobar');
@@ -176,7 +181,8 @@ final class ConfigSubscriberTest extends TestCase
 
     public function testEncryptedPrivateKeyPassesValidationIfValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $key  = <<<KEY_WRAP
 -----BEGIN ENCRYPTED PRIVATE KEY-----
 MIICxjBABgkqhkiG9w0BBQ0wMzAbBgkqhkiG9w0BBQwwDgQI+tgT3QFhjEgCAggA
@@ -214,7 +220,8 @@ KEY_WRAP;
 
     public function testPrivateKeyFailsValidationIfPasswordNotValid(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $key  = <<<KEY_WRAP
 -----BEGIN ENCRYPTED PRIVATE KEY-----
 MIICxjBABgkqhkiG9w0BBQ0wMzAbBgkqhkiG9w0BBQwwDgQI+tgT3QFhjEgCAggA
@@ -253,7 +260,8 @@ KEY_WRAP;
 
     public function testPrivateKeyFailsValidationIfPasswordMissing(): void
     {
-        $file = $this->createStub(UploadedFile::class);
+        $this->configEvent = $this->createMock(ConfigEvent::class);
+        $file              = $this->createStub(UploadedFile::class);
         $key  = <<<KEY_WRAP
 -----BEGIN ENCRYPTED PRIVATE KEY-----
 MIICxjBABgkqhkiG9w0BBQ0wMzAbBgkqhkiG9w0BBQwwDgQI+tgT3QFhjEgCAggA

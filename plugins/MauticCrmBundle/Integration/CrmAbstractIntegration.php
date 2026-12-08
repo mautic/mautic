@@ -323,19 +323,13 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * Create or update existing Mautic lead from the integration's profile data.
      *
-     * @param mixed       $data        Profile data from integration
-     * @param bool|true   $persist     Set to false to not persist lead to the database in this method
-     * @param mixed|null  $identifiers
-     * @param string|null $object
-     *
-     * @return Lead|null
+     * @param array|string $data        Profile data from integration
+     * @param bool|true    $persist     Set to false to not persist lead to the database in this method
+     * @param string|null  $object
      */
-    public function getMauticLead($data, $persist = true, ?array $socialCache = null, $identifiers = null, $object = null)
+    public function getMauticLead(array|string $data, $persist = true, ?array $socialCache = null, mixed $identifiers = null, $object = null): ?Lead
     {
-        if (is_object($data)) {
-            // Convert to array in all levels
-            $data = json_encode(json_decode($data, true));
-        } elseif (is_string($data)) {
+        if (is_string($data)) {
             // Assume JSON
             $data = json_decode($data, true);
         }
@@ -526,7 +520,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param array<string, mixed> $integrationData
      */
-    public function getBlankFieldsToUpdateInMautic(array $matchedFields, array $leadFieldValues, $objectFields, array $integrationData, ?string $object = 'Lead')
+    public function getBlankFieldsToUpdateInMautic(array $matchedFields, array $leadFieldValues, $objectFields, array $integrationData, ?string $object = 'Lead'): array
     {
         foreach ($objectFields as $integrationField => $mauticField) {
             if (isset($leadFieldValues[$mauticField]) && empty($leadFieldValues[$mauticField]['value']) && !empty($integrationData[$integrationField.'__'.$object]) && $this->translator->trans('mautic.integration.form.lead.unknown') !== $integrationData[$integrationField.'__'.$object]) {
@@ -609,10 +603,9 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     }
 
     /**
-     * @param mixed  $value
      * @return mixed
      */
-    protected function limitString($value, string $fieldType = '')
+    protected function limitString(array|string|int|float|bool|null $value, string $fieldType = '')
     {
         // We must not convert boolean values to string, otherwise "false" will be converted to an empty string.
         // "False" has to be converted to 0 instead.
