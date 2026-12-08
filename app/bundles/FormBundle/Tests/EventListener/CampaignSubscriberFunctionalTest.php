@@ -20,7 +20,13 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     protected $useCleanupRollback = false;
 
     #[DataProvider('valueProvider')]
-    public function testComparingFormSubmissionValues(string $valueToCompare, string $submittedValue, bool $result, string $operator = '='): void
+    public function testComparingFormSubmissionValues(
+        string $valueToCompare,
+        string $submittedValue,
+        bool $result,
+        string $operator = '=',
+        string $fieldAlias = 'select_a'
+    ): void
     {
         $formPayload = [
             'name'     => 'Test Form',
@@ -85,7 +91,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $campaignEvent->setProperties(
             [
                 'form'     => $formId,
-                'field'    => 'select_a',
+                'field'    => $fieldAlias,
                 'value'    => $valueToCompare,
                 'operator' => $operator,
             ]
@@ -120,7 +126,9 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $dispatcher->dispatch($event, FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
 
-        $this->assertSame('form', $event->getChannel());
+        if ('select_a' === $fieldAlias) {
+            $this->assertSame('form', $event->getChannel());
+        }
         $this->assertSame($result, $event->getResult());
     }
 
@@ -150,6 +158,14 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
             'tst',
             true,
             '!like',
+        ];
+
+        yield [
+            'test',
+            'test',
+            false,
+            '=',
+            'removed_field',
         ];
     }
 
