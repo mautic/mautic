@@ -283,6 +283,7 @@ final class SendEmailToContactTest extends TestCase
                 $this->sMimeHelper,
                 $this->emailStatModel,
                 $this->createStub(CopyRepository::class),
+                $this->createStub(TranslatorInterface::class),
             ])
             ->onlyMethods(['createEmailStat'])
             ->getMock();
@@ -410,6 +411,7 @@ final class SendEmailToContactTest extends TestCase
                 $this->sMimeHelper,
                 $this->emailStatModel,
                 $this->createStub(CopyRepository::class),
+                $this->createStub(TranslatorInterface::class),
             ])
             ->onlyMethods([])
             ->getMock();
@@ -500,6 +502,7 @@ final class SendEmailToContactTest extends TestCase
                 $this->sMimeHelper,
                 $this->emailStatModel,
                 $this->createStub(CopyRepository::class),
+                $this->createStub(TranslatorInterface::class),
             ])
             ->onlyMethods(['createEmailStat'])
             ->getMock();
@@ -620,6 +623,7 @@ final class SendEmailToContactTest extends TestCase
                 $this->sMimeHelper,
                 $this->emailStatModel,
                 $this->createStub(CopyRepository::class),
+                $this->createStub(TranslatorInterface::class),
             ])
             ->onlyMethods(['createEmailStat'])
             ->getMock();
@@ -736,6 +740,7 @@ final class SendEmailToContactTest extends TestCase
             $this->sMimeHelper,
             $this->emailStatModel,
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
         $dncModel       = $this->createStub(DoNotContact::class);
         $translator     = $this->createStub(TranslatorInterface::class);
