@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Model;
 
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -13,60 +14,44 @@ use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 final class BatchCompanyContactAssignmentModelTest extends TestCase
 {
-    /**
-     * @var CompanyModel&MockObject
-     */
-    private MockObject $companyModel;
+    private CompanyModel&Stub $companyModel;
 
-    /**
-     * @var LeadModel&MockObject
-     */
-    private MockObject $leadModel;
+    private LeadModel&Stub $leadModel;
 
-    /**
-     * @var CorePermissions&MockObject
-     */
-    private MockObject $security;
+    private CorePermissions&Stub $security;
 
     /**
      * @var LeadRepository&MockObject
      */
     private MockObject $leadRepository;
 
-    /**
-     * @var LoggerInterface&MockObject
-     */
-    private MockObject $logger;
+    private LoggerInterface&Stub $logger;
 
     private BatchCompanyContactAssignmentModel $model;
 
     protected function setUp(): void
     {
-        $this->companyModel    = $this->createMock(CompanyModel::class);
-        $this->leadModel         = $this->createMock(LeadModel::class);
-        $this->security          = $this->createMock(CorePermissions::class);
+        $this->companyModel    = $this->createStub(CompanyModel::class);
+        $this->leadModel         = $this->createStub(LeadModel::class);
+        $this->security          = $this->createStub(CorePermissions::class);
         $this->leadRepository    = $this->createMock(LeadRepository::class);
-        $this->logger            = $this->createMock(LoggerInterface::class);
+        $this->logger            = $this->createStub(LoggerInterface::class);
 
-        $this->model = new BatchCompanyContactAssignmentModel(
-            $this->companyModel,
-            $this->leadModel,
-            $this->security,
-            $this->leadRepository,
-            $this->logger,
-        );
+        $this->model = $this->createModel();
     }
 
     public function testProcessReturns404ForMissingContact(): void
     {
         $this->leadModel->method('getEntities')->willReturn([]);
         $this->companyModel->method('getEntities')->willReturn([]);
+        $this->leadRepository->expects($this->never())->method('saveEntity');
 
         $payload = $this->model->process([
             ['contactId' => 99, 'companyId' => 1],
@@ -85,6 +70,7 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
 
         $this->leadModel->method('getEntities')->willReturn([$contact]);
         $this->companyModel->method('getEntities')->willReturn([]);
+        $this->leadRepository->expects($this->never())->method('saveEntity');
 
         $payload = $this->model->process([
             ['contactId' => 1, 'companyId' => 999],
@@ -100,13 +86,15 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $contact = $this->createContact(1, 10);
         $company = $this->createCompany(7);
 
+        $companyModel = $this->createMock(CompanyModel::class);
         $this->leadModel->method('getEntities')->willReturn([$contact]);
-        $this->companyModel->method('getEntities')->willReturn([$company]);
+        $companyModel->method('getEntities')->willReturn([$company]);
         $this->security->method('hasEntityAccess')->willReturn(false);
 
-        $this->companyModel->expects($this->never())->method('addLeadToCompanyReturningAddedIds');
+        $companyModel->expects($this->never())->method('addLeadToCompanyReturningAddedIds');
+        $this->leadRepository->expects($this->never())->method('saveEntity');
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(companyModel: $companyModel)->process([
             ['contactId' => 1, 'companyId' => 7],
         ]);
 
@@ -119,16 +107,17 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $contact = $this->createContact(1, 10);
         $company = $this->createCompany(7);
 
+        $companyModel = $this->createMock(CompanyModel::class);
         $this->leadModel->method('getEntities')->willReturn([$contact]);
-        $this->companyModel->method('getEntities')->willReturn([$company]);
+        $companyModel->method('getEntities')->willReturn([$company]);
         $this->security->method('hasEntityAccess')->willReturn(true);
-        $this->companyModel->expects($this->once())
+        $companyModel->expects($this->once())
             ->method('addLeadToCompanyReturningAddedIds')
             ->with([7], $contact)
             ->willReturn([7]);
         $this->expectLeadRepositorySave($contact);
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(companyModel: $companyModel)->process([
             ['contactId' => 1, 'companyId' => 7],
         ]);
 
@@ -142,16 +131,17 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $contact = $this->createContact(1, 10);
         $company = $this->createCompany(7);
 
+        $companyModel = $this->createMock(CompanyModel::class);
         $this->leadModel->method('getEntities')->willReturn([$contact]);
-        $this->companyModel->method('getEntities')->willReturn([$company]);
+        $companyModel->method('getEntities')->willReturn([$company]);
         $this->security->method('hasEntityAccess')->willReturn(true);
-        $this->companyModel->expects($this->once())
+        $companyModel->expects($this->once())
             ->method('addLeadToCompanyReturningAddedIds')
             ->with([7], $contact)
             ->willReturn([7]);
         $this->expectLeadRepositorySave($contact);
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(companyModel: $companyModel)->process([
             ['contactId' => 1, 'companyId' => 7],
             ['contactId' => 1, 'companyId' => 7],
         ]);
@@ -170,16 +160,17 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $company7  = $this->createCompany(7);
         $company11 = $this->createCompany(11);
 
+        $companyModel = $this->createMock(CompanyModel::class);
         $this->leadModel->method('getEntities')->willReturn([$contact]);
-        $this->companyModel->method('getEntities')->willReturn([$company7, $company11]);
+        $companyModel->method('getEntities')->willReturn([$company7, $company11]);
         $this->security->method('hasEntityAccess')->willReturn(true);
-        $this->companyModel->expects($this->once())
+        $companyModel->expects($this->once())
             ->method('addLeadToCompanyReturningAddedIds')
             ->with([7, 11], $contact)
             ->willReturn([7, 11]);
         $this->expectLeadRepositorySave($contact);
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(companyModel: $companyModel)->process([
             ['contactId' => 5, 'companyId' => 7],
             ['contactId' => 5, 'companyId' => 11],
         ]);
@@ -194,16 +185,17 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $company7  = $this->createCompany(7);
         $company11 = $this->createCompany(11);
 
+        $companyModel = $this->createMock(CompanyModel::class);
         $this->leadModel->method('getEntities')->willReturn([$contact]);
-        $this->companyModel->method('getEntities')->willReturn([$company7, $company11]);
+        $companyModel->method('getEntities')->willReturn([$company7, $company11]);
         $this->security->method('hasEntityAccess')->willReturn(true);
-        $this->companyModel->expects($this->once())
+        $companyModel->expects($this->once())
             ->method('addLeadToCompanyReturningAddedIds')
             ->with([11, 7], $contact)
             ->willReturn([11, 7]);
         $this->expectLeadRepositorySave($contact);
 
-        $this->model->process([
+        $this->createModel(companyModel: $companyModel)->process([
             ['contactId' => 5, 'companyId' => 11],
             ['contactId' => 5, 'companyId' => 7],
         ]);
@@ -219,9 +211,11 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
         $this->security->method('hasEntityAccess')->willReturn(true);
         $this->companyModel->method('addLeadToCompanyReturningAddedIds')
             ->willThrowException(new \RuntimeException('Save failed'));
-        $this->logger->expects($this->once())->method('error');
+        $this->leadRepository->expects($this->never())->method('saveEntity');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error');
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(logger: $logger)->process([
             ['contactId' => 1, 'companyId' => 7],
         ]);
 
@@ -238,9 +232,10 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
             ->method('saveEntity')
             ->with($contact)
             ->willThrowException(new \RuntimeException('Logging failed'));
-        $this->logger->expects($this->once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error');
 
-        $this->model->logContactCompanyAssignmentsSafely($contact, [7], [7 => $company]);
+        $this->createModel(logger: $logger)->logContactCompanyAssignmentsSafely($contact, [7], [7 => $company]);
     }
 
     public function testLogContactCompanyAssignmentsForAddedCompanies(): void
@@ -343,15 +338,27 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
             ->method('saveEntity')
             ->with($contact)
             ->willThrowException(new \RuntimeException('Logging failed'));
-        $this->logger->expects($this->once())->method('error');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error');
 
-        $payload = $this->model->process([
+        $payload = $this->createModel(logger: $logger)->process([
             ['contactId' => 1, 'companyId' => 7],
         ]);
 
         $this->assertSame(Response::HTTP_OK, $payload['results'][0]['status']);
         $this->assertSame(1, $payload['summary']['succeeded']);
         $this->assertSame(0, $payload['summary']['failed']);
+    }
+
+    private function createModel(?CompanyModel $companyModel = null, ?LoggerInterface $logger = null): BatchCompanyContactAssignmentModel
+    {
+        return new BatchCompanyContactAssignmentModel(
+            $companyModel ?? $this->companyModel,
+            $this->leadModel,
+            $this->security,
+            $this->leadRepository,
+            $logger ?? $this->logger,
+        );
     }
 
     private function expectLeadRepositorySave(Lead $contact): void
@@ -361,8 +368,8 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
 
     private function createContact(int $id, int $ownerId): Lead
     {
-        $owner = $this->createMock(User::class);
-        $owner->method('getId')->willReturn($ownerId);
+        $owner = new User();
+        ReflectionHelper::setEntityId($owner, $ownerId);
 
         $contact = new Lead();
         $contact->setId($id);
@@ -373,9 +380,9 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
 
     private function createCompany(int $id, string $name = 'Test Company'): Company
     {
-        $company = $this->createMock(Company::class);
-        $company->method('getId')->willReturn($id);
-        $company->method('getName')->willReturn($name);
+        $company = new Company();
+        ReflectionHelper::setEntityId($company, $id);
+        $company->setName($name);
 
         return $company;
     }

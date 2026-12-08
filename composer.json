@@ -26,6 +26,7 @@
     "mautic/core-lib": "^8.0"
   },
   "require-dev": {
+    "brianium/paratest": "^7.8",
     "codeception/codeception": "^5.3.5",
     "codeception/module-asserts": "^3.3",
     "codeception/module-db": "^3.2",
@@ -42,7 +43,7 @@
     "phpstan/phpstan-phpunit": "^2.0.18",
     "phpstan/phpstan-symfony": "^2.0.20",
     "phpunit/phpunit": "^13.0",
-    "rector/rector": "^2.9.2",
+    "rector/rector": "^2.9.3",
     "symfony/browser-kit": "~8.1.0",
     "symfony/maker-bundle": "^1.64",
     "symfony/phpunit-bridge": "~8.1.0",

@@ -153,8 +153,8 @@ final class OidcRequestSubscriberTest extends TestCase
         $token->method('getUser')->willReturn(new User());
         $token->method('getProviderKey')->willReturn('open_id');
         $token->method('isSupportUser')->willReturn(false);
-        $token->method('hasAttribute')->with('_firewall_name')->willReturn(true);
-        $token->method('getAttribute')->with('_firewall_name')->willReturn('open_id');
+        $token->expects($this->once())->method('hasAttribute')->with('_firewall_name')->willReturn(true);
+        $token->expects($this->once())->method('getAttribute')->with('_firewall_name')->willReturn('open_id');
 
         return $token;
     }
@@ -165,8 +165,8 @@ final class OidcRequestSubscriberTest extends TestCase
         $token->method('getUser')->willReturn(new User());
         $token->method('getProviderKey')->willReturn('main');
         $token->method('isSupportUser')->willReturn(false);
-        $token->method('hasAttribute')->with('_firewall_name')->willReturn(true);
-        $token->method('getAttribute')->with('_firewall_name')->willReturn('main');
+        $token->expects($this->once())->method('hasAttribute')->with('_firewall_name')->willReturn(true);
+        $token->expects($this->once())->method('getAttribute')->with('_firewall_name')->willReturn('main');
 
         return $token;
     }

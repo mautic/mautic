@@ -117,7 +117,9 @@ final class FetchLeadsCommand extends Command
         $config            = $integrationObject->mergeConfigToFeatureSettings();
         $supportedFeatures = $integrationObject->getIntegrationSettings()->getSupportedFeatures();
 
-        defined('MAUTIC_CONSOLE_VERBOSITY') || define('MAUTIC_CONSOLE_VERBOSITY', $output->getVerbosity());
+        if (!defined('MAUTIC_CONSOLE_VERBOSITY')) {
+            define('MAUTIC_CONSOLE_VERBOSITY', $output->getVerbosity());
+        }
 
         $config['objects'] ??= [];
 

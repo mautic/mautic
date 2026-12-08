@@ -139,13 +139,21 @@ final class MailHelperTest extends TestCase
 
     protected function setUp(): void
     {
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         // Some local environments do not have ext-imap loaded, but Mailbox uses these
         // constants in method signatures and class loading fails without them.
-        defined('SORTARRIVAL') || define('SORTARRIVAL', 0);
-        defined('SE_UID') || define('SE_UID', 1);
-        defined('FT_PEEK') || define('FT_PEEK', 2);
+        if (!defined('SORTARRIVAL')) {
+            define('SORTARRIVAL', 0);
+        }
+        if (!defined('SE_UID')) {
+            define('SE_UID', 1);
+        }
+        if (!defined('FT_PEEK')) {
+            define('FT_PEEK', 2);
+        }
 
         $this->contactRepository    = $this->createMock(LeadRepository::class);
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
@@ -425,7 +433,7 @@ final class MailHelperTest extends TestCase
         $this->assertCount(3, $fromAddresses); // 3, not 4, because the last contact has the same owner as the first contact.
         $this->assertCount(3, $fromNames);
         $this->assertSame(['owner1@owner.com', 'nobody@nowhere.com', 'owner2@owner.com'], $fromAddresses);
-        $this->assertSame(['owner 1', 'No Body\'s Business', 'owner 2'], $fromNames);
+        $this->assertSame(['owner 1', "No Body's Business", 'owner 2'], $fromNames);
     }
 
     public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(): void

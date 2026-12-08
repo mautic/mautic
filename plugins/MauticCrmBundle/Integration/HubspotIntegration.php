@@ -427,19 +427,13 @@ final class HubspotIntegration extends CrmAbstractIntegration
     /**
      * Create or update existing Mautic lead from the integration's profile data.
      *
-     * @param mixed       $data        Profile data from integration
-     * @param bool|true   $persist     Set to false to not persist lead to the database in this method
-     * @param mixed|null  $identifiers
-     * @param string|null $object
-     *
-     * @return Lead
+     * @param array|string $data        Profile data from integration
+     * @param bool|true    $persist     Set to false to not persist lead to the database in this method
+     * @param string|null  $object
      */
-    public function getMauticLead($data, $persist = true, ?array $socialCache = null, $identifiers = null, $object = null)
+    public function getMauticLead(array|string $data, $persist = true, ?array $socialCache = null, mixed $identifiers = null, $object = null): ?Lead
     {
-        if (is_object($data)) {
-            // Convert to array in all levels
-            $data = json_encode(json_decode($data, true));
-        } elseif (is_string($data)) {
+        if (is_string($data)) {
             // Assume JSON
             $data = json_decode($data, true);
         }
@@ -463,7 +457,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
                     $stage->setName($stageName);
                     $stages             = [$stageName => $stage];
                 }
-                if (!$lead->getStage() && $lead->getStage() != $stage) {
+                if (!$lead->getStage()) {
                     $lead->setStage($stage);
 
                     // add a contact stage change log
@@ -501,7 +495,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
                 } catch (Exception $exception) {
                     $this->logger->warning($exception->getMessage());
 
-                    return;
+                    return null;
                 }
             }
         }

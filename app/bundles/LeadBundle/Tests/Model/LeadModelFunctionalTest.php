@@ -10,13 +10,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\Persistence\Mapping\MappingException;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\Event\LeadPostSaveEvent;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,13 +27,11 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
 {
     private bool $pointsAdded = false;
 
-    protected $useCleanupRollback = false;
-
     public function testSavingPrimaryCompanyAfterPointsAreSetByListenerAreNotResetToDefaultOf0BecauseOfPointsFieldDefaultIs0(): void
     {
         /** @var EventDispatcher $eventDispatcher */
         $eventDispatcher = $this->getService(EventDispatcherInterface::class);
-        $eventDispatcher->addListener(LeadPostSaveEvent::class, $this->addPointsListener(...));
+        $eventDispatcher->addListener(EntityPostSave::class, $this->addPointsListener(...));
 
         $model = $this->getService(LeadModel::class);
         /** @var EntityManager $em */
@@ -58,8 +56,13 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
     /**
      * Simulate a PointModel::triggerAction.
      */
-    public function addPointsListener(LeadEvent $event): void
+    public function addPointsListener(EntityPostSave $event): void
     {
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         // Prevent a loop
         if ($this->pointsAdded) {
             return;
@@ -67,7 +70,6 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
 
         $this->pointsAdded = true;
 
-        $lead = $event->getLead();
         $lead->adjustPoints(10);
 
         $model = $this->getService(LeadModel::class);
@@ -79,6 +81,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(2, $this->getContactWithAssignTwoCompanies());
     }
 
+    #[ResetDatabase]
     public function testSignleAssignedCompany(): void
     {
         $this->setUpSymfony(array_merge($this->configParams, ['contact_allow_multiple_companies' => 0]));
@@ -120,6 +123,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
         return $companyLeadRepo->getCompaniesByLeadId($contact->getId());
     }
 
+    #[ResetDatabase]
     public function testGetCustomLeadFieldLength(): void
     {
         $leadModel  = $this->getService(LeadModel::class);
@@ -181,6 +185,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
      * @throws MappingException
      */
     #[DataProvider('fieldValueProvider')]
+    #[ResetDatabase]
     public function testSelectFieldSavesOnlyAllowedValuesInDB(string $selectFieldValue, ?string $expectedValue): void
     {
         $fieldModel = $this->getService(FieldModel::class);
@@ -194,7 +199,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
             ->setProperties(['list' => [
                 ['label' => 'Male', 'value' => 'male'],
                 ['label' => 'Female', 'value' => 'female'],
-                ['label' => 'Other\'s', 'value' => 'other\'s'],
+                ['label' => "Other's", 'value' => "other's"],
             ]]);
         $fieldModel->saveEntity($selectField);
         $this->em->clear();
@@ -256,6 +261,6 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
     {
         yield 'allowed_value' => ['female', 'female'];
         yield 'disallowed_value' => ['gibberish', null];
-        yield 'with_quotes' => ['other\'s', 'other\'s'];
+        yield 'with_quotes' => ["other's", "other's"];
     }
 }

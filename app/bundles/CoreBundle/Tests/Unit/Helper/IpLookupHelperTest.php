@@ -36,7 +36,9 @@ final class IpLookupHelperTest extends TestCase
         $this->deviceDetectorFactory = $this->createMock(DeviceDetectorFactoryInterface::class);
         $this->deviceDetector        = $this->createMock(DeviceDetector::class);
 
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
     }
 
     public function testDeviceDetectorBotsDetectionTrue(): void
@@ -106,7 +108,7 @@ final class IpLookupHelperTest extends TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
+                fn (string $param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
             );
         $ip = $this->getIpHelper($request, $mockCoreParametersHelper)->getIpAddress();
 
@@ -210,7 +212,7 @@ final class IpLookupHelperTest extends TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
+                fn (string $param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
             );
 
         $repository = $this->createMock(IpAddressRepository::class);
