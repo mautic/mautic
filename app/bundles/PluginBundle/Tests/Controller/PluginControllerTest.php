@@ -17,8 +17,8 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $cardSelector = '#integrationCards [data-integration-name]';
         $cardName     = static fn (Crawler $card): ?string => $card->attr('data-integration-name');
         $crawler      = $this->client->request(Request::METHOD_GET, '/s/plugins');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorExists('#integrationCards section[data-integration-group="enabled"].d-none');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#integrationCards section[data-integration-group="enabled"].d-none');
         $originalOrder = $crawler->filter($cardSelector)->each($cardName);
 
         $repository = $this->em->getRepository(Integration::class);
@@ -30,9 +30,9 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->em->flush();
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorExists('#integrationCards section[data-integration-group="enabled"]:not(.d-none) > h2');
-        self::assertSelectorExists('#integrationCards section[data-integration-group="other"]:not(.d-none) > h2');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#integrationCards section[data-integration-group="enabled"]:not(.d-none) > h2');
+        $this->assertSelectorExists('#integrationCards section[data-integration-group="other"]:not(.d-none) > h2');
         $this->assertSame(['enabled', 'other'], $crawler->filter('#integrationCards section')->each(static fn (Crawler $section): ?string => $section->attr('data-integration-group')));
         $this->assertSame(['Gmail', 'Twilio'], $crawler->filter('section[data-integration-group="enabled"] [data-integration-name]')->each($cardName));
         $this->assertSame(array_values(array_diff($originalOrder, ['Gmail', 'Twilio'])), $crawler->filter('section[data-integration-group="other"] [data-integration-name]')->each($cardName));
@@ -94,7 +94,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
 
         $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], $this->createAjaxHeaders());
 
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Twilio', $data['name']);
         $this->assertTrue($data['enabled']);
@@ -123,7 +123,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
 
         $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], $this->createAjaxHeaders());
 
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertArrayNotHasKey('name', $data);
         $this->assertArrayNotHasKey('enabled', $data);

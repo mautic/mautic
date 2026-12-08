@@ -94,7 +94,7 @@ final class ConfigControllerTest extends MauticMysqlTestCase
 
         $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], $this->createAjaxHeaders());
 
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Clearbit', $data['name']);
         $this->assertTrue($data['enabled']);
