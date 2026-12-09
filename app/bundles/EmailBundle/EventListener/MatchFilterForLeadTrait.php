@@ -26,20 +26,6 @@ trait MatchFilterForLeadTrait
             $isCompanyField = (str_starts_with((string) $data['field'], 'company') && 'company' !== $data['field']);
             $primaryCompany = ($isCompanyField && !empty($lead['companies'])) ? $lead['companies'][0] : null;
 
-            if ('leadlist' === $data['type'] && property_exists($this, 'segmentRepository') && $this->segmentRepository instanceof LeadListRepository) {
-                return $this->isContactSegmentRelationshipValid($this->segmentRepository, (int) $lead['id'], $data['operator'], $data['filter']);
-            }
-
-            if ($isCompanyField) {
-                if (empty($primaryCompany)) {
-                    continue;
-                }
-            } else {
-                if (!array_key_exists($data['field'] ?? '', $lead)) {
-                    continue;
-                }
-            }
-
             /*
              * Split the filters into groups based on the glue.
              * The first filter and any filters whose glue is
@@ -65,6 +51,21 @@ trait MatchFilterForLeadTrait
              */
             if (null === $groups[$groupNum]) {
                 $groups[$groupNum] = false;
+            }
+
+            if ('leadlist' === $data['type'] && property_exists($this, 'segmentRepository') && $this->segmentRepository instanceof LeadListRepository) {
+                $groups[$groupNum] = $this->isContactSegmentRelationshipValid($this->segmentRepository, (int) $lead['id'], $data['operator'], $data['filter']);
+                continue;
+            }
+
+            if ($isCompanyField) {
+                if (empty($primaryCompany)) {
+                    continue;
+                }
+            } else {
+                if (!array_key_exists($data['field'] ?? '', $lead)) {
+                    continue;
+                }
             }
 
             $leadVal   = ($isCompanyField ? $primaryCompany[$data['field']] : $lead[$data['field']]);
@@ -100,7 +101,8 @@ trait MatchFilterForLeadTrait
                     }
                     break;
                 case 'number':
-                    $leadVal   = (float) $leadVal;
+                    // Keep NULL as NULL so it is not conflated with 0, the way SQL treats it for segments.
+                    $leadVal   = (null === $leadVal || '' === $leadVal) ? null : (float) $leadVal;
                     $filterVal = (float) $filterVal;
                     break;
                 case 'region':
@@ -131,36 +133,43 @@ trait MatchFilterForLeadTrait
 
             switch ($data['operator']) {
                 case '=':
-                    if ('boolean' === $data['type']) {
+                    if ('number' === $data['type'] && null === $leadVal) {
+                        // SQL equality never matches NULL, but PHP's null == 0.0 does.
+                        $groups[$groupNum] = false;
+                    } elseif ('boolean' === $data['type']) {
                         $groups[$groupNum] = $leadVal === $filterVal;
                     } else {
                         $groups[$groupNum] = $leadVal == $filterVal;
                     }
                     break;
                 case '!=':
-                    if ('boolean' === $data['type']) {
+                    if ('number' === $data['type'] && null === $leadVal) {
+                        // The segment neq handler ORs in IS NULL, so NULL always matches.
+                        $groups[$groupNum] = true;
+                    } elseif ('boolean' === $data['type']) {
                         $groups[$groupNum] = $leadVal !== $filterVal;
                     } else {
                         $groups[$groupNum] = $leadVal != $filterVal;
                     }
                     break;
                 case 'gt':
-                    $groups[$groupNum] = $leadVal > $filterVal;
+                    // SQL comparisons against NULL never match.
+                    $groups[$groupNum] = null !== $leadVal && $leadVal > $filterVal;
                     break;
                 case 'gte':
-                    $groups[$groupNum] = $leadVal >= $filterVal;
+                    $groups[$groupNum] = null !== $leadVal && $leadVal >= $filterVal;
                     break;
                 case 'lt':
-                    $groups[$groupNum] = $leadVal < $filterVal;
+                    $groups[$groupNum] = null !== $leadVal && $leadVal < $filterVal;
                     break;
                 case 'lte':
-                    $groups[$groupNum] = $leadVal <= $filterVal;
+                    $groups[$groupNum] = null !== $leadVal && $leadVal <= $filterVal;
                     break;
                 case 'empty':
-                    $groups[$groupNum] = empty($leadVal);
+                    $groups[$groupNum] = $this->isLeadValueEmpty($leadVal, $data['type']);
                     break;
                 case '!empty':
-                    $groups[$groupNum] = !empty($leadVal);
+                    $groups[$groupNum] = !$this->isLeadValueEmpty($leadVal, $data['type']);
                     break;
                 case 'like':
                     $filterVal         = str_replace(['.', '*', '%'], ['\.', '\*', '.*'], $filterVal);
@@ -206,6 +215,23 @@ trait MatchFilterForLeadTrait
         }
 
         return in_array(true, $groups);
+    }
+
+    /**
+     * @param mixed $leadVal
+     */
+    private function isLeadValueEmpty($leadVal, ?string $type): bool
+    {
+        if (null === $leadVal || [] === $leadVal) {
+            return true;
+        }
+
+        // 0 is a valid value for a numeric field, not an empty one.
+        if ('number' === $type) {
+            return '' === $leadVal;
+        }
+
+        return empty($leadVal);
     }
 
     /**
