@@ -1,0 +1,55 @@
+name: Upload release asset to m.mautic.org
+
+# Runs when a release is published, not when the draft is created: the GitHub
+# download URL of a draft release isn't public, so m.mautic.org can't resolve it.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published stable release tag to upload (e.g. 7.3.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  upload-release-asset:
+    name: Upload release asset to m.mautic.org
+    # Only in Mautic's repo, not in forks. Upload only stable releases, not pre-releases.
+    if: github.repository_owner == 'mautic' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup PHP, with composer and extensions
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      with:
+        php-version: 8.2
+        extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
+
+    - name: Install dependencies
+      working-directory: ./.github/workflows/mautic-asset-upload
+      run: composer install --prefer-dist --no-progress
+
+    # Category ID 4 is for Mautic release assets on m.mautic.org
+    # Creates a remote asset pointing to the GitHub release URL instead of uploading the file locally
+    - name: Create remote asset on m.mautic.org pointing to GitHub release
+      env:
+        MAUTIC_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+        MAUTIC_INSTANCE_USER: ${{ secrets.MAUTIC_INSTANCE_USER }}
+        MAUTIC_INSTANCE_PASSWORD: ${{ secrets.MAUTIC_INSTANCE_PASSWORD }}
+      run: |
+        php ./.github/workflows/mautic-asset-upload/upload.php \
+        https://m.mautic.org \
+        "$MAUTIC_INSTANCE_USER" \
+        "$MAUTIC_INSTANCE_PASSWORD" \
+        "$MAUTIC_VERSION" \
+        4 \
+        "https://github.com/mautic/mautic/releases/download/${MAUTIC_VERSION}/${MAUTIC_VERSION}.zip"
