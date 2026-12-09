@@ -21,7 +21,7 @@
 {% set common_image_content %}
     {% if image is defined %}
         <div class="card__image-wrapper d-flex">
-            <img class="image__img {% if type == 'static' or type == 'default' %}as-4-3{% endif %}" src="{{ asset(image.src) }}" alt="{{ image.alt|trans }}">
+            <img class="image__img {% if type == 'static' or type == 'default' %}as-4-3{% endif %}" src="{{ asset(image.src) }}" alt="{{ image.alt|trans }}"{% if image.loading is defined %} loading="{{ image.loading|e('html_attr') }}"{% endif %}{% if image.referrerPolicy is defined %} referrerpolicy="{{ image.referrerPolicy|e('html_attr') }}"{% endif %}>
         </div>
     {% endif %}
 {% endset %}
@@ -43,6 +43,12 @@
 {% set common_copy_content %}
     {% if copy is defined %}
         <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
+    {% endif %}
+{% endset %}
+
+{% set common_custom_content %}
+    {% if customContent is defined and customContent is not empty %}
+        <div class="card__metadata">{{ customContent }}</div>
     {% endif %}
 {% endset %}
 
@@ -154,6 +160,7 @@
                     {{ common_eyebrow_content }}
                     {{ common_heading_content }}
                     {{ common_copy_content }}
+                    {{ common_custom_content }}
                     {{ common_tags_content }}
                 </div>
             </div>
@@ -163,6 +170,7 @@
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
             href: href,
+            attributes: attributes|default({}),
         } %}
 
     {# === FEATURE TYPE === #}
