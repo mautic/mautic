@@ -380,6 +380,7 @@ Mautic.leadlistOnLoad = function(container, response) {
                 mQuery(this).find('option').each(function() {
                     mQuery(this).prop('disabled', this.value !== current && selectedElsewhere.includes(this.value));
                 });
+                mQuery(this).trigger('chosen:updated');
             });
         };
 
