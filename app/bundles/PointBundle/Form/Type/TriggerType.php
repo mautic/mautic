@@ -40,7 +40,7 @@ final class TriggerType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -50,7 +50,7 @@ final class TriggerType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -70,11 +70,15 @@ final class TriggerType extends AbstractType
             'points',
             NumberType::class,
             [
-                'label'      => 'mautic.point.trigger.form.points',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
+                'label'        => 'mautic.point.trigger.form.points',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
                     'tooltip' => 'mautic.point.trigger.form.points_descr',
+                    'digits'  => 7,
+                    'size'    => 'sm',
+                    'step'    => 1,
                 ],
                 'required' => false,
             ]
@@ -87,7 +91,7 @@ final class TriggerType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.point.trigger.form.color',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'       => 'form-control',
                     'data-toggle' => 'color',
