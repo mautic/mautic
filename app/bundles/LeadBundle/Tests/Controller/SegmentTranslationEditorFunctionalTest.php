@@ -138,6 +138,26 @@ final class SegmentTranslationEditorFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('show active', $crawler->filter('#translations')->attr('class') ?? '');
     }
 
+    public function testInvalidTranslationKeepsNextRowIndexAboveSparseKeys(): void
+    {
+        $crawler = $this->client->request('GET', '/s/segments/new');
+        $form    = $crawler->selectButton('leadlist_buttons_apply')->form();
+        $values  = $form->getPhpValues();
+        $values['leadlist']['name']               = 'Sparse translation rows';
+        $values['leadlist']['alias']              = 'sparse-translation-rows';
+        $values['leadlist']['isPreferenceCenter'] = '1';
+        $values['leadlist']['translations']       = [
+            0 => ['locale' => 'fr', 'publicName' => ''],
+            2 => ['locale' => 'it', 'publicName' => 'Notizie Mautic'],
+        ];
+
+        $crawler = $this->client->request('POST', $form->getUri(), $values);
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#leadlist_translations_2_publicName'));
+        $this->assertSame('3', $crawler->filter('#leadlist-translation-rows')->attr('data-index'));
+    }
+
     public function testRemovingLastTranslationDeletesIt(): void
     {
         $segment = new LeadList();

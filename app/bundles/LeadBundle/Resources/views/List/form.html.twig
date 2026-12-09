@@ -11,11 +11,12 @@
 {% extends '@MauticCore/Default/content.html.twig' %}
 
 {% block _leadlist_translations_widget %}
+    {% set nextTranslationIndex = form.children|length > 0 ? max(form.children|keys) + 1 : 0 %}
     {% set translationPrototype %}
         <div class="col-md-5">{{ form_row(form.vars.prototype.locale) }}</div>
         <div class="col-md-6">{{ form_row(form.vars.prototype.publicName) }}</div>
     {% endset %}
-    <div id="leadlist-translation-rows" data-prototype="{{ translationPrototype|e('html_attr') }}" data-index="{{ form|length }}" data-remove-label="{{ 'mautic.lead.list.translation.remove'|trans }}">
+    <div id="leadlist-translation-rows" data-prototype="{{ translationPrototype|e('html_attr') }}" data-index="{{ nextTranslationIndex }}" data-remove-label="{{ 'mautic.lead.list.translation.remove'|trans }}">
         {% for row in form %}
             <div class="row leadlist-translation-row">
                 <div class="col-md-5">{{ form_row(row.locale) }}</div>
