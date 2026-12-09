@@ -70,6 +70,22 @@ final class DetailControllerTest extends MauticMysqlTestCase
         yield 'whitespace' => [" \n\t"];
     }
 
+    public function testPackageGalleryDisplaysOnlyUsableImages(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['gallery'] = [
+            ['url' => 'package-media/koco/mautic-recaptcha-bundle/banner.png', 'alt' => 'Package preview'],
+            ['url' => 'javascript:alert(1)', 'alt' => 'Invalid image'],
+        ];
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+        $page = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+        $trigger = $page->filter('a[data-bs-target^="#galleryModal_"]');
+        $this->assertCount(1, $trigger);
+        $this->assertSame(self::BANNER_URL, $trigger->filter('img')->attr('src'));
+        $this->assertSame('Package preview', $page->filter($trigger->attr('data-bs-target').' img')->attr('alt'));
+    }
+
     public function testRichPackageMetadataAndMarkdown(): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);

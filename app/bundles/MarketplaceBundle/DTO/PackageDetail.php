@@ -10,6 +10,7 @@ use Mautic\MarketplaceBundle\Collection\VersionCollection;
 
 final class PackageDetail
 {
+    /** @param list<mixed> $gallery */
     public function __construct(
         public PackageBase $packageBase,
         public VersionCollection $versions,
@@ -23,6 +24,7 @@ final class PackageDetail
         public int $dependents = 0,
         public int $suggesters = 0,
         public ?string $bannerUrl = null,
+        public array $gallery = [],
     ) {
     }
 
@@ -60,6 +62,7 @@ final class PackageDetail
             (int) ($array['dependents'] ?? 0),
             (int) ($array['suggesters'] ?? 0),
             $array['banner_url'] ?? null,
+            is_array($array['gallery'] ?? null) ? array_values($array['gallery']) : [],
         );
     }
 }

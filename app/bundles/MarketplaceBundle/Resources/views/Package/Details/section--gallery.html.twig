@@ -1,0 +1,45 @@
+{% if gallery is defined and gallery is not empty %}
+    {% set galleryContent %}
+        <div class="row">
+            {% set imageCount = gallery|length %}
+            {% for image in gallery %}
+                {% set modalId = 'galleryModal_' ~ loop.index %}
+                {% set common_image_content %}
+                    <a href="#" data-bs-toggle="modal" data-bs-target="#{{ modalId }}" tabindex="0">
+                        <img src="{{ image.src }}" alt="{{ image.alt }}" class="img-fluid object-fit-cover h-100 animation--grow">
+                    </a>
+                {% endset %}
+
+                {% if imageCount == 1 %}
+                    <div class="col-12 col-md-12 mb-md-24 mb-12">
+                        {{ common_image_content }}
+                    </div>
+                {% elseif imageCount == 2 %}
+                    <div class="col-12 col-md-6 mb-md-24 mb-12">
+                        {{ common_image_content }}
+                    </div>
+                {% else %}
+                    <div class="col-12 col-md-3 mb-md-24 mb-12">
+                        {{ common_image_content }}
+                    </div>
+                {% endif %}
+
+                {% include '@Marketplace/Package/Details/modal.html.twig' with {
+                    id: modalId,
+                    title: image.alt ?: 'marketplace.package.gallery'|trans,
+                    centered: true,
+                    size: 'lg',
+                    body_class: 'text-center',
+                    body: '<img src="' ~ image.src|e('html_attr') ~ '" alt="' ~ image.alt|e('html_attr') ~ '" class="img-fluid" style="max-height: 75vh;">'
+                } only %}
+            {% endfor %}
+        </div>
+    {% endset %}
+
+    <section class="mt-64">
+    {% include '@MauticCore/Components/content-block.html.twig' with {
+        heading: 'marketplace.package.gallery',
+        childContainer: galleryContent
+    } %}
+    </section>
+{% endif %}

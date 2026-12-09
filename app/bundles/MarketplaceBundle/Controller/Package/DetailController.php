@@ -76,6 +76,7 @@ final class DetailController extends CommonController
                 'viewParameters' => [
                     'packageDetail'         => $packageDetail,
                     'bannerUrl'             => $this->config->getBannerUrl($packageDetail->bannerUrl),
+                    'gallery'               => $this->config->getGalleryImages($packageDetail->gallery),
                     'isInstalled'           => $isInstalled,
                     'isComposerEnabled'     => $this->config->isComposerEnabled(),
                     'marketplaceWebsiteUrl' => $this->config->getMarketplaceWebsiteUrl(),
