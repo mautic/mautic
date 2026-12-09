@@ -127,43 +127,7 @@
     <div class="mt-24">
         {% if latestVersion.extra.mautic.headline|default('') %}<p class="lead">{{ latestVersion.extra.mautic.headline }}</p>{% endif %}
         <div class="d-flex gap-3 mt-12">
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
-                tags: [
-                    {
-                        type: 'read-only',
-                        color: 'warning',
-                        label: packageDetail.githubInfo.stars|escape,
-                        icon: 'ri-star-s-fill ri-lg',
-                        attributes: {
-                            'title': 'marketplace.package.github.stars'|trans,
-                            'data-bs-toggle': 'tooltip',
-                            'size': 'md'
-                        }
-                    },
-                    {
-                        type: 'read-only',
-                        color: 'warm-gray',
-                        label: packageDetail.packageBase.downloads|escape,
-                        icon: 'ri-download-line',
-                        attributes: {
-                            'title': 'marketplace.package.total.downloads'|trans,
-                            'data-bs-toggle': 'tooltip',
-                            'size': 'md'
-                        }
-                    },
-                    {
-                        type: 'read-only',
-                        color: 'warm-gray',
-                        label: latestVersion is not empty
-                            ? ('marketplace.package.last_updated'|trans ~ ' ' ~ dateToHumanized(latestVersion.time))
-                            : '',
-                        attributes: {
-                            'size': 'md'
-                        }
-                    }
-                ]
-            } %}
-
+            {% include '@Marketplace/Package/Details/section--statistics.html.twig' %}
         </div>
     </div>
 
