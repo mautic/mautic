@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\DriverException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadEventLog;
@@ -46,6 +47,19 @@ final class LeadEventLogRepositoryFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(count($contactIds), $this->getRepository()->insertForContacts($this->createEntry(), $contactIds));
         $this->assertSame($contactIds, array_keys($this->fetchRows($contactIds)));
+    }
+
+    /**
+     * Any other insert error is thrown, such as a date the database cannot store.
+     */
+    public function testInsertForContactsThrowsOtherInsertErrors(): void
+    {
+        $contactIds = $this->createContacts(2);
+        $entry      = $this->createEntry()->setDateAdded((new \DateTime('2026-01-01 12:00:00', new \DateTimeZone('UTC')))->setDate(10000, 1, 1));
+
+        $this->expectException(DriverException::class);
+
+        $this->getRepository()->insertForContacts($entry, $contactIds);
     }
 
     /**
