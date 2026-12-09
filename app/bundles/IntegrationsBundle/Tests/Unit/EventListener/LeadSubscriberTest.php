@@ -464,9 +464,6 @@ final class LeadSubscriberTest extends TestCase
         };
     }
 
-    /**
-     * @param array<string, array<string, string[]>>|array<string, int[]> $fieldChanges
-     */
     private function expectNoFieldChangesRecorded(): void
     {
         $this->fieldChangeRepository->expects($this->never())
@@ -477,6 +474,9 @@ final class LeadSubscriberTest extends TestCase
             ->method('detachEntities');
     }
 
+    /**
+     * @param array<string, array<string, string[]>>|array<string, int[]> $fieldChanges
+     */
     private function createCompanyMock(array $fieldChanges, int $objectId): Company
     {
         return new class($fieldChanges, $objectId) extends Company {
