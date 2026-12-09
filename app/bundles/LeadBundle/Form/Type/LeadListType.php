@@ -25,7 +25,7 @@ final class LeadListType extends AbstractType
         $resolver->setDefaults([
             'choices' => function (Options $options): array {
                 if ($options['preference_center_only']) {
-                    $lists = $this->segmentModel->getPreferenceCenterLists($options['preferred_locale']);
+                    $lists = $this->segmentModel->getLocalizedPreferenceCenterLists($options['preferred_locale']);
                 } else {
                     $lists = $options['global_only'] ? $this->segmentModel->getGlobalLists() : $this->segmentModel->getUserLists();
                 }

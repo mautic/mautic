@@ -414,9 +414,22 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *      alias: string
      *   }>
      */
-    public function getPreferenceCenterLists(?string $preferredLocale = null): array
+    public function getPreferenceCenterLists(): array
     {
-        $lists = $this->leadListRepository->getPreferenceCenterList();
+        return $this->leadListRepository->getPreferenceCenterList();
+    }
+
+    /**
+     * @return array<int, array{
+     *      id: int,
+     *      name: string,
+     *      publicName: string,
+     *      alias: string
+     *   }>
+     */
+    public function getLocalizedPreferenceCenterLists(?string $preferredLocale): array
+    {
+        $lists = $this->getPreferenceCenterLists();
         if (null === $preferredLocale || '' === trim($preferredLocale) || [] === $lists) {
             return $lists;
         }
