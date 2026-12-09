@@ -183,8 +183,8 @@ final class PluginController extends FormController
             ]
         );
 
+        $valid = false;
         if ('POST' === $request->getMethod()) {
-            $valid = false;
             if (!$cancelled = $this->isFormCancelled($form)) {
                 $currentKeys            = $integrationObject->getDecryptedApiKeys($entity);
                 $currentFeatureSettings = $entity->getFeatureSettings();
@@ -361,6 +361,7 @@ final class PluginController extends FormController
                     'route'         => false,
                     'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
                     'pluginVersion' => $version,
+                    ...($valid ? ['name' => $integrationObject->getName(), 'enabled' => $entity->isPublished()] : []),
                 ],
             ]
         );
