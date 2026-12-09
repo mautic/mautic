@@ -70,15 +70,12 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      */
     private function submitField(string $fieldName, string $value): string
     {
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
         $this->assertResponseIsSuccessful();
 
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
-            'config[coreconfig][site_url]'           => 'https://mautic-community.local', // required
-            'config[leadconfig][contact_columns]'    => ['name', 'email', 'id'],
-            'config[companyconfig][company_columns]' => ['companyname', 'companyemail', 'companywebsite', 'score', 'leadcount', 'id'],
-            $fieldName                               => $value,
+            $fieldName => $value,
         ]);
 
         $this->client->submit($form);

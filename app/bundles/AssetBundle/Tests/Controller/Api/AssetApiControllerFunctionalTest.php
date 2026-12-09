@@ -14,11 +14,17 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
 
     private const LOCAL_IMAGE_PLACEHOLDER = '@local-image@';
 
+    private const LOCAL_HTML_PLACEHOLDER = '@local-html@';
+
     protected function setUp(): void
     {
         $this->configParams['allowed_extensions']      = ['txt', 'csv', 'jpg', 'jpeg', 'png', 'pdf'];
         $this->configParams['validate_remote_domains'] = false;
         $this->configParams['site_url']                = 'https://raw.githubusercontent.com';
+
+        if ('testNewAssetLeftWithoutTrackDownloadsFollowsAGlobalNo' === $this->name()) {
+            $this->configParams['track_asset_downloads'] = false;
+        }
 
         if ('testCreateNewRemoteAssetWithValidateRemoteDomainsEnabled' === $this->name()) {
             $this->configParams['validate_remote_domains'] = true;
@@ -57,13 +63,17 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         yield 'Malformed URL' => ['file:///etc/passwd', 'remotePath: The remote should be a valid URL.'];
         yield 'URL returning 404' => ['https://www.google.com/non-existent-path', 'asset: The mimetype of the remote file could not be resolved. Make sure you entered a valid remote URL.'];
-        yield 'Not allowed html MIME type' => ['https://github.com/mautic/mautic', 'asset: Upload failed as the file mimetype text\/html'];
+        yield 'Not allowed html MIME type' => [self::LOCAL_HTML_PLACEHOLDER, 'asset: Upload failed as the file mimetype text\/html'];
         yield 'Not allowed php MIME type' => ['https://raw.githubusercontent.com/mautic/mautic/7.x/index.php', 'asset: Upload failed as the file mimetype text\/x-php'];
     }
 
     #[DataProvider('dataCreateNewRemoteAssetWithInvalidFile')]
     public function testCreateNewRemoteAssetWithInvalidFile(string $file, string $expectedError): void
     {
+        if (self::LOCAL_HTML_PLACEHOLDER === $file) {
+            $file = $this->serveRemoteFile('page.html');
+        }
+
         $payload = [
             'file'            => $file,
             'storageLocation' => 'remote',
@@ -133,6 +143,86 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertNotNull($response['asset']['size']);
         $this->assertStringContainsString('txt', (string) $response['asset']['extension']);
         unlink($assetsPath.'/file.txt');
+    }
+
+    public function testDownloadTrackingCanBeSetThroughTheApi(): void
+    {
+        $assetsPath = $this->client->getKernel()->getContainer()->getParameter('mautic.upload_dir');
+        file_put_contents($assetsPath.'/tracking.txt', 'test');
+
+        $this->client->request('POST', 'api/assets/new', [
+            'file'            => 'tracking.txt',
+            'storageLocation' => 'local',
+            'title'           => 'tracking',
+            'trackDownloads'  => 0,
+        ]);
+        $this->assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+        $asset = json_decode((string) $this->client->getResponse()->getContent(), true)['asset'];
+        $this->assertFalse($asset['trackDownloads']);
+
+        $this->client->request('PATCH', sprintf('/api/assets/%d/edit', $asset['id']), ['trackDownloads' => 1]);
+        $this->assertResponseIsSuccessful();
+        $this->assertTrue(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
+
+        unlink($assetsPath.'/tracking.txt');
+    }
+
+    public function testPutWithoutTrackDownloadsKeepsTheAssetsOption(): void
+    {
+        $assetsPath = $this->client->getKernel()->getContainer()->getParameter('mautic.upload_dir');
+        file_put_contents($assetsPath.'/put.txt', 'test');
+
+        $this->client->request('POST', 'api/assets/new', [
+            'file'            => 'put.txt',
+            'storageLocation' => 'local',
+            'title'           => 'put',
+            'trackDownloads'  => 0,
+        ]);
+        $this->assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+        $asset = json_decode((string) $this->client->getResponse()->getContent(), true)['asset'];
+
+        $this->client->request('PUT', sprintf('/api/assets/%d/edit', $asset['id']), [
+            'file'            => 'put.txt',
+            'storageLocation' => 'local',
+            'title'           => 'put again',
+            'language'        => 'en',
+        ]);
+        $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $this->assertFalse(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
+
+        unlink($assetsPath.'/put.txt');
+    }
+
+    public function testNewAssetFollowsTheGlobalDownloadTrackingSetting(): void
+    {
+        $assetsPath = $this->client->getKernel()->getContainer()->getParameter('mautic.upload_dir');
+        file_put_contents($assetsPath.'/default.txt', 'test');
+
+        $this->client->request('POST', 'api/assets/new', [
+            'file'            => 'default.txt',
+            'storageLocation' => 'local',
+            'title'           => 'default',
+        ]);
+        $this->assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+        $this->assertTrue(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
+
+        unlink($assetsPath.'/default.txt');
+    }
+
+    public function testNewAssetLeftWithoutTrackDownloadsFollowsAGlobalNo(): void
+    {
+        $assetsPath = $this->client->getKernel()->getContainer()->getParameter('mautic.upload_dir');
+        file_put_contents($assetsPath.'/global-no.txt', 'test');
+
+        $this->client->request('POST', 'api/assets/new', [
+            'file'            => 'global-no.txt',
+            'storageLocation' => 'local',
+            'title'           => 'global no',
+        ]);
+        $this->assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+        $this->assertFalse(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
+
+        unlink($assetsPath.'/global-no.txt');
     }
 
     /**
