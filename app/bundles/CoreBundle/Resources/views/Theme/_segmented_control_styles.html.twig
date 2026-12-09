@@ -1,0 +1,71 @@
+<style>
+.segmented-control {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    overflow-x: auto;
+    block-size: var(--segmented-control-height, calc(var(--spacing-07, 32px) + var(--spacing-02, 4px)));
+    padding: var(--segmented-control-padding, calc(var(--spacing-01, 2px) * 1.5));
+    border-radius: var(--segmented-control-radius, var(--border-radius-lg, 0px));
+    background-color: var(--layer-01, #f4f4f4);
+    font-size: var(--body-compact-01-font-size, 14px);
+    user-select: none;
+}
+
+.segmented-control__indicator {
+    display: none;
+}
+
+.segmented-control > .btn-check {
+    position: absolute;
+    clip: rect(0, 0, 0, 0);
+    pointer-events: none;
+}
+
+.segmented-control > .btn {
+    float: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0 calc(var(--spacing-05, 16px) + var(--spacing-01, 2px));
+    border: 0;
+    border-radius: max(
+        0px,
+        calc(
+            var(--segmented-control-radius, var(--border-radius-lg, 0px)) -
+            var(--segmented-control-padding, calc(var(--spacing-01, 2px) * 1.5))
+        )
+    ) !important;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary, #525252);
+    font-size: inherit;
+    font-weight: var(--body-compact-01-font-weight, 400);
+    line-height: var(--body-compact-01-line-height, 18px);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.segmented-control > .btn:hover {
+    color: var(--text-primary, #161616);
+}
+
+.segmented-control > .btn-check:checked + .btn {
+    background-color: var(--layer-02, #ffffff);
+    outline: var(--spacing-01, 2px) solid var(--border-strong-01, #8d8d8d);
+    outline-offset: calc(-1 * var(--spacing-01, 2px));
+    color: var(--text-primary, #161616);
+}
+
+.segmented-control > .btn-check:disabled + .btn {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.segmented-control > .btn-check:focus-visible + .btn {
+    outline: var(--spacing-01, 2px) solid var(--focus, #4e5e9e);
+    outline-offset: calc(-1 * var(--spacing-01, 2px));
+}
+</style>
