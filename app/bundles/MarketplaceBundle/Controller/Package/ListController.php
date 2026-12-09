@@ -77,6 +77,7 @@ final class ListController extends CommonController
                 'viewParameters' => [
                     'searchValue'       => $search,
                     'packageType'       => $filter->type,
+                    'marketplaceUrl'    => rtrim($this->config->getMarketplaceWebsiteUrl(), '/'),
                     'listRoute'         => $this->routeProvider->buildListRoute(),
                     'items'             => $this->pluginCollector->collectPackages($page, $limit, $filter->query, $filter->type),
                     'count'             => $this->pluginCollector->getTotal(),
