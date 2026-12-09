@@ -52,27 +52,59 @@ export const normalizationMixin = {
       );
     };
 
-    const descriptors = blocks
-      .map((element) => {
-        const value = element.style.getPropertyValue('font-family').trim();
-        if (!isUsableFamily(value)) {
-          return null;
-        }
-
-        return {
-          normalized: value.toLowerCase().replace(/\s+/g, ' '),
-          value,
+    const descriptors = blocks.map((element) => {
+      const candidates = [];
+      const directValue = element.style.getPropertyValue('font-family').trim();
+      if (isUsableFamily(directValue)) {
+        candidates.push({
+          value: directValue,
           priority: element.style.getPropertyPriority('font-family') || '',
-        };
-      })
-      .filter(Boolean);
+        });
+      }
 
-    const families = new Set(descriptors.map((descriptor) => descriptor.normalized));
-    if (families.size !== 1 || descriptors.length === blocks.length) {
+      element.querySelectorAll('[style]').forEach((descendant) => {
+        const value = descendant.style.getPropertyValue('font-family').trim();
+        if (isUsableFamily(value)) {
+          candidates.push({
+            value,
+            priority: descendant.style.getPropertyPriority('font-family') || '',
+          });
+        }
+      });
+
+      const familiesInBlock = new Set(
+        candidates.map(({ value }) => value.toLowerCase().replace(/\s+/g, ' '))
+      );
+      if (familiesInBlock.size > 1) {
+        return { conflict: true };
+      }
+
+      const source = candidates[0];
+      if (!source) {
+        return null;
+      }
+
+      return {
+        descriptor: {
+          normalized: source.value.toLowerCase().replace(/\s+/g, ' '),
+          value: source.value,
+          priority: source.priority,
+        },
+      };
+    });
+
+    if (descriptors.some((descriptor) => descriptor?.conflict)) {
       return html;
     }
 
-    const source = descriptors[0];
+    const usableDescriptors = descriptors.filter(Boolean).map(({ descriptor }) => descriptor);
+
+    const families = new Set(usableDescriptors.map((descriptor) => descriptor.normalized));
+    if (families.size !== 1 || usableDescriptors.length === blocks.length) {
+      return html;
+    }
+
+    const source = usableDescriptors[0];
     blocks.forEach((element) => {
       if (isUsableFamily(element.style.getPropertyValue('font-family'))) {
         return;
