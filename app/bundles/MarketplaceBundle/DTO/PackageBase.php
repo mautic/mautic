@@ -34,6 +34,9 @@ final class PackageBase
     public static function fromArray(array $array): self
     {
         $bannerUrl = $array['banner_url'] ?? null;
+        $bannerUrl = is_string($bannerUrl)
+            && str_starts_with($bannerUrl, 'https://')
+            && false !== filter_var($bannerUrl, FILTER_VALIDATE_URL) ? $bannerUrl : null;
 
         return new self(
             $array['name'],
@@ -47,7 +50,7 @@ final class PackageBase
             $array['type'] ?? null,
             $array['display_name'] ?? $array['displayname'] ?? null,
             $array['headline'] ?? null,
-            is_string($bannerUrl) && str_starts_with($bannerUrl, 'https://') && filter_var($bannerUrl, FILTER_VALIDATE_URL) ? $bannerUrl : null,
+            $bannerUrl,
         );
     }
 
