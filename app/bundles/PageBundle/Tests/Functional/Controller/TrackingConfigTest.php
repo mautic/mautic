@@ -6,24 +6,40 @@ namespace Mautic\PageBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class TrackingConfigTest extends MauticMysqlTestCase
 {
     public function testTrackingScriptOptionsAreRendered(): void
     {
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit?tab=trackingconfig');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/trackingconfig');
 
         self::assertResponseIsSuccessful();
 
         $getSnippet = static function (string $ariaLabel) use ($crawler): string {
-            $snippet = $crawler->filter(sprintf('pre[aria-label="%s"]', $ariaLabel));
+            $block = $crawler->filter('[data-code-block]')->reduce(
+                static fn (Crawler $figure): bool => 1 === $figure->filter(sprintf('[role="group"][aria-label="%s"]', $ariaLabel))->count()
+            );
+            Assert::assertCount(1, $block);
+            $snippet    = $block->filter('[role="group"]');
+            $copyButton = $block->filter('[data-copy]');
             Assert::assertCount(1, $snippet);
+            Assert::assertCount(1, $copyButton);
+            $snippetText = implode("\n", $snippet->filter('.code-block__line code')->each(
+                static fn (Crawler $line): string => $line->text(null, false)
+            ));
+            Assert::assertSame($snippetText, $copyButton->attr('data-copy'));
+            Assert::assertStringNotContainsString('&lt;', $snippetText);
 
-            return $snippet->text();
+            return $snippetText;
         };
 
-        $essential = $getSnippet('Essential script (before consent)');
+        $this->assertCount(0, $crawler->filter('[data-code-block] script'));
+        $this->assertCount(0, $crawler->filter('input[name="config[trackingconfig][focus_uses_mautic_tracking_consent]"]'));
+        $this->assertStringContainsString('Focus Items follow this consent too.', $crawler->filter('#tracking-snippet-consent')->text());
+
+        $essential = $getSnippet('Before consent');
         $this->assertStringContainsString('/mautic-essential.js', $essential);
         $this->assertStringContainsString("dispatchEvent('mauticEssentialReady')", $essential);
         $this->assertStringNotContainsString('/mautic-tracking.js', $essential);
@@ -31,7 +47,7 @@ final class TrackingConfigTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('MauticTrackingObject', $essential);
         $this->assertStringNotContainsString('pageview', $essential);
 
-        $tracking = $getSnippet('Tracking add-on (after consent)');
+        $tracking = $getSnippet('After consent');
         $this->assertStringContainsString('/mautic-tracking.js', $tracking);
         $this->assertStringContainsString("d.addEventListener('mauticEssentialReady',enableTracking)", $tracking);
         $this->assertStringContainsString('w.MauticJS.runtimeReady !== true', $tracking);
@@ -56,6 +72,7 @@ final class TrackingConfigTest extends MauticMysqlTestCase
         $this->assertNotFalse($trackingPosition);
         $this->assertLessThan($trackingPosition, $essentialPosition);
 
-        $this->assertCount(0, $crawler->filter('pre:contains("/mtc.js")'));
+        $this->assertGreaterThan(0, $crawler->filter('[data-code-block]')->count());
+        $this->assertCount(0, $crawler->filter('[data-code-block]:contains("/mtc.js")'));
     }
 }

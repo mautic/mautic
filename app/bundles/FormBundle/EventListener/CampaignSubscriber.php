@@ -71,6 +71,10 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
      */
     public function onFormSubmit(SubmissionEvent $event): void
     {
+        if (null === $event->getLead()) {
+            return;
+        }
+
         $form = $event->getSubmission()->getForm();
         $this->realTimeExecutioner->execute('form.submit', $form, 'form', $form->getId());
     }
@@ -124,6 +128,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         $field = $this->formModel->findFormFieldByAlias($form, $event->getConfig()['field']);
 
+        // The field can be gone from the form, e.g. after it was edited
         if (!$field) {
             $this->logger->warning(sprintf('Form field value condition of campaign event %s is not met: form %d has no field "%s".', $event->getEvent()['id'], $form->getId(), $event->getConfig()['field']));
             $event->setResult(false);
