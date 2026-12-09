@@ -77,8 +77,12 @@ parameters:
 				- app/bundles/CoreBundle/Tests/Functional/Doctrine/Paginator/SimplePaginatorTest.php
 				- app/bundles/CoreBundle/Tests/Functional/Service/LocalFileAdapterServiceTest.php
 				- app/bundles/CoreBundle/Tests/Traits/LoggerTrait.php
+				- app/bundles/MessengerBundle/Tests/Retry/FailedTransportRetryStrategyTest.php
 				- app/bundles/PageBundle/Tests/EventListener/PreferencePageTest.php
 				- app/bundles/UserBundle/Tests/Controller/LoginUserWithSamlTrait.php
+		-
+			identifier: symfonyContainer.serviceNotFound
+			path: app/bundles/MessengerBundle/Tests/Retry/FailedTransportRetryStrategyTest.php
 		- identifier: missingType.generics
 		# controllers - group missing parameter types to fix later
 		-
