@@ -819,11 +819,15 @@ Mautic.onPageUnload = function (container, response) {
     if (typeof container != 'undefined') {
         mQuery(container + " *[data-bs-toggle='tooltip']").tooltip('destroy');
 
-        mQuery(container).find('.offcanvas.show, .offcanvas.showing').each((index, element) => {
+        mQuery(container).find('.offcanvas').each((index, element) => {
             const offcanvas = bootstrap.Offcanvas.getInstance(element);
             if (offcanvas) {
-                element.addEventListener('hidden.bs.offcanvas', () => offcanvas.dispose(), {once: true});
-                offcanvas.hide();
+                if (element.classList.contains('show') || element.classList.contains('showing')) {
+                    element.addEventListener('hidden.bs.offcanvas', () => offcanvas.dispose(), {once: true});
+                    offcanvas.hide();
+                } else {
+                    offcanvas.dispose();
+                }
             }
         });
 
