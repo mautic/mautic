@@ -64,8 +64,8 @@ final class LeadPermissions extends AbstractPermissions
             PermissionListType::class,
             [
                 'choices' => [
-                    'mautic.core.permissions.manage' => 'full',
                     'mautic.core.permissions.view'   => 'view',
+                    'mautic.core.permissions.full' => 'full',
                 ],
                 'label'             => 'mautic.lead.permissions.fields',
                 'data'              => (!empty($data['fields']) ? $data['fields'] : []),
