@@ -136,7 +136,8 @@
     }] %}
     {% for constraint in latestVersion.mauticVersionConstraints|default([]) %}
         {% set version = constraint|slice(1) %}
-        {% set label = constraint starts with '^' and version matches '/^[0-9]+[.][0-9]+([.][0-9]+)?$/D' ? 'v' ~ version|split('.')|slice(0, 2)|join('.') ~ '+' : constraint %}
+        {% set versionParts = version|split('.') %}
+        {% set label = constraint starts with '^' and version matches '/^[0-9]+[.][0-9]+([.][0-9]+)?$/D' ? 'v' ~ versionParts|slice(0, (versionParts[2] ?? 0) != 0 ? 3 : 2)|join('.') ~ '+' : constraint %}
         {% set leadSpaceTags = leadSpaceTags|merge([{
             color: 'blue',
             icon: 'ri-git-repository-fill',
