@@ -79,6 +79,25 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertSame('first', $crawler->filter('.tab-pane.active.show')->attr('id'));
     }
 
+    public function testTabsComponentRendersSelectionAndOneRolePerElement(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/tabs.html.twig', [
+            'tabs' => [
+                ['id' => 'first', 'label' => 'first', 'content' => 'first content'],
+                ['id' => 'second', 'label' => 'second', 'content' => 'second content'],
+            ],
+            'variant' => 'contained',
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(2, $crawler->filter('.nav-link[data-bs-toggle="tab"]'));
+        $this->assertSame('#first', $crawler->filter('.nav-link.active')->attr('data-bs-target'));
+        $this->assertSame('true', $crawler->filter('.nav-link.active')->attr('aria-selected'));
+        $this->assertSame('first', $crawler->filter('.tab-pane.active.show')->attr('id'));
+        $this->assertSame(2, substr_count($html, 'role="presentation"'));
+        $this->assertSame(2, substr_count($html, 'role="tabpanel"'));
+    }
+
     public function testButtonGroupUsesSiblingInputsAndLabelsWithoutJavascript(): void
     {
         $form = Forms::createFormFactory()->createNamed('direction', ButtonGroupType::class, 'outgoing', [
