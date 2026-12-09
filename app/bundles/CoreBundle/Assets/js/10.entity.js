@@ -173,11 +173,6 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                 Mautic['liveSearchXhr'].abort('searchCompleted');
             }
 
-            var btn = "button[data-livesearch-parent='" + elId + "']";
-        if (mQuery(btn).length && !mQuery(btn).hasClass('btn-nospin') && !Mautic.filterButtonClicked) {
-            Mautic.startIconSpinOnEvent(btn);
-        }
-
         if (scopeSelect.length) {
             if (action === 'clear' && !scopeChange) {
                 if (isClearButton) {
@@ -252,9 +247,6 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                     response.overlayEnabled = overlayEnabled;
                     response.overlayTarget = overlayTarget;
 
-                    //update the buttons class and action
-                    Mautic.updateLiveSearchButton(elId, value);
-
                     if (inModal) {
                         Mautic.processModalContent(response);
                         Mautic.stopModalLoadingBar(modalTarget);
@@ -265,13 +257,9 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                 },
                 error: function (request, textStatus, errorThrown) {
                     Mautic.processAjaxError(request, textStatus, errorThrown);
-
-                    //update the buttons class and action
-                    Mautic.updateLiveSearchButton(elId, value);
                 },
                 complete: function() {
                     delete Mautic.liveSearchXhr;
-                    delete Mautic.filterButtonClicked;
                 }
             });
             Mautic.liveSearchXhr.listTarget = target;
@@ -343,7 +331,7 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
     element.removeClass('ri-toggle-fill ri-toggle-line').addClass('ri-spin ri-loader-3-line');
 
     //destroy tooltips so it can be regenerated
-    element.tooltip('destroy');
+    element.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     //clear the lookup cache
     MauticVars.liveCache = new Array();
 
@@ -354,7 +342,7 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
     if (extra) {
         extra = '&' + extra;
     }
-    element.tooltip('destroy');
+    element.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     mQuery.ajax({
         url: mauticAjaxUrl,
         type: "POST",
@@ -364,8 +352,9 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
             if (response.reload) {
                 Mautic.redirectWithBackdrop(window.location);
             } else if (response.statusHtml) {
-                element.replaceWith(response.statusHtml);
-                element.tooltip({html: true, container: 'body'});
+                const statusElement = mQuery(response.statusHtml);
+                element.replaceWith(statusElement);
+                statusElement.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true, container: 'body'}));
             }
         },
         error: function (request, textStatus, errorThrown) {
@@ -412,7 +401,7 @@ Mautic.batchActionPrecheck = function(container) {
         container = '';
     }
 
-    return mQuery(container + ' input[class=list-checkbox]:checked').length;
+    return mQuery(container + ' input.list-checkbox:checked').length;
 };
 
 /**
@@ -423,7 +412,7 @@ Mautic.batchActionPrecheck = function(container) {
  * @returns {*}
  */
 Mautic.getCheckedListIds = function(el, stringify) {
-    var checkboxes = 'input[class=list-checkbox]:checked';
+    var checkboxes = 'input.list-checkbox:checked';
 
     // Check for a target
     if (typeof el != 'undefined' && el) {
