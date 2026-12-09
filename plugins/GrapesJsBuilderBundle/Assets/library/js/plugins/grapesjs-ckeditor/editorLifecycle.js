@@ -463,9 +463,36 @@ export const editorLifecycleMixin = {
         }
       }
 
+      const htmlAttributes = node?.getAttribute?.('htmlPAttributes');
+      const family = `${htmlAttributes?.styles?.['font-family'] || ''}`.trim();
+      if (family) {
+        families.push(family);
+      }
+
       for (const child of node?.getChildren?.() || []) {
         collectFontFamilies(child, families);
       }
+    };
+    const hasDirectFontFamily = (block) => {
+      if (block?.hasAttribute?.('fontFamily')) {
+        return Boolean(`${block.getAttribute('fontFamily') || ''}`.trim());
+      }
+
+      const htmlAttributes = block?.getAttribute?.('htmlPAttributes');
+
+      return Boolean(`${htmlAttributes?.styles?.['font-family'] || ''}`.trim());
+    };
+    const setBlockFontFamily = (writer, block, family) => {
+      const currentAttributes = block.getAttribute('htmlPAttributes');
+      const currentStyles = currentAttributes?.styles;
+      const htmlAttributes = {
+        ...(currentAttributes && typeof currentAttributes === 'object' ? currentAttributes : {}),
+        styles: {
+          ...(currentStyles && typeof currentStyles === 'object' ? currentStyles : {}),
+          'font-family': family,
+        },
+      };
+      writer.setAttribute('htmlPAttributes', htmlAttributes, block);
     };
     const normalizeInsertedBlocks = (event, batch) => {
       if (state.applying || !state.pastePending) {
@@ -474,13 +501,19 @@ export const editorLifecycleMixin = {
 
       state.pastePending = false;
       const blocks = [];
-      for (const change of modelDocument.differ.getChanges()) {
+      const changes = modelDocument.differ.getChanges();
+      for (const change of changes) {
         if (change.type !== 'insert' || change.action !== 'insert') {
           continue;
         }
 
         const parent = change.position?.parent;
         if (!parent?.getChild) {
+          continue;
+        }
+
+        if (parent.is?.('element') && /^(paragraph|heading[1-6])$/.test(parent.name)) {
+          blocks.push(parent);
           continue;
         }
 
@@ -516,7 +549,7 @@ export const editorLifecycleMixin = {
 
       const family = descriptors.find(({ families }) => families.length)?.families[0];
       const missingBlocks = descriptors
-        .filter(({ normalizedFamilies }) => normalizedFamilies.length === 0)
+        .filter(({ block }) => !hasDirectFontFamily(block))
         .map(({ block }) => block);
       if (!family || !missingBlocks.length) {
         return;
@@ -526,7 +559,7 @@ export const editorLifecycleMixin = {
       try {
         model.enqueueChange(batch, (writer) => {
           try {
-            missingBlocks.forEach((block) => writer.setAttribute('fontFamily', family, block));
+            missingBlocks.forEach((block) => setBlockFontFamily(writer, block, family));
           } finally {
             state.applying = false;
           }
