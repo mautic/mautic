@@ -30,6 +30,7 @@ use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Provider\FormAdjustmentsProviderInterface;
+use Mautic\LeadBundle\Security\Permissions\LeadPermissions;
 use Mautic\LeadBundle\Segment\SegmentFilterIconTrait;
 use Mautic\LeadBundle\Segment\Stat\SegmentCampaignShare;
 use Mautic\LeadBundle\Services\ContactColumnsDictionary;
@@ -111,6 +112,18 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($results);
     }
 
+    public function companyListAction(Request $request, CompanyModel $model): JsonResponse
+    {
+        $filter = ['companyname', InputHelper::clean($request->query->get('filter'))];
+
+        $results = $model->getLookupResults('companyfield', $filter);
+        $results = array_map(fn (array $entry): array => ['value'=> $entry['label'], 'id' => $entry['value']], $results);
+
+        $results['success'] = 1;
+
+        return $this->sendJsonResponse($results);
+    }
+
     public function getLeadIdsByFieldValueAction(Request $request): JsonResponse
     {
         $field     = InputHelper::clean($request->query->get('field'));
@@ -175,13 +188,17 @@ final class AjaxController extends CommonAjaxController
         $form = $formFactory->createNamed('RENAME', FilterPropertiesType::class);
 
         if ($fieldAlias && $operator) {
-            $formAdjustmentsProvider->adjustForm(
-                $form,
-                $fieldAlias,
-                $fieldObject,
-                $operator,
-                $listModel->getChoiceFields($search)[$fieldObject][$fieldAlias]
-            );
+            $fieldConfig = $listModel->getChoiceFields($search)[$fieldObject][$fieldAlias] ?? null;
+
+            if (null !== $fieldConfig) {
+                $formAdjustmentsProvider->adjustForm(
+                    $form,
+                    $fieldAlias,
+                    $fieldObject,
+                    $operator,
+                    $fieldConfig
+                );
+            }
         }
 
         $formHtml = $this->renderView(
@@ -847,6 +864,14 @@ final class AjaxController extends CommonAjaxController
 
         if (!$segment) {
             return new JsonResponse(['message' => "Segment {$id} could not be found."], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$this->security->hasEntityAccess(
+            LeadPermissions::LISTS_VIEW_OWN,
+            LeadPermissions::LISTS_VIEW_OTHER,
+            $segment->getCreatedBy()
+        )) {
+            $this->throwAccessDenied();
         }
 
         $parentNode = $segmentDependencyTreeFactory->buildTree($segment);

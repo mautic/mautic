@@ -9,6 +9,7 @@ use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLead;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -19,7 +20,6 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
 use MauticPlugin\MauticTagManagerBundle\Entity\Tag;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -134,6 +134,67 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $response = $this->client->getResponse();
         self::assertResponseStatusCodeSame(404);
         $this->assertSame('{"message":"Segment 9999 could not be found."}', $response->getContent());
+    }
+
+    public function testInaccessibleChildrenAreOmittedAndInaccessibleRootsAreDenied(): void
+    {
+        $admin        = $this->getUserByUsername('admin');
+        $user         = $this->createUserWithPermissions(['lead:lists' => ['viewown']]);
+        $root         = $this->createOwnedSegment('Issue 17912 root '.uniqid(), $user);
+        $accessible    = $this->createOwnedSegment('Issue 17912 accessible '.uniqid(), $user);
+        $inaccessible = $this->createOwnedSegment('Issue 17912 inaccessible '.uniqid(), $admin);
+        $grandchild   = $this->createOwnedSegment('Issue 17912 grandchild '.uniqid(), $user);
+        $this->em->flush();
+
+        $root->setFilters([[
+            'type'       => 'leadlist',
+            'properties' => ['filter' => [$accessible->getId(), $inaccessible->getId()]],
+        ]]);
+        $accessible->setFilters([[
+            'type'       => 'leadlist',
+            'properties' => ['filter' => [$grandchild->getId()]],
+        ]]);
+        $this->em->flush();
+
+        $this->loginUser($user);
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=lead:getSegmentDependencyTree&id='.$root->getId());
+        self::assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $nodes    = array_merge(...array_map(static fn (array $level): array => $level['nodes'], $response['levels']));
+        $names    = array_column($nodes, 'name');
+
+        $this->assertContains($accessible->getName(), $names);
+        $this->assertContains($grandchild->getName(), $names);
+        $this->assertNotContains($inaccessible->getName(), $names);
+        $this->assertCount(3, $nodes);
+    }
+
+    public function testUnauthorizedRootIsRejected(): void
+    {
+        $admin = $this->getUserByUsername('admin');
+        $user  = $this->createUserWithPermissions(['lead:lists' => ['viewown']]);
+        $root  = $this->createOwnedSegment('Issue 17912 unauthorized root '.uniqid(), $admin);
+        $this->em->flush();
+
+        $this->loginUser($user);
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=lead:getSegmentDependencyTree&id='.$root->getId());
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testNonOwnerWithOtherListPermissionCanViewRoot(): void
+    {
+        $admin = $this->getUserByUsername('admin');
+        $user  = $this->createUserWithPermissions(['lead:lists' => ['viewother']]);
+        $root  = $this->createOwnedSegment('Issue 17912 other-owner root '.uniqid(), $admin);
+        $this->em->flush();
+
+        $this->loginUser($user);
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=lead:getSegmentDependencyTree&id='.$root->getId());
+        self::assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($root->getName(), $response['levels'][0]['nodes'][0]['name']);
     }
 
     public function testCompanyLookupWithNoCompanySelected(): void
@@ -534,6 +595,137 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    public function testCompanyListActionSuggestionsByAdminUser(): void
+    {
+        $userRepository = $this->em->getRepository(User::class);
+        $this->assertInstanceOf(UserRepository::class, $userRepository);
+
+        $adminUser = $userRepository->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $adminUser);
+
+        $salesUser = $userRepository->findOneBy(['username' => 'sales']);
+        $this->assertInstanceOf(User::class, $salesUser);
+
+        $companies = [];
+
+        // Create 4 companies with two owned by admin and sales users respectively.
+        for ($i = 1; $i <= 4; ++$i) {
+            $owner = $adminUser;
+
+            if ($i > 2) {
+                $owner = $salesUser;
+            }
+
+            $company = new Company();
+            $company->setName("Company $i");
+            $company->setOwner($owner);
+            $companies[] = $company;
+        }
+
+        /** @var CompanyRepository $companyRepository */
+        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository->saveEntities($companies);
+        $this->em->clear();
+
+        // Check suggestions for admin user.
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=lead:companyList&field=undefined&filter=company');
+        $response = $this->client->getResponse();
+        $this->assertTrue($response->isOk());
+
+        $data       = json_decode($response->getContent(), true);
+        $foundNames = array_column($data, 'value');
+
+        $this->assertCount(4, $foundNames);
+
+        foreach ($foundNames as $key => $name) {
+            $this->assertSame('Company '.($key + 1), $name);
+        }
+    }
+
+    public function testCompanyListActionSuggestionsByNonAdminUser(): void
+    {
+        /** @var UserRepository $userRepository */
+        $userRepository = $this->em->getRepository(User::class);
+
+        $adminUser = $userRepository->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $adminUser);
+
+        $companies = [];
+
+        // Create 4 companies with two owned by admin and sales users respectively.
+        for ($i = 1; $i <= 2; ++$i) {
+            $company = new Company();
+            $company->setName("Company $i");
+            $company->setOwner($adminUser);
+            $companies[] = $company;
+        }
+
+        /** @var CompanyRepository $companyRepository */
+        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository->saveEntities($companies);
+        $this->em->clear();
+
+        $role = new Role();
+        $role->setName('Role');
+        $role->setIsAdmin(false);
+        $role->setRawPermissions(['lead:leads' => ['viewown']]);
+
+        /** @var RoleRepository $roleRepository */
+        $roleRepository = $this->em->getRepository(Role::class);
+        $roleRepository->saveEntity($role);
+
+        // Create a non admin user with view own contacts permission.
+        $user = new User();
+        $user->setFirstName('Non');
+        $user->setLastName('Admin');
+        $user->setEmail('non-admin-user@test.com');
+        $user->setUsername('non-admin-user');
+        $user->setRole($role);
+
+        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+
+        $passwordNonAdmin = 'Maut1cR0cks!';
+        $user->setPassword($hasher->hash($passwordNonAdmin));
+
+        $userRepository->saveEntity($user);
+
+        /** @var User $nonAdminUser */
+        $nonAdminUser = $userRepository->findOneBy(['email' => 'non-admin-user@test.com']);
+
+        $nonAdminCompanies = [];
+
+        // Create 2 companies with owned by non-admin user.
+        for ($i = 3; $i <= 4; ++$i) {
+            $company = new Company();
+            $company->setName("Company $i");
+            $company->setOwner($nonAdminUser);
+            $nonAdminCompanies[] = $company;
+        }
+
+        $companyRepository->saveEntities($nonAdminCompanies);
+        $this->em->clear();
+
+        $this->logoutUser();
+
+        // Check suggestions for a non admin user.
+        $this->client->loginUser($nonAdminUser, 'mautic');
+        $this->client->setServerParameter('PHP_AUTH_USER', 'non-admin-user');
+        // Set the new password, because new authenticator system checks for it.
+        $this->client->setServerParameter('PHP_AUTH_PW', $passwordNonAdmin);
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=lead:companyList&field=undefined&filter=company');
+        $response = $this->client->getResponse();
+        self::assertResponseIsSuccessful();
+
+        $data       = json_decode($response->getContent(), true);
+        $foundNames = array_column($data, 'value');
+
+        $this->assertCount(2, $foundNames);
+
+        $this->assertSame('Company 3', $foundNames[0]);
+        $this->assertSame('Company 4', $foundNames[1]);
+    }
+
     public function testContactListActionSuggestionsByNonAdminUser(): void
     {
         /** @var UserRepository $userRepository */
@@ -850,6 +1042,50 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $this->assertArrayHasKey('viewParameters', $response);
         $this->assertStringContainsString('data-model="category.category"', (string) $response['viewParameters']['form']);
+    }
+
+    /**
+     * @param array<string, array<int, string>> $permissions
+     */
+    private function createUserWithPermissions(array $permissions): User
+    {
+        $role = new Role();
+        $role->setName('Issue 17912 role '.uniqid());
+        $role->setIsAdmin(false);
+        self::getContainer()->get(RoleModel::class)->setRolePermissions($role, $permissions);
+        $this->em->persist($role);
+
+        $user = new User();
+        $user->setFirstName('Issue');
+        $user->setLastName('17912');
+        $user->setUsername('issue17912_'.uniqid());
+        $user->setEmail($user->getUsername().'@example.invalid');
+        $user->setRole($role);
+        $user->setPassword(self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user)->hash('mautic'));
+        $this->em->persist($user);
+        $this->em->flush();
+
+        return $user;
+    }
+
+    private function createOwnedSegment(string $name, User $owner): LeadList
+    {
+        $segment = new LeadList();
+        $segment->setName($name);
+        $segment->setPublicName($name);
+        $segment->setAlias(strtolower(str_replace(' ', '-', $name)));
+        $segment->setCreatedBy($owner);
+        $this->em->persist($segment);
+
+        return $segment;
+    }
+
+    private function getUserByUsername(string $username): User
+    {
+        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $username]);
+        $this->assertInstanceOf(User::class, $user);
+
+        return $user;
     }
 
     /**

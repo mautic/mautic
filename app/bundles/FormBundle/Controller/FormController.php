@@ -3,6 +3,7 @@
 namespace Mautic\FormBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Controller\FormController as CommonFormController;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
@@ -36,6 +37,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class FormController extends CommonFormController
 {
+    use CategoryListFiltersTrait;
+
     public function __construct(
         FormFactoryInterface $formFactory,
         FormFieldHelper $fieldHelper,
@@ -95,6 +98,13 @@ class FormController extends CommonFormController
         if (!$permissions['form:forms:viewother']) {
             $filter['force'][] = ['column' => 'f.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
         }
+        $categoryFilters = $this->applyCategoryListFilter(
+            $request,
+            'mautic.form.list_filters',
+            'form',
+            'c.id',
+            $filter
+        );
 
         $orderBy    = $session->get('mautic.form.orderby', 'f.dateModified');
         $orderByDir = $session->get('mautic.form.orderbydir', $this->getDefaultOrderDirection());
@@ -134,9 +144,10 @@ class FormController extends CommonFormController
         return $this->delegateView(
             [
                 'viewParameters'  => [
-                    'searchValue'     => $search,
-                    'searchScopes'    => $formSearchScopeProvider->getScopes(),
-                    'items'           => $forms,
+                    'searchValue'  => $search,
+                    'searchScopes' => $formSearchScopeProvider->getScopes(),
+                    'filters'      => $categoryFilters['filters'],
+                    'items'        => $forms,
                     'totalItems'  => $count,
                     'page'        => $page,
                     'limit'       => $limit,
@@ -218,13 +229,12 @@ class FormController extends CommonFormController
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_form_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        // Submission stats per time period
-        $timeStats = $this->submissionModel->getSubmissionsLineChartData(
+        // Submission stats per time period, from the recorded totals rather than the submission rows
+        $timeStats = $this->submissionModel->getSubmissionTotalsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
-            null,
-            ['form_id' => $objectId]
+            $activeForm
         );
 
         // Only show actions and fields that still exist
@@ -255,6 +265,7 @@ class FormController extends CommonFormController
                 'viewParameters' => [
                     'activeForm'       => $activeForm,
                     'submissionCounts' => $submissionCounts,
+                    'submissionTotal'  => $this->submissionModel->getSubmissionTotal($activeForm),
                     'page'             => $page,
                     'logs'             => $logs,
                     'permissions'      => $permissions,
@@ -264,8 +275,8 @@ class FormController extends CommonFormController
                     'dateRangeForm'     => $dateRangeForm->createView(),
                     'activeFormActions' => $activeFormActions,
                     'activeFormFields'  => $activeFormFields,
-                    'formScript'        => htmlspecialchars($this->formModel->getFormScript($activeForm), ENT_QUOTES, 'UTF-8'),
-                    'formContent'       => htmlspecialchars($this->formModel->getContent($activeForm, false), ENT_QUOTES, 'UTF-8'),
+                    'formScript'        => $this->formModel->getFormScript($activeForm),
+                    'formContent'       => $this->formModel->getContent($activeForm, false),
                     'availableActions'  => $customComponents['actions'],
                 ],
                 'contentTemplate' => '@MauticForm/Form/details.html.twig',

@@ -37,6 +37,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Header\MailboxListHeader;
@@ -609,6 +610,61 @@ final class MailHelperTest extends TestCase
         $this->assertEquals('replytooverride@nowhere.com', $replyTo);
     }
 
+    #[DataProvider('emailReplyToProvider')]
+    public function testEmailReplyTo(string $expected, ?string $configFrom = null, ?string $configReplyTo = null, ?string $advancedFrom = null, ?string $advancedReplyTo = null): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, $configFrom],
+            ['mailer_from_name', null, 'No Body'],
+            ['mailer_reply_to_email', null, $configReplyTo],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+        $email  = new Email();
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+        $email->setFromAddress($advancedFrom);
+        $email->setReplyToAddress($advancedReplyTo);
+        $mailer->setEmail($email);
+        $mailer->send();
+
+        $this->assertSame($expected, $mailer->message->getReplyTo()[0]->getAddress());
+    }
+
+    /**
+     * @return \Iterator<string, array<string, string>>
+     */
+    public static function emailReplyToProvider(): \Iterator
+    {
+        $systemFromAddress    = 'system.from@nowhere.com';
+        $systemReplyAddress   = 'system.reply@nowhere.com';
+        $advancedFromAddress  = 'advanced.from@nowhere.com';
+        $advancedReplyAddress = 'advanced.reply@nowhere.com';
+        yield 'Default to system from address' => [
+            'expected' => $systemFromAddress,
+            'configFrom' => $systemFromAddress,
+        ];
+        yield 'Prefer system reply to address over system from address' => [
+            'expected' => $systemReplyAddress,
+            'configFrom' => $systemFromAddress,
+            'configReplyTo' => $systemReplyAddress,
+        ];
+        yield 'Prefer advanced from address over system reply to address' => [
+            'expected' => $advancedFromAddress,
+            'configFrom' => $systemFromAddress,
+            'configReplyTo' => $systemReplyAddress,
+            'advancedFrom' => $advancedFromAddress,
+        ];
+        yield 'Prefer advanced reply address over advanced from address' => [
+            'expected' => $advancedReplyAddress,
+            'configFrom' => $systemFromAddress,
+            'configReplyTo' => $systemReplyAddress,
+            'advancedFrom' => $advancedFromAddress,
+            'advancedReplyTo' => $advancedReplyAddress,
+        ];
+    }
+
     public function testEmailReplyToWithFromEmail(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
@@ -646,7 +702,7 @@ final class MailHelperTest extends TestCase
         $mailer->send();
         $replyTo = $mailer->message->getReplyTo() ? $mailer->message->getReplyTo()[0]->getAddress() : null;
         // Expect from address in reply to
-        $this->assertEquals('admin@mautic.com', $replyTo);
+        $this->assertEquals('from@nowhere.com', $replyTo);
     }
 
     public function testStandardOwnerAsMailer(): void
@@ -930,11 +986,9 @@ final class MailHelperTest extends TestCase
         $email = new Email();
         $email->setSubject('Test');
         $email->setCustomHtml('<html>{unsubscribe_url}</html>');
-        $lead = new Lead();
-        $lead->setEmail('someemail@email.test');
         $mailer->setIdHash('hash');
         $mailer->setEmail($email);
-        $mailer->setLead($lead);
+        $mailer->setLead(['id' => 1, 'email' => 'someemail@email.test']);
 
         $email->setSendToDnc(false);
         $headers = $mailer->getCustomHeaders();
@@ -995,11 +1049,9 @@ final class MailHelperTest extends TestCase
         $email->setSubject('Test');
         $email->setCustomHtml('<html>{unsubscribe_url}</html>');
         $email->setSendToDnc(false);
-        $lead = new Lead();
-        $lead->setEmail('someemail@email.test');
         $mailer->setIdHash('hash');
         $mailer->setEmail($email);
-        $mailer->setLead($lead);
+        $mailer->setLead(['id' => 1, 'email' => 'someemail@email.test']);
 
         $headers = $mailer->getCustomHeaders();
 
@@ -1232,7 +1284,7 @@ final class MailHelperTest extends TestCase
             $message = $transport->getMessage();
             $this->assertInstanceOf(MauticMessage::class, $message);
             $this->assertCount(1, $message->getAttachments(), 'The image must be embedded in every message.');
-            $this->assertStringContainsString('src="cid:'.md5($sampleImagePath).'"', (string) $message->getHtmlBody());
+            $this->assertStringContainsString('src="cid:'.md5($sampleImagePath).'.png"', (string) $message->getHtmlBody());
         }
     }
 
@@ -1320,8 +1372,8 @@ final class MailHelperTest extends TestCase
         $message = $transport->getMessage();
         $body    = (string) $message->getHtmlBody();
         $this->assertCount(2, $message->getAttachments());
-        $this->assertStringContainsString('src="cid:'.md5($encodedUrl).'"', $body);
-        $this->assertStringContainsString('src="cid:'.md5($cacheBusted).'"', $body);
+        $this->assertStringContainsString('src="cid:'.md5($encodedUrl).'.png"', $body);
+        $this->assertStringContainsString('src="cid:'.md5($cacheBusted).'.png"', $body);
     }
 
     public function testLocalUrlsWithNullByteOrNonImageContentAreNotEmbedded(): void
@@ -1636,8 +1688,13 @@ final class MailHelperTest extends TestCase
         $this->assertSame($trackedHtml, $mailer->getBody());
         $mailer->send(true);
 
-        $this->assertMatchesRegularExpression('#^Text <a href="https://mautic\.com">Mautic</a> <img src="cid:abc" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79"/> <img src="https://mautic\.com/fake\.jpg">\{unsubscribe_url\}<img height="1" width="1" src="/tracking\.gif\?ct=[A-Za-z0-9%]+" alt="" />$#', $mailer->message->getHtmlBody());
+        $this->assertMatchesRegularExpression('#^Text <a href="https://mautic\.com">Mautic</a> <img src="cid:abc" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79\.png" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79\.png"/> <img src="https://mautic\.com/fake\.jpg">\{unsubscribe_url\}<img height="1" width="1" src="/tracking\.gif\?ct=[A-Za-z0-9%]+" alt="" />$#', $mailer->message->getHtmlBody());
         $this->assertSame($trackedHtml, $mailer->getBody());
+
+        $attachments = $mailer->message->getAttachments();
+        $this->assertCount(1, $attachments);
+        $this->assertSame('image/png', $attachments[0]->getContentType());
+        $this->assertSame('2cb7cfd2ffccfbbbaf0e4d8891df2d79.png', $attachments[0]->getFilename());
     }
 
     public function testEmailWithDefaultSignature(): void
@@ -1720,11 +1777,11 @@ final class MailHelperTest extends TestCase
         $this->assertTrue($mailer->send());
 
         $returnPath = $transport->sentMessage->getReturnPath();
-        $this->assertInstanceOf(\Symfony\Component\Mime\Address::class, $returnPath, 'Return-Path should be set to the VERP bounce address.');
+        $this->assertInstanceOf(Address::class, $returnPath, 'Return-Path should be set to the VERP bounce address.');
         $this->assertSame('bounces+bounce_abc123@example.com', $returnPath->getAddress());
 
         $this->assertNotInstanceOf(
-            \Symfony\Component\Mime\Address::class,
+            Address::class,
             $transport->sentMessage->getSender(),
             'Sender header must be removed when a VERP Return-Path is configured; otherwise Symfony Mailer routes the SMTP envelope to From instead of Return-Path.'
         );
@@ -1749,9 +1806,9 @@ final class MailHelperTest extends TestCase
         $this->assertTrue($mailer->send());
 
         $returnPath = $transport->sentMessage->getReturnPath();
-        $this->assertInstanceOf(\Symfony\Component\Mime\Address::class, $returnPath);
+        $this->assertInstanceOf(Address::class, $returnPath);
         $this->assertSame('bounce@example.org', $returnPath->getAddress());
-        $this->assertNotInstanceOf(\Symfony\Component\Mime\Address::class, $transport->sentMessage->getSender());
+        $this->assertNotInstanceOf(Address::class, $transport->sentMessage->getSender());
     }
 
     public function testSenderHeaderAlignsWithFromWhenNoReturnPathIsConfigured(): void
@@ -1768,9 +1825,9 @@ final class MailHelperTest extends TestCase
 
         $this->assertTrue($mailer->send());
 
-        $this->assertNotInstanceOf(\Symfony\Component\Mime\Address::class, $transport->sentMessage->getReturnPath());
+        $this->assertNotInstanceOf(Address::class, $transport->sentMessage->getReturnPath());
         $sender = $transport->sentMessage->getSender();
-        $this->assertInstanceOf(\Symfony\Component\Mime\Address::class, $sender, 'Sender must align with From when no Return-Path is set so strict SMTP servers do not reject the envelope (see #14047).');
+        $this->assertInstanceOf(Address::class, $sender, 'Sender must align with From when no Return-Path is set so strict SMTP servers do not reject the envelope (see #14047).');
         $this->assertSame('from@example.com', $sender->getAddress());
     }
 
