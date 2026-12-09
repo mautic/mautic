@@ -262,6 +262,31 @@ JS);
         $I->assertSame([], $state['cookieAccess']);
     }
 
+    public function essentialScriptSubmitsEmbeddedFormWithoutTrackingIdentifiers(\AcceptanceTester $I): void
+    {
+        // A real form embedded next to mautic-essential.js must not read or write
+        // tracking identifiers, neither when it loads nor after it is submitted.
+        $mauticUrl = $this->getMauticUrl($I);
+        $this->loadScripts($I, [$mauticUrl.'/mautic-essential.js', $mauticUrl.'/form/generate.js?id=1']);
+        $I->waitForJS("return typeof MauticSDK !== 'undefined' && document.getElementById('mauticform_kaleidoscoperegistration') !== null", 10);
+
+        $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
+
+        // Reading the state goes through the instrumented cookie and storage getters, so start the submission with a clean record
+        $I->executeJS('window.mauticStorageAccess = []; window.mauticCookieAccess = [];');
+
+        $I->executeJS(<<<'JS'
+var form = document.getElementById('mauticform_kaleidoscoperegistration');
+form.querySelector('[name="mauticform[name]"]').value = 'Embed visitor';
+form.querySelector('[name="mauticform[email]"]').value = 'embed-visitor@example.test';
+form.querySelector('[name="mauticform[numberofattendees]"]').value = '1';
+form.requestSubmit();
+JS);
+        $I->waitForJS("return document.getElementById('mauticform_kaleidoscoperegistration_message').textContent.indexOf('Thank you for registering!') !== -1", 10);
+
+        $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
+    }
+
     public function essentialScriptLoadsFormSdkOnceForRepeatedInitialization(\AcceptanceTester $I): void
     {
         $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
@@ -289,6 +314,59 @@ JS);
         $I->assertSame(1, $result['scriptCount']);
         $I->waitForJS("return typeof MauticSDK !== 'undefined'", 10);
         $I->assertSame([], $I->executeJS('return window.mauticScriptErrors;'));
+    }
+
+    public function dwcEnhancementLoadsOnlyAllowedFocusEndpoints(\AcceptanceTester $I): void
+    {
+        $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
+        $this->loadScripts($I, [$scriptUrl]);
+
+        $loadedScripts = $I->executeJS(<<<'JS'
+var loadedScripts = [];
+var essentialScript = Array.from(document.scripts).filter(function (script) {
+    return script.src && new URL(script.src).pathname.endsWith('/mautic-essential.js');
+})[0];
+var essentialUrl = new URL(essentialScript.src);
+var mauticBaseUrl = essentialUrl.origin + essentialUrl.pathname.slice(0, -'/mautic-essential.js'.length);
+var content = [
+    '<script src="' + mauticBaseUrl + '/focus/1.js"></script>',
+    "<script src='" + mauticBaseUrl + "/focus/2.js'></script>",
+    '<script src="focus/4.js"></script>',
+    '<script src="' + mauticBaseUrl + '/focus/3/tracking.js"></script>',
+    '<script src="' + mauticBaseUrl + '/focus/9/display.js"></script>',
+    '<script src="' + mauticBaseUrl + '/focus/0.js"></script>',
+    '<script src="' + mauticBaseUrl + '/load?next=/focus/5.js"></script>',
+    '<script src="https://tracker.example/focus/6.js"></script>',
+    '<script src="https://tracker.example/load?next=/focus/7.js"></script>',
+    '<script data-src="' + mauticBaseUrl + '/focus/8.js"></script>',
+    '<script src="http://["></script>',
+    '<script src="' + mauticBaseUrl + '/other.js"></script>'
+].join('');
+MauticJS.initializeForms = function () {};
+MauticJS.insertScript = function (url) {
+    loadedScripts.push(url);
+};
+
+MauticJS.enhanceDynamicContent(content);
+var beforeTracking = loadedScripts.slice();
+MauticJS.trackingEnabled = true;
+MauticJS.enhanceDynamicContent(content);
+
+return {
+    beforeTracking: beforeTracking,
+    afterTracking: loadedScripts.slice(beforeTracking.length)
+};
+JS);
+
+        $mauticBaseUrl = $this->getMauticUrl($I);
+        // The Focus script is the same before and after tracking, it loads its own tracking later
+        $expectedScripts = [
+            $mauticBaseUrl.'/focus/1.js',
+            $mauticBaseUrl.'/focus/2.js',
+            $mauticBaseUrl.'/focus/4.js',
+        ];
+        $I->assertSame($expectedScripts, $loadedScripts['beforeTracking']);
+        $I->assertSame($expectedScripts, $loadedScripts['afterTracking']);
     }
 
     public function essentialThenTrackingRequestsDwcOnce(\AcceptanceTester $I): void
@@ -405,6 +483,23 @@ JS);
     }
 
     /**
+     * @param array<string, mixed> $state
+     */
+    private function assertNoTrackingIdentifiers(\AcceptanceTester $I, array $state): void
+    {
+        $I->assertFalse($state['trackingEnabled']);
+        $I->assertSame([], $state['errors']);
+        $I->assertSame([], $state['trackingRequests']);
+        $I->assertSame([], $this->filterTrackingIdentifierAccess($state['storageAccess']));
+        $I->assertTrue($state['cookieInstrumentationSupported']);
+        $I->assertSame([], $state['cookieAccess']);
+        $I->assertNull($state['mtcId']);
+        $I->assertNull($state['deviceId']);
+        $I->assertStringNotContainsString('mtc_id=', $state['cookies']);
+        $I->assertStringNotContainsString('mautic_device_id=', $state['cookies']);
+    }
+
+    /**
      * @param array<int, array{key: string, method: string}> $storageAccess
      *
      * @return array<int, array{key: string, method: string}>
@@ -434,7 +529,7 @@ JS);
         if (null === $this->corsConfigParameters) {
             $parameters = [];
             if ($this->corsConfigExisted) {
-                include_once $configPath;
+                include $configPath;
             }
             $this->corsConfigParameters = $parameters;
         }
