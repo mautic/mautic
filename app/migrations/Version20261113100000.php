@@ -51,9 +51,12 @@ final class Version20261113100000 extends PreUpAssertionMigration
         $forms  = $this->getPrefixedTableName(Form::TABLE_NAME);
 
         if (!$schema->hasTable($totals)) {
+            // Legacy installs can have a signed forms.id, and the foreign key needs the same type.
+            $formIdType = $this->getColumnTypeSignedOrUnsigned($schema, Form::TABLE_NAME, 'id');
+
             $this->addSql("CREATE TABLE `{$totals}` (
                 `id`      INT UNSIGNED AUTO_INCREMENT NOT NULL,
-                `form_id` INT UNSIGNED NOT NULL,
+                `form_id` INT {$formIdType} NOT NULL,
                 `hour`    DATETIME NOT NULL COMMENT '(DC2Type:datetime_immutable)',
                 `total`   INT NOT NULL,
                 INDEX IDX_EA3A22DE5FF69B7D (`form_id`),
