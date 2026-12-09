@@ -273,4 +273,13 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertCount(0, $crawler->filter('blockquote'));
         $this->assertCount(0, $crawler->filter('.ri-star-fill'));
     }
+
+    public function testShowsInstallationInstructions(): void
+    {
+        $this->getClientMockHandler()->append(new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')));
+        $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextContains('.marketplace-package-install', 'Install instructions');
+    }
 }
