@@ -39,7 +39,7 @@ class SMimeHelper
         private readonly Filesystem $filesystem,
         private readonly EncryptionHelper $encryptionHelper,
         private readonly LoggerInterface $logger,
-        private readonly EmailHandoverMarker $handoverMarker,
+        private readonly ?EmailHandoverMarker $handoverMarker = null,
     ) {
     }
 
@@ -110,7 +110,8 @@ class SMimeHelper
         }
 
         // Metadata does not survive signing. The header is only on the signed message that is sent.
-        $this->handoverMarker->attachTrackingHashes($message, $signed);
+        // Callers that still construct this helper without the marker keep the previous signature.
+        $this->handoverMarker?->attachTrackingHashes($message, $signed);
 
         return $signed;
     }

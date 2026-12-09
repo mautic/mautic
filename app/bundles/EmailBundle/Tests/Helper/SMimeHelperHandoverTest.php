@@ -55,7 +55,32 @@ final class SMimeHelperHandoverTest extends TestCase
         }
     }
 
-    private function helper(bool $signingEnabled, string $certificateDirectory): SMimeHelper
+    public function testSigningWithoutAHandoverMarkerLeavesTheHeaderOff(): void
+    {
+        $directory = sys_get_temp_dir().'/mautic-smime-'.uniqid();
+        mkdir($directory);
+        $this->writeCertificate($directory, 'from@example.com');
+
+        try {
+            $helper  = $this->helper(true, $directory, false);
+            $message = $this->messageWithTwoHashes();
+            $message->from('from@example.com');
+            $message->to('a@example.com');
+            $message->subject('Signed');
+            $message->text('Hello');
+
+            $signed = $helper->signContent($message);
+
+            $this->assertNotSame($message, $signed);
+            $this->assertNotInstanceOf(\Symfony\Component\Mime\Header\HeaderInterface::class, $signed->getHeaders()->get(EmailHandoverMarker::HASH_HEADER));
+        } finally {
+            @unlink($directory.'/from@example.com.crt');
+            @unlink($directory.'/from@example.com.pem');
+            @rmdir($directory);
+        }
+    }
+
+    private function helper(bool $signingEnabled, string $certificateDirectory, bool $withMarker = true): SMimeHelper
     {
         $parameters = $this->createStub(CoreParametersHelper::class);
         $parameters->method('get')->willReturnCallback(
@@ -66,11 +91,19 @@ final class SMimeHelperHandoverTest extends TestCase
             }
         );
 
+        $filesystem = $this->createStub(Filesystem::class);
+        $encryption = $this->createStub(EncryptionHelper::class);
+        $logger     = $this->createStub(LoggerInterface::class);
+
+        if (!$withMarker) {
+            return new SMimeHelper($parameters, $filesystem, $encryption, $logger);
+        }
+
         return new SMimeHelper(
             $parameters,
-            $this->createStub(Filesystem::class),
-            $this->createStub(EncryptionHelper::class),
-            $this->createStub(LoggerInterface::class),
+            $filesystem,
+            $encryption,
+            $logger,
             new EmailHandoverMarker($this->createStub(StatRepository::class)),
         );
     }
