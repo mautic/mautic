@@ -102,6 +102,11 @@ You must already have [Composer][composer] available on your computer because th
 
 Also note that if you have DDEV installed, you can run 'ddev config' followed by 'ddev start'. This will kick off the Mautic first-run process which will automatically install dependencies and configure Mautic for use. ✨ 🚀 Read more [here][ddev-mautic]
 
+You can also deploy it on a VPS with NodeRings:
+
+[![Deploy on NodeRings](https://noderings.com/badges/deploy-on-noderings.svg)](https://noderings.com/deploy/mautic)
+
+
 ## 🚨 Need help?
 
 There are lots of good conversations and resources in our Forums. If you're struggling with something, chances are, someone's already solved what you're up against. :point_down:
