@@ -3,6 +3,7 @@
 namespace Mautic\StageBundle\Entity;
 
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
@@ -18,6 +19,17 @@ class StageRepository extends CommonRepository
             ->createQueryBuilder($this->getTableAlias())
             ->leftJoin($this->getTableAlias().'.category', 'c');
 
+        if (!empty($args['withContactCount'])) {
+            // Use a subquery so the main stage list query stays safe for pagination and sorting.
+            $sq = $this->_em->createQueryBuilder()
+                ->select('count(l.id)')
+                ->from(Lead::class, 'l')
+                ->where('l.stage = s');
+
+            $q->addSelect('('.$sq->getDql().') as contactCount');
+            unset($args['withContactCount']);
+        }
+
         $args['qb'] = $q;
 
         return parent::getEntities($args);
@@ -26,6 +38,28 @@ class StageRepository extends CommonRepository
     public function getTableAlias(): string
     {
         return 's';
+    }
+
+    /**
+     * @return array<int, array{0: Stage, contactCount: int}>
+     */
+    public function getPublishedWithContactCounts(\DateTimeInterface $now): array
+    {
+        $sq = $this->_em->createQueryBuilder()
+            ->select('count(l.id)')
+            ->from(Lead::class, 'l')
+            ->where('l.stage = s');
+
+        $q = $this->createQueryBuilder('s')
+            ->select('s', '('.$sq->getDql().') as contactCount')
+            ->orderBy('s.weight', 'ASC');
+
+        $expr = $this->getPublishedByDateOrmExpression($q, null, false);
+        $q->setParameter('now', $now);
+
+        $q->where($expr);
+
+        return $q->getQuery()->getResult();
     }
 
     /**
