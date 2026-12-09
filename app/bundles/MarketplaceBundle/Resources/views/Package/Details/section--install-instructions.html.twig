@@ -1,0 +1,258 @@
+<section id="marketplace-install-instructions" class="mt-80 mb-64 marketplace-package-install" data-package-section data-section-pill-title="{{ 'marketplace.package.install_instructions.heading'|trans }}">
+    {% set packageName = packageDetail.packageBase.name matches '#^[a-z0-9]+(?:[_.-][a-z0-9]+)*/[a-z0-9]+(?:[_.-][a-z0-9]+)*$#D' ? packageDetail.packageBase.name : 'author/plugin-name-bundle' %}
+
+    {% set contentBlockChild -%}
+
+        {% if latestVersion.extra.install_instructions is defined and latestVersion.extra.install_instructions is not empty %}
+            <div class="d-flex fd-column row-gap-lg mt-32 mb-48">
+                {% include '@MauticCore/Components/pictogram.html.twig' with {
+                    pictogram: 'install',
+                    size: 64,
+                    color: 'var(--icon-primary)'
+                } %}
+            </div>
+        {% endif %}
+
+        {% if packageDetail.packageBase.type == 'mautic-plugin' %}
+
+            {% set marketplaceInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.plugin.marketplace.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps layer-two">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.2'|trans({'%command%': 'php bin/console mautic:marketplace:install ' ~ packageName})|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.3'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% set composerInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.plugin.composer.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps layer-two">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.2'|trans({'%command%': 'composer require ' ~ packageName})|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.3'|trans({'%command%': 'php bin/console mautic:plugins:reload'})|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.5'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% set manualUploadInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.plugin.manual_upload.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.manual_upload.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.manual_upload.step.2'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.manual_upload.step.3'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.manual_upload.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.plugin.manual_upload.step.5'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% include '@MauticCore/Helper/nav_tabs.html.twig' with {
+                tabs: [
+                    {
+                        title: 'marketplace.package.install_instructions.marketplace',
+                        secondaryLabel: 'marketplace.package.install_instructions.recommended',
+                        renderIcon: 'ri-store-line',
+                        content: marketplaceInstructionsContent
+                    }
+                    ,
+                    (packageDetail.packageBase.type != 'mautic-resource'
+                        ? {
+                            title: 'marketplace.package.install_instructions.using_composer',
+                            renderIcon: 'ri-terminal-box-line',
+                            content: composerInstructionsContent
+                        }
+                        : null)
+                    ,
+                    {
+                        title: 'marketplace.package.install_instructions.manual_upload',
+                        renderIcon: 'ri-tools-line',
+                        content: manualUploadInstructionsContent
+                    }
+                ]|filter(v => v is not null),
+                variant: 'vertical'
+            } %}
+
+        {% elseif packageDetail.packageBase.type == 'mautic-theme' %}
+
+            {% set standardUploadInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.theme.standard_upload.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps layer-two">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.2'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.3'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.5'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.standard_upload.step.6'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% set manualUploadInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.theme.manual_upload.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.manual_upload.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.manual_upload.step.2'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.manual_upload.step.3'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.manual_upload.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.theme.manual_upload.step.5'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% include '@MauticCore/Helper/nav_tabs.html.twig' with {
+                tabs: [
+                    {
+                        title: 'marketplace.package.install_instructions.standard_upload',
+                        secondaryLabel: 'marketplace.package.install_instructions.recommended',
+                        renderIcon: 'ri-import-line',
+                        content: standardUploadInstructionsContent
+                    },
+                    {
+                        title: 'marketplace.package.install_instructions.manual_upload',
+                        renderIcon: 'ri-tools-line',
+                        content: manualUploadInstructionsContent
+                    }
+                ],
+                variant: 'vertical'
+            } %}
+
+        {% elseif packageDetail.packageBase.type == 'mautic-resource' %}
+
+            {% set importInstructionsContent -%}
+                <div class="row py-16">
+                    <div class="col-12">
+                        <div class="type-heading-01 p-16">
+                            {{ 'marketplace.package.install_instructions.resource.import.heading'|trans }}
+                        </div>
+                        <ol class="list-group list-group-flush list-group-numbered list-group-marker list-group-marker--inverse install-instructions__steps layer-two">
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.1'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.2'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.3'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.4'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.5'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.6'|trans|marketplace_markdown|purify }}
+                            </li>
+                            <li class="list-group-item">
+                                {{ 'marketplace.package.install_instructions.resource.import.step.7'|trans|marketplace_markdown|purify }}
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            {%- endset %}
+
+            {% include '@MauticCore/Helper/nav_tabs.html.twig' with {
+                tabs: [
+                    {
+                        title: 'marketplace.package.install_instructions.resource.import.tab',
+                        renderIcon: 'ri-import-line',
+                        content: importInstructionsContent
+                    }
+                ],
+                variant: 'vertical'
+            } %}
+
+        {% endif %}
+
+    {%- endset %}
+
+    {% include '@MauticCore/Components/content-block.html.twig' with {
+        heading: 'marketplace.package.install_instructions.heading',
+        subheading: latestVersion.extra.install_instructions|default(''),
+        cta: {
+            link: 'https://docs.mautic.org',
+            label: 'marketplace.package.install_instructions.cta'
+        },
+        childContainer: contentBlockChild
+    } %}
+
+</section>

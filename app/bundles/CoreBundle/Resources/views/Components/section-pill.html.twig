@@ -1,0 +1,27 @@
+<mautic-section-pill
+    class="section-pill {{ className|default('') }}"
+    data-sections="{{ sectionSelector }}"
+    {% if container is defined %}data-container="{{ container }}"{% endif %}
+    data-side="{{ side|default('bottom') }}"
+    data-section-offset="{{ offset ?? 96 }}"
+    data-panel-width="{{ panelWidth|default(280) }}"
+    data-max-rows="{{ maxRows|default(7) }}"
+    data-label="{{ label|default('mautic.core.sections')|trans }}"
+    data-trigger-label="{{ 'mautic.core.section_pill.show_all'|trans }}"
+    hidden
+>
+    <div class="section-pill__surface">
+        <button type="button" class="section-pill__trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ id }}">
+            <svg class="section-pill__ring" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/>
+                <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" stroke-linecap="round"/>
+            </svg>
+            <svg class="section-pill__chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4.67 10 3.33-3.33L11.33 10" fill="none" stroke="currentColor" stroke-width="1.33" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </button>
+        <div class="section-pill__menu" id="{{ id }}" role="menu" aria-label="{{ label|default('mautic.core.sections')|trans }}" inert></div>
+        <span class="section-pill__label" aria-hidden="true"></span>
+        <span class="section-pill__measure" aria-hidden="true"></span>
+    </div>
+</mautic-section-pill>

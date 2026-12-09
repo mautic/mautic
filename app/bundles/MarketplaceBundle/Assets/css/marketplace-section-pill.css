@@ -1,0 +1,11 @@
+.marketplace-package-detail:has(.marketplace-package-sections:not([hidden])) {
+    padding-bottom: 68px;
+}
+
+.marketplace-package-sections {
+    --section-pill-viewport-margin: 56px;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 24px;
+    z-index: 1000;
+}

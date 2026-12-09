@@ -1,0 +1,96 @@
+<dl class="tile mb-0">
+
+                <dt class="type-heading-01">{{ 'marketplace.package.sidebar.last_updated'|trans }}</dt>
+                {% if packageDetail.time %}
+                {% set updated_at = date(packageDetail.time) %}
+                <dd>
+                    <time datetime="{{ updated_at|date('c') }}">{{ dateToHumanized(updated_at) }}</time>
+                    <i class="ri-information-2-line" aria-hidden="true" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ updated_at|date('Y-m-d') }}"></i>
+                </dd>
+                {% else %}
+                <dd class="text-helper">{{ 'marketplace.package.sidebar.unknown'|trans }}</dd>
+                {% endif %}
+
+
+
+                    <dt class="type-heading-01 mt-24">{{ 'marketplace.package.sidebar.language'|trans }}</dt>
+                    {% if latestVersion.extra.mautic.languages is defined and latestVersion.extra.mautic.languages is not empty %}
+                    <dd>{{ latestVersion.extra.mautic.languages|join(', ') }}</dd>
+                    {% elseif packageDetail.language %}
+                    <dd>{{ packageDetail.language }}</dd>
+                    {% else %}
+                    <dd class="text-helper">{{ 'marketplace.package.sidebar.unknown'|trans }}</dd>
+                    {% endif %}
+
+
+                {% if latestVersion.license is defined and latestVersion.license %}
+                <dt class="type-heading-01 mt-24 mb-4">{{ 'marketplace.package.sidebar.license'|trans }}</dt>
+                <dd>{{ latestVersion.license|join(', ') }}</dd>
+                {% endif %}
+
+
+                {% if packageDetail.maintainers %}
+                <dt class="type-heading-01 mt-24 mb-4">{{ 'marketplace.package.sidebar.maintainers'|trans }}</dt>
+                <dd class="d-flex flex-wrap gap-4">
+                    {% set maintainer_tags = packageDetail.maintainers|map(m => ({
+                        label: m.name ?? m,
+                        color: 'blue',
+                        attributes: {
+                            href: path('mautic_marketplace_list', { search: m.name ?? m }),
+                            'data-toggle': 'ajax'
+                        }
+                    })) %}
+                    {% include '@MauticCore/Helper/_tag.html.twig' with { tags: maintainer_tags } %}
+                </dd>
+                {% endif %}
+                {% if latestVersion.keywords|default([]) is not empty %}
+                <dt class="type-heading-01 mt-24 mb-4">{{ 'marketplace.package.sidebar.tags'|trans }}</dt>
+                <dd class="d-flex flex-wrap gap-4">
+                    {% set package_tags = latestVersion.keywords|map(tag => ({
+                        label: tag.name ?? tag,
+                        color: 'teal',
+                        attributes: {
+                            href: path('mautic_marketplace_list', { search: tag.name ?? tag }),
+                            'data-toggle': 'ajax'
+                        }
+                    })) %}
+                    {% include '@MauticCore/Helper/_tag.html.twig' with { tags: package_tags } %}
+                </dd>
+                {% endif %}
+            </dl>
+
+            {% if packageDetail.packageBase.repository or (packageDetail.packageBase.url and packageDetail.packageBase.type != 'mautic-resource') %}
+                <div class="d-grid mt-12">
+                    {% if packageDetail.packageBase.repository %}
+                        {% set repoParts = packageDetail.packageBase.repository|split('/') %}
+                        {% include '@MauticCore/Components/tile.html.twig' with {
+                            type: 'mini',
+                            href: packageDetail.packageBase.repository,
+                            title: 'marketplace.package.sidebar.repository.github'|trans({
+                                '%repository%': repoParts|slice(-2)|join('/')
+                            }),
+                            icon: 'ri-github-fill',
+                            attributes: {
+                                target: '_blank',
+                                rel: 'noopener'
+                            }
+                        } %}
+                    {% endif %}
+
+                    {% if packageDetail.packageBase.url and packageDetail.packageBase.type != 'mautic-resource' %}
+                        {% set pkgParts = packageDetail.packageBase.url|split('/') %}
+                        {% include '@MauticCore/Components/tile.html.twig' with {
+                            type: 'mini',
+                            href: packageDetail.packageBase.url,
+                            title: 'marketplace.package.sidebar.repository.packagist'|trans({
+                                '%package%': pkgParts[pkgParts|length-2] ~ '/' ~ pkgParts[pkgParts|length-1]
+                            }),
+                            icon: 'ri-box-2-fill',
+                            attributes: {
+                                target: '_blank',
+                                rel: 'noopener'
+                            }
+                        } %}
+                    {% endif %}
+                </div>
+            {% endif %}

@@ -250,6 +250,254 @@ const observeCodeBlocks = (root) => {
 observeCodeBlocks(document);
 mQuery(document).on('mautic:onPageLoad:before', (event, container) => observeCodeBlocks(document.querySelector(container) || document));
 
+Mautic.initSectionPill = (pill) => {
+    const surface = pill.querySelector('.section-pill__surface');
+    const trigger = pill.querySelector('.section-pill__trigger');
+    const ring = pill.querySelector('.section-pill__ring circle:last-child');
+    const menu = pill.querySelector('.section-pill__menu');
+    const label = pill.querySelector('.section-pill__label');
+    const measure = pill.querySelector('.section-pill__measure');
+    if (!surface || !trigger || !ring || !menu || !label || !measure) return;
+
+    const container = pill.dataset.container ? document.querySelector(pill.dataset.container) : null;
+    const scroller = container || window;
+    const scope = container || pill.parentElement;
+    const sections = Array.from(scope.querySelectorAll(pill.dataset.sections), target => ({
+        target,
+        title: (target.dataset.sectionPillTitle ?? target.textContent).replace(/\s+/g, ' ').trim(),
+    })).filter(({title}) => title);
+    if (!sections.length) return;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const events = new AbortController();
+    const listen = (node, type, handler) => node.addEventListener(type, handler, {signal: events.signal});
+    const text = title => Object.assign(document.createElement('span'), {textContent: title});
+    const sizing = sections.map(({title}) => text(title));
+    const items = sections.map(({title}) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'section-pill__row';
+        item.tabIndex = -1;
+        item.setAttribute('role', 'menuitem');
+        item.append(text(title));
+        return item;
+    });
+    menu.replaceChildren(...items);
+    measure.replaceChildren(...sizing);
+    const offset = Number(pill.dataset.sectionOffset);
+    const maxRows = Math.max(1, Math.min(items.length, Number(pill.dataset.maxRows)));
+    const style = getComputedStyle(pill);
+    const rowHeight = parseFloat(style.getPropertyValue('--section-pill-row'));
+    const pillHeight = parseFloat(style.getPropertyValue('--section-pill-height'));
+    const padding = parseFloat(style.getPropertyValue('--section-pill-padding'));
+    const viewportMargin = parseFloat(style.getPropertyValue('--section-pill-viewport-margin') || '8px');
+    const setSize = (name, size) => pill.style.setProperty(`--section-pill-${name}`, `${size}px`);
+    let menuHeight;
+    let current = -1;
+    let shown = -1;
+    let frame = 0;
+    let rollTimer = 0;
+    let jumpTimer = 0;
+    let lastRoll = 0;
+    let jumping = false;
+    let change = 0;
+    const isOpen = () => pill.classList.contains('is-open');
+    const viewportTop = () => container ? container.getBoundingClientRect().top : 0;
+
+    function fitHeight() {
+        const anchor = pill.getBoundingClientRect();
+        const space = pill.dataset.side === 'top' ? window.innerHeight - anchor.top : anchor.bottom;
+        menuHeight = Math.min(maxRows * rowHeight + 2 * padding, Math.max(pillHeight, space - viewportMargin));
+        setSize('open-height', menuHeight);
+        const focused = items.indexOf(document.activeElement);
+        if (isOpen() && focused >= 0) focusRow(focused);
+        else if (current >= 0) dock(pill.classList.contains('is-docked'));
+    }
+
+    function size() {
+        if (shown < 0) return;
+        const compact = Math.ceil(sizing[shown].getBoundingClientRect().width) + 82;
+        setSize('closed-width', compact);
+        setSize('open-width', Math.round(Math.min(Number(pill.dataset.panelWidth), Math.max(measure.offsetWidth + 44, compact, 200))));
+    }
+
+    function dock(center = false) {
+        if (center) menu.scrollTop = padding + (current + .5) * rowHeight - menuHeight / 2;
+        const centerY = padding + (current + .5) * rowHeight - menu.scrollTop;
+        setSize('dock-y', (pill.dataset.side === 'top' ? pillHeight / 2 : menuHeight - pillHeight / 2) - centerY);
+    }
+
+    function showTitle(index, roll) {
+        clearTimeout(rollTimer);
+        if (shown === index) return;
+        const next = text(sections[index].title);
+        const previous = label.lastElementChild;
+        label.replaceChildren(next);
+        if (roll && previous && !motion.matches && pill.classList.contains('is-docked')) {
+            label.prepend(previous);
+            const direction = Math.sign(index - shown);
+            const travel = label.clientHeight * direction;
+            const timing = {duration: 280, easing: 'cubic-bezier(.25, 1, .5, 1)'};
+            next.animate([{transform: `translateY(${travel}px)`, opacity: 0}, {transform: 'translateY(0)', opacity: 1}], timing);
+            previous.animate([{transform: 'translateY(0)', opacity: 1}, {transform: `translateY(${-travel}px)`, opacity: 0}], timing).onfinish = () => previous.remove();
+        }
+        shown = index;
+        lastRoll = performance.now();
+        size();
+    }
+
+    function activate(index, immediate = false) {
+        if (index !== current) {
+            current = index;
+            items.forEach((item, i) => {
+                if (i === index) item.setAttribute('aria-current', 'location');
+                else item.removeAttribute('aria-current');
+                item.classList.toggle('is-past', i < index);
+            });
+            trigger.setAttribute('aria-label', pill.dataset.triggerLabel.replace(/%label%|%title%/g,
+                key => key === '%label%' ? pill.dataset.label : sections[index].title));
+            if (pill.classList.contains('is-docked')) dock(true);
+        }
+        clearTimeout(rollTimer);
+        if (immediate || shown < 0 || motion.matches || isOpen()) showTitle(index, false);
+        else if (shown !== index) {
+            rollTimer = setTimeout(() => showTitle(index, true), Math.max(0, lastRoll + 290 - performance.now()));
+        }
+    }
+
+    function read() {
+        frame = 0;
+        const root = container || document.scrollingElement;
+        const max = root.scrollHeight - root.clientHeight;
+        const progress = max > 0 ? Math.min(1, Math.max(0, root.scrollTop / max)) : 0;
+        ring.setAttribute('stroke-dashoffset', 1 - progress);
+        if (jumping) return;
+        const line = viewportTop() + offset;
+        const active = progress > .995 ? sections.length - 1 : sections.reduce((index, {target}, i) =>
+            target.getBoundingClientRect().top <= line ? i : index, 0);
+        if (active !== current) activate(active);
+    }
+
+    function schedule() {
+        if (!frame) frame = requestAnimationFrame(read);
+    }
+
+    function focusRow(index) {
+        const top = index * rowHeight;
+        menu.scrollTop = Math.min(top, Math.max(top + rowHeight + 2 * padding - menuHeight, menu.scrollTop));
+        items[index].focus({preventScroll: true});
+    }
+
+    function finishJump() {
+        if (!jumping) return;
+        clearTimeout(jumpTimer);
+        jumping = false;
+        schedule();
+    }
+
+    function toggle(open, refocus = true, focusIndex = current) {
+        const revision = ++change;
+        if (open) fitHeight();
+        if (open && pill.classList.contains('is-docked')) {
+            activate(current, true);
+            dock(true);
+        } else if (!open) {
+            activate(current, true);
+            dock();
+        }
+        surface.getBoundingClientRect();
+        pill.classList.remove('is-docked', 'is-settled');
+        pill.classList.toggle('is-open', open);
+        trigger.setAttribute('aria-expanded', String(open));
+        trigger.tabIndex = open ? -1 : 0;
+        menu.inert = !open;
+        if (open) focusRow(focusIndex);
+        else if (refocus) trigger.focus({preventScroll: true});
+
+        Promise.allSettled(surface.getAnimations().map(animation => animation.finished)).then(() => {
+            if (revision !== change || events.signal.aborted) return;
+            pill.classList.add(open ? 'is-settled' : 'is-docked');
+            if (!open) dock(true);
+        });
+    }
+
+    listen(trigger, 'click', () => toggle(true));
+    listen(trigger, 'keydown', event => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        toggle(true, false, event.key === 'ArrowUp' ? items.length - 1 : 0);
+    });
+    listen(menu, 'keydown', event => {
+        const index = items.indexOf(document.activeElement);
+        if (event.key === 'Tab') return toggle(false);
+        if (event.key === 'Escape') toggle(false);
+        else if (event.key === 'Home') focusRow(0);
+        else if (event.key === 'End') focusRow(items.length - 1);
+        else if (event.key === 'ArrowDown') focusRow((index + 1) % items.length);
+        else if (event.key === 'ArrowUp') focusRow((index - 1 + items.length) % items.length);
+        else return;
+        event.preventDefault();
+    });
+    listen(menu, 'click', event => {
+        const index = items.indexOf(event.target.closest('button'));
+        if (index < 0) return;
+        clearTimeout(jumpTimer);
+        jumping = true;
+        activate(index, true);
+        toggle(false);
+        const top = sections[index].target.getBoundingClientRect().top - viewportTop() - offset + 1;
+        scroller.scrollBy({top, behavior: motion.matches ? 'instant' : 'smooth'});
+        jumpTimer = setTimeout(finishJump, 1200);
+    });
+    listen(scroller, 'scrollend', finishJump);
+    listen(document, 'pointerdown', event => {
+        if (isOpen() && !surface.contains(event.target)) toggle(false, false);
+    });
+    listen(window, 'resize', () => { fitHeight(); size(); schedule(); });
+    scroller.addEventListener('scroll', schedule, {passive: true, signal: events.signal});
+    const observer = window.ResizeObserver ? new ResizeObserver(() => { size(); schedule(); }) : null;
+    observer?.observe(measure);
+    observer?.observe(scope);
+    pill.classList.add('is-docked');
+    pill.hidden = false;
+    fitHeight();
+    read();
+
+    return () => {
+        events.abort();
+        observer?.disconnect();
+        cancelAnimationFrame(frame);
+        clearTimeout(rollTimer);
+        clearTimeout(jumpTimer);
+        pill.classList.remove('is-open', 'is-docked', 'is-settled');
+        pill.hidden = true;
+        menu.inert = true;
+        trigger.tabIndex = 0;
+        trigger.setAttribute('aria-expanded', 'false');
+    };
+};
+
+if (window.customElements && !customElements.get('mautic-section-pill')) {
+    customElements.define('mautic-section-pill', class extends HTMLElement {
+        connectedCallback() {
+            this.connection = new AbortController();
+            const mount = () => {
+                this.frame = requestAnimationFrame(() => { this.cleanup = Mautic.initSectionPill(this); });
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', mount, {once: true, signal: this.connection.signal});
+            } else mount();
+        }
+
+        disconnectedCallback() {
+            this.connection.abort();
+            cancelAnimationFrame(this.frame);
+            this.cleanup?.();
+            this.cleanup = null;
+        }
+    });
+}
+
 document.addEventListener('click', (event) => {
     const toggle = event.target.closest('[data-code-block-toggle]');
     if (!toggle) return;

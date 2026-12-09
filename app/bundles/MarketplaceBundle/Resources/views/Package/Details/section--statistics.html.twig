@@ -1,0 +1,26 @@
+{% set statCards = [
+    { eyebrow: 'marketplace.package.stats.downloads', heading: packageDetail.packageBase.downloads ?? 0 }
+] %}
+{% if packageDetail.packageBase.type != 'mautic-resource' %}
+    {% set statCards = statCards|merge([
+        { eyebrow: 'marketplace.package.stats.favers', heading: packageDetail.packageBase.favers ?? 0 },
+        { eyebrow: 'marketplace.package.stats.dependents', heading: packageDetail.dependents ?? 0 }
+    ]) %}
+{% endif %}
+{% if packageDetail.packageBase.repository %}
+    {% set statCards = statCards|merge([
+        { eyebrow: 'marketplace.package.stats.stars', heading: packageDetail.githubInfo.stars ?? 0 },
+        { eyebrow: 'marketplace.package.stats.forks', heading: packageDetail.githubInfo.forks ?? 0 },
+        { eyebrow: 'marketplace.package.stats.open_issues', heading: packageDetail.githubInfo.openIssues ?? 0 }
+    ]) %}
+{% endif %}
+
+<section class="marketplace-package-stats w-100">
+    <h3 class="type-heading-01 text-secondary mb-0">{{ 'marketplace.package.stats.heading'|trans }}</h3>
+    {% include '@MauticCore/Components/card-group.html.twig' with {
+        type: 'static',
+        gridMode: 'condensed',
+        cardsPerRow: 3,
+        cards: statCards
+    } %}
+</section>
