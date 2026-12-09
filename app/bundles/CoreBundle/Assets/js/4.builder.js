@@ -155,6 +155,8 @@ Mautic.initSelectTheme = function(themeField) {
             // Set the theme field value
             themeField.val(theme);
 
+            mQuery('#custom-html-row, #advanced-tab').toggleClass('hidden', !isCodeMode);
+
             // Code Mode
             if (isCodeMode) {
                 mQuery('.builder').addClass('code-mode');
