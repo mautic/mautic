@@ -18,7 +18,7 @@
 {% set variantParent = activePage.variantParent %}
 {% set previewUrl = previewUrl|default('') %}
 {% set draftPreviewUrl = draftPreviewUrl|default('') %}
-{% set isCodeMode = ('mautic_code_mode' is same as activePage.template) %}
+{% set isCodeMode = ('mautic_code_mode' is same as form.template.vars.value) %}
 
 {% extends '@MauticCore/Default/content.html.twig' %}
 
