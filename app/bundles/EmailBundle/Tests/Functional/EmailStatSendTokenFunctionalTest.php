@@ -48,7 +48,7 @@ final class EmailStatSendTokenFunctionalTest extends MauticMysqlTestCase
             $event->enableFatal();
             $event->addError('vetoed');
         };
-        $onSend = function (): void {
+        $onSend = function (): never {
             $this->fail('EMAIL_ON_SEND ran after a fatal pre-send veto');
         };
         $dispatcher->addListener(EmailEvents::EMAIL_PRE_SEND, $veto);
