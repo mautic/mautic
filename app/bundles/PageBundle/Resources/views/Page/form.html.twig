@@ -18,6 +18,7 @@
 {% set variantParent = activePage.variantParent %}
 {% set previewUrl = previewUrl|default('') %}
 {% set draftPreviewUrl = draftPreviewUrl|default('') %}
+{% set isCodeMode = ('mautic_code_mode' is same as activePage.template) %}
 
 {% extends '@MauticCore/Default/content.html.twig' %}
 
@@ -56,7 +57,7 @@
                       <li class="active">
                           <a href="#theme-container" role="tab" data-toggle="tab">{{ 'mautic.core.form.theme'|trans }}</a>
                       </li>
-                      <li id="advanced-tab" class="hidden">
+                      <li id="advanced-tab"{% if not isCodeMode %} class="hidden"{% endif %}>
                           <a href="#advanced-container" role="tab" data-toggle="tab">{{ 'mautic.core.advanced'|trans }}</a>
                       </li>
                   </ul>
@@ -78,7 +79,7 @@
 
                       <div class="tab-pane fade bdr-w-0" id="advanced-container">
                           <br>
-                          <div class="row hidden" id="custom-html-row">
+                          <div class="row{% if not isCodeMode %} hidden{% endif %}" id="custom-html-row">
                               <div class="col-md-12">
                                   {{ form_label(form.customHtml) }}
                                   {{ form_widget(form.customHtml) }}
@@ -144,7 +145,7 @@
 
   {{ include('@MauticCore/Helper/builder.html.twig', {
       'type': 'page',
-      'isCodeMode': ('mautic_code_mode' is same as activePage.template),
+      'isCodeMode': isCodeMode,
       'objectId': activePage.sessionId,
       'previewUrl': previewUrl,
       'draftPreviewUrl': draftPreviewUrl,
