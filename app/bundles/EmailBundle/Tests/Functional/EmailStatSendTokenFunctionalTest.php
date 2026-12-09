@@ -40,6 +40,36 @@ final class EmailStatSendTokenFunctionalTest extends MauticMysqlTestCase
         $this->assertEachStatHasItsOwnProbe($this->statsFor($lead));
     }
 
+    public function testPreSendVetoSkipsSendTokensAndTheStat(): void
+    {
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $veto = static function (EmailSendEvent $event): void {
+            $event->enableFatal();
+            $event->addError('vetoed');
+        };
+        $onSend = function (): void {
+            $this->fail('EMAIL_ON_SEND ran after a fatal pre-send veto');
+        };
+        $dispatcher->addListener(EmailEvents::EMAIL_PRE_SEND, $veto);
+        $dispatcher->addListener(EmailEvents::EMAIL_ON_SEND, $onSend);
+
+        try {
+            $lead  = $this->persistLead('veto@example.com', 'Ada');
+            $email = $this->persistEmail();
+            $errors = $this->emailModel()->sendEmailToUser($email, [], $this->leadFields($lead), [], [], true, [
+                'one@example.com',
+            ]);
+
+            $this->assertNotSame([], $errors);
+            $this->em->clear();
+            $this->assertSame([], $this->em->getRepository(Stat::class)->findBy(['emailAddress' => $lead->getEmail()]));
+        } finally {
+            $dispatcher->removeListener(EmailEvents::EMAIL_PRE_SEND, $veto);
+            $dispatcher->removeListener(EmailEvents::EMAIL_ON_SEND, $onSend);
+        }
+    }
+
     public function testSampleSendStoresTheRecipientsSendTokens(): void
     {
         $this->listenForProbeToken();

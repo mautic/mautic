@@ -340,13 +340,11 @@ class SendEmailToContact
      */
     protected function sendStandardEmail()
     {
-        // Dispatch the event to generate the tokens
-        $this->mailer->dispatchSendEvent();
+        // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
+        $this->mailer->afterTokensAreGenerated(function (): void {
+            $this->createContactStatEntry($this->contact['email']);
+        });
 
-        // Create the stat to ensure it is available for emails sent
-        $this->createContactStatEntry($this->contact['email']);
-
-        // Now send but don't redispatch the event
-        return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
+        return $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
     }
 }

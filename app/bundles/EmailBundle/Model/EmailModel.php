@@ -1658,14 +1658,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
-            // Tokens first, then the stat, so the stored copy matches this recipient.
-            $mailer->dispatchSendEvent();
-
+            // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
             if ($saveStat) {
-                $mailer->createEmailStat(true, $toAddress);
+                $mailer->afterTokensAreGenerated(function () use ($mailer, $toAddress): void {
+                    $mailer->createEmailStat(true, $toAddress);
+                });
             }
 
-            if (!$mailer->queue(false)) {
+            if (!$mailer->queue(true)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$toAddress}: ".implode('; ', $errorArray);
@@ -1710,14 +1710,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
-            // Tokens first, then the stat, so the stored copy matches this recipient.
-            $mailer->dispatchSendEvent();
-
+            // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
             if ($saveStat) {
-                $mailer->createEmailStat(true, $user['email']);
+                $mailer->afterTokensAreGenerated(function () use ($mailer, $user): void {
+                    $mailer->createEmailStat(true, $user['email']);
+                });
             }
 
-            if (!$mailer->queue(false)) {
+            if (!$mailer->queue(true)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$user['email']}: ".implode('; ', $errorArray);
@@ -2308,14 +2308,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             if (!$mailer->setTo($user['email'], $user['firstname'].' '.$user['lastname'])) {
                 $errors[] = "{$user['email']}: ".$this->translator->trans('mautic.email.bounce.reason.bad_email');
             } else {
-                // Tokens first, then the stat, so the stored copy matches this recipient.
-                $mailer->dispatchSendEvent();
-
+                // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
                 if ($saveStat) {
-                    $mailer->createEmailStat(true, $user['email']);
+                    $mailer->afterTokensAreGenerated(function () use ($mailer, $user): void {
+                        $mailer->createEmailStat(true, $user['email']);
+                    });
                 }
 
-                if (!$mailer->queue(false)) {
+                if (!$mailer->queue(true)) {
                     $errorArray = $mailer->getErrors();
                     unset($errorArray['failures']);
                     $errors[] = "{$user['email']}: ".implode('; ', $errorArray);

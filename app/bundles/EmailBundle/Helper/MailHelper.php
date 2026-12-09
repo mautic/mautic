@@ -226,6 +226,11 @@ class MailHelper
     protected bool $skip = false;
 
     /**
+     * Runs after the pre-send veto and the send-token event, before the transport accepts the message.
+     */
+    private ?\Closure $afterTokensAreGenerated = null;
+
+    /**
      * Simply a md5 of the content so that event listeners can easily determine if the content has been changed.
      */
     private ?string $contentHash = null;
@@ -345,6 +350,11 @@ class MailHelper
 
                 // Queue an asset stat if applicable
                 $this->queueAssetDownloadEntry();
+
+                // The stat needs the send tokens, and the transport has not accepted the message yet.
+                $this->runAfterTokensAreGenerated();
+            } else {
+                $this->afterTokensAreGenerated = null;
             }
 
             $this->message->subject($this->subject);
@@ -432,6 +442,8 @@ class MailHelper
 
                 $this->logError($exception->getMessage());
             }
+        } else {
+            $this->afterTokensAreGenerated = null;
         }
 
         $error = empty($this->errors);
@@ -465,6 +477,8 @@ class MailHelper
             if ($dispatchSendEvent) {
                 $this->dispatchSendEvent();
             }
+
+            $this->runAfterTokensAreGenerated();
 
             // Metadata has to be set for each recipient
             foreach ($this->queuedRecipients as $email => $name) {
@@ -625,8 +639,9 @@ class MailHelper
         $this->idHash           = null;
         $this->contentHash      = null;
         $this->internalSend     = false;
-        $this->fatal            = false;
-        $this->idHashState      = true;
+        $this->fatal                   = false;
+        $this->idHashState             = true;
+        $this->afterTokensAreGenerated = null;
 
         if ($cleanSlate) {
             $this->appendTrackingPixel = false;
@@ -1498,6 +1513,14 @@ class MailHelper
     }
 
     /**
+     * Runs once the pre-send veto has passed and EMAIL_ON_SEND tokens exist, before transport acceptance.
+     */
+    public function afterTokensAreGenerated(\Closure $callback): void
+    {
+        $this->afterTokensAreGenerated = $callback;
+    }
+
+    /**
      * Dispatch send event to generate tokens.
      */
     public function dispatchSendEvent(): void
@@ -1523,6 +1546,15 @@ class MailHelper
         $event = new EmailSendEvent($this);
         $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_SEND);
         $this->eventTokens = $event->getTokens(false);
+    }
+
+    private function runAfterTokensAreGenerated(): void
+    {
+        if (null !== $this->afterTokensAreGenerated && !$this->fatal) {
+            ($this->afterTokensAreGenerated)();
+        }
+
+        $this->afterTokensAreGenerated = null;
     }
 
     /**

@@ -17,6 +17,7 @@ use Mautic\CoreBundle\Model\IteratorExportDataModel;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
+use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
@@ -1539,11 +1540,12 @@ final class LeadController extends FormController
                         $mailer->setEmail($emailEntity);
                     }
 
-                    // Tokens first, then the stat, so the stored copy matches this send.
-                    // The stat is persisted before transport acceptance so handover can find the row.
-                    $mailer->dispatchSendEvent();
-                    $stat = $mailer->createEmailStat();
-                    if ($mailer->send(false, false)) {
+                    // Pre-send veto, then tokens, then the stat, then the transport. send(true) runs that order once.
+                    $stat = null;
+                    $mailer->afterTokensAreGenerated(function () use ($mailer, &$stat): void {
+                        $stat = $mailer->createEmailStat();
+                    });
+                    if ($mailer->send(true, false)) {
                         $this->addFlashMessage(
                             'mautic.lead.email.notice.sent',
                             [
@@ -1552,7 +1554,9 @@ final class LeadController extends FormController
                             ]
                         );
                     } else {
-                        $mailer->deleteEmailStat($stat);
+                        if ($stat instanceof Stat) {
+                            $mailer->deleteEmailStat($stat);
+                        }
                         $errors = $mailer->getErrors();
 
                         // Unset the array of failed email addresses
