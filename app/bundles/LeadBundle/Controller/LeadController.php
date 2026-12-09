@@ -1510,8 +1510,12 @@ final class LeadController extends FormController
                     $mailer->setSubject($subject);
 
                     // Set the email entity template so the email configuration like preheader would apply.
+                    // Overrides stay on a copy, so a saved template is not flushed with this send.
                     if ($email['templates']) {
                         $emailEntity = $this->emailRepository->find($email['templates']);
+                        if ($emailEntity instanceof Email) {
+                            $emailEntity = $this->copyTemplateForOneOffSend($emailEntity);
+                        }
                     }
 
                     // Overwrite the mailer with the values from the form.
@@ -1619,6 +1623,20 @@ final class LeadController extends FormController
                 ],
             ]
         );
+    }
+
+    /**
+     * Form values apply to this send only. The stored template keeps its own subject, body and DNC setting.
+     */
+    private function copyTemplateForOneOffSend(Email $template): Email
+    {
+        $plainText = $template->getPlainText();
+        $id        = $template->getId();
+        $copy      = clone $template;
+        $copy->setPlainText($plainText);
+        (new \ReflectionProperty(Email::class, 'id'))->setValue($copy, $id);
+
+        return $copy;
     }
 
     /**
