@@ -26,13 +26,18 @@ final class Version20260616075543FunctionalTest extends MauticMysqlTestCase
         $this->em->persist($category);
         $this->em->flush();
 
-        $foreignKeyWasDropped = false;
+        $foreignKeys          = $this->connection->createSchemaManager()->listTableForeignKeys($tableName);
+        $foreignKeyWasDropped = (bool) array_filter(
+            $foreignKeys,
+            fn (ForeignKeyConstraint $foreignKey): bool => 'FK_9894AA2612469DE2' === $foreignKey->getName()
+        );
         $tableWasRenamed      = false;
 
         try {
             // MySQL scopes foreign-key names to the database, so release the baseline name before renaming it.
-            $this->connection->executeStatement("ALTER TABLE `{$tableName}` DROP FOREIGN KEY FK_9894AA2612469DE2");
-            $foreignKeyWasDropped = true;
+            if ($foreignKeyWasDropped) {
+                $this->connection->executeStatement("ALTER TABLE `{$tableName}` DROP FOREIGN KEY FK_9894AA2612469DE2");
+            }
 
             // Keep the exact baseline schema so the test harness can reset the database afterward.
             $this->connection->executeStatement("RENAME TABLE `{$tableName}` TO `{$backupTableName}`");
