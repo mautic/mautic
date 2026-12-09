@@ -408,14 +408,14 @@ export const editorLifecycleMixin = {
     const editingDocument = ckeditor.editing?.view?.document;
     const clipboardPipeline = ckeditor.plugins?.get?.('ClipboardPipeline');
     const normalizeClipboardInput = (event, data) => {
-      if (data?.method !== 'paste' || typeof data?.content !== 'string') {
+      if ((data?.method && data.method !== 'paste') || typeof data?.content !== 'string') {
         return;
       }
 
       data.content = this.normalizeHomogeneousBlockFontFamilies(data.content);
     };
     const normalizeInputTransformation = (event, data) => {
-      if (data?.method !== 'paste' || !data?.content) {
+      if ((data?.method && data.method !== 'paste') || !data?.content) {
         return;
       }
 
