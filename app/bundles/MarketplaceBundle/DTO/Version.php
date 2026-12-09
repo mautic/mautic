@@ -22,6 +22,7 @@ final class Version
         public array $authors = [],
         public array $support = [],
         public array $funding = [],
+        public ?string $supportedMauticVersions = null,
     ) {
     }
 
@@ -42,8 +43,17 @@ final class Version
             $array['extra'] ?? [],
             $array['authors'] ?? [],
             $array['support'] ?? [],
-            $array['funding'] ?? []
+            $array['funding'] ?? [],
+            is_string($array['smv'] ?? null) ? $array['smv'] : null,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getMauticVersionConstraints(): array
+    {
+        return array_values(array_unique(preg_split('/\s*\|\|\s*/', trim($this->supportedMauticVersions ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []));
     }
 
     /**

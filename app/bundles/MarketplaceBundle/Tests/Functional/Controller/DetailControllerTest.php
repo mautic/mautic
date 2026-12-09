@@ -8,11 +8,14 @@ use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class DetailControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
+
+    private const PLACEHOLDER_URL = 'https://marketplace.mautic.org/assets/images/package_placeholder.jpg';
 
     private const BANNER_URL = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png';
 
@@ -135,17 +138,46 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
     public static function bannerProvider(): iterable
     {
-        yield 'no banner' => [null, '/app/assets/images/placeholder-image.png'];
-        yield 'empty banner' => ['', '/app/assets/images/placeholder-image.png'];
-        yield 'zero banner' => ['0', '/app/assets/images/placeholder-image.png'];
-        yield 'insecure URL' => ['http://marketplace-api.mautic.org/banner.png', '/app/assets/images/placeholder-image.png'];
-        yield 'unsupported URL' => ['javascript:alert(1)', '/app/assets/images/placeholder-image.png'];
+        yield 'no banner' => [null, self::PLACEHOLDER_URL];
+        yield 'empty banner' => ['', self::PLACEHOLDER_URL];
+        yield 'zero banner' => ['0', self::PLACEHOLDER_URL];
+        yield 'insecure URL' => ['http://marketplace-api.mautic.org/banner.png', self::PLACEHOLDER_URL];
+        yield 'unsupported URL' => ['javascript:alert(1)', self::PLACEHOLDER_URL];
     }
 
     /**
      * A 404 from the registry API must render Mautic's normal "not found" page rather than
      * leaking the upstream registry URL/response body through an uncaught ApiException.
      */
+    public function testPackageHeaderLinksToTypeAndSupportedVersionFilters(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '^5.0.2 || ^7.0 || ^7.1.0';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_resource.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_resource.json')),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $tags = $crawler->filter('.leadspace a.label');
+        $this->assertSame(['Campaign', 'v5.0.2+', 'v7.0+', 'v7.1+'], $tags->each(static fn (Crawler $tag): string => $tag->text()));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E5.0.2', $tags->eq(1)->attr('href'));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.0', $tags->eq(2)->attr('href'));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.1.0', $tags->eq(3)->attr('href'));
+
+        $list = $this->client->click($tags->first()->link());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('type:mautic-resource', $list->filter('#list-search')->attr('value'));
+        $this->assertCount(2, $list->filter('#marketplace-packages-table .package-name a'));
+    }
+
     public function testMarketplaceDetailPageDoesNotLeakRegistryDetailsOnNotFound(): void
     {
         $handlerStack = $this->getClientMockHandler();
