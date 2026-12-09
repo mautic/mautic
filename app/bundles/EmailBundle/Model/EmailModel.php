@@ -32,6 +32,8 @@ use Mautic\CoreBundle\Model\TranslationModelTrait;
 use Mautic\CoreBundle\Model\VariantModelTrait;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\DTO\Repository\EmailPendingQueryOptions;
+use Mautic\EmailBundle\DTO\SendCursor;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
@@ -49,6 +51,7 @@ use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Form\Type\EmailType;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\EmailBundle\Helper\SendCursorStore;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
 use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
@@ -144,6 +147,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly CompanyRepository $companyRepository,
         private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
+        private readonly SendCursorStore $sendCursorStore,
     ) {
         $this->connection = $em->getConnection(); // Necessary for FilterTrait
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
@@ -1146,8 +1150,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $sentCount              = 0;
         $failedCount            = 0;
 
+        $useCursor = $this->usesSendCursor($batch, $output, $minContactId, $maxContactId);
+
         $progress = false;
-        if ($batch && $output) {
+        if ($batch && $output && !$useCursor) {
             $progressCounter = 0;
             $totalLeadCount  = $this->getPendingLeads($email, null, true, null, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
             if (!$totalLeadCount) {
@@ -1166,8 +1172,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
 
             $options['listId'] = $list->getId();
-            $leads             = $this->getPendingLeads($email, $list->getId(), false, $batch ?: $limit, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
+            $cursorKey         = $useCursor ? $this->sendCursorStore->getKey($email->getId(), $list->getId(), $maxThreads, $threadId) : null;
+            $cursor            = null !== $cursorKey ? $this->loadSendCursor($email, $cursorKey) : null;
+            $segmentTop        = $cursor ? $this->emailRepository->getSegmentMaxContactId($list->getId()) : 0;
+            $readsFromLowest   = $cursor && 0 === $cursor->getContactId();
+            $leads             = $this->getSegmentBatch($email, $list->getId(), $batch ?: $limit, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
             $leadCount         = count($leads);
+
+            if ($useCursor && $output && $leadCount && !$progress) {
+                $output->writeln("\n<info>".$email->getName().'</info>');
+                $progressCounter = 0;
+                $progress        = new ProgressBar($output);
+            }
 
             while ($leadCount) {
                 if (null != $limit) {
@@ -1195,6 +1211,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $failedRecipientsByList[$options['listId']] = $listErrors;
                 }
 
+                if ($cursor) {
+                    $cursor = $cursor->withSentBatch(array_column($leads, 'id'), is_array($listErrors) ? array_keys($listErrors) : []);
+                }
+
                 if (null !== $limit && 0 == $limit) {
                     break;
                 }
@@ -1206,11 +1226,23 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     }
 
                     // Get the next batch of leads
-                    $leads     = $this->getPendingLeads($email, $list->getId(), false, $batch, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
+                    $leads     = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
                     $leadCount = count($leads);
                 } else {
                     $leadCount = 0;
                 }
+            }
+
+            if ($cursor && null !== $cursorKey) {
+                if (0 === $leadCount) {
+                    $cursor = $cursor->withContactIdAtLeast($segmentTop);
+
+                    if (!$readsFromLowest) {
+                        $cursor = $cursor->withExhausted();
+                    }
+                }
+
+                $this->sendCursorStore->save($cursorKey, $cursor);
             }
         }
 
@@ -1219,6 +1251,78 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         return [$sentCount, $failedCount, $failedRecipientsByList];
+    }
+
+    /**
+     * Fetches the next batch of pending contacts of one segment of a segment email.
+     *
+     * @param Email           $email        the segment email being sent
+     * @param int             $listId       the segment to fetch from
+     * @param mixed           $limit        the most contacts to return, as given to sendEmailToLists()
+     * @param mixed           $minContactId the lowest contact id to consider, as given to sendEmailToLists()
+     * @param mixed           $maxContactId the highest contact id to consider, as given to sendEmailToLists()
+     * @param int|null        $maxThreads   the number of threads the send is split into
+     * @param int|null        $threadId     the thread this run sends for
+     * @param SendCursor|null $cursor       where this thread stands in the segment, null to read from the lowest contact
+     *
+     * @return array<int|string, mixed> the pending contacts, keyed by contact id
+     */
+    private function getSegmentBatch(Email $email, int $listId, $limit, $minContactId, $maxContactId, ?int $maxThreads, ?int $threadId, ?SendCursor $cursor = null): array
+    {
+        if (!$cursor) {
+            $leads = $this->getPendingLeads($email, $listId, false, $limit, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
+
+            return is_array($leads) ? $leads : [];
+        }
+
+        $options = (new EmailPendingQueryOptions($email->getId()))
+            ->setVariantIds($email->getRelatedEntityIds())
+            ->setLimit((int) $limit)
+            ->setMinContactId($cursor->getNextMinContactId())
+            ->setMaxThreads($maxThreads)
+            ->setThreadId($threadId)
+            ->setSendStopDate($email->isSegmentEmail() && !$email->getContinueSending() ? $email->getPublishUp() : null);
+
+        return $this->emailRepository->getSegmentPendingLeads($options, $listId);
+    }
+
+    /**
+     * Loads where a thread stands in a segment, or starts it from the lowest contact when a rescan is due.
+     *
+     * @param Email  $email the segment email being sent
+     * @param string $key   the cache key of the cursor
+     *
+     * @return SendCursor the cursor the run starts from
+     */
+    private function loadSendCursor(Email $email, string $key): SendCursor
+    {
+        $now    = time();
+        $cursor = $this->sendCursorStore->load($key);
+
+        if ($this->sendCursorStore->isRescanDue($cursor, $key, $now, $email->getPublishDown())) {
+            return new SendCursor(0, $this->sendCursorStore->getRescanSlot($key, $now));
+        }
+
+        return $cursor;
+    }
+
+    /**
+     * Tells whether a segment email send keeps a cursor, so each batch starts above the last contact sent.
+     *
+     * @param mixed                $batch        the batch size given to sendEmailToLists()
+     * @param OutputInterface|null $output       the command output, present only for sends from the command line
+     * @param mixed                $minContactId the lowest contact id given to sendEmailToLists()
+     * @param mixed                $maxContactId the highest contact id given to sendEmailToLists()
+     *
+     * @return bool true when the cursor is enabled and the send runs in batches from the command line without contact id bounds
+     */
+    private function usesSendCursor($batch, ?OutputInterface $output, $minContactId, $maxContactId): bool
+    {
+        return $batch
+            && $output
+            && null === $minContactId
+            && null === $maxContactId
+            && (bool) $this->coreParametersHelper->get('email_broadcast_cursor_enabled');
     }
 
     /**
