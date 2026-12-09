@@ -509,6 +509,7 @@ Mautic.onPageLoad = function (container, response, inModal) {
                     var button = mQuery("<button type='button' />")
                         .addClass(mQuery(this).attr('class'))
                         .addClass('btn-copy')
+                        .attr('id', `${id}_modal`)
                         .html(mQuery(this).html())
                         .appendTo(mQuery(modal).find('.modal-form-buttons'))
                         .on('click.ajaxform', function (event) {
