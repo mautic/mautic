@@ -29,6 +29,11 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertCount(2, $page->filter('.marketplace-package-related .card-group__item'));
         $this->assertSelectorTextContains('.marketplace-package-related', 'Similar campaigns');
         $this->assertCount(0, $page->filter('.marketplace-package-detail__sidebar a[href$="/download"]'));
+        $install = $page->filter('.marketplace-package-detail__sidebar a#package-install');
+        $this->assertCount(1, $page->filter('a[data-target="#InstallationInProgressModal"]'));
+        $this->assertSame('/s/marketplace/install/koco/mautic-recaptcha-bundle', $install->attr('href'));
+        $this->assertSame('ajaxmodal', $install->attr('data-toggle'));
+        $this->assertSame('Install', trim($install->text()));
     }
 
     public function testInstallInstructionsNameThePlugin(): void

@@ -23,6 +23,29 @@
             {% include '@Marketplace/Package/Details/section--statistics.html.twig' %}
         </div>
         <div class="marketplace-package-detail__sidebar">
+            {% set isResource = packageDetail.packageBase.type == 'mautic-resource' %}
+            {% if not isInstalled and (isComposerEnabled or isResource) and security.isGranted(constant('Mautic\\MarketplaceBundle\\Security\\Permissions\\MarketplacePermissions::CAN_INSTALL_PACKAGES')) %}
+                <div class="d-grid mb-12">
+                    {% include '@MauticCore/Helper/button.html.twig' with {
+                        buttons: [{
+                            label: 'marketplace.package.install',
+                            variant: 'primary',
+                            size: '2xl',
+                            icon: 'ri-download-line',
+                            href: path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_INSTALL'), {
+                                vendor: packageDetail.packageBase.vendorName,
+                                package: packageDetail.packageBase.packageName
+                            }),
+                            attributes: {
+                                id: 'package-install',
+                                class: 'w-100',
+                                'data-toggle': 'ajaxmodal',
+                                'data-target': '#InstallationInProgressModal'
+                            }
+                        }]
+                    } only %}
+                </div>
+            {% endif %}
             {% include '@Marketplace/Package/Details/section--metadata.html.twig' %}
             {% include '@Marketplace/Package/Details/section--versions.html.twig' %}
             {% include '@Marketplace/Package/Details/section--review-summary.html.twig' %}

@@ -59,29 +59,9 @@
 {% endif %}
 
 {% set isResource = packageDetail.packageBase.type == 'mautic-resource' %}
-{% set canInstall = security.isGranted(constant('Mautic\\MarketplaceBundle\\Security\\Permissions\\MarketplacePermissions::CAN_INSTALL_PACKAGES')) %}
 {% set canRemove = security.isGranted(constant('Mautic\\MarketplaceBundle\\Security\\Permissions\\MarketplacePermissions::CAN_REMOVE_PACKAGES')) %}
 
-{% if canInstall and not isInstalled and (isComposerEnabled or isResource) %}
-    {% set installRoute = path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_INSTALL'),
-        {
-            'vendor' : packageDetail.packageBase.getVendorName(),
-            'package' : packageDetail.packageBase.getPackageName(),
-        }
-    ) %}
-
-    {% set buttons = buttons|merge({0:{
-        'attr' : {
-            'data-toggle' : 'ajaxmodal',
-            'data-target' : '#InstallationInProgressModal',
-            'href'        : installRoute,
-        },
-        'btnText'   : 'marketplace.package.install'|trans,
-        'iconClass' : 'ri-download-line',
-        'primary'   : true,
-    }}) %}
-
-{% elseif canRemove and isInstalled and (isComposerEnabled or isResource) %}
+{% if canRemove and isInstalled and (isComposerEnabled or isResource) %}
     {% set removeRoute = path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_REMOVE'),
         {'vendor' : packageDetail.packageBase.getVendorName(),
         'package' : packageDetail.packageBase.getPackageName(),
