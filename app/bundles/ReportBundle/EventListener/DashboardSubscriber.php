@@ -128,7 +128,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
 
         if ('table' === $graphData['type']) {
             $templateData['chartHeight'] = $widget->getHeight();
-            $templateData['tableHeader'] = $this->getTableHeader($columns, $report->getColumns());
+            $templateData['tableHeader'] = $this->getTableHeader($columns, $report->getSelectableColumns());
         }
 
         return $templateData;
