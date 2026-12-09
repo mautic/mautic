@@ -25,6 +25,7 @@ final class EmailHandoverMarker implements ResetInterface
 
     public function __construct(
         private readonly StatRepository $statRepository,
+        private readonly EmailHandoverClock $clock = new EmailHandoverClock(),
     ) {
     }
 
@@ -48,7 +49,7 @@ final class EmailHandoverMarker implements ResetInterface
             return;
         }
 
-        $when ??= new \DateTime();
+        $when ??= $this->clock->now();
         $updated = $this->statRepository->markHandedOver($hashes, $when);
         if ($updated >= count($hashes)) {
             return;

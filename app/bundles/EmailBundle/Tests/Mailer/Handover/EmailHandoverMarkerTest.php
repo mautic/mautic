@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Mailer\Handover;
 
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Mailer\Handover\EmailHandoverClock;
 use Mautic\EmailBundle\Mailer\Handover\EmailHandoverMarker;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use PHPUnit\Framework\TestCase;
@@ -253,6 +254,29 @@ final class EmailHandoverMarkerTest extends TestCase
         $afterReset->setTrackingHash('hash-b');
         $marker->applyToStat($afterReset);
         $this->assertNotInstanceOf(\DateTimeInterface::class, $afterReset->getDateHandover());
+    }
+
+    public function testUsesTheFrozenClockWhenNoInstantIsGiven(): void
+    {
+        $when = new \DateTimeImmutable('2030-01-01 12:00:00');
+        $clock = new EmailHandoverClock();
+        $clock->freeze($when);
+
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())
+            ->method('markHandedOver')
+            ->with(['hash-a'], $this->identicalTo($when))
+            ->willReturn(0);
+
+        $marker  = new EmailHandoverMarker($repository, $clock);
+        $message = new MauticMessage();
+        $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
+        $marker->markHandedOverFromMessage($message);
+
+        $late = new Stat();
+        $late->setTrackingHash('hash-a');
+        $marker->applyToStat($late);
+        $this->assertSame('2030-01-01 12:00:00', $late->getDateHandover()?->format('Y-m-d H:i:s'));
     }
 
     /**

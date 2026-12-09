@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Mailer\Handover\EmailHandoverClock;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
@@ -20,6 +21,8 @@ use Symfony\Component\Mime\RawMessage;
 
 final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
 {
+    private const FROZEN_HANDOVER = '2030-01-01 12:00:00';
+
     protected function setUp(): void
     {
         $this->configParams['email_frequency_number']               = 0;
@@ -38,6 +41,10 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         }
 
         parent::setUp();
+
+        $clock = self::getContainer()->get(EmailHandoverClock::class);
+        $this->assertInstanceOf(EmailHandoverClock::class, $clock);
+        $clock->freeze(new \DateTimeImmutable(self::FROZEN_HANDOVER));
     }
 
     public function testSyncSendWritesDateHandover(): void
@@ -100,7 +107,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
 
         $includedHandover = $this->reloadStat($included)->getDateHandover();
         $this->assertInstanceOf(\DateTimeInterface::class, $includedHandover);
-        $this->assertEqualsWithDelta(time(), $includedHandover->getTimestamp(), 5);
+        $this->assertSame(self::FROZEN_HANDOVER, $includedHandover->format('Y-m-d H:i:s'));
         $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($fromLead)->getDateHandover());
         $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($excluded)->getDateHandover());
         $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($untouched)->getDateHandover());
@@ -230,7 +237,7 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(\DateTimeInterface::class, $sent);
         $this->assertInstanceOf(\DateTimeInterface::class, $handover);
         $this->assertGreaterThanOrEqual($sent->getTimestamp(), $handover->getTimestamp());
-        $this->assertEqualsWithDelta(time(), $handover->getTimestamp(), 5);
+        $this->assertSame(self::FROZEN_HANDOVER, $handover->format('Y-m-d H:i:s'));
     }
 
     private function persistStat(string $trackingHash): Stat
