@@ -1,11 +1,13 @@
+<li class="d-none d-lg-flex align-items-center me-8{{ update.version is defined ? '' : ' hide' }}" data-update-pill>{{ include('@MauticCore/Notification/update_pill.html.twig') }}</li>
 <li class="dropdown dropdown-custom" id="notificationsDropdown">
     <a href="javascript: void(0);" onclick="Mautic.showNotifications();" class="dropdown-toggle dropdown-notification" data-bs-toggle="dropdown" aria-label={{ 'mautic.core.notifications'|trans }}>
-        {% set hideClass = updateMessage.isNew or showNewIndicator ? '' : ' hide' %}
+        {% set hideClass = showNewIndicator ? '' : ' hide' %}
         <span class="label label-danger{{ hideClass }}" id="newNotificationIndicator"><i class="ri-asterisk"></i></span>
         <span class="ri-notification-3-line ri-xl"></span>
     </a>
     <div class="dropdown-menu">
         <div class="panel panel-default">
+            <div class="d-lg-none px-12 pt-12{{ update.version is defined ? '' : ' hide' }}" data-update-pill>{{ include('@MauticCore/Notification/update_pill.html.twig') }}</div>
             <div class="panel-heading pt-12">
                 <div class="panel-title notification notification-title">
                     <h6 class="fw-sb d-flex justify-content-between align-items-center">{{ 'mautic.core.notifications'|trans }}
@@ -32,8 +34,7 @@
             <div class="pt-0 pb-5 ps-0 pe-0">
                 <div class="scroll-content slimscroll d-flex flex-column" id="notifications">
                     {{ include('@MauticCore/Notification/notification_messages.html.twig', {
-                        notifications: notifications,
-                        updateMessage: updateMessage
+                        notifications: notifications
                     }) }}
                     {% set class = notifications is not empty ? ' hide' : '' %}
                     <div class="{{ class }} mautibot-image pa-24 d-flex flex-column align-items-center justify-content-center" id="notificationMautibot">

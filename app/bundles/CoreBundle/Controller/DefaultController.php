@@ -71,7 +71,7 @@ final class DefaultController extends CommonController
 
     public function notificationsAction(): Response
     {
-        [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent(null, false, 200);
+        [$notifications, $showNewIndicator] = $this->notificationModel->getNotificationContent(null, false, 200);
 
         return $this->delegateView(
             [
@@ -79,7 +79,7 @@ final class DefaultController extends CommonController
                 'viewParameters'  => [
                     'showNewIndicator' => $showNewIndicator,
                     'notifications'    => $notifications,
-                    'updateMessage'    => $updateMessage,
+                    'update'           => $this->notificationModel->getUpdateInformation(),
                 ],
             ]
         );

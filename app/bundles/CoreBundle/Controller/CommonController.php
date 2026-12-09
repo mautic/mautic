@@ -673,6 +673,8 @@ class CommonController extends AbstractController implements MauticController
 
     /**
      * Renders notification info for ajax.
+     *
+     * The updateAvailable key is deprecated since 7.0 and will be removed in 8.0; use updatePill instead.
      */
     protected function getNotificationContent(?Request $request = null): array
     {
@@ -682,18 +684,20 @@ class CommonController extends AbstractController implements MauticController
 
         $afterId = $request->get('mauticLastNotificationId');
 
-        [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent($afterId, false, 200);
+        [$notifications, $showNewIndicator, $updateNotice] = $this->notificationModel->getNotificationContent($afterId, false, 200);
 
         $lastNotification = reset($notifications);
 
         return [
-            'content' => ($notifications || $updateMessage) ? $this->renderView('@MauticCore/Notification/notification_messages.html.twig', [
+            'content' => $notifications ? $this->renderView('@MauticCore/Notification/notification_messages.html.twig', [
                 'notifications' => $notifications,
-                'updateMessage' => $updateMessage,
             ]) : '',
             'lastId'              => (!empty($lastNotification)) ? $lastNotification['id'] : $afterId,
             'hasNewNotifications' => $showNewIndicator,
-            'updateAvailable'     => (!empty($updateMessage)),
+            'updatePill'          => trim($this->renderView('@MauticCore/Notification/update_pill.html.twig', [
+                'update' => $this->notificationModel->getUpdateInformation(),
+            ])),
+            'updateAvailable'     => !empty($updateNotice['message']),
         ];
     }
 

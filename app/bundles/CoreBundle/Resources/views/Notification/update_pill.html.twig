@@ -1,0 +1,9 @@
+{% if update.version is defined %}
+{{ include('@MauticCore/Components/announcement-pill.html.twig', {
+    tag: 'mautic.core.update_available.tag',
+    label: 'mautic.core.update_available',
+    label_params: {'%version%': update.version},
+    href: update.announcement is defined ? update.announcement : null,
+    target: '_blank'
+}) }}
+{% endif %}

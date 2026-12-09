@@ -1,0 +1,26 @@
+{% set tag_style = tag_style|default('soft') %}
+{% set shimmer = shimmer|default('once') %}
+{% set has_tag = tag is defined and tag %}
+{% set has_href = href is defined and href %}
+{% set element = has_href ? 'a' : 'span' %}
+{% set classes = ['announcement-pill', 'announcement-pill--' ~ tag_style] %}
+{% if not has_tag %}
+    {% set classes = classes|merge(['announcement-pill--no-tag']) %}
+{% endif %}
+{% if not has_href %}
+    {% set classes = classes|merge(['announcement-pill--static']) %}
+{% endif %}
+{% if class is defined and class %}
+    {% set classes = classes|merge([class]) %}
+{% endif %}
+<{{ element }}
+    {% if has_href %}href="{{ href|e('html_attr') }}"{% if target is defined and target %} target="{{ target|e('html_attr') }}" rel="noopener noreferrer"{% endif %}{% endif %}
+    class="{{ classes|join(' ')|e('html_attr') }}"
+    data-shimmer="{{ shimmer|e('html_attr') }}"
+    {% for name, value in attributes|default({}) %} {{ name|e('html_attr') }}="{{ value|e('html_attr') }}"{% endfor %}
+>
+    {% if has_tag %}<span class="announcement-pill__tag">{{ tag|trans }}</span>{% endif %}
+    <span class="announcement-pill__label">{{ label|trans(label_params|default({})) }}</span>
+    {% if has_href %}<i class="ri-arrow-right-line announcement-pill__arrow" aria-hidden="true"></i>{% endif %}
+    <span class="announcement-pill__shimmer" aria-hidden="true"></span>
+</{{ element }}>

@@ -946,8 +946,14 @@ var Mautic = {
             mQuery('#mauticLastNotificationId').val(notifications.lastId);
         }
 
-        if (mQuery('#notifications .mautic-update')) {
-            mQuery('#notifications .mautic-update').remove();
+        if (notifications.updatePill !== undefined) {
+            const updatePill = mQuery('<div>').html(notifications.updatePill).html().trim();
+
+            mQuery('[data-update-pill]').each((index, element) => {
+                if (mQuery(element).html().trim() !== updatePill) {
+                    mQuery(element).html(notifications.updatePill);
+                }
+            }).toggleClass('hide', !notifications.updatePill);
         }
 
         if (notifications.hasNewNotifications) {
