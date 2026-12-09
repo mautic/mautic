@@ -13,22 +13,19 @@
         {% endif %}
     {% endset %}
 
-    {% set versionsContent = include('@Marketplace/Package/Details/section--versions.html.twig', ignore_missing = true) %}
-    {% set reviewSummaryContent = include('@Marketplace/Package/Details/section--review-summary.html.twig', ignore_missing = true) %}
-
-    <div class="row justify-content-between">
-        <div class="col-xs-12 col-sm-12 col-md-7">
+    <div class="marketplace-package-detail__columns">
+        <div class="marketplace-package-detail__description">
             {% include '@MauticCore/Components/content-block.html.twig' with {
                 heading: 'marketplace.package.description',
                 childContainer: contentBlockChild,
                 hasBorder: true
             } %}
+            {% include '@Marketplace/Package/Details/section--statistics.html.twig' %}
         </div>
-        {% if versionsContent|trim or reviewSummaryContent|trim %}
-            <div class="col-xs-12 col-md-4">
-                {{ versionsContent }}
-                {{ reviewSummaryContent }}
-            </div>
-        {% endif %}
+        <div class="marketplace-package-detail__sidebar">
+            {% include '@Marketplace/Package/Details/section--metadata.html.twig' %}
+            {% include '@Marketplace/Package/Details/section--versions.html.twig' %}
+            {% include '@Marketplace/Package/Details/section--review-summary.html.twig' %}
+        </div>
     </div>
 </section>

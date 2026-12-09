@@ -10,7 +10,9 @@ use Mautic\MarketplaceBundle\Collection\VersionCollection;
 
 final class PackageDetail
 {
-    /** @param list<mixed> $gallery */
+    /**
+     * @param list<mixed> $gallery
+     */
     public function __construct(
         public PackageBase $packageBase,
         public VersionCollection $versions,

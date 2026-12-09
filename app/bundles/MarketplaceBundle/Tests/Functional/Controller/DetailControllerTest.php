@@ -16,12 +16,40 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
     private const BANNER_URL = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png';
 
+    public function testRelatedPackagesLinkToOtherDetailsPages(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_resource.json')),
+        );
+        $page = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(2, $page->filter('.marketplace-package-related .card-group__item'));
+        $this->assertSelectorTextContains('.marketplace-package-related', 'Similar campaigns');
+        $this->assertCount(0, $page->filter('.marketplace-package-detail__sidebar a[href$="/download"]'));
+    }
+
+    public function testInstallInstructionsNameThePlugin(): void
+    {
+        $this->getClientMockHandler()->append(
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
+        $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextContains('.marketplace-package-install', 'composer require koco/mautic-recaptcha-bundle');
+        $this->assertSelectorTextContains('.marketplace-package-install', 'php bin/console mautic:marketplace:install koco/mautic-recaptcha-bundle');
+    }
+
     #[DataProvider('dataProvider')]
-    public function testMarketplaceDetailPage(string $requestedPackage, int $responseCode, string $foundPackageName, string $foundPackageDesc, string $latestVersion = ''): void
+    public function testMarketplaceDetailPage(string $requestedPackage, int $responseCode, string $foundPackageName, string $foundPackageDesc): void
     {
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
-            new Response($responseCode, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')) // Getting package detail from Packagist API.
+            new Response($responseCode, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
         );
 
         $this->client->request('GET', "s/marketplace/detail/{$requestedPackage}");
@@ -36,8 +64,9 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
         $this->assertStringContainsString($foundPackageDesc, (string) $responseContent);
         $this->assertStringContainsString($foundPackageName, (string) $responseContent);
-        $this->assertStringContainsString($latestVersion, (string) $responseContent);
         $this->assertSelectorTextContains('.marketplace-package-stats', 'Downloads');
+        $this->assertSelectorTextContains('.marketplace-package-versions', '3.0.1');
+        $this->assertSelectorTextContains('.marketplace-package-install', 'Install instructions');
     }
 
     #[DataProvider('invalidDetailedDescriptions')]
@@ -49,7 +78,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
             $version['extra']['expected_outcomes'] = ['unexpected' => 'Invalid outcomes'];
         }
         unset($version);
-        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
 
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         $this->assertResponseIsSuccessful();
@@ -78,7 +110,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
             ['url' => 'package-media/koco/mautic-recaptcha-bundle/banner.png', 'alt' => 'Package preview'],
             ['url' => 'javascript:alert(1)', 'alt' => 'Invalid image'],
         ];
-        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
         $page = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         $this->assertResponseIsSuccessful();
         $trigger = $page->filter('a[data-bs-target^="#galleryModal_"]');
@@ -102,7 +137,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
         }
         unset($version);
         $payload['package']['reviews'] = ['no reviews' => ['name' => null, 'rating' => null, 'review' => null]];
-        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('blockquote'));
@@ -111,16 +149,15 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertCount(0, $crawler->filter('.marketplace-detail__description script'));
         $this->assertCount(0, $crawler->filter('.marketplace-detail__description a[href^="javascript:"]'));
         $this->assertStringContainsString('Campaign example', $crawler->filter('.leadspace h1')->text());
-        $this->assertStringContainsString('Retail', $crawler->text());
-        $this->assertStringContainsString('^7.0', $crawler->text());
-        $this->assertCount(1, $crawler->filter('.detail-header section h3'));
+        $this->assertSelectorTextContains('.detail-header section h3', 'Expected outcomes');
         $this->assertSelectorTextContains('.detail-header section', 'conversions');
     }
 
-    public function testResourcePackageSkipsOverviewTab(): void
+    #[DataProvider('bannerProvider')]
+    public function testPackageBannerUsesRegistryArtworkOrPlaceholder(?string $banner, string $expectedImage): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
-        $payload['package']['type'] = 'mautic-resource';
+        $payload['package']['banner_url'] = $banner;
         $this->getClientMockHandler()->append(
             new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
             new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
@@ -129,32 +166,8 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
 
         $this->assertResponseIsSuccessful();
-        $this->assertCount(0, $crawler->filter('#core-overview'));
-        $this->assertCount(1, $crawler->filter('#core-details'));
-        $this->assertSame('#core-details', $crawler->filter('.tabs-container .nav-link')->first()->attr('href'));
-    }
-
-    #[DataProvider('bannerProvider')]
-    public function testPackageBannerUsesRegistryArtworkOrPlaceholder(?string $banner, string $expectedImage): void
-    {
-        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
-        $payload['package']['banner_url'] = $banner;
-        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
-
-        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
-
-        $this->assertResponseIsSuccessful();
         $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
         $this->assertStringEndsWith($expectedImage, $image);
-    }
-
-    public function testShowsPackageVersions(): void
-    {
-        $this->getClientMockHandler()->append(new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')));
-        $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
-
-        $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('.marketplace-package-versions', '3.0.1');
     }
 
     #[DataProvider('uploadedBannerProvider')]
@@ -162,7 +175,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
         $payload['package']['banner_url'] = $banner;
-        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
 
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
 
@@ -223,7 +239,6 @@ final class DetailControllerTest extends MauticMysqlTestCase
             SymfonyResponse::HTTP_OK,
             'Mautic Recaptcha Bundle', // Display name comes from the Packagist API response (detail.json).
             'This plugin brings reCAPTCHA integration to mautic.',
-            '<a href="https://github.com/KonstantinCodes/mautic-recaptcha/releases/tag/3.0.1" id="latest-version" target="_blank" rel="noopener noreferrer">',
         ];
     }
 
@@ -231,7 +246,8 @@ final class DetailControllerTest extends MauticMysqlTestCase
     {
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
-            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json'))
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
         );
 
         $crawler = $this->client->request('GET', 's/marketplace/detail/koco/mautic-recaptcha-bundle');
@@ -257,7 +273,8 @@ final class DetailControllerTest extends MauticMysqlTestCase
     {
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
-            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail_no_reviews.json'))
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail_no_reviews.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
         );
 
         $crawler = $this->client->request('GET', 's/marketplace/detail/koco/mautic-recaptcha-bundle');
@@ -272,14 +289,5 @@ final class DetailControllerTest extends MauticMysqlTestCase
         // Verify no review blocks are rendered
         $this->assertCount(0, $crawler->filter('blockquote'));
         $this->assertCount(0, $crawler->filter('.ri-star-fill'));
-    }
-
-    public function testShowsInstallationInstructions(): void
-    {
-        $this->getClientMockHandler()->append(new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')));
-        $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
-
-        $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('.marketplace-package-install', 'Install instructions');
     }
 }

@@ -1,0 +1,91 @@
+.marketplace-package-detail > .detail-header {
+    container: marketplace-package-description / inline-size;
+}
+
+.marketplace-package-related {
+    --label-background-primary: #e1e4f0;
+    --label-color-primary: #4e5e9e;
+    --label-background-secondary: #e7fffc;
+    --label-color-secondary: #008171;
+    --label-background-tertiary: #fff6e4;
+    --label-color-tertiary: #c88502;
+}
+
+.marketplace-package-detail__columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@container marketplace-package-description (min-width: 696px) {
+    .marketplace-package-detail__columns {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: var(--spacing-06);
+    }
+
+    .marketplace-package-detail__description {
+        grid-column: span 7;
+    }
+
+    .marketplace-package-detail__sidebar {
+        grid-column: 9 / -1;
+    }
+
+    .marketplace-package-stats {
+        --marketplace-stats-columns: 2;
+    }
+}
+
+.marketplace-detail__description h3 {
+    margin-block: var(--spacing-09) var(--spacing-06);
+}
+
+.marketplace-detail__description h4 {
+    margin-block: var(--spacing-08) var(--spacing-05);
+}
+
+.marketplace-detail__description h5 {
+    margin-block: var(--spacing-07) var(--spacing-04);
+}
+
+.marketplace-detail__description h6 {
+    margin-block: var(--spacing-06) var(--spacing-03);
+}
+
+.marketplace-detail__description :is(ul, ol, blockquote, code, pre) {
+    margin-block-end: var(--spacing-05);
+}
+
+.marketplace-detail__description li {
+    margin-block-end: var(--spacing-02);
+}
+
+.marketplace-package-detail .card-group[grid-mode="condensed"] .card {
+    margin-block-end: 0;
+}
+
+.marketplace-package-stats .card-group[grid-mode="condensed"] .card {
+    display: block;
+    grid-row: auto;
+    aspect-ratio: 16 / 9;
+    outline: 0;
+}
+
+.marketplace-package-stats .card-group .card .card__wrapper[aspect-ratio] {
+    display: block;
+    min-block-size: 0;
+}
+
+.marketplace-package-stats .card-group .card .card__wrapper[aspect-ratio]::before,
+.marketplace-package-stats .card-group .card .card__wrapper[aspect-ratio]::after {
+    display: none;
+}
+
+.marketplace-package-stats .card-group[grid-mode="condensed"] {
+    grid-template-columns: repeat(var(--marketplace-stats-columns, 1), minmax(0, 1fr));
+}
+
+@container marketplace-package-description (min-width: 936px) {
+    .marketplace-package-stats {
+        --marketplace-stats-columns: 3;
+    }
+}

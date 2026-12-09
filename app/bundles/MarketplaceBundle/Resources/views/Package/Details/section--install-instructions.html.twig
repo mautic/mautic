@@ -1,4 +1,5 @@
 <section id="marketplace-install-instructions" class="mt-80 mb-64 marketplace-package-install">
+    {% set packageName = packageDetail.packageBase.name matches '#^[a-z0-9]+(?:[_.-][a-z0-9]+)*/[a-z0-9]+(?:[_.-][a-z0-9]+)*$#D' ? packageDetail.packageBase.name : 'author/plugin-name-bundle' %}
 
     {% set contentBlockChild -%}
 
@@ -25,7 +26,7 @@
                                 {{ 'marketplace.package.install_instructions.plugin.marketplace.step.1'|trans|marketplace_markdown|purify }}
                             </li>
                             <li class="list-group-item">
-                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.2'|trans({'%command%': 'php bin/console mautic:marketplace:install author/plugin-name-bundle'})|marketplace_markdown|purify }}
+                                {{ 'marketplace.package.install_instructions.plugin.marketplace.step.2'|trans({'%command%': 'php bin/console mautic:marketplace:install ' ~ packageName})|marketplace_markdown|purify }}
                             </li>
                             <li class="list-group-item">
                                 {{ 'marketplace.package.install_instructions.plugin.marketplace.step.3'|trans|marketplace_markdown|purify }}
@@ -49,7 +50,7 @@
                                 {{ 'marketplace.package.install_instructions.plugin.composer.step.1'|trans|marketplace_markdown|purify }}
                             </li>
                             <li class="list-group-item">
-                                {{ 'marketplace.package.install_instructions.plugin.composer.step.2'|trans({'%command%': 'composer require author/plugin-name-bundle'})|marketplace_markdown|purify }}
+                                {{ 'marketplace.package.install_instructions.plugin.composer.step.2'|trans({'%command%': 'composer require ' ~ packageName})|marketplace_markdown|purify }}
                             </li>
                             <li class="list-group-item">
                                 {{ 'marketplace.package.install_instructions.plugin.composer.step.3'|trans({'%command%': 'php bin/console mautic:plugins:reload'})|marketplace_markdown|purify }}
