@@ -73,21 +73,22 @@
             {% set cards = [] %}
             {% for item in items %}
                 {% set rating = item.averageRating ? item.averageRating|number_format(1) : 'marketplace.package.rating.none'|trans %}
-                {% set downloads = item.downloads >= 1000 ? (item.downloads / 1000)|round ~ 'k' : item.downloads %}
+                {% set type = packageTypes[item.type] ?? {label: item.type|default('—'), color: 'gray'} %}
+                {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round}) : item.downloads %}
                 {% set metadata %}
                     <div class="d-flex flex-wrap mt-16 gap-16">
-                        <span class="d-flex align-items-center gap-2" title="{{ 'marketplace.catalog.rating'|trans|e('html_attr') }}">
-                            <i class="ri-star-line" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ type.label|trans }}</span>
+                        <span class="d-flex align-items-center gap-2">
+                            <i class="ri-star-line" aria-hidden="true" title="{{ 'marketplace.catalog.rating'|trans|e('html_attr') }}"></i>
                             <span class="visually-hidden">{{ 'marketplace.catalog.rating'|trans }}</span> {{ rating }}
                         </span>
-                        <span class="d-flex align-items-center gap-2" title="{{ 'marketplace.downloads'|trans|e('html_attr') }}">
-                            <i class="ri-download-line" aria-hidden="true"></i>
+                        <span class="d-flex align-items-center gap-2">
+                            <i class="ri-download-line" aria-hidden="true" title="{{ 'marketplace.downloads'|trans|e('html_attr') }}"></i>
                             <span class="visually-hidden">{{ 'marketplace.downloads'|trans }}</span> {{ downloads }}
                         </span>
                     </div>
                 {% endset %}
-                {% set type = packageTypes[item.type] ?? {label: item.type|default('—'), color: 'gray'} %}
-                {% set description = (item.headline ?: item.description)|default('')|marketplace_plain_text %}
+                {% set description = (item.headline|default('')|marketplace_plain_text) ?: (item.description|default('')|marketplace_plain_text) %}
                 {% set cards = cards|merge([{
                     heading: item.humanPackageName,
                     copy: description is empty ? 'marketplace.package.description.none' : description|u.truncate(100, '…'),

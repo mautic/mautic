@@ -73,6 +73,19 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('4.5', $crawler->filter('#marketplace-packages .card__metadata')->eq(1)->text());
     }
 
+    public function testCardsFallBackToDescriptionWhenHeadlineRendersEmpty(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['headline']    = '<br>';
+        $payload['results'][0]['description'] = 'Fallback copy';
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('Fallback copy', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
+    }
+
     public function testMarketplaceListWithSearchQuery(): void
     {
         $handlerStack = $this->getClientMockHandler();
@@ -297,6 +310,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         // Verify no packages are displayed when API returns no results
-        $this->assertSame([], $crawler->filter('#marketplace-packages h3')->extract(['_text']));
+        $this->assertCount(0, $crawler->filter('#marketplace-packages'));
+        $this->assertStringContainsString('There are no packages available', $crawler->text());
     }
 }
