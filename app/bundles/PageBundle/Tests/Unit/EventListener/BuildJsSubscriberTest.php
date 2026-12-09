@@ -69,6 +69,8 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringContainsString('m.deliverPageEvent = function', $js);
         $this->assertStringContainsString("m.dispatchEvent('mautic:tracking-enabled')", $js);
         $this->assertStringContainsString('!m.trackingActivationDispatched', $js);
+        $this->assertStringContainsString('do_not_track: navigator.doNotTrack == 1', $js);
+        $this->assertStringContainsString('global_privacy_control: navigator.globalPrivacyControl === true', $js);
         $this->assertStringNotContainsString('MauticJS.serialize = function', $js);
     }
 }

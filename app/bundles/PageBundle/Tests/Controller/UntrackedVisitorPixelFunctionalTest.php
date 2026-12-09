@@ -111,6 +111,48 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function endpointAndScriptSignalProvider(): iterable
+    {
+        foreach (['do_not_track', 'global_privacy_control'] as $parameter) {
+            yield '/mtc/event, '.$parameter => [Request::METHOD_POST, '/mtc/event', $parameter];
+            yield '/mtracking.gif, '.$parameter => [Request::METHOD_GET, '/mtracking.gif', $parameter];
+        }
+    }
+
+    /**
+     * The tracking script reports both signals as parameters, which count the same as the headers.
+     */
+    #[DataProvider('endpointAndScriptSignalProvider')]
+    public function testSignalReportedByTheScriptStopsTracking(string $method, string $uri, string $parameter): void
+    {
+        $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+        $contacts = $this->em->getRepository(Lead::class)->count([]);
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'true'], [], ['REMOTE_ADDR' => '203.0.113.66']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertNoTrackingCookieSet();
+        $this->assertIpAddressNotStored('203.0.113.66');
+        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertSame($contacts, $this->em->getRepository(Lead::class)->count([]));
+    }
+
+    #[DataProvider('endpointAndScriptSignalProvider')]
+    public function testSignalReportedAsFalseByTheScriptKeepsTracking(string $method, string $uri, string $parameter): void
+    {
+        $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'false'], [], ['REMOTE_ADDR' => '203.0.113.67']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertCount(1, $this->em->getRepository(Hit::class)->findAll());
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function endpointProvider(): iterable

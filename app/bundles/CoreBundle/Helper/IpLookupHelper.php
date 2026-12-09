@@ -265,6 +265,7 @@ class IpLookupHelper
      * - Prefetch/prerender requests (browser speculation)
      * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
      * - DNT: 1 (Do Not Track - user preference)
+     * - the same two signals reported by the tracking script as request parameters
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool
@@ -294,6 +295,11 @@ class IpLookupHelper
         // Respect Do Not Track header
         $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
         if ('1' === $dnt) {
+            return false;
+        }
+
+        // The tracking script reports both signals as parameters too, which still arrive when a proxy drops the headers
+        if ($this->isSignalReportedByScript($request, 'global_privacy_control') || $this->isSignalReportedByScript($request, 'do_not_track')) {
             return false;
         }
 
@@ -394,6 +400,13 @@ class IpLookupHelper
         $this->setDoNotTrackList($ipAddress, $ip);
 
         return $ipAddress->isTrackable();
+    }
+
+    private function isSignalReportedByScript(Request $request, string $parameter): bool
+    {
+        $value = $request->request->all()[$parameter] ?? $request->query->all()[$parameter] ?? null;
+
+        return is_scalar($value) && in_array(strtolower(trim((string) $value)), ['1', 'true'], true);
     }
 
     private function setDoNotTrackList(IpAddress $ipAddress, string $ip): void
