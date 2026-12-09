@@ -131,6 +131,28 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($result);
     }
 
+    #[TestDox('Check that combined Sec-Purpose values are not trackable')]
+    public function testIsRequestTrackableWithCombinedSecPurposeHeader(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
+
+        $result = $this->getIpHelper($request)->isRequestTrackable();
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that a Sec-Purpose value with a parameter is not trackable')]
+    public function testIsRequestTrackableWithSecPurposeHeaderWithParameter(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-Purpose', 'prefetch; anonymous-client-ip');
+
+        $result = $this->getIpHelper($request)->isRequestTrackable();
+
+        $this->assertFalse($result);
+    }
+
     #[TestDox('Check that GPC requests are not trackable')]
     public function testIsRequestTrackableWithGpcHeader(): void
     {
@@ -160,6 +182,64 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $request->setMethod('HEAD');
 
         $result = $this->getIpHelper($request)->isRequestTrackable();
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that explicit actions bypass the GPC header')]
+    public function testIsExplicitActionTrackableBypassesGpc(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-GPC', '1');
+
+        $result = $this->getIpHelper($request)->isExplicitActionTrackable();
+
+        $this->assertTrue($result);
+    }
+
+    #[TestDox('Check that explicit actions bypass the DNT header')]
+    public function testIsExplicitActionTrackableBypassesDnt(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+
+        $result = $this->getIpHelper($request)->isExplicitActionTrackable();
+
+        $this->assertTrue($result);
+    }
+
+    #[TestDox('Check that explicit actions still respect the HEAD method')]
+    public function testIsExplicitActionTrackableStillBlocksHead(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-GPC', '1');
+        $request->setMethod('HEAD');
+
+        $result = $this->getIpHelper($request)->isExplicitActionTrackable();
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that explicit actions still respect prefetch headers')]
+    public function testIsExplicitActionTrackableStillBlocksPrefetch(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+        $request->headers->set('Purpose', 'prefetch');
+
+        $result = $this->getIpHelper($request)->isExplicitActionTrackable();
+
+        $this->assertFalse($result);
+    }
+
+    #[TestDox('Check that explicit actions still respect combined prefetch headers')]
+    public function testIsExplicitActionTrackableStillBlocksCombinedPrefetch(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
+
+        $result = $this->getIpHelper($request)->isExplicitActionTrackable();
 
         $this->assertFalse($result);
     }
