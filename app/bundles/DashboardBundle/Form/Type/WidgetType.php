@@ -21,7 +21,7 @@ use Symfony\Component\Form\FormEvents;
  */
 final class WidgetType extends AbstractType
 {
-    private const FLUID_ROW = ['data-field-variant' => 'fluid'];
+    private const array FLUID_ROW = ['data-field-variant' => 'fluid'];
 
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
