@@ -603,11 +603,10 @@ Mautic.initRemoveEvents = function (elements, jQueryVariant) {
 
             parentElement.remove();
             tabLink.remove();
-            // if tabContainer is for variants, show the first one, if it is the DEC list, show the second one
-            if ($this.hasClass('remove-filter') || tabContainer.attr('id') === 'dynamicContentTabs') {
-                tabContainer.find('li').first().next().find('a').each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
-            } else {
-                tabContainer.find('li').first().find('a').each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
+            const index = $this.hasClass('remove-filter') || tabContainer.attr('id') === 'dynamicContentTabs' ? 1 : 0;
+            const nextTab = tabContainer.find('[data-bs-toggle="tab"]').eq(index);
+            if (nextTab.length) {
+                bootstrap.Tab.getOrCreateInstance(nextTab[0]).show();
             }
 
             Mautic.updateDynamicContentDropdown();
