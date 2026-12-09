@@ -406,6 +406,7 @@ export const editorLifecycleMixin = {
     }
 
     const editingDocument = ckeditor.editing?.view?.document;
+    const clipboardPipeline = ckeditor.plugins?.get?.('ClipboardPipeline');
     const normalizeClipboardInput = (event, data) => {
       if (data?.method !== 'paste' || typeof data?.content !== 'string') {
         return;
@@ -413,15 +414,34 @@ export const editorLifecycleMixin = {
 
       data.content = this.normalizeHomogeneousBlockFontFamilies(data.content);
     };
+    const normalizeInputTransformation = (event, data) => {
+      if (data?.method !== 'paste' || !data?.content) {
+        return;
+      }
+
+      const htmlProcessor = ckeditor.data?.htmlProcessor;
+      if (!htmlProcessor?.toData || !htmlProcessor?.toView) {
+        return;
+      }
+
+      const content = htmlProcessor.toData(data.content);
+      const normalized = this.normalizeHomogeneousBlockFontFamilies(content);
+      if (normalized !== content) {
+        data.content = htmlProcessor.toView(normalized);
+      }
+    };
 
     // Change the clipboard payload before CKEditor converts and inserts it. This
     // keeps the correction in the paste batch, so CKEditor preserves the native
     // caret position and undo history and no document-wide replacement is needed.
     editingDocument.on('clipboardInput', normalizeClipboardInput, { priority: 'high' });
+    clipboardPipeline?.on('inputTransformation', normalizeInputTransformation, { priority: 'high' });
     this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo = {
       ckeditor,
       editingDocument,
+      clipboardPipeline,
       normalizeClipboardInput,
+      normalizeInputTransformation,
     };
   },
 
@@ -433,6 +453,7 @@ export const editorLifecycleMixin = {
 
     try {
       info.editingDocument?.off('clipboardInput', info.normalizeClipboardInput);
+      info.clipboardPipeline?.off('inputTransformation', info.normalizeInputTransformation);
     } catch (error) {
       // The editor may already have been destroyed during builder shutdown.
     }
