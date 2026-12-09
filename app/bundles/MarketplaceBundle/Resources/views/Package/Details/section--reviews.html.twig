@@ -1,0 +1,95 @@
+{% set displayReviews = packageDetail.reviews|map(review => {text: review.review, author: review.username, rating: review.rating}) %}
+{% set visibleReviews = displayReviews|slice(0, 3) %}
+{% set hasMoreReviews = displayReviews|length > 3 %}
+{% set contentBlockChild %}
+<hr class="mb-48 mx-md-n32">
+    {% if displayReviews is not empty %}
+        <div class="d-grid gap-8">
+            {% for reviewData in visibleReviews %}
+                {% set customContent %}
+                    {% if reviewData.rating is not null %}
+                        <div class="review-card__meta" aria-label="{{ 'marketplace.package.reviews.rating'|trans({ '%rating%': reviewData.rating }) }}">
+                            {% for i in 1..5 %}
+                                <i class="ri-star-fill {{ i <= reviewData.rating ? 'text-primary' : 'text-disabled' }}" aria-hidden="true"></i>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endset %}
+                <div {% if not loop.last %} class="mb-48"{% endif %}>
+                {% include '@Marketplace/Package/Details/callout-quote.html.twig' with {
+                    copy: reviewData.text|slice(0, 200),
+                    sourceHeading: reviewData.author,
+                    customContent: customContent,
+                    hasBorder: (not loop.last) ? true : false,
+                } only %}
+                </div>
+            {% endfor %}
+
+            {% if hasMoreReviews %}
+                {% include '@MauticCore/Helper/button.html.twig' with {
+                    buttons: [{
+                        label: 'marketplace.package.reviews.show_all',
+                        variant: 'link',
+                        icon: 'ri-rectangle-line',
+                        attributes: {
+                            'data-bs-toggle': 'modal',
+                            'data-bs-target': '#' ~ reviewsModalId,
+                            'class': 'justify-content-start p-0'
+                        }
+                    }]
+                } only %}
+            {% endif %}
+        </div>
+    {% else %}
+        <p class="text-placeholder">{{ 'marketplace.package.reviews.empty'|trans }}</p>
+    {% endif %}
+
+{% endset %}
+
+{% if hasMoreReviews %}
+    {% set reviewsModalBody %}
+        <div class="row justify-content-center gap-32 my-24">
+            <div class="col-12 col-md-3">
+                {% include '@Marketplace/Package/Details/module--review-summary.html.twig' %}
+            </div>
+            <div class="col-12 col-md-6">
+            {% for reviewData in displayReviews %}
+                  <div class="review__wrapper">
+                      <div class="d-flex justify-content-between align-items-center pb-8">
+                          {% if reviewData.rating is not null %}
+                          <div class="review-card__meta" aria-label="{{ 'marketplace.package.reviews.rating'|trans({ '%rating%': reviewData.rating }) }}">
+                              {% for i in 1..5 %}
+                              <i class="ri-star-fill {{ i <= reviewData.rating ? 'text-primary' : 'text-disabled' }}" aria-hidden="true"></i>
+                              {% endfor %}
+                            </div>
+                          {% endif %}
+                          {% if reviewData.author is not empty %}
+                              <div class="type-legal-01 text-disabled">{{ reviewData.author }}</div>
+                          {% endif %}
+                      </div>
+
+                    <div class="review__copy pb-8 mb-48 type-body-compact-02 text-break">{{ reviewData.text }}</div>
+                  </div>
+            {% endfor %}
+            </div>
+        </div>
+    {% endset %}
+
+    {% include '@Marketplace/Package/Details/modal.html.twig' with {
+        id: reviewsModalId,
+        title: 'marketplace.package.reviews.heading'|trans,
+        centered: true,
+        fullscreen: true,
+        scrollable: true,
+        size: 'lg',
+        body: reviewsModalBody
+    } only %}
+{% endif %}
+
+<section class="section my-64 marketplace-package-reviews">
+    {% include '@MauticCore/Components/content-block.html.twig' with {
+        heading: 'marketplace.package.reviews.heading',
+        childContainer: contentBlockChild,
+        hasBorder: true
+    } only %}
+</section>
