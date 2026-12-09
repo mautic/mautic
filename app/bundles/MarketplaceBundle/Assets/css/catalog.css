@@ -11,12 +11,6 @@
     background-color: var(--layer-accent);
 }
 
-#marketplace-packages .card-heading,
-#marketplace-packages .card__copy {
+#marketplace-packages .card-heading {
     margin-block-end: var(--spacing-07) !important;
-}
-
-#marketplace-packages .card__copy {
-    font-size: var(--body-02-font-size);
-    line-height: var(--body-02-line-height);
 }
