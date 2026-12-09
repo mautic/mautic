@@ -131,6 +131,15 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith($expectedImage, $image);
     }
 
+    public function testShowsPackageVersions(): void
+    {
+        $this->getClientMockHandler()->append(new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')));
+        $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextContains('.marketplace-package-versions', '3.0.1');
+    }
+
     #[DataProvider('uploadedBannerProvider')]
     public function testUploadedPackageBannerUsesExactRegistryUrl(string $banner): void
     {
