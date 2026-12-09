@@ -179,6 +179,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         $handler->append(
             new Response(200, [], $list),
             new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_plugin.json')),
             new Response(200, [], $list),
             new Response(200, [], $allTypes),
             new Response(200, [], $allTypes)
