@@ -601,13 +601,38 @@ class SubmissionRepository extends CommonRepository
             ->executeStatement();
     }
 
-    public function recordDeletedContact(int $contactId): void
+    /**
+     * @param int[] $contactIds
+     */
+    public function recordDeletedContacts(array $contactIds): void
     {
+        if ([] === $contactIds) {
+            return;
+        }
+
         $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'form_submissions')
-            ->set('deleted_lead_id', ':contactId')
-            ->where('lead_id = :contactId')
-            ->setParameter('contactId', $contactId)
+            ->set('deleted_lead_id', 'lead_id')
+            ->where('lead_id IN (:contactIds)')
+            ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER)
+            ->executeStatement();
+    }
+
+    /**
+     * @param int[] $contactIds
+     */
+    public function removeDeletedContactRecords(array $contactIds): void
+    {
+        if ([] === $contactIds) {
+            return;
+        }
+
+        $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'form_submissions')
+            ->set('deleted_lead_id', 'NULL')
+            ->where('lead_id IN (:contactIds)')
+            ->andWhere('deleted_lead_id IS NOT NULL')
+            ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER)
             ->executeStatement();
     }
 
@@ -713,6 +738,25 @@ class SubmissionRepository extends CommonRepository
         }
 
         return $fileNames;
+    }
+
+    /**
+     * @param int[] $submissionIds
+     */
+    public function clearUploadedFileNames(Form $form, string $fieldAlias, array $submissionIds): void
+    {
+        if ([] === $submissionIds) {
+            return;
+        }
+
+        $connection = $this->getEntityManager()->getConnection();
+
+        $connection->createQueryBuilder()
+            ->update($this->getResultsTableName($form->getId(), $form->getAlias()))
+            ->set($connection->getDatabasePlatform()->quoteIdentifier($fieldAlias), 'NULL')
+            ->where('submission_id IN (:submissionIds)')
+            ->setParameter('submissionIds', $submissionIds, ArrayParameterType::INTEGER)
+            ->executeStatement();
     }
 
     /**
