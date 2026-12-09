@@ -250,6 +250,26 @@ final class EmailHandoverMarkerTest extends TestCase
         $this->assertNotInstanceOf(\DateTimeInterface::class, $afterReset->getDateHandover());
     }
 
+    public function testAlreadyStampedHashIsNotRemembered(): void
+    {
+        $when       = new \DateTime('2026-12-08 10:15:00');
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
+        $repository->expects($this->once())
+            ->method('findStampedTrackingHashes')
+            ->with(['hash-stamped', 'hash-missing'])
+            ->willReturn(['hash-stamped']);
+
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($this->messageWith([
+            'stamped@example.com' => ['hashId' => 'hash-stamped'],
+            'missing@example.com' => ['hashId' => 'hash-missing'],
+        ], null), $when);
+
+        $this->assertPendingHandover($marker, 'hash-stamped', null);
+        $this->assertPendingHandover($marker, 'hash-missing', $when);
+    }
+
     public function testUsesTheFrozenClockWhenNoInstantIsGiven(): void
     {
         $when = new \DateTimeImmutable('2030-01-01 12:00:00');

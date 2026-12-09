@@ -17,7 +17,8 @@ final class EmailHandoverMarker implements ResetInterface
     public const HASH_HEADER = 'X-Mautic-Handover-Hash';
 
     /**
-     * Hashes whose row was not updated yet. A stat inserted later in this process picks the time up.
+     * Hashes that have no stat row yet. A stat inserted later in this process picks the time up.
+     * A hash that already has date_handover is left out.
      *
      * @var array<string, \DateTimeInterface>
      */
@@ -55,7 +56,12 @@ final class EmailHandoverMarker implements ResetInterface
             return;
         }
 
+        $stamped = array_flip($this->statRepository->findStampedTrackingHashes($hashes));
         foreach ($hashes as $hash) {
+            if (isset($stamped[$hash])) {
+                continue;
+            }
+
             $this->pending[$hash] ??= $when;
         }
     }

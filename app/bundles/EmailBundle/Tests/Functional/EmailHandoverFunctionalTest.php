@@ -152,6 +152,38 @@ final class EmailHandoverFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    public function testAlreadyStampedHashIsNotAppliedToALaterStat(): void
+    {
+        $stampedHash = 'hash-stamped-'.uniqid();
+        $missingHash = 'hash-missing-'.uniqid();
+
+        $stamped = $this->persistStat($stampedHash);
+        $stamped->setDateHandover(new \DateTime('2020-01-01 00:00:00'));
+        $this->em->flush();
+
+        $message = new MauticMessage();
+        $message->from('from@example.com');
+        $message->to('included@example.com');
+        $message->subject('Handover');
+        $message->html('<p>Hello</p>');
+        $metadata = new \ReflectionProperty(MauticMessage::class, 'metadata');
+        $metadata->setValue($message, [
+            'stamped@example.com' => ['hashId' => $stampedHash],
+            'missing@example.com' => ['hashId' => $missingHash],
+        ]);
+        $this->dispatchSent($message);
+
+        $this->assertSame('2020-01-01 00:00:00', $this->reloadStat($stamped)->getDateHandover()?->format('Y-m-d H:i:s'));
+
+        $late = $this->persistStat($missingHash);
+        $this->em->flush();
+        $this->assertSame(self::FROZEN_HANDOVER, $this->reloadStat($late)->getDateHandover()?->format('Y-m-d H:i:s'));
+
+        $again = $this->persistStat($stampedHash);
+        $this->em->flush();
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->reloadStat($again)->getDateHandover());
+    }
+
     public function testStatInsertedAfterSendStillReceivesHandoverTime(): void
     {
         $hash = 'hash-after-send-'.uniqid();
