@@ -14,6 +14,7 @@
 
 			{{- include('@MauticCore/Helper/list_toolbar.html.twig', {
                 'searchValue': searchValue,
+                'searchPlaceholder': 'mautic.asset.search.placeholder',
                 'action': currentRoute,
                 'page_actions': {
                     'templateButtons': {
@@ -84,6 +85,35 @@
                             }
                         ]
                     },
+                    'mautic.asset.quick_filters.type': {
+                        'conflictGroup': true,
+                        'filters': [
+                            {
+                                'search': 'mautic.asset.asset.searchcommand.isimage',
+                                'label': 'mautic.asset.type.image',
+                                'tooltip': 'mautic.asset.asset.searchcommand.isimage.description',
+                                'icon': 'ri-image-line'
+                            },
+                            {
+                                'search': 'mautic.asset.asset.searchcommand.isvideo',
+                                'label': 'mautic.asset.type.video',
+                                'tooltip': 'mautic.asset.asset.searchcommand.isvideo.description',
+                                'icon': 'ri-vidicon-line'
+                            },
+                            {
+                                'search': 'mautic.asset.asset.searchcommand.isdocument',
+                                'label': 'mautic.asset.type.document',
+                                'tooltip': 'mautic.asset.asset.searchcommand.isdocument.description',
+                                'icon': 'ri-file-text-line'
+                            },
+                            {
+                                'search': 'mautic.asset.asset.searchcommand.isaudio',
+                                'label': 'mautic.asset.type.audio',
+                                'tooltip': 'mautic.asset.asset.searchcommand.isaudio.description',
+                                'icon': 'ri-music-2-line'
+                            }
+                        ]
+                    },
                     'mautic.core.quick_filters.others': {
                         'filters': [
                             {
@@ -93,7 +123,7 @@
                                 'icon': 'ri-folder-unknow-line'
                             }
                         ]
-                    },
+                    }
                 },
                 'searchScopes': searchScopes|default([]),
                 'searchScopeHint': searchScopeHint|default(''),
@@ -291,23 +321,7 @@
     {% if searchValue is not empty %}
         {{- include('@MauticCore/Helper/noresults.html.twig', {'tip' : 'mautic.asset.noresults.tip'}) -}}
     {% else %}
-        <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
-            {% set childContainer %}
-                <div class="mb-16">
-                    {% include '@MauticCore/Components/pictogram.html.twig' with {
-                        'pictogram': 'cloud--assets',
-                        'size': '80'
-                    } %}
-                </div>
-            {% endset %}
-    
-            {{ include('@MauticCore/Components/content-block.html.twig', {
-                heading: 'mautic.asset.onboarding.heading',
-                subheading: 'mautic.asset.onboarding.subheading',
-                copy: 'mautic.asset.onboarding.copy',
-                childContainer: childContainer,
-            }) }}
-        </div>
+        {{ include('@MauticAsset/Asset/List/introduction.html.twig') }}
     {% endif %}
 {% endif %}
 
