@@ -23,6 +23,7 @@ final class PackageBase
          */
         public ?string $type,
         public ?string $displayName = null,
+        public ?string $bannerUrl = null,
     ) {
     }
 
@@ -38,7 +39,8 @@ final class PackageBase
             (float) ($array['average_rating'] ?? 0),
             (int) ($array['total_review'] ?? $array['total_reviews'] ?? $array['reviewCount'] ?? 0),
             $array['type'] ?? null,
-            $array['display_name'] ?? null
+            $array['display_name'] ?? $array['displayname'] ?? null,
+            is_string($array['banner_url'] ?? null) ? $array['banner_url'] : null,
         );
     }
 

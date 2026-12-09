@@ -1,0 +1,77 @@
+{% if similarPackages is not empty %}
+<section class="mt-80 marketplace-package-related">
+    {% set similarTemplatesContent %}
+    {% set cards = [] %}
+    {% if similarPackages is not empty %}
+    {% for suggestion in similarPackages %}
+        {% set item = suggestion.package %}
+        {% set ratingSummary = item.averageRating is not null
+            ? item.averageRating|number_format(1)
+            : 'marketplace.package.rating.none'
+        %}
+        {% set downloadsTotal = item.downloads is not null ? item.downloads|number_format(0, '.', ',') : '0' %}
+
+        {% set customContent %}
+        <div class="d-flex flex-wrap mt-16 gap-16">
+            <div>
+                <i class="ri-star-line" aria-hidden="true"></i>
+                {{ ratingSummary }}
+            </div>
+            <div>
+                <i class="ri-download-line" aria-hidden="true"></i>
+                {{ downloadsTotal }}
+            </div>
+        </div>
+        {% endset %}
+        {% set card = {
+            href: path('mautic_marketplace_detail', {vendor: item.vendorName, package: item.packageName}),
+            heading: item.displayName ?: item.name,
+            copy: (
+            (item.headline is defined and item.headline is not empty
+                ? item.headline
+                : (item.description is defined and item.description is not empty
+                    ? item.description
+                    : null
+                )
+            ) is not null
+                ? (
+                    (item.headline is defined and item.headline is not empty
+                        ? item.headline
+                        : item.description
+                    )
+                    |striptags
+                    |replace({
+                        '# ': '', '## ': '', '### ': '', '#### ': '', '##### ': '', '###### ': '',
+                        '*': '', '**': '', '_': '', '__': '', '`': '', '~~': '',
+                        '[': '', ']': '', '(': '', ')': '', '> ': '', '- ': '', '+ ': '', '!': '', '|': '', '>': ''
+                    })
+                    |slice(0, 100)
+                )
+                : 'marketplace.package.description.none'
+            ),
+            image: { src: suggestion.image ?? (marketplaceWebsiteUrl|trim('/', 'right') ~ '/assets/images/package_placeholder.jpg') },
+            customContent: customContent,
+            tags: [
+                {
+                    label: item.type == 'mautic-plugin' ? 'marketplace.package.type.plugin' : item.type == 'mautic-theme' ? 'marketplace.package.type.theme' : 'marketplace.package.type.resource',
+                    color: item.type == 'mautic-plugin' ? 'primary' : item.type == 'mautic-theme' ? 'secondary' : 'tertiary' }
+            ]
+        } %}
+        {% set cards = cards|merge([card]) %}
+    {% endfor %}
+    {% endif %}
+
+    {% include '@MauticCore/Components/card-group.html.twig' with {
+        cards: cards,
+        type: 'default',
+        cardsPerRow: 3,
+        gridMode: 'condensed'
+    } only %}
+    {% endset %}
+
+    {% include '@MauticCore/Components/content-block.html.twig' with {
+        heading: packageDetail.packageBase.type == 'mautic-plugin' ? 'marketplace.package.similar_templates.heading.plugin' : packageDetail.packageBase.type == 'mautic-theme' ? 'marketplace.package.similar_templates.heading.theme' : 'marketplace.package.similar_templates.heading.resource',
+        childContainer: similarTemplatesContent
+    } %}
+</section>
+{% endif %}

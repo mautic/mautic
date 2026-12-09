@@ -60,6 +60,29 @@ class Config
         return rtrim((string) $this->coreParametersHelper->get(self::MARKETPLACE_MEDIA_URL), '/').'/'.$banner;
     }
 
+    /**
+     * @param list<mixed> $gallery
+     *
+     * @return list<array{src: string, alt: string}>
+     */
+    public function getGalleryImages(array $gallery): array
+    {
+        $images = [];
+        foreach ($gallery as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            $url = $item['url'] ?? $item['src'] ?? null;
+            $src = is_string($url) ? $this->getBannerUrl($url) : null;
+            if (null !== $src) {
+                $images[] = ['src' => $src, 'alt' => is_string($item['alt'] ?? null) ? $item['alt'] : ''];
+            }
+        }
+
+        return $images;
+    }
+
     public function isComposerEnabled(): bool
     {
         return $this->coreParametersHelper->get('composer_updates', false);

@@ -1,0 +1,46 @@
+<section class="section mt-12 marketplace-package-versions">
+    {% set versionKeys = packageDetail.versions|map(version => version.version)|sort|reverse %}
+    {% set versionTags = versionKeys|map(version => ({ label: version, color: 'gray' })) %}
+
+    {% if versionKeys is empty %}
+        {% include '@MauticCore/Components/tile.html.twig' with {
+            type: 'base',
+            content: '<p class="text-muted mb-0">' ~ ('marketplace.package.versions.empty'|trans|e) ~ '</p>',
+        } %}
+    {% elseif versionKeys|length <= 5 %}
+        {% set versionsContent %}
+            <div class="type-heading-01 mb-16">{{ 'marketplace.package.versions.heading'|trans }} ({{ versionKeys|length }})</div>
+            <div class="d-flex flex-wrap gap-4">
+            {% include '@MauticCore/Helper/_tag.html.twig' with { tags: versionTags } %}
+            </div>
+        {% endset %}
+
+        {% include '@MauticCore/Components/tile.html.twig' with {
+            type: 'base',
+            content: versionsContent,
+        } %}
+    {% else %}
+        {% set aboveFoldTags = versionTags|slice(0, 5) %}
+        {% set belowFoldTags = versionTags|slice(5) %}
+
+        {% set aboveFoldContent %}
+            <div class="type-heading-01 mb-16">{{ 'marketplace.package.versions.heading'|trans }} ({{ versionKeys|length }})</div>
+            <div class="d-flex flex-wrap gap-4">
+                {% include '@MauticCore/Helper/_tag.html.twig' with { tags: aboveFoldTags } %}
+            </div>
+        {% endset %}
+
+        {% set belowFoldContent %}
+            <div class="d-flex flex-wrap gap-4 mt-4">
+                {% include '@MauticCore/Helper/_tag.html.twig' with { tags: belowFoldTags } %}
+            </div>
+        {% endset %}
+
+        {% include '@MauticCore/Components/tile.html.twig' with {
+            type: 'expandable-interactive',
+            className: 'mb-0',
+            aboveFoldContent: aboveFoldContent,
+            belowFoldContent: belowFoldContent,
+        } %}
+    {% endif %}
+</section>
