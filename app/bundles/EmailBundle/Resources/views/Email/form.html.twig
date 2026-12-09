@@ -19,7 +19,7 @@
     'stages'    : 'stage-template',
     'locales'   : 'locale-template',
 } %}
-{% set isCodeMode = (email.getTemplate() is same as 'mautic_code_mode') %}
+{% set isCodeMode = (form.template.vars.value is same as 'mautic_code_mode') %}
 {% set previewUrl = previewUrl|default('') %}
 {% set draftPreviewUrl = draftPreviewUrl|default('') %}
 {% set advancedTabHasErrors =
