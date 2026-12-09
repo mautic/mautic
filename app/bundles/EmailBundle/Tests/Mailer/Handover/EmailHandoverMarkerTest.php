@@ -230,6 +230,31 @@ final class EmailHandoverMarkerTest extends TestCase
         $this->assertNotInstanceOf(\DateTimeInterface::class, $consumed->getDateHandover());
     }
 
+    public function testResetForgetsHashesThatWereNotWrittenYet(): void
+    {
+        $when       = new \DateTime('2026-12-08 10:15:00');
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
+
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($this->messageWith([
+            'a@example.com' => ['hashId' => 'hash-a'],
+            'b@example.com' => ['hashId' => 'hash-b'],
+        ], null), $when);
+
+        $beforeReset = new Stat();
+        $beforeReset->setTrackingHash('hash-a');
+        $marker->applyToStat($beforeReset);
+        $this->assertSame($when, $beforeReset->getDateHandover());
+
+        $marker->reset();
+
+        $afterReset = new Stat();
+        $afterReset->setTrackingHash('hash-b');
+        $marker->applyToStat($afterReset);
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $afterReset->getDateHandover());
+    }
+
     /**
      * @param array<string, array<string, mixed>> $metadata
      */

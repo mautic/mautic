@@ -10,8 +10,9 @@ use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Symfony\Component\Mime\Header\UnstructuredHeader;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\RawMessage;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class EmailHandoverMarker
+final class EmailHandoverMarker implements ResetInterface
 {
     public const HASH_HEADER = 'X-Mautic-Handover-Hash';
 
@@ -56,6 +57,11 @@ final class EmailHandoverMarker
         foreach ($hashes as $hash) {
             $this->pending[$hash] ??= $when;
         }
+    }
+
+    public function reset(): void
+    {
+        $this->pending = [];
     }
 
     public function applyToStat(Stat $stat): void
