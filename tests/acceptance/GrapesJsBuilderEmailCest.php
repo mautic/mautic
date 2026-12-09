@@ -91,17 +91,8 @@ JS
         $I->fillField(EmailsPage::SUBJECT_FIELD, $emailName);
         $I->fillField('emailform[name]', $emailName);
 
-        $I->executeJS(
-            <<<'JS'
-const theme = document.querySelector('.theme-list [data-theme="brienz"]');
-if (!theme) {
-    return false;
-}
-
-theme.click();
-return true;
-JS
-        );
+        $I->waitForElementClickable('.theme-list [data-theme="brienz"]', AcceptanceTester::TIMEOUT);
+        $I->click('.theme-list [data-theme="brienz"]');
         $I->waitForJS(
             "return document.querySelector('#emailform_template').value === 'brienz';",
             AcceptanceTester::TIMEOUT
@@ -142,7 +133,15 @@ JS,
             ]
         );
         $I->assertTrue((bool) $pasteDispatched);
-        $I->wait(1);
+        $I->waitForJS(
+            <<<'JS'
+const families = Array.from(document.querySelectorAll('[contenteditable="true"] > p'))
+    .map((paragraph) => paragraph.style.fontFamily);
+
+return families.length === 3 && families.every((family) => family === 'Arial');
+JS,
+            AcceptanceTester::TIMEOUT
+        );
         $families = $I->executeJS(
             "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > p')).map((paragraph) => paragraph.style.fontFamily);"
         );

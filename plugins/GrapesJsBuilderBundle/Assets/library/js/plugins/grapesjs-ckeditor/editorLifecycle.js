@@ -399,58 +399,29 @@ export const editorLifecycleMixin = {
    */
   bindPasteFontFamilyNormalization(ckeditor) {
     if (
-      !ckeditor?.model?.document?.on ||
-      !ckeditor?.data?.get ||
-      !ckeditor?.data?.set ||
+      !ckeditor?.editing?.view?.document?.on ||
       this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo
     ) {
       return;
     }
 
-    const editable = ckeditor.ui?.getEditableElement?.();
     const editingDocument = ckeditor.editing?.view?.document;
-    if (!editable && !editingDocument?.on) {
-      return;
-    }
-
-    const state = {
-      pastePending: false,
-      applying: false,
-    };
-    const markPaste = () => {
-      state.pastePending = true;
-    };
-    const normalizePastedContent = () => {
-      if (state.applying || !state.pastePending) {
+    const normalizeClipboardInput = (event, data) => {
+      if (data?.method !== 'paste' || typeof data?.content !== 'string') {
         return;
       }
 
-      state.pastePending = false;
-      const current = ckeditor.data.get();
-      const normalized = this.normalizeHomogeneousBlockFontFamilies(current);
-      if (normalized === current) {
-        return;
-      }
-
-      state.applying = true;
-      try {
-        ckeditor.data.set(normalized);
-      } finally {
-        state.applying = false;
-      }
+      data.content = this.normalizeHomogeneousBlockFontFamilies(data.content);
     };
 
-    const pasteEventHandler = () => markPaste();
-    editable?.addEventListener('paste', pasteEventHandler, true);
-    editingDocument?.on('clipboardInput', markPaste, { priority: 'low' });
-    ckeditor.model.document.on('change:data', normalizePastedContent, { priority: 'low' });
+    // Change the clipboard payload before CKEditor converts and inserts it. This
+    // keeps the correction in the paste batch, so CKEditor preserves the native
+    // caret position and undo history and no document-wide replacement is needed.
+    editingDocument.on('clipboardInput', normalizeClipboardInput, { priority: 'high' });
     this._Ck5ForGrapesJsData.fontFamilyNormalizationInfo = {
       ckeditor,
-      editable,
       editingDocument,
-      pasteEventHandler,
-      markPaste,
-      normalizePastedContent,
+      normalizeClipboardInput,
     };
   },
 
@@ -461,9 +432,7 @@ export const editorLifecycleMixin = {
     }
 
     try {
-      info.editable?.removeEventListener('paste', info.pasteEventHandler, true);
-      info.editingDocument?.off('clipboardInput', info.markPaste);
-      info.ckeditor.model.document.off('change:data', info.normalizePastedContent);
+      info.editingDocument?.off('clipboardInput', info.normalizeClipboardInput);
     } catch (error) {
       // The editor may already have been destroyed during builder shutdown.
     }
