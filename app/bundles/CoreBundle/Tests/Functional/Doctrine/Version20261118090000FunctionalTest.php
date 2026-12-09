@@ -41,6 +41,7 @@ final class Version20261118090000FunctionalTest extends MauticMysqlTestCase
         $savedPreferences = serialize(['theme' => 'dark']);
         $this->connection->insert($this->tableName, ['id' => 1, 'preferences' => null]);
         $this->connection->insert($this->tableName, ['id' => 2, 'preferences' => $savedPreferences]);
+        $this->connection->insert($this->tableName, ['id' => 3, 'preferences' => 'N;']);
 
         $beforeSchema = $this->createUserSchema();
         $schema       = $this->createUserSchema();
@@ -60,9 +61,11 @@ final class Version20261118090000FunctionalTest extends MauticMysqlTestCase
 
         $nullPreferences  = $this->connection->fetchOne("SELECT preferences FROM {$this->tableName} WHERE id = 1");
         $savedPreferences = $this->connection->fetchOne("SELECT preferences FROM {$this->tableName} WHERE id = 2");
+        $serializedNull   = $this->connection->fetchOne("SELECT preferences FROM {$this->tableName} WHERE id = 3");
 
         $this->assertSame([], Serializer::decode((string) $nullPreferences));
         $this->assertSame(['theme' => 'dark'], Serializer::decode((string) $savedPreferences));
+        $this->assertSame([], Serializer::decode((string) $serializedNull));
         $actualTable = $this->connection->createSchemaManager()->introspectTable($this->tableName);
         $this->assertTrue($actualTable->getColumn('preferences')->getNotnull());
 

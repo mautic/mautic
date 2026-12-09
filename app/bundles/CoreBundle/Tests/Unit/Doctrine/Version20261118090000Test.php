@@ -31,7 +31,7 @@ final class Version20261118090000Test extends TestCase
         $migration->up($schema);
 
         $this->assertSame(
-            "UPDATE users SET preferences = 'a:0:{}' WHERE id BETWEEN 1 AND 2 AND preferences IS NULL",
+            "UPDATE users SET preferences = 'a:0:{}' WHERE id BETWEEN 1 AND 2 AND (preferences IS NULL OR preferences = 'N;')",
             $migration->getSql()[0]->getStatement()
         );
         $this->assertTrue($table->getColumn('preferences')->getNotnull());

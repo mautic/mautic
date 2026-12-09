@@ -36,7 +36,7 @@ final class Version20261118090000 extends PreUpAssertionMigration
         do {
             $ids = $this->connection->fetchFirstColumn(
                 sprintf(
-                    'SELECT id FROM %s WHERE preferences IS NULL AND id > :lastId ORDER BY id ASC LIMIT %d',
+                    "SELECT id FROM %s WHERE (preferences IS NULL OR preferences = 'N;') AND id > :lastId ORDER BY id ASC LIMIT %d",
                     $table->getName(),
                     self::BACKFILL_BATCH_SIZE
                 ),
@@ -51,7 +51,7 @@ final class Version20261118090000 extends PreUpAssertionMigration
             $firstId = (int) $ids[0];
             $lastId  = (int) $ids[array_key_last($ids)];
             $this->addSql(sprintf(
-                "UPDATE %s SET preferences = 'a:0:{}' WHERE id BETWEEN %d AND %d AND preferences IS NULL",
+                "UPDATE %s SET preferences = 'a:0:{}' WHERE id BETWEEN %d AND %d AND (preferences IS NULL OR preferences = 'N;')",
                 $table->getName(),
                 $firstId,
                 $lastId
