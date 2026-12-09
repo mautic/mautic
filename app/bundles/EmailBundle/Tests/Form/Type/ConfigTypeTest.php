@@ -232,4 +232,30 @@ final class ConfigTypeTest extends TypeTestCase
 
         $this->assertArrayHasKey('Archive', $form->get('folder')->getConfig()->getOption('choices'));
     }
+
+    public function testFolderNamedZeroIsAvailableWithoutConnectingToImap(): void
+    {
+        $savedFolderForm = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            ['folder' => '0'],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $defaultFolderForm = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => '0',
+                'general_settings' => [],
+            ]
+        );
+
+        $this->assertArrayHasKey('0', $savedFolderForm->get('folder')->getConfig()->getOption('choices'));
+        $this->assertArrayHasKey('0', $defaultFolderForm->get('folder')->getConfig()->getOption('choices'));
+    }
 }

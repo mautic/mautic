@@ -175,10 +175,10 @@ final class ConfigMonitoredMailboxesType extends AbstractType
             ];
 
             // Preserve a previously selected custom folder until the connection is tested again.
-            if (!empty($options['data']['folder'])) {
+            if (isset($options['data']['folder']) && is_string($options['data']['folder']) && '' !== $options['data']['folder']) {
                 $choices[$options['data']['folder']] = $options['data']['folder'];
             }
-            if (!empty($options['default_folder'])) {
+            if (is_string($options['default_folder']) && '' !== $options['default_folder']) {
                 $choices[$options['default_folder']] = $options['default_folder'];
             }
 
