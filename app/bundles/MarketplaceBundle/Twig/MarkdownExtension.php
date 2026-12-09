@@ -24,4 +24,12 @@ final class MarkdownExtension
 
         return (string) $converter->convert($markdown);
     }
+
+    #[AsTwigFilter(name: 'marketplace_plain_text')]
+    public function plainText(mixed $markdown): string
+    {
+        $text = strip_tags($this->render($markdown));
+
+        return trim((string) preg_replace('/\s+/u', ' ', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    }
 }
