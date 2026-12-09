@@ -22,7 +22,7 @@
     {% if image.src is defined and image.src is not empty %}
         {% set containImage = image.fit|default('cover') == 'contain' %}
         <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% elseif type == 'logo' and containImage %} px-16 pt-16{% endif %}">
-            <img class="image__img{% if containImage %} object-fit-contain{% if type != 'logo' %} p-32{% endif %}{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
+            <img class="image__img{% if containImage %} object-fit-contain{% if type != 'logo' %} p-32{% endif %}{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}"{% if image.loading is defined %} loading="{{ image.loading|e('html_attr') }}"{% endif %}{% if image.referrerPolicy is defined %} referrerpolicy="{{ image.referrerPolicy|e('html_attr') }}"{% endif %}>
         </div>
     {% endif %}
 {% endset %}
@@ -44,6 +44,12 @@
 {% set common_copy_content %}
     {% if copy|default('') is not empty %}
         <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
+    {% endif %}
+{% endset %}
+
+{% set common_custom_content %}
+    {% if customContent is defined and customContent is not empty %}
+        <div class="card__metadata">{{ customContent }}</div>
     {% endif %}
 {% endset %}
 
@@ -159,9 +165,7 @@
                     {{ common_eyebrow_content }}
                     {{ common_heading_content }}
                     {{ common_copy_content }}
-                    {% if customContent|default('') is not empty %}
-                        <div class="card__metadata">{{ customContent }}</div>
-                    {% endif %}
+                    {{ common_custom_content }}
                     {% if tags|default([]) is not empty or hasFooter %}
                         <div class="card__bottom d-flex flex-wrap align-items-center gap-8 mt-auto pt-12">
                             {{ common_tags_content }}
@@ -180,6 +184,7 @@
                             {% endif %}
                         </div>
                     {% endif %}
+
                 </div>
             </div>
         {% endset %}
