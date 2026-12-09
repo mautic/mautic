@@ -1539,9 +1539,11 @@ final class LeadController extends FormController
                         $mailer->setEmail($emailEntity);
                     }
 
-                    // Persist the stat before send so the handover update can find the row.
+                    // Tokens first, then the stat, so the stored copy matches this send.
+                    // The stat is persisted before transport acceptance so handover can find the row.
+                    $mailer->dispatchSendEvent();
                     $stat = $mailer->createEmailStat();
-                    if ($mailer->send(true, false)) {
+                    if ($mailer->send(false, false)) {
                         $this->addFlashMessage(
                             'mautic.lead.email.notice.sent',
                             [

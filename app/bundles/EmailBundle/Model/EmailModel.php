@@ -1658,11 +1658,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
+            // Tokens first, then the stat, so the stored copy matches this recipient.
+            $mailer->dispatchSendEvent();
+
             if ($saveStat) {
                 $mailer->createEmailStat(true, $toAddress);
             }
 
-            if (!$mailer->queue(true)) {
+            if (!$mailer->queue(false)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$toAddress}: ".implode('; ', $errorArray);
@@ -1707,11 +1710,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
+            // Tokens first, then the stat, so the stored copy matches this recipient.
+            $mailer->dispatchSendEvent();
+
             if ($saveStat) {
                 $mailer->createEmailStat(true, $user['email']);
             }
 
-            if (!$mailer->queue(true)) {
+            if (!$mailer->queue(false)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$user['email']}: ".implode('; ', $errorArray);
@@ -2302,11 +2308,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             if (!$mailer->setTo($user['email'], $user['firstname'].' '.$user['lastname'])) {
                 $errors[] = "{$user['email']}: ".$this->translator->trans('mautic.email.bounce.reason.bad_email');
             } else {
+                // Tokens first, then the stat, so the stored copy matches this recipient.
+                $mailer->dispatchSendEvent();
+
                 if ($saveStat) {
                     $mailer->createEmailStat(true, $user['email']);
                 }
 
-                if (!$mailer->queue(true)) {
+                if (!$mailer->queue(false)) {
                     $errorArray = $mailer->getErrors();
                     unset($errorArray['failures']);
                     $errors[] = "{$user['email']}: ".implode('; ', $errorArray);
