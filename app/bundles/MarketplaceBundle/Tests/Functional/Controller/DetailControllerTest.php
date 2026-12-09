@@ -8,6 +8,7 @@ use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class DetailControllerTest extends MauticMysqlTestCase
@@ -27,6 +28,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $page = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         $this->assertResponseIsSuccessful();
         $this->assertCount(2, $page->filter('.marketplace-package-related .card-group__item'));
+        $this->assertSelectorExists('.marketplace-package-related[data-section-pill-title="Similar campaigns"]');
         $this->assertSelectorTextContains('.marketplace-package-related', 'Similar campaigns');
         $this->assertCount(0, $page->filter('.marketplace-package-detail__sidebar a[href$="/download"]'));
     }
@@ -151,6 +153,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Campaign example', $crawler->filter('.leadspace h1')->text());
         $this->assertSelectorTextContains('.detail-header section h3', 'Expected outcomes');
         $this->assertSelectorTextContains('.detail-header section', 'conversions');
+        $pill = $crawler->filter('mautic-section-pill');
+        $this->assertSame('Sections', $pill->filter('[role="menu"]')->attr('aria-label'));
+        $titles = $crawler->filter($pill->attr('data-sections') ?? '')->each(static fn (Crawler $node): string => $node->attr('data-section-pill-title') ?? $node->text());
+        $this->assertSame(['Description', 'Included features', 'Expected outcomes', 'Reviews', 'Install instructions'], $titles);
     }
 
     #[DataProvider('bannerProvider')]

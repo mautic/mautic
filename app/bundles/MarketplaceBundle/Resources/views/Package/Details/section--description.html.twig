@@ -1,12 +1,12 @@
-<section class="detail-header mt-80">
+<section class="detail-header mt-80" data-package-section data-section-pill-title="{{ 'marketplace.package.description'|trans }}">
     {% set detailed_description = latestVersion.extra.detailed_description|default('') %}
     {% set expected_outcomes = latestVersion.extra.expected_outcomes|default('') %}
     {% set description = detailed_description|marketplace_markdown %}
     {% set outcomes = expected_outcomes|marketplace_markdown %}
     {% set contentBlockChild %}
-        <div class="marketplace-detail__description type-body-02">{{ (description ?: packageDetail.packageBase.description|marketplace_markdown)|purify }}</div>
+        <div class="marketplace-detail__description type-body-02" data-package-description>{{ (description ?: packageDetail.packageBase.description|marketplace_markdown)|purify }}</div>
         {% if outcomes %}
-            <section class="marketplace-detail__description type-body-02 mt-32">
+            <section class="marketplace-detail__description type-body-02 mt-32" data-package-description>
                 <h3>{{ 'marketplace.package.outcomes'|trans }}</h3>
                 {{ outcomes|purify }}
             </section>

@@ -128,6 +128,12 @@
     {% include '@Marketplace/Package/Details/section--reviews.html.twig' with {reviewsModalId: 'marketplace-reviews-modal'} %}
     {% include '@Marketplace/Package/Details/section--install-instructions.html.twig' %}
     {% include '@Marketplace/Package/Details/section--similar-templates.html.twig' %}
+
+    {% include '@MauticCore/Components/section-pill.html.twig' with {
+        id: 'marketplace-package-sections',
+        className: 'marketplace-package-sections',
+        sectionSelector: '[data-package-section], [data-package-description] :is(h1, h2, h3, h4, h5, h6)'
+    } only %}
 </div>
 
 {{- include('@MauticCore/Helper/modal.html.twig', {

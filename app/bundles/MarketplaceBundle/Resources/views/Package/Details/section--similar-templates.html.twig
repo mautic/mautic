@@ -1,5 +1,6 @@
 {% if similarPackages is not empty %}
-<section class="mt-80 marketplace-package-related">
+{% set sectionHeading = 'marketplace.package.similar_templates.heading.' ~ (packageDetail.packageBase.type == 'mautic-plugin' ? 'plugin' : packageDetail.packageBase.type == 'mautic-theme' ? 'theme' : 'resource') %}
+<section class="mt-80 marketplace-package-related" data-package-section data-section-pill-title="{{ sectionHeading|trans }}">
     {% set similarTemplatesContent %}
     {% set cards = [] %}
     {% if similarPackages is not empty %}
@@ -70,7 +71,7 @@
     {% endset %}
 
     {% include '@MauticCore/Components/content-block.html.twig' with {
-        heading: packageDetail.packageBase.type == 'mautic-plugin' ? 'marketplace.package.similar_templates.heading.plugin' : packageDetail.packageBase.type == 'mautic-theme' ? 'marketplace.package.similar_templates.heading.theme' : 'marketplace.package.similar_templates.heading.resource',
+        heading: sectionHeading,
         childContainer: similarTemplatesContent
     } %}
 </section>

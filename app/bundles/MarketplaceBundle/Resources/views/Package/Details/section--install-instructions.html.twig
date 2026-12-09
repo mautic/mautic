@@ -1,4 +1,4 @@
-<section id="marketplace-install-instructions" class="mt-80 mb-64 marketplace-package-install">
+<section id="marketplace-install-instructions" class="mt-80 mb-64 marketplace-package-install" data-package-section data-section-pill-title="{{ 'marketplace.package.install_instructions.heading'|trans }}">
     {% set packageName = packageDetail.packageBase.name matches '#^[a-z0-9]+(?:[_.-][a-z0-9]+)*/[a-z0-9]+(?:[_.-][a-z0-9]+)*$#D' ? packageDetail.packageBase.name : 'author/plugin-name-bundle' %}
 
     {% set contentBlockChild -%}
