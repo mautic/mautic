@@ -253,6 +253,12 @@ final readonly class AssetGenerationHelper
                 $filesystem->mkdir(dirname($link));
                 $filesystem->symlink($fullPath, $link);
             } catch (IOExceptionInterface) {
+                clearstatcache(true, $link);
+
+                if (is_link($link) && readlink($link) === $fullPath) {
+                    return $url;
+                }
+
                 return $relPath;
             }
         }
