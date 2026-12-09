@@ -23,7 +23,7 @@ Mautic.dwcGenerator = (function() {
 
     // Determine the active tab (plugin or HTML)
     const getActiveTabType = () => {
-        const activePane = document.querySelector('.tab-pane.active.in') || document.querySelector('.tab-pane.active');
+        const activePane = document.querySelector('.tab-pane.active.show') || document.querySelector('.tab-pane.active');
         if (!activePane) return 'plugin'; // Default to 'plugin' if none found
         return activePane.id === 'dwc--generator-plugins' ? 'plugin' : 'html';
     };
@@ -169,18 +169,6 @@ Mautic.dynamicContentOnLoad = function (container, response) {
 
 Mautic.dynamicFiltersOnLoad = function(container, response) {
 
-    mQuery('#campaign-share-tab').hover(function () {
-        if (Mautic.shareTableLoaded != true) {
-            Mautic.loadAjaxColumn('campaign-share-stat', 'lead:getCampaignShareStats', 'afterStatsLoad');
-            Mautic.shareTableLoaded = true;
-        }
-    })
-
-    Mautic.afterStatsLoad = function () {
-        Mautic.sortTableByColumn('#campaign-share-table', '.campaign-share-stat', true)
-    }
-
-
     if (mQuery(container + ' #list-search').length) {
         Mautic.activateSearchAutocomplete('list-search', 'lead.list');
     }
@@ -252,20 +240,6 @@ Mautic.dynamicFiltersOnLoad = function(container, response) {
             }
         });
 
-    }
-
-    // segment contact filters
-    var segmentContactForm = mQuery('#segment-contact-filters');
-
-    if (segmentContactForm.length) {
-        segmentContactForm.on('change', function() {
-            segmentContactForm.submit();
-        }).on('keyup', function() {
-            segmentContactForm.delay(200).submit();
-        }).on('submit', function(e) {
-            e.preventDefault();
-            Mautic.refreshSegmentContacts(segmentContactForm);
-        });
     }
 };
 
@@ -457,7 +431,7 @@ Mautic.convertDwcFilterInput = function(el) {
 
     // Reset has-error
     if (mQuery(filterId).parent().hasClass('has-error')) {
-        mQuery(filterId).parent().find('div.help-block').hide();
+        mQuery(filterId).parent().find('div.form-text').hide();
         mQuery(filterId).parent().removeClass('has-error');
     }
 
