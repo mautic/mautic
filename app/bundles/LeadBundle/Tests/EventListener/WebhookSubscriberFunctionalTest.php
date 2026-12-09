@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
+use GuzzleHttp\Psr7\Response;
+use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\WebhookBundle\Entity\Event;
+use Mautic\WebhookBundle\Entity\Log;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
 use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 use Mautic\WebhookBundle\Model\WebhookModel;
+use Psr\Http\Message\RequestInterface;
 
 final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
 {
+    use ClientMockTrait;
+
     protected $useCleanupRollback = false;
 
     protected function setUp(): void
@@ -62,6 +68,143 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $queueWebhook   = $webhookQueueRepository->getEntity(1);
         $decodedPayload = json_decode($queueWebhook->getPayload(), true);
         $this->assertEquals('added', $decodedPayload['action']);
+    }
+
+    /**
+     * A segment rebuild that runs in several batches queues one webhook for every contact it adds and for every contact it removes.
+     */
+    public function testSegmentRebuildQueuesAWebhookForEveryContactOfEveryBatch(): void
+    {
+        /** @var ListModel $segmentModel */
+        $segmentModel = self::getContainer()->get(ListModel::class);
+
+        $this->createWebhook();
+
+        $contactIds = $this->createContactIds(['one@rebuild.example', 'two@rebuild.example', 'three@rebuild.example', 'four@rebuild.example', 'five@rebuild.example']);
+        $segment    = $this->createSegmentFilteredByEmail('rebuild.example');
+
+        $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
+        $this->assertSame(['added' => $contactIds], $this->findQueuedContactIdsByAction());
+
+        $this->connection->executeStatement(
+            sprintf('UPDATE %s SET email = REPLACE(email, ?, ?)', $this->em->getClassMetadata(Lead::class)->getTableName()),
+            ['rebuild.example', 'left.example']
+        );
+
+        $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
+        $this->assertSame(['added' => $contactIds, 'removed' => $contactIds], $this->findQueuedContactIdsByAction());
+    }
+
+    /**
+     * A webhook whose endpoint answers 410 Gone during a segment rebuild is stopped and not called again for the rest of the batch, while the other webhook is called for every contact.
+     */
+    public function testSegmentRebuildStopsCallingAWebhookWhoseEndpointIsGone(): void
+    {
+        $this->setUpSymfony($this->configParams + ['queue_mode' => WebhookModel::IMMEDIATE_PROCESS]);
+
+        /** @var ListModel $segmentModel */
+        $segmentModel = self::getContainer()->get(ListModel::class);
+
+        $goneWebhook = $this->createWebhook();
+        $goneWebhook->setWebhookUrl('https://httpbin.org/status/410');
+        $goneWebhook->setUnHealthySince(new \DateTimeImmutable('-1 hour'));
+        $liveWebhook = $this->createWebhook();
+        $liveWebhook->setWebhookUrl('https://httpbin.org/post');
+        $this->em->flush();
+
+        $contactIds = $this->createContactIds(['one@gone.example', 'two@gone.example', 'three@gone.example']);
+        $segment    = $this->createSegmentFilteredByEmail('gone.example');
+
+        $responseForRequest = static fn (RequestInterface $request): Response => new Response('/status/410' === $request->getUri()->getPath() ? 410 : 200);
+        $this->getClientMockHandler()->append(...array_fill(0, 2 * count($contactIds), $responseForRequest));
+
+        $this->assertSame(3, $segmentModel->rebuildListLeads($segment));
+
+        $this->em->refresh($goneWebhook);
+
+        $this->assertFalse($goneWebhook->getIsPublished());
+        $this->assertSame([410], $this->findLoggedStatusCodes($goneWebhook));
+        $this->assertSame([200, 200, 200], $this->findLoggedStatusCodes($liveWebhook));
+    }
+
+    /**
+     * Returns the IDs of new contacts, one for each email address.
+     *
+     * @param string[] $emails
+     *
+     * @return int[]
+     */
+    private function createContactIds(array $emails): array
+    {
+        $contactIds = [];
+        foreach ($emails as $email) {
+            $contact = new Lead();
+            $contact->setEmail($email);
+            $this->em->persist($contact);
+            $this->em->flush();
+            $contactIds[] = $contact->getId();
+        }
+
+        return $contactIds;
+    }
+
+    /**
+     * Returns a new segment of the contacts whose email address contains the given text.
+     */
+    private function createSegmentFilteredByEmail(string $emailText): LeadList
+    {
+        $segment = new LeadList();
+        $segment->setName('Rebuilt segment');
+        $segment->setPublicName('Rebuilt segment');
+        $segment->setAlias('rebuilt-segment');
+        $segment->setFilters([
+            [
+                'glue'     => 'and',
+                'field'    => 'email',
+                'object'   => 'lead',
+                'type'     => 'email',
+                'filter'   => $emailText,
+                'display'  => null,
+                'operator' => 'like',
+            ],
+        ]);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        return $segment;
+    }
+
+    /**
+     * Returns the status codes logged for the webhook, oldest first.
+     *
+     * @return int[]
+     */
+    private function findLoggedStatusCodes(Webhook $webhook): array
+    {
+        return array_map(
+            static fn (Log $log): int => (int) $log->getStatusCode(),
+            $this->em->getRepository(Log::class)->findBy(['webhook' => $webhook], ['id' => 'ASC'])
+        );
+    }
+
+    /**
+     * Returns the contact IDs of the queued webhooks, sorted, grouped by the segment action of their payload.
+     *
+     * @return array<string, int[]>
+     */
+    private function findQueuedContactIdsByAction(): array
+    {
+        $contactIdsByAction = [];
+        foreach ($this->em->getRepository(WebhookQueue::class)->findAll() as $queuedWebhook) {
+            $payload                                  = json_decode((string) $queuedWebhook->getPayload(), true);
+            $contactIdsByAction[$payload['action']][] = (int) $payload['contact']['id'];
+        }
+
+        foreach (array_keys($contactIdsByAction) as $action) {
+            sort($contactIdsByAction[$action]);
+        }
+
+        return $contactIdsByAction;
     }
 
     private function createWebhook(): Webhook
