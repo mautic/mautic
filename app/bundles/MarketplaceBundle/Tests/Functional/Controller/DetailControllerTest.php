@@ -52,7 +52,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         $this->assertResponseIsSuccessful();
-        $this->assertSame($payload['package']['description'], trim($crawler->filter('.marketplace-description')->text()));
+        $this->assertSame($payload['package']['description'], trim($crawler->filter('.marketplace-detail__description')->text()));
         $this->assertStringNotContainsString('Invalid outcomes', $crawler->text());
         $this->assertStringNotContainsString('<script>alert(1)</script>', (string) $this->client->getResponse()->getContent());
     }
@@ -89,14 +89,32 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('blockquote'));
-        $this->assertSame('Included features', $crawler->filter('.marketplace-description h2')->text());
-        $this->assertSame('Recovery emails', $crawler->filter('.marketplace-description li strong')->text());
-        $this->assertCount(0, $crawler->filter('.marketplace-description script'));
-        $this->assertCount(0, $crawler->filter('.marketplace-description a[href^="javascript:"]'));
+        $this->assertSame('Included features', $crawler->filter('.marketplace-detail__description h2')->text());
+        $this->assertSame('Recovery emails', $crawler->filter('.marketplace-detail__description li strong')->text());
+        $this->assertCount(0, $crawler->filter('.marketplace-detail__description script'));
+        $this->assertCount(0, $crawler->filter('.marketplace-detail__description a[href^="javascript:"]'));
         $this->assertStringContainsString('Campaign example', $crawler->filter('.leadspace h1')->text());
         $this->assertStringContainsString('Retail', $crawler->text());
         $this->assertStringContainsString('^7.0', $crawler->text());
-        $this->assertStringContainsString('conversions', $crawler->text());
+        $this->assertCount(1, $crawler->filter('.detail-header section h3'));
+        $this->assertSelectorTextContains('.detail-header section', 'conversions');
+    }
+
+    public function testResourcePackageSkipsOverviewTab(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json')),
+        );
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('#core-overview'));
+        $this->assertCount(1, $crawler->filter('#core-details'));
+        $this->assertSame('#core-details', $crawler->filter('.tabs-container .nav-link')->first()->attr('href'));
     }
 
     #[DataProvider('bannerProvider')]
