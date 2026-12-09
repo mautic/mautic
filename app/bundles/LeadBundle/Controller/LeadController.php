@@ -1631,9 +1631,11 @@ final class LeadController extends FormController
     private function copyTemplateForOneOffSend(Email $template): Email
     {
         $plainText = $template->getPlainText();
+        $emailType = $template->getEmailType();
         $id        = $template->getId();
         $copy      = clone $template;
         $copy->setPlainText($plainText);
+        $copy->setEmailType($emailType);
         (new \ReflectionProperty(Email::class, 'id'))->setValue($copy, $id);
 
         return $copy;

@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
@@ -35,8 +38,21 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $template = $this->persistTemplate();
         $this->persistDnc($lead);
 
-        $this->submitQuickEmail($lead, $template, 'admin@example.com');
+        $seenType   = null;
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $listener = static function (EmailSendEvent $event) use (&$seenType): void {
+            $seenType = $event->getEmail()?->getEmailType();
+        };
+        $dispatcher->addListener(EmailEvents::EMAIL_ON_SEND, $listener);
+
+        try {
+            $this->submitQuickEmail($lead, $template, 'admin@example.com');
+        } finally {
+            $dispatcher->removeListener(EmailEvents::EMAIL_ON_SEND, $listener);
+        }
         $this->assertResponseIsSuccessful();
+        $this->assertSame('template', $seenType);
 
         $stored = $this->reloadTemplate($template);
         $this->assertTemplateUnchanged($stored);
