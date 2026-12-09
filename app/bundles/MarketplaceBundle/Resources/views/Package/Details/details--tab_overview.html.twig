@@ -14,13 +14,7 @@
 </div>
 {% endif %}
 {% if packageDetail.packageBase.type != 'mautic-resource' %}
-<div class="panel panel-default mt-12">
-    <div class="panel-heading">
-        <div class="panel-title">{% trans %}marketplace.package.cli.install{% endtrans %}</div>
-    </div>
-    <div class="panel-body">{{ 'marketplace.package.cli.install.descr'|trans({
-        '%vendor%' : packageDetail.packageBase.getVendorName(),
-        '%package%' : packageDetail.packageBase.getPackageName(),
-    })|purify }}</div>
-</div>
+{% if showInstallationLink ?? true %}
+    <a href="#marketplace-install-instructions">{{ 'marketplace.package.install_instructions.heading'|trans }}</a>
+{% endif %}
 {% endif %}
