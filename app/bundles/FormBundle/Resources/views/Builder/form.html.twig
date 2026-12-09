@@ -92,7 +92,7 @@
                       {%- set template = params.template -%}
                   {%- else -%}
                       {% if
-                            not f.showWhenValueExists and
+                            false is same as f.showWhenValueExists and
                             f.mappedField is not empty and
                             'contact' is same as f.mappedObject and
                             isAutoFillFeatureEnabled and
