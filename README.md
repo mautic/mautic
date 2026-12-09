@@ -108,7 +108,7 @@ There are lots of good conversations and resources in our Forums. If you're stru
 
 - [GitHub Issues](https://github.com/mautic/mautic/issues)
 - [Forum](https://forum.mautic.org/)
-- [General troubleshooting][troubleshooting] page
+- [Troubleshooting failed updates][troubleshooting] page
 - [User documentation](https://docs.mautic.org), including how to use Mautic
 - [Developer documentation](https://devdocs.mautic.org), including API reference docs
 
@@ -396,6 +396,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://mahmoudalawad.netlify.app"><img src="https://avatars.githubusercontent.com/u/76591349?v=4&size=100" width="100px" height="100px" alt="Mahmoud Alawad"/><br /><sub><b>Mahmoud Alawad</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=mahmoud-alawad" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="http://victormoni.vercel.app"><img src="https://avatars.githubusercontent.com/u/123900844?v=4&size=100" width="100px" height="100px" alt="Victor Moni"/><br /><sub><b>Victor Moni</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=VictorMoni" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/farisbasha"><img src="https://avatars.githubusercontent.com/u/72191505?v=4&size=100" width="100px" height="100px" alt="Faris Basha TM"/><br /><sub><b>Faris Basha TM</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=farisbasha" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ghanishftw"><img src="https://avatars.githubusercontent.com/u/305554642?v=4&size=100" width="100px" height="100px" alt="ghanishftw"/><br /><sub><b>ghanishftw</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=ghanishftw" title="Code">💻</a></td>
     </tr>
   </tbody>
@@ -415,14 +416,14 @@ This project follows the [all-contributors][all-contributors] specification. Con
 [slack]: <https://www.mautic.org/community/get-involved/communication-channels>
 [contributing]: <https://contribute.mautic.org/contributing-to-mautic>
 [contributing-md]: <https://github.com/mautic/mautic/blob/6.x/.github/CONTRIBUTING.md>
-[contribute-developer]: <https://contribute.mautic.org/contributing-to-mautic/developer>
+[contribute-developer]: <https://contribute.mautic.org/en/latest/contributing/developer.html>
 [t1-issues]: <https://github.com/mautic/mautic/issues?q=is%3Aissue+is%3Aopen+label%3AT1>
 [download-mautic]: <https://www.mautic.org/download>
 [tagged-release]: <https://github.com/mautic/mautic/releases>
 [composer]: <http://getcomposer.org/>
 [download-zip]: <https://github.com/mautic/mautic/archive/refs/heads/5.2.zip>
 [ddev-mautic]: <https://kb.mautic.org/article/how-to-set-up-a-mautic-instance-for-testing-locally-with-ddev.html>
-[troubleshooting]: <https://docs.mautic.org/en/troubleshooting>
+[troubleshooting]: <https://docs.mautic.org/en/latest/troubleshooting/troubleshooting.html>
 [community]: <https://www.mautic.org/community>
 [mautic-docs]: <https://docs.mautic.org>
 [dev-docs]: <https://devdocs.mautic.org>
