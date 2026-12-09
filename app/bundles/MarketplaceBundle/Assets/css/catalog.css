@@ -1,0 +1,22 @@
+#marketplace-packages {
+    --label-background-primary: var(--primary-20, var(--label-background-blue));
+    --label-color-primary: var(--primary-60, var(--label-color-blue));
+    --label-background-secondary: color-mix(in srgb, var(--label-background-teal) 30%, var(--layer));
+    --label-color-secondary: var(--label-color-teal);
+    --label-background-tertiary: color-mix(in srgb, var(--support-warning) 18%, var(--layer));
+    --label-color-tertiary: var(--text-primary);
+}
+
+#marketplace-packages .card__image-wrapper {
+    background-color: var(--layer-accent);
+}
+
+#marketplace-packages .card-heading,
+#marketplace-packages .card__copy {
+    margin-block-end: var(--spacing-07) !important;
+}
+
+#marketplace-packages .card__copy {
+    font-size: var(--body-02-font-size);
+    line-height: var(--body-02-line-height);
+}
