@@ -89,7 +89,7 @@ mQuery.ajaxPrefilter(function (options) {
     };
 });
 JS);
-                $clearButton = "button[data-livesearch-parent='list-search']";
+                $clearButton = ContactPage::$clearSearch;
                 $I->waitForElementClickable($clearButton, AcceptanceTester::TIMEOUT);
                 $I->click($clearButton);
                 $I->waitForJS('return typeof window.releaseTableSearch === "function";', AcceptanceTester::TIMEOUT);
@@ -201,8 +201,8 @@ JS);
         // Scroll back to the top of the page
         $I->executeJS('window.scrollTo(0, 0);');
 
-        // Click the actual form save button to ensure submit persists.
-        $I->executeJS("document.querySelector('button[name=\"lead[buttons][save]\"]').click();");
+        $I->waitForElementClickable(ContactPage::$saveAndCloseButton, AcceptanceTester::TIMEOUT);
+        $I->click(ContactPage::$saveAndCloseButton);
 
         // Confirm the contact is created
         $I->waitForElementVisible('.page-header-title .span-block', AcceptanceTester::TIMEOUT);
@@ -409,8 +409,12 @@ JS);
         $I->amOnPage(ContactPage::$URL);
 
         // Capture the specific contacts to avoid row-order related flakiness.
-        $leadHref1    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[1]/td[2]/a", 'href');
-        $leadHref2    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[2]/td[2]/a", 'href');
+        $firstContactLink = "//*[@id='leadTable']/tbody/tr[1]/td[2]/a";
+        $secondContactLink = "//*[@id='leadTable']/tbody/tr[2]/td[2]/a";
+        $I->waitForElementVisible($firstContactLink, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible($secondContactLink, AcceptanceTester::TIMEOUT);
+        $leadHref1 = $I->grabAttributeFrom($firstContactLink, 'href');
+        $leadHref2 = $I->grabAttributeFrom($secondContactLink, 'href');
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref1, $leadIdMatch1);
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref2, $leadIdMatch2);
         $leadId1 = (int) ($leadIdMatch1[1] ?? 0);
@@ -532,6 +536,7 @@ JS);
         $I->fillField(ContactPage::$addToTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$addToTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -574,6 +579,7 @@ JS);
         $I->fillField(ContactPage::$removeFromTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$removeFromTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -641,7 +647,8 @@ JS);
 
         // Wait for the import page to load
         $I->waitForText('Import Contacts', AcceptanceTester::TIMEOUT, 'h1.page-header-title');
-        $I->seeElement(ContactPage::$importModal);
+        $I->waitForElementVisible(ContactPage::$importForm, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible(ContactPage::$uploadButton, AcceptanceTester::TIMEOUT);
 
         // Click 'Choose file' and select a file
         $I->attachFile(ContactPage::$chooseFileButton, '10contacts.csv');
