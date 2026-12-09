@@ -36,15 +36,15 @@ final class AssetGenerationHelperTest extends TestCase
     #[PreserveGlobalState(false)]
     public function testDevAssetsOutsideWebrootAreLinkedIntoMedia(): void
     {
-        $vendorFile = $this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $vendorFile = $this->projectDir.'/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js';
         $this->filesystem->dumpFile($vendorFile, '// bootstrap');
         $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
 
         $scripts = $this->createHelper()->getAssets()['js'];
 
-        $this->assertContains('media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', $scripts);
+        $this->assertContains('media/assets/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js', $scripts);
         $this->assertContains('media/assets/node_modules/jquery/dist/jquery.js', $scripts);
-        $this->assertSame('// bootstrap', file_get_contents($this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js'));
+        $this->assertSame('// bootstrap', file_get_contents($this->projectDir.'/public/media/assets/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js'));
         $this->assertContains('node_modules/mousetrap/mousetrap.js', $scripts);
     }
 
@@ -52,12 +52,12 @@ final class AssetGenerationHelperTest extends TestCase
     #[PreserveGlobalState(false)]
     public function testLinkToAnotherInstallationIsRepointedToCurrentLibrary(): void
     {
-        $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', '// bootstrap');
+        $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js', '// bootstrap');
         $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
 
-        $staleLibrary = $this->projectDir.'/old-installation/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $staleLibrary = $this->projectDir.'/old-installation/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js';
         $this->filesystem->dumpFile($staleLibrary, '// stale');
-        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js';
         $this->filesystem->symlink($staleLibrary, $mediaLink);
 
         $this->createHelper()->getAssets();
@@ -69,11 +69,11 @@ final class AssetGenerationHelperTest extends TestCase
     #[PreserveGlobalState(false)]
     public function testLinkAlreadyPointingToCurrentLibraryIsKept(): void
     {
-        $library = $this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $library = $this->projectDir.'/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js';
         $this->filesystem->dumpFile($library, '// bootstrap');
         $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
 
-        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js';
+        $mediaLink = $this->projectDir.'/public/media/assets/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js';
         $this->filesystem->symlink($library, $mediaLink);
 
         $this->createHelper()->getAssets();
@@ -86,7 +86,7 @@ final class AssetGenerationHelperTest extends TestCase
     #[PreserveGlobalState(false)]
     public function testExistingRegularFileInMediaIsNotReplacedByLink(): void
     {
-        $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap-sass/assets/javascripts/bootstrap.js', '// bootstrap');
+        $this->filesystem->dumpFile($this->projectDir.'/vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js', '// bootstrap');
         $this->filesystem->dumpFile($this->projectDir.'/node_modules/jquery/dist/jquery.js', '// jquery');
 
         $regularFile = $this->projectDir.'/public/media/assets/node_modules/jquery/dist/jquery.js';
