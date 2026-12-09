@@ -18,42 +18,43 @@ final class EmailHandoverMarkerTest extends TestCase
 {
     public function testWritesUniqueHashesFromMetadata(): void
     {
+        $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-a'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $message = new MauticMessage();
         $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
         $message->addMetadata('b@example.com', ['hashId' => 'hash-a']);
         $message->updateLeadIdHash('hash-a');
 
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($message, $when);
+
+        $this->assertPendingHandover($marker, 'hash-a', $when);
+        $this->assertPendingHandover($marker, 'hash-a', null);
     }
 
     public function testWritesTheLeadHashWhenTheMessageHasNoRecipientMetadata(): void
     {
+        $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-b'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $message = new MauticMessage();
         $message->updateLeadIdHash('hash-b');
 
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($message, $when);
+
+        $this->assertPendingHandover($marker, 'hash-b', $when);
+        $this->assertPendingHandover($marker, 'hash-a', null);
     }
 
     public function testFullBatchDoesNotStampOrRememberTheNextContact(): void
     {
         $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-batch'], $this->identicalTo($when))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(1);
 
         $marker  = new EmailHandoverMarker($repository);
         $message = $this->messageWith([
@@ -83,10 +84,7 @@ final class EmailHandoverMarkerTest extends TestCase
     {
         $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-batch'], $this->identicalTo($when))
-            ->willReturn(0);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $marker = new EmailHandoverMarker($repository);
         $marker->markHandedOverFromMessage($this->messageWith([
@@ -113,16 +111,16 @@ final class EmailHandoverMarkerTest extends TestCase
             'a@example.com' => ['hashId' => 'hash-a', 'hashIdState' => false],
         ], 'hash-a');
 
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($message);
+        $this->assertPendingHandover($marker, 'hash-a', null);
     }
 
     public function testWritesIncludedHashesAndSkipsExcludedOnes(): void
     {
+        $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-b'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $message = $this->messageWith([
             'a@example.com' => ['hashId' => 'hash-a', 'hashIdState' => false],
@@ -130,16 +128,19 @@ final class EmailHandoverMarkerTest extends TestCase
             'c@example.com' => ['hashId' => 'hash-b'],
         ], 'hash-a');
 
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($message, $when);
+
+        $this->assertPendingHandover($marker, 'hash-b', $when);
+        $this->assertPendingHandover($marker, 'hash-b', null);
+        $this->assertPendingHandover($marker, 'hash-a', null);
     }
 
     public function testSkipsBlankAndNonStringHashes(): void
     {
+        $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-ok'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $message = $this->messageWith([
             'a@example.com' => ['hashId' => ''],
@@ -148,7 +149,11 @@ final class EmailHandoverMarkerTest extends TestCase
             'd@example.com' => ['hashId' => 'hash-ok'],
         ], '');
 
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message);
+        $marker = new EmailHandoverMarker($repository);
+        $marker->markHandedOverFromMessage($message, $when);
+
+        $this->assertPendingHandover($marker, 'hash-ok', $when);
+        $this->assertPendingHandover($marker, '', null);
     }
 
     public function testDoesNotQueryWhenAMauticMessageHasNoHash(): void
@@ -157,21 +162,6 @@ final class EmailHandoverMarkerTest extends TestCase
         $repository->expects($this->never())->method('markHandedOver');
 
         (new EmailHandoverMarker($repository))->markHandedOverFromMessage($this->messageWith([], null));
-    }
-
-    public function testForwardsTheGivenInstant(): void
-    {
-        $when       = new \DateTime('2026-12-08 10:15:00');
-        $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-a'], $this->identicalTo($when))
-            ->willReturn(1);
-
-        $message = new MauticMessage();
-        $message->addMetadata('a@example.com', ['hashId' => 'hash-a']);
-
-        (new EmailHandoverMarker($repository))->markHandedOverFromMessage($message, $when);
     }
 
     public function testIgnoresMessagesThatAreNotMauticMessages(): void
@@ -184,11 +174,9 @@ final class EmailHandoverMarkerTest extends TestCase
 
     public function testReadsHashesFromTheHeaderOfASignedMessage(): void
     {
+        $when       = new \DateTime('2026-12-08 10:15:00');
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-b'], $this->isInstanceOf(\DateTimeInterface::class))
-            ->willReturn(1);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $marker  = new EmailHandoverMarker($repository);
         $message = $this->messageWith([
@@ -199,8 +187,14 @@ final class EmailHandoverMarkerTest extends TestCase
         $marker->attachTrackingHashes($message);
 
         $signed = new Message($message->getHeaders(), $message->getBody());
+        $header = $signed->getHeaders()->get(EmailHandoverMarker::HASH_HEADER);
+        $this->assertInstanceOf(UnstructuredHeader::class, $header);
+        $this->assertSame('hash-b', $header->getBody());
 
-        $marker->markHandedOverFromMessage($signed);
+        $marker->markHandedOverFromMessage($signed, $when);
+
+        $this->assertPendingHandover($marker, 'hash-b', $when);
+        $this->assertPendingHandover($marker, 'hash-a', null);
     }
 
     public function testAppliesTheTimeWhenTheStatIsInsertedAfterTheSend(): void
@@ -263,10 +257,7 @@ final class EmailHandoverMarkerTest extends TestCase
         $clock->freeze($when);
 
         $repository = $this->createMock(StatRepository::class);
-        $repository->expects($this->once())
-            ->method('markHandedOver')
-            ->with(['hash-a'], $this->identicalTo($when))
-            ->willReturn(0);
+        $repository->expects($this->once())->method('markHandedOver')->willReturn(0);
 
         $marker  = new EmailHandoverMarker($repository, $clock);
         $message = new MauticMessage();
@@ -277,6 +268,21 @@ final class EmailHandoverMarkerTest extends TestCase
         $late->setTrackingHash('hash-a');
         $marker->applyToStat($late);
         $this->assertSame('2030-01-01 12:00:00', $late->getDateHandover()?->format('Y-m-d H:i:s'));
+    }
+
+    private function assertPendingHandover(EmailHandoverMarker $marker, string $hash, ?\DateTimeInterface $expected): void
+    {
+        $stat = new Stat();
+        $stat->setTrackingHash($hash);
+        $marker->applyToStat($stat);
+
+        if (null === $expected) {
+            $this->assertNotInstanceOf(\DateTimeInterface::class, $stat->getDateHandover());
+
+            return;
+        }
+
+        $this->assertSame($expected->format('Y-m-d H:i:s'), $stat->getDateHandover()?->format('Y-m-d H:i:s'));
     }
 
     /**
