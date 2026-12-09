@@ -21,9 +21,15 @@ final class PointActionType extends AbstractType
             'points',
             NumberType::class,
             [
-                'label'       => 'mautic.lead.lead.event.points',
-                'attr'        => ['class' => 'form-control'],
-                'label_attr'  => ['class' => 'control-label'],
+                'label'        => 'mautic.lead.lead.event.points',
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
+                    'digits' => 5,
+                    'size'   => 'sm',
+                    'step'   => 1,
+                ],
+                'label_attr'  => ['class' => 'form-label'],
                 'scale'       => 0,
                 'data'        => $options['data']['points'] ?? 0,
                 'constraints' => [
@@ -34,7 +40,7 @@ final class PointActionType extends AbstractType
 
         $builder->add('group', GroupListType::class, [
             'label'            => 'mautic.lead.campaign.event.point_group',
-            'label_attr'       => ['class' => 'control-label'],
+            'label_attr'       => ['class' => 'form-label'],
             'attr'             => [
                 'class'    => 'form-control',
                 'tooltip'  => 'mautic.lead.campaign.event.point_group.help',

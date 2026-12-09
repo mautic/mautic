@@ -47,7 +47,7 @@ final class DynamicFiltersType extends AbstractType
 
                 $args = [
                     'label'      => $label,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
                         'onchange' => "Mautic.filterTableData('report.".$options['report']->getId()."','".$column."',mQuery(this).val(),'list','.report-content');",
@@ -55,7 +55,7 @@ final class DynamicFiltersType extends AbstractType
                     'required' => false,
                 ];
 
-                if (!empty($filter['value'])) {
+                if (!empty($filter['value']) && !is_array($filter['value'])) {
                     $args['attr']['placeholder'] = $filter['value'];
                 } elseif (!empty($definition['defaultValue'])) {
                     $args['attr']['placeholder'] = $definition['defaultValue'];

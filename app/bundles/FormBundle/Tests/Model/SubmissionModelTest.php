@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Entity\IpAddress;
@@ -22,6 +23,7 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Helper\FormFieldHelper;
@@ -43,6 +45,7 @@ use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -197,6 +200,12 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $fieldHelper->method('getFieldFilter')->willReturn('string');
 
+        $managerRegistry = $this->createStub(ManagerRegistry::class);
+        $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
+
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnMap([['form_track_submitters', null, true]]);
+
         $this->submissionModel = new SubmissionModel(
             $this->ipLookupHelper,
             $this->createStub(Environment::class),
@@ -223,21 +232,41 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $this->translator,
             $this->userHelper,
             $this->createStub(Logger::class),
-            $this->createStub(CoreParametersHelper::class),
+            $coreParametersHelper,
             $this->createStub(SubmissionRepository::class), // $submissionRepository
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(StageRepository::class), // $stageRepository
             $this->createStub(UserRepository::class), // $userRepository
+            new SubmissionTotalRepository($managerRegistry), // $submissionTotalRepository, final so it is built for real
         );
 
         $this->submissionModelReflection = new \ReflectionClass($this->submissionModel);
     }
 
-    public function testSaveSubmission(): void
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function trackableRequestProvider(): iterable
     {
+        yield 'trackable request' => [true];
+        yield 'request with a privacy signal' => [false];
+    }
+
+    #[DataProvider('trackableRequestProvider')]
+    public function testSaveSubmission(bool $isRequestTrackable): void
+    {
+        $this->ipLookupHelper->method('isRequestTrackable')->willReturn($isRequestTrackable);
+
+        // Only a trackable submitter becomes the tracked contact, which writes the tracking cookies
+        $this->contactTracker->expects($isRequestTrackable ? $this->once() : $this->never())->method('setTrackedContact');
+        $this->contactTracker->expects($isRequestTrackable ? $this->never() : $this->once())->method('setSystemContact');
+
+        // An untracked submitter is never looked up, so neither a tracked contact nor an IP address is resolved for them
         $this->contactTracker
+            ->expects($isRequestTrackable ? $this->atLeastOnce() : $this->never())
             ->method('getContact')
             ->willReturn(new Lead());
+        $this->ipLookupHelper->expects($isRequestTrackable ? $this->atLeastOnce() : $this->never())->method('getIpAddress');
 
         $this->userHelper
             ->method('getUser')
@@ -315,6 +344,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($formData['email'], $tokens['{formfield=email}']);
         $this->assertEquals($formData['file'], $tokens['{formfield=file}']);
         $this->assertSame(['email' => 'test@email.com'], $submissionEvent->getContactFieldMatches());
+        $this->assertSame($isRequestTrackable, null !== $submissionEvent->getSubmission()->getIpAddress());
     }
 
     public function testNormalizeValues(): void
