@@ -15,6 +15,7 @@ final class SegmentTranslationEditorFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->request('GET', '/s/segments/new');
         self::assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('#translations-tab'));
+        $this->assertSame('tab', $crawler->filter('#translations-tab a')->attr('data-bs-toggle'));
         $this->assertCount(1, $crawler->filter('#leadlist-translation-add'));
         $this->assertStringContainsString('exact locale, then the language, then the default public name', $crawler->filter('#translations')->text());
         $this->assertStringContainsString('Turning off Preference Center availability keeps these translations', $crawler->filter('#translations')->text());
@@ -133,6 +134,8 @@ final class SegmentTranslationEditorFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('fr', $crawler->filter('#leadlist_translations_0_locale option:selected')->attr('value'));
         $this->assertSame('it', $crawler->filter('#leadlist_translations_1_locale option:selected')->attr('value'));
         $this->assertSame('Notizie Mautic', $crawler->filter('#leadlist_translations_1_publicName')->attr('value'));
+        $this->assertSame('true', $crawler->filter('#translations-tab a')->attr('aria-selected'));
+        $this->assertStringContainsString('show active', $crawler->filter('#translations')->attr('class') ?? '');
     }
 
     public function testRemovingLastTranslationDeletesIt(): void
