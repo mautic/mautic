@@ -233,4 +233,27 @@ final class SegmentCountCacheHelperTest extends TestCase
         // Assert that the cache item value is still 0 (not negative)
         $this->assertSame(0, $cacheItem->get());
     }
+
+    /**
+     * An increment on a segment with no stored count leaves the count missing, so the next read counts the segment.
+     */
+    public function testIncrementSegmentContactCountLeavesAMissingCountMissing(): void
+    {
+        $segmentId = 1;
+        $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead');
+
+        $this->cacheProviderMock
+            ->method('hasItem')
+            ->willReturn(false);
+
+        $this->cacheProviderMock
+            ->method('getItem')
+            ->willReturn($cacheItem);
+
+        $this->cacheProviderMock
+            ->expects($this->never())
+            ->method('save');
+
+        $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
+    }
 }
