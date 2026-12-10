@@ -52,32 +52,48 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
         $date   = new \DateTimeImmutable("-{$retentionDays} days", new \DateTimeZone('UTC'));
         $counts = $this->submissionRepository->countSubmissionsSubmittedBeforeByForm($date);
 
-        $event->setStat(
-            $this->translator->trans('mautic.maintenance.form_submissions'),
-            $event->isDryRun() ? array_sum($counts) : $this->deleteSubmissions(array_keys($counts), $date)
-        );
+        if ($event->isDryRun()) {
+            $event->setStat($this->translator->trans('mautic.maintenance.form_submissions'), array_sum($counts));
+
+            return;
+        }
+
+        ['deleted' => $deleted, 'kept' => $kept] = $this->deleteSubmissions(array_keys($counts), $date);
+        $event->setStat($this->translator->trans('mautic.maintenance.form_submissions'), $deleted);
+
+        if ($kept > 0) {
+            $event->setStat($this->translator->trans('mautic.maintenance.form_submissions_kept'), $kept);
+        }
     }
 
     /**
      * @param int[] $formIds
+     *
+     * @return array{deleted: int, kept: int} The number of deleted submissions and of submissions kept because of their files
      */
-    private function deleteSubmissions(array $formIds, \DateTimeInterface $date): int
+    private function deleteSubmissions(array $formIds, \DateTimeInterface $date): array
     {
+        $totals = ['deleted' => 0, 'kept' => 0];
+
         if ([] === $formIds) {
-            return 0;
+            return $totals;
         }
 
         $existingResultsTables = array_flip($this->submissionRepository->getExistingResultsTableNames());
-        $deleted               = 0;
 
         foreach ($this->formRepository->findBy(['id' => $formIds], ['id' => 'ASC']) as $form) {
-            $deleted += $this->deleteSubmissionsOfForm($form, $date, isset($existingResultsTables[$this->submissionRepository->getResultsTableName($form->getId(), $form->getAlias())]));
+            $counts = $this->deleteSubmissionsOfForm($form, $date, isset($existingResultsTables[$this->submissionRepository->getResultsTableName($form->getId(), $form->getAlias())]));
+            $totals['deleted'] += $counts['deleted'];
+            $totals['kept'] += $counts['kept'];
         }
 
-        return $deleted;
+        return $totals;
     }
 
-    private function deleteSubmissionsOfForm(Form $form, \DateTimeInterface $date, bool $resultsTableExists): int
+    /**
+     * @return array{deleted: int, kept: int}
+     */
+    private function deleteSubmissionsOfForm(Form $form, \DateTimeInterface $date, bool $resultsTableExists): array
     {
         return $this->submissionFileRemover->deleteSubmissionsInBatches(
             $form,
@@ -85,6 +101,6 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
             self::BATCH_LIMIT,
             fn (int $lastId): array => $this->submissionRepository->getSubmissionIdsSubmittedBefore((int) $form->getId(), $date, self::BATCH_LIMIT, $lastId),
             fn (array $submissionIds): int => $this->submissionRepository->deleteSubmissions($form, $submissionIds, $resultsTableExists)
-        )['deleted'];
+        );
     }
 }

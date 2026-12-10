@@ -32,6 +32,8 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->configParams['locale']        = 'en_US';
         $this->configParams['subdomain_url'] = self::SUBDOMAIN_URL;
+        // A period saved on the instance that runs the tests must not look like the default
+        $this->configParams['form_submission_retention_days'] = null;
 
         parent::setUp();
 

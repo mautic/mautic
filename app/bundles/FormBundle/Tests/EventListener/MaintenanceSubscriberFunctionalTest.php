@@ -26,9 +26,11 @@ use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -39,6 +41,10 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     private const RETENTION_DAYS = 30;
 
     private const STAT_LABEL_KEY = 'mautic.maintenance.form_submissions';
+
+    private const KEPT_STAT_LABEL_KEY = 'mautic.maintenance.form_submissions_kept';
+
+    private const CONFIRMATION_KEY = 'mautic.maintenance.confirm_form_submission_purge';
 
     private const SUBMITTED_BEFORE_RETENTION = '-31 days';
 
@@ -77,9 +83,8 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
-        if (!str_starts_with($this->name(), 'testSubmissionsAreKeptWithoutARetentionPeriod')) {
-            $this->configParams[MaintenanceSubscriber::RETENTION_DAYS_PARAMETER] = self::RETENTION_DAYS;
-        }
+        // Set either way, so that a period saved on the instance that runs the tests does not change the result
+        $this->configParams[MaintenanceSubscriber::RETENTION_DAYS_PARAMETER] = str_contains($this->name(), 'WithoutARetentionPeriod') ? null : self::RETENTION_DAYS;
 
         parent::setUp();
     }
@@ -233,7 +238,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         // A file uploader that cannot delete the file, for example because of missing permissions.
         $event = $this->runSubscriber($this->createSubscriber($this->createStub(FileUploader::class)));
 
-        $this->assertSame([$this->getStatLabel() => 1], $event->getStats());
+        $this->assertSame([$this->getStatLabel() => 1, $this->getKeptStatLabel() => 1], $event->getStats());
         $this->assertFileDoesNotExist($file, 'The file must not keep a name that a newer upload can get.');
         $claimedFileName = (string) $this->getStoredFileName($form, self::FILE_FIELD_ALIAS);
         $this->assertFileExists(dirname($file).'/'.$claimedFileName);
@@ -332,7 +337,7 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         });
         $event = $this->runSubscriber($this->createSubscriber(self::getContainer()->get(FileUploader::class), $logger, $filesystem));
 
-        $this->assertSame([$this->getStatLabel() => 0], $event->getStats());
+        $this->assertSame([$this->getStatLabel() => 0, $this->getKeptStatLabel() => 1], $event->getStats());
         $this->assertSame([self::LOCKED_FILE_NAME], $loggedFileNames);
         $this->assertFileExists($file);
         $this->assertSame(self::LOCKED_FILE_NAME, $this->getStoredFileName($form, self::FILE_FIELD_ALIAS));
@@ -428,7 +433,25 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
             'SELECT details FROM '.MAUTIC_TABLE_PREFIX."audit_log WHERE bundle = 'core' AND object = 'maintenance' AND action = 'cleanup' ORDER BY id DESC LIMIT 1"
         );
         $this->assertIsString($details);
-        $this->assertSame(1, Serializer::decode($details)['stats'][$this->getStatLabel()] ?? null);
+        $details = Serializer::decode($details);
+        $this->assertSame(1, $details['stats'][$this->getStatLabel()] ?? null);
+        $this->assertSame(self::RETENTION_DAYS, $details[MaintenanceSubscriber::RETENTION_DAYS_PARAMETER] ?? null, 'The log must say which period decided what was deleted.');
+    }
+
+    public function testTheConfirmationNamesTheRetentionPeriodAndNothingIsDeletedWhenDeclined(): void
+    {
+        $form = $this->createFormViaApi($this->getPayLoad());
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION);
+
+        $display = $this->runCleanupAndDecline();
+
+        $this->assertStringContainsString($this->getConfirmation(), $display);
+        $this->assertSame([self::OLD_SUBMISSION_NAME], $this->getResultsNames($form));
+    }
+
+    public function testTheConfirmationDoesNotMentionFormSubmissionsWithoutARetentionPeriod(): void
+    {
+        $this->assertStringNotContainsString($this->getConfirmation(), $this->runCleanupAndDecline());
     }
 
     private function createSubscriber(FileUploader $fileUploader, LoggerInterface $logger = new NullLogger(), Filesystem $filesystem = new Filesystem()): MaintenanceSubscriber
@@ -464,6 +487,25 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Runs the cleanup as someone would by hand and answers the confirmation with "n".
+     */
+    private function runCleanupAndDecline(): string
+    {
+        $this->em->clear();
+        $command       = (new Application(self::getContainer()->get(KernelInterface::class)))->find(CleanupMaintenanceCommand::NAME);
+        $commandTester = new CommandTester($command);
+        $commandTester->setInputs(['n']);
+        $commandTester->execute(['--bypass-locking' => true]);
+
+        return $commandTester->getDisplay();
+    }
+
+    private function getConfirmation(): string
+    {
+        return self::getContainer()->get(TranslatorInterface::class)->trans(self::CONFIRMATION_KEY, ['%days%' => self::RETENTION_DAYS]);
+    }
+
+    /**
      * Reads the number of form submissions from the table of the cleanup command. Null if the table has no such row.
      */
     private function getStat(string $display): ?int
@@ -474,6 +516,11 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
     private function getStatLabel(): string
     {
         return self::getContainer()->get(TranslatorInterface::class)->trans(self::STAT_LABEL_KEY);
+    }
+
+    private function getKeptStatLabel(): string
+    {
+        return self::getContainer()->get(TranslatorInterface::class)->trans(self::KEPT_STAT_LABEL_KEY);
     }
 
     private function createContact(string $email): Lead
