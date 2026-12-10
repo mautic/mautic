@@ -17,7 +17,6 @@ use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\RoleModel;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -253,6 +252,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     public function testBatchDownloadRequiresViewPermission(): void
     {
         $user = $this->getUser(self::SALES_USER);
+        $this->assertInstanceOf(User::class, $user);
         $this->setPermission($user, ['asset:assets' => []]);
 
         $this->logoutUser();
@@ -266,7 +266,9 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     {
         $assetOwner = $this->getUser(self::ADMIN_USER);
         $downloader = $this->getUser(self::SALES_USER);
+        $this->assertInstanceOf(User::class, $downloader);
         $this->setPermission($downloader, ['asset:assets' => ['viewown']]);
+        $this->assertInstanceOf(User::class, $assetOwner);
         $this->asset->setCreatedBy($assetOwner->getId());
         $this->em->persist($this->asset);
         $this->em->flush();
@@ -483,6 +485,8 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     {
         $userCreator = $this->getUser($userCreatorUN);
         $userEditor  = $this->getUser(self::SALES_USER);
+        $this->assertInstanceOf(User::class, $userCreator);
+        $this->assertInstanceOf(User::class, $userEditor);
         $this->setPermission($userEditor, ['asset:assets' => $permission]);
 
         $asset = new Asset();
@@ -627,13 +631,6 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         if (file_exists($tempFile)) {
             unlink($tempFile);
         }
-    }
-
-    private function getUser(string $username): User
-    {
-        $repository = $this->em->getRepository(User::class);
-
-        return $repository->findOneBy(['username' => $username]);
     }
 
     /**
