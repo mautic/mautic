@@ -6,9 +6,10 @@ a = current major release
 b = current minor release
 c = future major release
 
-* a.x for any features and enhancements (e.g. 7.x)
-* a.b for any bug fixes (e.g. 5.2, 6.0)
-* c.x for any bug fixes, features, enhancements or bug fixes with backward compatibility breaking changes (e.g. 7.x) -->
+* a.b for any bug fixes (e.g. 7.3)
+* c.x for any features, enhancements, deprecations, or changes with backward compatibility breaks (e.g. 8.x)
+
+7.3 was the last minor release of the 7.x series, so features no longer go to a.x (7.x). -->
 
 <!-- 📄 DOCUMENTATION REVIEW REQUIRED:
 
@@ -19,7 +20,7 @@ See "Reviewing documentation PRs from Promptless" in the community handbook for 
 | Q                                      | A
 | -------------------------------------- | ---
 | Bug fix? (use the a.b branch)          | ✔️❌ <!-- Use emojis to indicate positive (green) or negative (red) for each item in the table. -->
-| New feature/enhancement? (use the a.x branch)      | ✔️❌
+| New feature/enhancement? (use the c.x branch)      | ✔️❌
 | Deprecations?                          | ✔️❌
 | BC breaks? (use the c.x branch)        | ✔️❌
 | Automated tests included?              | ✔️❌ <!-- All PRs must maintain or improve code coverage -->
