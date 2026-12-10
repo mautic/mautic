@@ -8,7 +8,9 @@ use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Form\Type\ContactFrequencyType;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -33,17 +35,21 @@ trait FrequencyRuleTrait
 
     private EmailModel $frequencyRuleEmailModel;
 
+    private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper;
+
     #[Required]
     public function autowireFrequencyRuleTrait(
         \Mautic\LeadBundle\Model\DoNotContact $doNotContactModel,
         RequestStack $requestStack,
         LeadModel $frequencyRuleLeadModel,
         EmailModel $frequencyRuleEmailModel,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ): void {
         $this->doNotContactModel = $doNotContactModel;
         $this->requestStack = $requestStack;
         $this->frequencyRuleLeadModel = $frequencyRuleLeadModel;
         $this->frequencyRuleEmailModel = $frequencyRuleEmailModel;
+        $this->contactTrackingPreferenceHelper = $contactTrackingPreferenceHelper;
     }
 
     /**
@@ -151,6 +157,10 @@ trait FrequencyRuleTrait
         $data['lead_channels']['subscribed_channels'] = $leadChannels;
         $this->isPublicView                           = $isPublic;
 
+        if ($isPublic) {
+            $data['allow_activity_tracking'] = (int) $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead);
+        }
+
         return $data;
     }
 
@@ -182,5 +192,13 @@ trait FrequencyRuleTrait
             }
         }
         $this->frequencyRuleLeadModel->setFrequencyRules($lead, $formData, $this->leadLists);
+
+        // A page that doesn't show the choice doesn't submit it, so the contact's choice stays as it is
+        if ($this->isPublicView && isset($formData['allow_activity_tracking'])) {
+            $allowed = (bool) $formData['allow_activity_tracking'];
+            if ($allowed !== $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                $this->contactTrackingPreferenceHelper->setActivityTracking($lead, $allowed, TrackingPreference::SOURCE_PREFERENCE_CENTRE);
+            }
+        }
     }
 }

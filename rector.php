@@ -18,10 +18,10 @@ return RectorConfig::configure()
         codeQuality: true,
         typeDeclarations: true,
         privatization: true,
-        symfonyCodeQuality: true,
         phpunitCodeQuality: true,
-        phpunitMockToStub: true,
         phpunitNarrowAsserts: true,
+        phpunitMockToStub: true,
+        symfonyCodeQuality: true,
     )
     ->withPhpSets(php84: true)
     // ->withImportNames(importShortClasses: false)
@@ -58,6 +58,11 @@ return RectorConfig::configure()
         // removes empty #[AsEventListener] methods from anonymous listener classes used as test input
         Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector::class => [
             __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Test/AttributeEventListenerRegistrarTest.php',
+        ],
+
+        // a return type on the public getIpAddressFromRequest() would break plugins that override it
+        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
         ],
 
         // Rector\Symfony\CodeQuality\Rector\Class_\LoadValidatorMetadataToAttributeRector::class,

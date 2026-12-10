@@ -34,13 +34,16 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceCreatorService\DeviceCreatorServiceInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Asset>
@@ -56,6 +59,8 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
      * @var int
      */
     private $maxAssetSize;
+
+    private AggregateAnalyticsHelper $aggregateAnalyticsHelper;
 
     public function __construct(
         private readonly LeadModel $leadModel,
@@ -81,6 +86,14 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         $this->maxAssetSize           = $coreParametersHelper->get('max_size');
 
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+    }
+
+    #[Required]
+    public function autowireAssetModel(
+        AggregateAnalyticsHelper $aggregateAnalyticsHelper
+    ): void
+    {
+        $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper;
     }
 
     /**
@@ -129,8 +142,18 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         $download->setUtmSource($request->attributes->all()['utm_source'] ?? $request->query->all()['utm_source'] ?? $request->request->all()['utm_source'] ?? null);
         $download->setUtmTerm($request->attributes->all()['utm_term'] ?? $request->query->all()['utm_term'] ?? $request->request->all()['utm_term'] ?? null);
 
-        // Check if request is trackable (includes IP, bot, privacy signal, and prefetch checks)
-        if (!$this->ipLookupHelper->isRequestTrackable()) {
+        // Denied (401) or missing (404) files weren't downloaded, so they don't count as downloads
+        $countsAsDownload = $code < Response::HTTP_BAD_REQUEST;
+
+        // The asset tracks downloads and the request is trackable (includes IP, bot, privacy signal, and prefetch checks).
+        // The asset goes first, since the trackability check looks up and stores the visitor's IP address.
+        if (!$asset->getTrackDownloads() || !$this->ipLookupHelper->isRequestTrackable()) {
+            // Still counted, but with nothing that links it to the visitor. Without an identifier it can't count as unique.
+            // Bots, excluded IP addresses and prefetches aren't counted, privacy signals are.
+            if ($countsAsDownload && [] === $systemEntry && $this->ipLookupHelper->isRequestCountable()) {
+                $this->upDownloadCount($asset, 1, false);
+            }
+
             return;
         }
 
@@ -249,9 +272,11 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         $download->setTrackingId($trackingId);
 
         // Skip persisting download record when there is no tracking context
-        // (e.g. programmatic/API requests without a browser session).
+        // (e.g. programmatic/API requests without a browser session). Without an identifier it can't count as unique.
         if (null === $trackingId && [] === $systemEntry) {
-            $this->assetRepository->upDownloadCount($asset->getId(), 1, true);
+            if ($countsAsDownload) {
+                $this->upDownloadCount($asset, 1, false);
+            }
 
             return;
         }
@@ -259,7 +284,9 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         if ([] === $systemEntry) {
             $download->setAsset($asset);
 
-            $this->assetRepository->upDownloadCount($asset->getId(), 1, $isUnique);
+            if ($countsAsDownload) {
+                $this->upDownloadCount($asset, 1, $isUnique);
+            }
         }
 
         // check for existing IP
@@ -294,6 +321,10 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
      */
     public function upDownloadCount(Asset|int $asset, int $increaseBy = 1, bool $unique = false): void
     {
+        if (!$this->aggregateAnalyticsHelper->isEnabled()) {
+            return;
+        }
+
         $id = ($asset instanceof Asset) ? $asset->getId() : $asset;
 
         $this->assetRepository->upDownloadCount($id, $increaseBy, $unique);
@@ -336,7 +367,11 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
     public function getEntity($id = null): ?Asset
     {
         if (null === $id) {
-            return new Asset();
+            $entity = new Asset();
+            // A new asset starts from the global setting, and keeps its own value after that
+            $entity->setTrackDownloads((bool) $this->coreParametersHelper->get('track_asset_downloads', true));
+
+            return $entity;
         }
 
         return parent::getEntity($id);

@@ -38,6 +38,16 @@ final class DbHelper extends Module
         }
     }
 
+    /**
+     * @param array<string, mixed> $criteria
+     */
+    public function deleteFromDatabase(string $table, array $criteria): void
+    {
+        /** @var Module\Db $db */
+        $db = $this->getModule('Db');
+        $db->_getDriver()->deleteQueryByCriteria($table, $criteria);
+    }
+
     private function loadEnv(): void
     {
         $dotenv = new Dotenv();
@@ -61,11 +71,6 @@ final class DbHelper extends Module
         $this->runCommand('bin/console --env=test doctrine:database:drop --if-exists --force', 'Dropping database');
         $this->runCommand('bin/console --env=test doctrine:database:create', 'Creating database');
         $this->runCommand('bin/console --env=test doctrine:schema:create', 'Creating database schema');
-    }
-
-    private function applyMigrations(): void
-    {
-        $this->runCommand('bin/console --env=test doctrine:migrations:migrate --no-interaction', 'Applying migrations');
     }
 
     private function installFixtures(): void

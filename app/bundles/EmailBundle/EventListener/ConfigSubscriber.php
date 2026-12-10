@@ -14,8 +14,10 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 final readonly class ConfigSubscriber
 {
     public function __construct(
-        private CoreParametersHelper $coreParametersHelper,
+        CoreParametersHelper $coreParametersHelper,
     ) {
+        // Keep the legacy constructor signature for third-party plugins.
+        unset($coreParametersHelper);
     }
 
     #[AsEventListener(
@@ -39,8 +41,8 @@ final readonly class ConfigSubscriber
     {
         $data = $event->getConfig('emailconfig');
 
-        // Get the original data so that passwords aren't lost
-        $monitoredEmail = $this->coreParametersHelper->get('monitored_email');
+        // Get the original form data so that passwords aren't lost
+        $monitoredEmail = $event->getOriginalNormData()['emailconfig']['parameters']['monitored_email'] ?? [];
         if (isset($data['monitored_email'])) {
             foreach ($data['monitored_email'] as $key => $monitor) {
                 if (empty($monitor['password']) && !empty($monitoredEmail[$key]['password'])) {

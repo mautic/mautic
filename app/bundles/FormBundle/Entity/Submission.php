@@ -14,6 +14,7 @@ use Mautic\PageBundle\Entity\Page;
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\Index(name: 'form_submission_tracking_search', columns: ['tracking_id'])]
 #[ORM\Index(name: 'form_date_submitted', columns: ['date_submitted'])]
+#[ORM\Index(name: 'form_submission_deleted_lead', columns: ['deleted_lead_id'])]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Submission
 {
@@ -52,6 +53,14 @@ class Submission
      */
     #[ORM\Column(name: 'tracking_id', type: 'string', length: 191, nullable: true)]
     private $trackingId;
+
+    /**
+     * The ID of the contact, recorded before Mautic deletes the contact and the foreign key sets lead_id to NULL.
+     *
+     * @var int|string|null
+     */
+    #[ORM\Column(name: 'deleted_lead_id', type: 'bigint', nullable: true, options: ['unsigned' => true])]
+    private $deletedLeadId;
 
     /**
      * @var \DateTimeInterface
@@ -203,6 +212,18 @@ class Submission
     public function setLead(?Lead $lead = null): static
     {
         $this->lead = $lead;
+
+        return $this;
+    }
+
+    public function getDeletedLeadId(): ?int
+    {
+        return null === $this->deletedLeadId ? null : (int) $this->deletedLeadId;
+    }
+
+    public function setDeletedLeadId(?int $deletedLeadId): self
+    {
+        $this->deletedLeadId = $deletedLeadId;
 
         return $this;
     }

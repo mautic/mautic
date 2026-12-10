@@ -17,6 +17,7 @@ use Mautic\LeadBundle\Event\LeadPreMergeEvent;
 use Mautic\LeadBundle\Model\LeadModel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ContactMerger
 {
@@ -27,6 +28,7 @@ final readonly class ContactMerger
         private LoggerInterface $logger,
         private CompanyLeadRepository $companyLeadRepository,
         private LeadRepository $leadRepository,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -39,6 +41,13 @@ final readonly class ContactMerger
             throw new SameContactException();
         }
 
+        return $this->repo->wrapInTransaction(
+            fn (): Lead => $this->performMerge($winner, $loser)
+        );
+    }
+
+    private function performMerge(Lead $winner, Lead $loser): Lead
+    {
         $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
 
         // Dispatch pre merge event
@@ -50,6 +59,7 @@ final readonly class ContactMerger
             ->mergeIpAddressHistory($winner, $loser)
             ->mergeFieldData($winner, $loser)
             ->mergeOwners($winner, $loser)
+            ->mergeStages($winner, $loser)
             ->mergePoints($winner, $loser)
             ->mergeTags($winner, $loser)
             ->mergeCompanies($winner, $loser);
@@ -172,6 +182,24 @@ final readonly class ContactMerger
             $winner->setOwner($newOwner);
 
             $this->logger->debug("CONTACT: New owner of {$winner->getId()} is {$newOwner->getId()}");
+        }
+
+        return $this;
+    }
+
+    /**
+     * Keep the winner's stage, or inherit the loser's stage if none is assigned.
+     */
+    public function mergeStages(Lead $winner, Lead $loser): static
+    {
+        $loserStage = $loser->getStage();
+
+        if (null === $winner->getStage() && null !== $loserStage) {
+            $this->leadModel->addToStage(
+                $winner,
+                $loserStage,
+                $this->translator->trans('mautic.lead.event.merge')
+            );
         }
 
         return $this;

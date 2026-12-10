@@ -70,6 +70,8 @@ class Client extends BaseClient implements IdentifierInterface
     #[ORM\JoinColumn(name: 'role_id')]
     protected ?Role $role = null;
 
+    public ?int $deletedId = null;
+
     public function __construct()
     {
         parent::__construct();

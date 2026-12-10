@@ -27,19 +27,17 @@ document.cookie.split(';').forEach(function (cookie) {
 JS);
     }
 
-    public function _after(\AcceptanceTester $I): void
+    public function _after(): void
     {
         if (null === $this->corsConfigBackup) {
             return;
         }
-
         $configPath = $this->getCorsConfigPath();
         if ($this->corsConfigExisted) {
             file_put_contents($configPath, $this->corsConfigBackup);
         } else {
             unlink($configPath);
         }
-
         $this->corsConfigBackup = null;
     }
 
@@ -292,21 +290,21 @@ JS);
         $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
         $this->loadScripts($I, [$scriptUrl]);
 
-        $result = $I->executeJS(<<<'JS'
-var sdkWasUndefined = typeof MauticSDK === 'undefined';
-var markerWasUndefined = typeof MauticSDKLoaded === 'undefined';
-MauticJS.initializeForms('mauticform_wrapper');
-MauticJS.initializeForms('mauticform_wrapper');
-
-return {
-    sdkWasUndefined: sdkWasUndefined,
-    markerWasUndefined: markerWasUndefined,
-    loadingMarker: window.MauticSDKLoaded === true,
-    scriptCount: Array.from(document.scripts).filter(function (script) {
-        return script.src && new URL(script.src).pathname.endsWith('/media/js/mautic-form.js');
-    }).length
-};
-JS);
+        $result = $I->executeJS(<<<'JS_WRAP'
+        var sdkWasUndefined = typeof MauticSDK === 'undefined';
+        var markerWasUndefined = typeof MauticSDKLoaded === 'undefined';
+        MauticJS.initializeForms('mauticform_wrapper');
+        MauticJS.initializeForms('mauticform_wrapper');
+        
+        return {
+            sdkWasUndefined: sdkWasUndefined,
+            markerWasUndefined: markerWasUndefined,
+            loadingMarker: window.MauticSDKLoaded === true,
+            scriptCount: Array.from(document.scripts).filter(function (script) {
+                return script.src && new URL(script.src).pathname.endsWith('/media/js/mautic-form.js');
+            }).length
+        };
+        JS_WRAP);
 
         $I->assertTrue($result['sdkWasUndefined']);
         $I->assertTrue($result['markerWasUndefined']);
@@ -314,6 +312,59 @@ JS);
         $I->assertSame(1, $result['scriptCount']);
         $I->waitForJS("return typeof MauticSDK !== 'undefined'", 10);
         $I->assertSame([], $I->executeJS('return window.mauticScriptErrors;'));
+    }
+
+    public function dwcEnhancementLoadsOnlyAllowedFocusEndpoints(\AcceptanceTester $I): void
+    {
+        $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
+        $this->loadScripts($I, [$scriptUrl]);
+
+        $loadedScripts = $I->executeJS(<<<'JS_WRAP'
+        var loadedScripts = [];
+        var essentialScript = Array.from(document.scripts).filter(function (script) {
+            return script.src && new URL(script.src).pathname.endsWith('/mautic-essential.js');
+        })[0];
+        var essentialUrl = new URL(essentialScript.src);
+        var mauticBaseUrl = essentialUrl.origin + essentialUrl.pathname.slice(0, -'/mautic-essential.js'.length);
+        var content = [
+            '<script src="' + mauticBaseUrl + '/focus/1.js"></script>',
+            "<script src='" + mauticBaseUrl + "/focus/2.js'></script>",
+            '<script src="focus/4.js"></script>',
+            '<script src="' + mauticBaseUrl + '/focus/3/tracking.js"></script>',
+            '<script src="' + mauticBaseUrl + '/focus/9/display.js"></script>',
+            '<script src="' + mauticBaseUrl + '/focus/0.js"></script>',
+            '<script src="' + mauticBaseUrl + '/load?next=/focus/5.js"></script>',
+            '<script src="https://tracker.example/focus/6.js"></script>',
+            '<script src="https://tracker.example/load?next=/focus/7.js"></script>',
+            '<script data-src="' + mauticBaseUrl + '/focus/8.js"></script>',
+            '<script src="http://["></script>',
+            '<script src="' + mauticBaseUrl + '/other.js"></script>'
+        ].join('');
+        MauticJS.initializeForms = function () {};
+        MauticJS.insertScript = function (url) {
+            loadedScripts.push(url);
+        };
+        
+        MauticJS.enhanceDynamicContent(content);
+        var beforeTracking = loadedScripts.slice();
+        MauticJS.trackingEnabled = true;
+        MauticJS.enhanceDynamicContent(content);
+        
+        return {
+            beforeTracking: beforeTracking,
+            afterTracking: loadedScripts.slice(beforeTracking.length)
+        };
+        JS_WRAP);
+
+        $mauticBaseUrl = $this->getMauticUrl($I);
+        // The Focus script is the same before and after tracking, it loads its own tracking later
+        $expectedScripts = [
+            $mauticBaseUrl.'/focus/1.js',
+            $mauticBaseUrl.'/focus/2.js',
+            $mauticBaseUrl.'/focus/4.js',
+        ];
+        $I->assertSame($expectedScripts, $loadedScripts['beforeTracking']);
+        $I->assertSame($expectedScripts, $loadedScripts['afterTracking']);
     }
 
     public function essentialThenTrackingRequestsDwcOnce(\AcceptanceTester $I): void
@@ -383,42 +434,42 @@ JS);
      */
     private function grabBrowserState(\AcceptanceTester $I): array
     {
-        return $I->executeJS(<<<'JS'
-var storageAccess = window.mauticStorageAccess.slice();
-var cookieAccess = window.mauticCookieAccess.slice();
-var resourceUrls = performance.getEntriesByType('resource').map(function (entry) {
-    return entry.name;
-});
-var trackingRequests = resourceUrls.filter(function (url) {
-    var path = new URL(url).pathname;
-
-    return path === '/mtc/event'
-        || path === '/mtracking.gif'
-        || path === '/mtc'
-        || path === '/dwc'
-        || path.indexOf('/dwc/') === 0;
-});
-
-return {
-    pageOrigin: window.location.origin,
-    scriptOrigin: new URL(document.querySelector('script[src]').src).origin,
-    runtimeReady: Boolean(window.MauticJS && window.MauticJS.runtimeReady),
-    trackingEnabled: Boolean(window.MauticJS && window.MauticJS.trackingEnabled),
-    errors: window.mauticScriptErrors,
-    storageAccess: storageAccess,
-    cookieAccess: cookieAccess,
-    cookieInstrumentationSupported: window.mauticCookieInstrumentationSupported,
-    imageInstrumentationSupported: window.mauticImageInstrumentationSupported,
-    networkRequests: window.mauticNetworkRequests,
-    resourceUrls: resourceUrls,
-    trackingRequests: trackingRequests,
-    pageViewCounter: window.MauticJS && window.MauticJS.pageViewCounter,
-    pageEventDeliveryCount: window.mauticPageEventDeliveries.length,
-    mtcId: localStorage.getItem('mtc_id'),
-    deviceId: localStorage.getItem('mautic_device_id'),
-    cookies: document.cookie
-};
-JS);
+        return $I->executeJS(<<<'JS_WRAP'
+        var storageAccess = window.mauticStorageAccess.slice();
+        var cookieAccess = window.mauticCookieAccess.slice();
+        var resourceUrls = performance.getEntriesByType('resource').map(function (entry) {
+            return entry.name;
+        });
+        var trackingRequests = resourceUrls.filter(function (url) {
+            var path = new URL(url).pathname;
+        
+            return path === '/mtc/event'
+                || path === '/mtracking.gif'
+                || path === '/mtc'
+                || path === '/dwc'
+                || path.indexOf('/dwc/') === 0;
+        });
+        
+        return {
+            pageOrigin: window.location.origin,
+            scriptOrigin: new URL(document.querySelector('script[src]').src).origin,
+            runtimeReady: Boolean(window.MauticJS && window.MauticJS.runtimeReady),
+            trackingEnabled: Boolean(window.MauticJS && window.MauticJS.trackingEnabled),
+            errors: window.mauticScriptErrors,
+            storageAccess: storageAccess,
+            cookieAccess: cookieAccess,
+            cookieInstrumentationSupported: window.mauticCookieInstrumentationSupported,
+            imageInstrumentationSupported: window.mauticImageInstrumentationSupported,
+            networkRequests: window.mauticNetworkRequests,
+            resourceUrls: resourceUrls,
+            trackingRequests: trackingRequests,
+            pageViewCounter: window.MauticJS && window.MauticJS.pageViewCounter,
+            pageEventDeliveryCount: window.mauticPageEventDeliveries.length,
+            mtcId: localStorage.getItem('mtc_id'),
+            deviceId: localStorage.getItem('mautic_device_id'),
+            cookies: document.cookie
+        };
+        JS_WRAP);
     }
 
     /**
@@ -476,7 +527,7 @@ JS);
         if (null === $this->corsConfigParameters) {
             $parameters = [];
             if ($this->corsConfigExisted) {
-                include_once $configPath;
+                include $configPath;
             }
             $this->corsConfigParameters = $parameters;
         }

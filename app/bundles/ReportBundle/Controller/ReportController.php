@@ -140,6 +140,7 @@ final class ReportController extends AbstractFormController
                     'model'       => $this->reportModel,
                     'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'security'    => $this->security,
+                    'focusStatsAvailable' => array_key_exists('focus_stats', $this->reportModel->getTableData()),
                 ],
                 'contentTemplate' => '@MauticReport/Report/list.html.twig',
                 'passthroughVars' => [

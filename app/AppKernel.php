@@ -12,17 +12,11 @@ use Symfony\Component\HttpKernel\Kernel;
 
 class AppKernel extends Kernel
 {
-    /**
-     * @var bool|null
-     */
-    private $installed;
+    private ?bool $installed = null;
 
     private ?\Mautic\CoreBundle\Loader\ParameterLoader $parameterLoader = null;
 
-    /**
-     * @var string
-     */
-    private $projectDir;
+    private ?string $projectDir = null;
 
     /**
      * @param string $environment The environment
@@ -156,12 +150,24 @@ class AppKernel extends Kernel
 
         // dynamically register Mautic Plugin Bundles
         $searchPath = $this->getApplicationDir().'/plugins';
-        $finder     = new Symfony\Component\Finder\Finder();
-        $finder->files()
-            ->followLinks()
-            ->depth('1')
-            ->in($searchPath)
-            ->name('*Bundle.php');
+        $finder = [];
+        if (!is_readable($searchPath)) {
+            error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping plugin discovery.', $searchPath));
+        } else {
+            foreach (new DirectoryIterator($searchPath) as $directory) {
+                if ($directory->isDir() && !$directory->isReadable()) {
+                    error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping it.', $directory->getPathname()));
+                }
+            }
+
+            $finder = new Symfony\Component\Finder\Finder();
+            $finder->files()
+                ->followLinks()
+                ->depth('1')
+                ->in($searchPath)
+                ->ignoreUnreadableDirs()
+                ->name('*Bundle.php');
+        }
 
         foreach ($finder as $file) {
             $dirname  = basename($file->getRelativePath());
@@ -190,7 +196,7 @@ class AppKernel extends Kernel
             $bundles[] = new Symfony\Bundle\MakerBundle\MakerBundle();
         }
 
-        if ($this->getEnvironment() == 'test') {
+        if ($this->getEnvironment() === 'test') {
             $bundles[] = new Liip\FunctionalTestBundle\LiipFunctionalTestBundle();
             $bundles[] = new Liip\TestFixturesBundle\LiipTestFixturesBundle();
         }
@@ -205,7 +211,7 @@ class AppKernel extends Kernel
 
     public function boot(): void
     {
-        if (true === $this->booted) {
+        if ($this->booted) {
             return;
         }
 
