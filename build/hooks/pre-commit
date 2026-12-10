@@ -37,11 +37,13 @@ if ! command -v php >/dev/null && command -v ddev >/dev/null && [ -f .ddev/confi
     else
         PROJECT="$ROOT"
     fi
-    (cd "$PROJECT" && ddev exec --dir "$DIRECTORY" --raw -- php "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}") &&
-        git --literal-pathspecs add -- "${STAGED[@]}"
+    (cd "$PROJECT" &&
+        ddev exec --dir "$DIRECTORY" --raw -- php "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" &&
+        ddev mutagen sync) || exit 1
 else
-    "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" &&
-        git --literal-pathspecs add -- "${STAGED[@]}"
+    "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" || exit 1
 fi
+
+git --literal-pathspecs add -- "${STAGED[@]}" || exit 1
 
 echo "ecs pre commit hook finish"
