@@ -32,7 +32,7 @@ Additionally (see https://contribute.mautic.org/contributing-to-mautic/developer
  - Always add tests and ensure they pass.
  - Bug fixes must be submitted against the lowest maintained branch where they apply
    (lowest branches are regularly merged to upper ones so they get the fixes too.)
- - Features and deprecations must be submitted against the "4.x" branch.
+ - Features and deprecations must be submitted against the "8.x" branch.
 -->
 
 ## Description
