@@ -133,8 +133,10 @@ final class ConfigType extends AbstractType
                         'value_placeholder' => 'mautic.email.config.'.$field.'.value',
                         // A text made up from the language code would end up in the message
                         'generate_value'    => false,
-                        'label_constraints' => [new Locale(canonicalize: true)],
-                        'value_constraints' => [new NotBlank()],
+                        'label_constraints' => [new Locale(message: 'mautic.email.config.forward_mail.language.invalid', canonicalize: true)],
+                        'value_constraints' => [new NotBlank(message: 'mautic.email.config.forward_mail.text.required')],
+                        // Shown under the row they belong to, so the row doesn't only turn red
+                        'error_bubbling'    => false,
                     ],
                 ]
             );

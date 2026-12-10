@@ -9,6 +9,7 @@ use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailBuilderEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -183,9 +184,12 @@ final class BuilderSubscriber implements EventSubscriberInterface
         $event->addToken('{subject}', EmojiHelper::toHtml($event->getSubject()));
         $event->addToken('{brand=name}', (string) $this->coreParametersHelper->get('brand_name'));
 
-        $forwardUrl = $this->getForwardUrl($email);
-        $event->addToken('{forward_url}', $forwardUrl);
-        $event->addToken('{forward_text}', $this->getForwardText($forwardUrl));
+        // Only an email that asks for the link gets one, so the copy isn't offered, or stored with the sent email, by default
+        if (ForwardTokenHelper::isOfferedIn($event->getContent(), $event->getPlainText())) {
+            $forwardUrl = $this->getForwardUrl($email);
+            $event->addToken('{forward_url}', $forwardUrl);
+            $event->addToken('{forward_text}', $this->getForwardText($forwardUrl));
+        }
     }
 
     /**
@@ -280,10 +284,12 @@ final class BuilderSubscriber implements EventSubscriberInterface
             return '';
         }
 
-        // The subject may greet the recipient by name, which is not for whoever the message goes to
+        // The subject may greet the recipient by name, which is not for whoever the message goes to. Any other token,
+        // such as one of the contact's owner, has nobody to take its value from either and is left out.
         $subject  = (string) $email->getSubject();
         $defaults = TokenHelper::findLeadTokenDefaults($subject);
         $subject  = str_replace(array_keys($defaults), $defaults, $subject);
+        $subject  = trim((string) preg_replace(['/\{[a-z_]+(?:=[^{}]*)?\}/i', '/\s{2,}/'], ['', ' '], $subject));
 
         $locale  = $email->getLanguage() ?: (string) $this->coreParametersHelper->get('locale');
         $subject = $this->getForwardMailText('forward_mail_subject', '|SUBJECT|', $subject, $locale)
@@ -388,6 +394,12 @@ final class BuilderSubscriber implements EventSubscriberInterface
                     $trackable->getRedirect()->getUrl()
                     :
                     $trackable->getUrl();
+
+                if ($event->isForwardedCopy()) {
+                    // A contact token inside a link gets its default as well, there is no contact to take it from
+                    $defaults = TokenHelper::findLeadTokenDefaults($url);
+                    $url      = str_replace(array_keys($defaults), $defaults, $url);
+                }
             } else {
                 $url = ($trackable instanceof Trackable)
                     ?

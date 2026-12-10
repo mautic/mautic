@@ -12,6 +12,8 @@ use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
+use Mautic\PageBundle\Entity\Redirect;
+use Mautic\PageBundle\Entity\Trackable;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
@@ -161,6 +163,7 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $response = $this->client->getResponse();
         $this->assertSame([], $response->headers->getCookies(), 'Whoever opens the copy must not be recognised later.');
         $this->assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+        $this->assertSame('no-referrer', $response->headers->get('Referrer-Policy'), 'The pages the copy links to must not learn which email it was.');
 
         $this->em->clear();
         $stat = $this->em->getRepository(Stat::class)->findOneBy(['trackingHash' => self::TRACKING_HASH]);
@@ -170,6 +173,83 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->em->getRepository(Stat::class)->count([]));
         $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'Whoever opens the copy must not become a contact.');
         $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]));
+        // The link in the email was never sent, so it isn't stored yet, and opening the copy must not store it
+        $this->assertSame(0, $this->em->getRepository(Redirect::class)->count([]));
+        $this->assertSame(0, $this->em->getRepository(Trackable::class)->count([]));
+    }
+
+    public function testCopyLeavesOutTheLinksThatOnlyWorkForARecipient(): void
+    {
+        $stat = $this->createSentEmail();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($stat->getEmail()));
+
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        foreach (['Unsubscribe', 'No contact', 'Resubscribe'] as $linkText) {
+            $this->assertStringNotContainsString('>'.$linkText.'<', $html, 'A link that leads nowhere is left out with its text.');
+        }
+        $this->assertStringContainsString('>Read more<', $html);
+        $this->assertStringContainsString('>Web view<', $html);
+    }
+
+    public function testCopyFillsInTheDefaultOfAContactTokenInsideALink(): void
+    {
+        $email = $this->createEmail();
+        $email->setCustomHtml('<html><body><a id="personal" href="https://example.test/p?e={contactfield=email}">Yours</a>{forward_text}</body></html>');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($email));
+
+        self::assertResponseIsSuccessful();
+        $href = html_entity_decode((string) $this->filterHtml((string) $this->client->getResponse()->getContent(), '#personal')->attr('href'));
+        $this->assertSame('https://example.test/p?e=', $href);
+    }
+
+    public function testCopyWorksForAnEmailWithAnIntegrationToken(): void
+    {
+        $email = $this->createEmail();
+        $email->setCustomHtml('<html><body><p id="crm">{mapped-integration-object=Contact|integration=Salesforce|default=Nothing|link-text=Open|base-url=https://crm.test}</p>{forward_text}</body></html>');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($email));
+
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('crm.test', $html, 'There is no contact to look an object up for.');
+        $this->assertStringNotContainsString('{', $html, 'Every token must be replaced.');
+    }
+
+    public function testCopyIsNotAvailableForAnEmailThatDoesNotOfferIt(): void
+    {
+        $email = $this->createEmail();
+        $email->setCustomHtml('<html><body><a href="'.self::PUBLIC_LINK.'">Read more</a></body></html>');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($email));
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND, 'Nobody chose to share this email.');
+
+        // The link isn't among the tokens that are stored with the sent email either
+        $this->sendTo($this->createRecipient(), $email);
+        $messages = self::getMailerMessages();
+        $message  = end($messages);
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $tokens = $message->getMetadata()[self::RECIPIENT_EMAIL]['tokens'] ?? null;
+        $this->assertIsArray($tokens);
+        $this->assertArrayNotHasKey('{forward_url}', $tokens);
+        $this->assertArrayNotHasKey('{forward_text}', $tokens);
+    }
+
+    public function testForwardedSubjectLeavesOutTokensThatHaveNobodyToTakeAValueFrom(): void
+    {
+        $email = $this->createEmail('Hello friend from {ownerfield=firstname}');
+        $this->em->flush();
+
+        $mailto = html_entity_decode($this->filterHtml($this->sendTo($this->createRecipient(), $email), '#forward')->attr('href'));
+        parse_str((string) parse_url($mailto, PHP_URL_QUERY), $query);
+
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $this->assertSame($translator->trans('mautic.email.forward.mail.subject', ['%subject%' => 'Hello friend from']), $query['subject']);
     }
 
     public function testCopyKeepsTheUtmTagsOfTheEmailOnLinksThatAreNotTracked(): void

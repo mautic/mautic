@@ -105,19 +105,19 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{array{label: string, value: string}}>
+     * @return iterable<string, array{array{label: string, value: string}, string}>
      */
     public static function invalidForwardMessageTextProvider(): iterable
     {
-        yield 'a language that does not exist' => [['label' => 'fe', 'value' => 'Regarde : |URL|']];
-        yield 'a language without a text' => [['label' => 'fr', 'value' => '']];
+        yield 'a language that does not exist' => [['label' => 'fe', 'value' => 'Regarde : |URL|'], 'mautic.email.config.forward_mail.language.invalid'];
+        yield 'a language without a text' => [['label' => 'fr', 'value' => ''], 'mautic.email.config.forward_mail.text.required'];
     }
 
     /**
      * @param array{label: string, value: string} $row
      */
     #[DataProvider('invalidForwardMessageTextProvider')]
-    public function testInvalidForwardMessageTextIsNotSaved(array $row): void
+    public function testInvalidForwardMessageTextIsNotSaved(array $row, string $expectedMessage): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
         self::assertResponseIsSuccessful();
@@ -131,8 +131,9 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->request($form->getMethod(), $form->getUri(), $values);
         self::assertResponseIsSuccessful();
 
-        $label = self::getContainer()->get(TranslatorInterface::class)->trans('mautic.email.config.forward_mail_body');
-        $this->assertCount(1, $crawler->filter('.has-error > label')->reduce(fn ($node): bool => str_contains($node->text(), $label)), 'The list is marked as invalid.');
+        // The message sits under the row it is about, so the row doesn't only change colour
+        $message = self::getContainer()->get(TranslatorInterface::class)->trans($expectedMessage, [], 'validators');
+        $this->assertStringContainsString($message, $crawler->filter('#config_emailconfig_forward_mail_body_list .sortable')->text());
         $this->assertSame($savedBefore, $this->getConfigParameters()['forward_mail_body'] ?? [], 'Nothing is saved.');
     }
 

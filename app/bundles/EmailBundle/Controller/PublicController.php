@@ -19,6 +19,7 @@ use Mautic\EmailBundle\Helper\EmailAddressLinkMatcher;
 use Mautic\EmailBundle\Helper\EmailConfig;
 use Mautic\EmailBundle\Helper\EmailDefaultsHelper;
 use Mautic\EmailBundle\Helper\EmailPreviewHelper;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -238,10 +239,17 @@ final class PublicController extends CommonFormController
             return $this->notFound();
         }
 
+        $content = $this->generateContent($email, $assetsHelper, false);
+
+        // An email that doesn't offer the copy to its recipients has none, so nothing is public that nobody chose to share
+        if (!ForwardTokenHelper::isOfferedIn($content, $email->getPlainText(), (string) json_encode($email->getDynamicContent()))) {
+            return $this->notFound();
+        }
+
         $event = new EmailSendEvent(
             null,
             [
-                'content'       => $this->generateContent($email, $assetsHelper, false),
+                'content'       => ForwardTokenHelper::removeRecipientLinks($content),
                 'email'         => $email,
                 'tokens'        => ['{tracking_pixel}' => ''],
                 'internalSend'  => true,
@@ -252,6 +260,8 @@ final class PublicController extends CommonFormController
 
         $response = new Response($event->getContent(true));
         $response->headers->set('X-Robots-Tag', 'noindex');
+        // The pages the copy links to don't learn which email the visitor came from
+        $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;
     }
