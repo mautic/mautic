@@ -3,6 +3,7 @@
 ## Platform requirements
 
 - The minimum required PHP version has been increased from **8.2** to **8.4**.
+- SAML login now uses `robrichards/xmlseclibs` 4, which refuses encrypted assertions that use RSA-1.5 (PKCS#1 v1.5) key transport. If your identity provider encrypts assertions with RSA-1.5, switch it to RSA-OAEP (`http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p`) before upgrading, or SAML login fails. Assertions that are not encrypted, or that use RSA-OAEP, are not affected.
 
 ## Removed code
 
