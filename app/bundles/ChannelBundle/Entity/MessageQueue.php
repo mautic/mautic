@@ -451,7 +451,7 @@ class MessageQueue
      */
     public function getMetadata()
     {
-        return $this->getOptions()['metadata'] ?? [];
+        return $this->options['metadata'] ?? [];
     }
 
     public function setMetadata(array $metadata = []): void
