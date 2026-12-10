@@ -277,8 +277,6 @@ class TrackableModel extends AbstractCommonModel
     private function parseContentForTrackableTokens($content, array $contentTokens, ?string $channel, int|string|null $channelId, bool $usingClickthrough, bool $persistTrackables): array
     {
         $this->usingClickthrough = $usingClickthrough;
-        // When the links won't be tracked, the entities are only needed to build the tokens, so nothing is stored
-        $this->persistTrackables = $persistTrackables;
 
         // Set do not track list for validateUrlIsTrackable()
         $this->doNotTrack = $this->getDoNotTrackList($content);
@@ -292,6 +290,10 @@ class TrackableModel extends AbstractCommonModel
             $contentWasString = true;
             $content          = [$content];
         }
+
+        // When the links won't be tracked, the entities are only needed to build the tokens, so nothing is stored.
+        // Set right before the try, so that nothing that throws on the way here leaves it off for the next parse.
+        $this->persistTrackables = $persistTrackables;
 
         try {
             $trackableTokens = [];
