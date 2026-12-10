@@ -175,8 +175,8 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(DoNotContact::UNSUBSCRIBED, $savedDnc->getReason());
     }
 
-    #[DataProvider('emailDncMergeCases')]
-    public function testMergedContactCanClearEmailDoNotContact(int $winnerReason, string $winnerDncDate, string $loserDncDate, bool $keepWinnerDnc): void
+    #[DataProvider('dncMergeCases')]
+    public function testMergedContactCanClearDoNotContact(int $winnerReason, string $winnerDncDate, string $loserDncDate, bool $keepWinnerDnc): void
     {
         $email  = 'merged-unsubscribe@example.com';
         $winner = (new Lead())->setEmail($email);
@@ -188,15 +188,19 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
             ->setDateAdded(new \DateTime($winnerDncDate));
         $loserEmailDnc = $dncModel->createDncRecord($loser, ['email' => 20], DoNotContact::UNSUBSCRIBED)
             ->setDateAdded(new \DateTime($loserDncDate));
-        $winnerSmsDnc = $dncModel->createDncRecord($winner, 'sms', DoNotContact::MANUAL);
-        $loserSmsDnc  = $dncModel->createDncRecord($loser, 'sms', DoNotContact::UNSUBSCRIBED);
+        $winnerSmsDnc = $dncModel->createDncRecord($winner, 'sms', $winnerReason)
+            ->setDateAdded(new \DateTime($winnerDncDate));
+        $loserSmsDnc = $dncModel->createDncRecord($loser, 'sms', DoNotContact::UNSUBSCRIBED)
+            ->setDateAdded(new \DateTime($loserDncDate));
 
         $this->em->persist($winner);
         $this->em->persist($loser);
-        // Cover equivalent records already stored on the losing contact.
-        $this->em->persist(clone $loserSmsDnc);
+        // Cover older duplicates already stored on the contacts.
+        $this->em->persist((clone $winnerSmsDnc)->setDateAdded(new \DateTime('2025-12-31')));
+        $this->em->persist((clone $loserSmsDnc)->setDateAdded(new \DateTime('2025-12-31')));
         $this->em->flush();
         $expectedEmailDncId = $keepWinnerDnc ? $winnerEmailDnc->getId() : $loserEmailDnc->getId();
+        $expectedSmsDncId   = $keepWinnerDnc ? $winnerSmsDnc->getId() : $loserSmsDnc->getId();
 
         /** @var ContactMerger $merger */
         $merger = self::getContainer()->get(ContactMerger::class);
@@ -215,16 +219,21 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([$expectedEmailDncId], $mergedEmailDncIds);
 
         $smsDnc = $repository->findBy(['lead' => $winner->getId(), 'channel' => 'sms']);
-        $this->assertEqualsCanonicalizing(
-            [$winnerSmsDnc->getId(), $loserSmsDnc->getId()],
+        $this->assertSame(
+            [$expectedSmsDncId],
             array_map(static fn (DoNotContact $dnc): int => $dnc->getId(), $smsDnc)
         );
+
+        $savedWinner = $this->em->find(Lead::class, $winner->getId());
+        $this->assertInstanceOf(Lead::class, $savedWinner);
+        $this->assertTrue($dncModel->removeDncForContact($savedWinner, 'sms'));
+        $this->assertSame(DoNotContact::IS_CONTACTABLE, $dncModel->isContactable($savedWinner, 'sms'));
     }
 
     /**
      * @return iterable<string, array{int, string, string, bool}>
      */
-    public static function emailDncMergeCases(): iterable
+    public static function dncMergeCases(): iterable
     {
         yield 'newer winning record' => [DoNotContact::MANUAL, '2026-01-03', '2026-01-02', true];
         yield 'newer losing record' => [DoNotContact::MANUAL, '2026-01-01', '2026-01-02', false];

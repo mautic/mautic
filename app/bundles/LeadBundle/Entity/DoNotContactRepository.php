@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 
@@ -26,48 +27,49 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * Keeps the latest email DNC record and transfers other channels per reason.
-     * The winning contact's email record takes precedence when timestamps match.
+     * Keeps the newest DNC record per channel, preferring the winning contact on timestamp ties.
      */
     public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
         $table      = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
         $connection = $this->getEntityManager()->getConnection();
-        $emailDncId = $connection->fetchOne(
-            "SELECT id FROM {$table}
-            WHERE lead_id IN (?, ?) AND channel = 'email'
+        $entries    = $connection->fetchAllAssociative(
+            "SELECT id, channel FROM {$table}
+            WHERE lead_id IN (?, ?)
             ORDER BY date_added DESC, (lead_id = ?) DESC, id DESC
-            LIMIT 1 FOR UPDATE",
+            FOR UPDATE",
             [$fromLeadId, $toLeadId, $toLeadId]
-        ) ?: null;
+        );
 
-        if (null !== $emailDncId) {
+        $keptIds      = [];
+        $discardedIds = [];
+        foreach ($entries as $entry) {
+            $channel = $entry['channel'];
+            if (isset($keptIds[$channel])) {
+                $discardedIds[] = $entry['id'];
+
+                continue;
+            }
+
+            $keptIds[$channel] = $entry['id'];
+        }
+
+        // The loser's discarded entries will be removed when the contact is deleted.
+        if ([] !== $discardedIds) {
             $connection->executeStatement(
-                "DELETE FROM {$table} WHERE lead_id = ? AND channel = 'email' AND id <> ?",
-                [$toLeadId, $emailDncId]
+                "DELETE FROM {$table} WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $discardedIds],
+                [ParameterType::INTEGER, ArrayParameterType::INTEGER]
             );
         }
 
-        $sql = <<<SQL
-            UPDATE {$table} AS losing_dnc
-            LEFT JOIN {$table} AS existing_dnc
-                ON existing_dnc.lead_id IN (losing_dnc.lead_id, :winnerLeadId)
-                AND losing_dnc.channel <> 'email'
-                AND existing_dnc.channel = losing_dnc.channel
-                AND existing_dnc.reason = losing_dnc.reason
-                AND (existing_dnc.lead_id <> losing_dnc.lead_id OR existing_dnc.id < losing_dnc.id)
-            SET losing_dnc.lead_id = :toLeadId
-            WHERE losing_dnc.lead_id = :fromLeadId
-                AND existing_dnc.id IS NULL
-                AND (losing_dnc.channel <> 'email' OR losing_dnc.id = :emailDncId)
-            SQL;
-
-        $connection->executeStatement($sql, [
-            'winnerLeadId' => $toLeadId,
-            'toLeadId'     => $toLeadId,
-            'fromLeadId'   => $fromLeadId,
-            'emailDncId'   => $emailDncId,
-        ]);
+        if ([] !== $keptIds) {
+            $connection->executeStatement(
+                "UPDATE {$table} SET lead_id = ? WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $fromLeadId, array_values($keptIds)],
+                [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            );
+        }
     }
 
     /**
