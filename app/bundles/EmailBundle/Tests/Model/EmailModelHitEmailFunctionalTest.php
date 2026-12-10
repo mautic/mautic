@@ -122,6 +122,21 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * A queued hit whose read count update fails leaves its stat unread, so the tracking pixel's open outside the queue
+     * right after it, with the same entity manager, counts the read.
+     */
+    public function testOpenOutsideTheQueueCountsTheReadAfterTheQueuedHitCountUpdateFailed(): void
+    {
+        $email   = $this->createSentEmail();
+        $request = $this->createOpenRequest();
+
+        $this->assertTrue($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailFromTheQueue($request)));
+        $this->hitEmailOutsideTheQueue($request);
+
+        $this->assertSame(1, $this->fetchReadCount($email));
+    }
+
+    /**
      * An open outside the queue whose read count update fails leaves the stat unread, so the next open counts the read.
      */
     public function testNextOpenCountsTheReadWhenTheCountUpdateOfAnOpenOutsideTheQueueFailed(): void
