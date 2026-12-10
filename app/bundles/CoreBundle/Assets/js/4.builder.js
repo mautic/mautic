@@ -148,7 +148,6 @@ Mautic.initSelectTheme = function(themeField) {
             var currentLink = mQuery(this);
             var theme = currentLink.attr('data-theme');
             var isCodeMode = (theme === 'mautic_code_mode');
-            Mautic.builderTheme = theme;
 
             if (Mautic.showChangeThemeWarning && customHtml.val().length) {
                 if (!isCodeMode) {
@@ -165,6 +164,8 @@ Mautic.initSelectTheme = function(themeField) {
                     }
                 }
             }
+
+            Mautic.builderTheme = theme;
 
             // Set the theme field value
             themeField.val(theme);
