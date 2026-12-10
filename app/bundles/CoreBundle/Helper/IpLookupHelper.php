@@ -15,6 +15,12 @@ class IpLookupHelper
     private const UNTRACKED_VISITOR = 'mautic_untracked_visitor';
 
     /**
+     * Routes the tracking script sends its page views to. Anywhere else the same parameters are part of a link
+     * someone else wrote, so they say nothing about the visitor's browser.
+     */
+    private const TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors'];
+
+    /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.
      */
     private const FORWARDED_IP_HOLDERS = [
@@ -263,8 +269,9 @@ class IpLookupHelper
      * Checks for privacy signals and bot indicators:
      * - HEAD requests (bots/monitoring tools)
      * - Prefetch/prerender requests (browser speculation)
-     * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
+     * - Sec-GPC: 1 (Global Privacy Control - an opt-out of sale/sharing under 11 CCR § 7025, a privacy preference everywhere)
      * - DNT: 1 (Do Not Track - user preference)
+     * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool
@@ -285,7 +292,7 @@ class IpLookupHelper
             return false;
         }
 
-        // Respect privacy signals - Global Privacy Control (legally required in California/CCPA)
+        // Respect privacy signals - Global Privacy Control (an opt-out of sale/sharing under 11 CCR § 7025)
         $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
         if ('1' === $secGpc) {
             return false;
@@ -294,6 +301,11 @@ class IpLookupHelper
         // Respect Do Not Track header
         $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
         if ('1' === $dnt) {
+            return false;
+        }
+
+        // The tracking script reports both signals as parameters too, which still arrive when a proxy drops the headers
+        if ($this->isSignalReportedByScript($request, 'global_privacy_control') || $this->isSignalReportedByScript($request, 'do_not_track')) {
             return false;
         }
 
@@ -394,6 +406,24 @@ class IpLookupHelper
         $this->setDoNotTrackList($ipAddress, $ip);
 
         return $ipAddress->isTrackable();
+    }
+
+    private function isSignalReportedByScript(Request $request, string $parameter): bool
+    {
+        if (!in_array($request->attributes->get('_route'), self::TRACKING_SCRIPT_ROUTES, true)) {
+            return false;
+        }
+
+        // The signal counts from either place, so a false in the body can't hide a true in the query
+        foreach ([$request->request->all(), $request->query->all()] as $parameters) {
+            $value = $parameters[$parameter] ?? null;
+
+            if (is_scalar($value) && in_array(strtolower(trim((string) $value)), ['1', 'true'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function setDoNotTrackList(IpAddress $ipAddress, string $ip): void

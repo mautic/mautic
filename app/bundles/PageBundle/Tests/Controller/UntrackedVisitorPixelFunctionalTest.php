@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\PageBundle\Entity\Hit;
+use Mautic\PageBundle\Entity\Page;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -108,6 +109,84 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->assertNoTrackingCookieSet();
         $this->assertIpAddressNotStored('203.0.113.62');
         $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function endpointAndScriptSignalProvider(): iterable
+    {
+        foreach (['do_not_track', 'global_privacy_control'] as $parameter) {
+            yield '/mtc/event, '.$parameter => [Request::METHOD_POST, '/mtc/event', $parameter];
+            yield '/mtracking.gif, '.$parameter => [Request::METHOD_GET, '/mtracking.gif', $parameter];
+        }
+    }
+
+    /**
+     * The tracking script reports both signals as parameters, which count the same as the headers.
+     */
+    #[DataProvider('endpointAndScriptSignalProvider')]
+    public function testSignalReportedByTheScriptStopsTracking(string $method, string $uri, string $parameter): void
+    {
+        $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+        $contacts = $this->em->getRepository(Lead::class)->count([]);
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'true'], [], ['REMOTE_ADDR' => '203.0.113.66']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertNoTrackingCookieSet();
+        $this->assertIpAddressNotStored('203.0.113.66');
+        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertSame($contacts, $this->em->getRepository(Lead::class)->count([]));
+    }
+
+    #[DataProvider('endpointAndScriptSignalProvider')]
+    public function testSignalReportedAsFalseByTheScriptKeepsTracking(string $method, string $uri, string $parameter): void
+    {
+        $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'false'], [], ['REMOTE_ADDR' => '203.0.113.67']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertCount(1, $this->em->getRepository(Hit::class)->findAll());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function scriptSignalProvider(): iterable
+    {
+        yield 'do_not_track' => ['do_not_track'];
+        yield 'global_privacy_control' => ['global_privacy_control'];
+    }
+
+    /**
+     * On a landing page the parameter is part of the link, so it's whoever wrote the link speaking, not the visitor.
+     */
+    #[DataProvider('scriptSignalProvider')]
+    public function testSignalInALandingPageLinkKeepsTracking(string $parameter): void
+    {
+        $page = new Page();
+        $page->setIsPublished(true);
+        $page->setTitle('Script signal in the link');
+        $page->setAlias('script-signal-in-the-link');
+        $page->setTemplate('Blank');
+        $page->setCustomHtml('Landing page content');
+        $page->setLanguage('en');
+        $this->em->persist($page);
+
+        $contact = $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request(Request::METHOD_GET, '/script-signal-in-the-link', [$parameter => '1'], [], ['REMOTE_ADDR' => '203.0.113.68']);
+        $this->assertResponseIsSuccessful();
+
+        $hits = $this->em->getRepository(Hit::class)->findBy(['page' => $page->getId()]);
+        $this->assertCount(1, $hits);
+        $this->assertSame($contact->getId(), $hits[0]->getLead()->getId());
+        $this->assertSame(self::TRACKING_ID, $this->client->getCookieJar()->get('mautic_device_id')?->getValue());
     }
 
     /**

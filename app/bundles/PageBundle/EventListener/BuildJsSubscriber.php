@@ -155,7 +155,8 @@ final readonly class BuildJsSubscriber implements EventSubscriberInterface
                     timezone_offset: new Date().getTimezoneOffset(),
                     resolution: window.screen.width + 'x' + window.screen.height,
                     platform: m.getOs(),
-                    do_not_track: navigator.doNotTrack == 1
+                    do_not_track: navigator.doNotTrack == 1,
+                    global_privacy_control: navigator.globalPrivacyControl === true
                 };
                 
                 if (window.Intl && window.Intl.DateTimeFormat) {
