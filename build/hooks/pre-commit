@@ -27,9 +27,7 @@ if [ -x "$ROOT/$ECS" ]; then
             else
                 PROJECT="$ROOT"
             fi
-            (cd "$PROJECT" &&
-                ddev exec --dir "$DIRECTORY" --raw -- php "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" &&
-                ddev mutagen sync) || exit 1
+            (cd "$PROJECT" && ddev composer --working-dir="$DIRECTORY" fixcs -- --no-progress-bar -- "${STAGED[@]}") || exit 1
         else
             "$ROOT/$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" || exit 1
         fi
