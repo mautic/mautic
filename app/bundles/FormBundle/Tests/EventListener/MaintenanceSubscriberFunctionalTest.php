@@ -454,6 +454,49 @@ final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString($this->getConfirmation(), $this->runCleanupAndDecline());
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function storedNameThatIsNotAnUploadProvider(): iterable
+    {
+        yield 'the folder of the field' => ['.'];
+        yield 'the folder of the form' => ['..'];
+        yield 'a file of another field' => ['../other/report.pdf'];
+        yield 'a path inside the folder' => ['archive/report.pdf'];
+        yield 'a path with a backslash' => ['archive\\report.pdf'];
+        yield 'a folder inside the folder of the field' => ['archive'];
+    }
+
+    /**
+     * No upload can be stored under such a name, but if one is, the cleanup must not follow it out of the folder of the field.
+     */
+    #[DataProvider('storedNameThatIsNotAnUploadProvider')]
+    public function testStoredNameThatIsNotAnUploadIsNeverRenamedOrDeleted(string $storedName): void
+    {
+        $form        = $this->createFormViaApi($this->getPayLoad(['fields' => $this->getFieldsWithFileField()]));
+        $otherUpload = $this->createUploadedFile($form, self::NEW_FILE_NAME);
+        $fieldFolder = dirname($otherUpload);
+        $archived    = $fieldFolder.'/archive/report.pdf';
+        $otherField  = dirname($fieldFolder).'/other/report.pdf';
+        (new Filesystem())->dumpFile($archived, 'Personal data');
+        (new Filesystem())->dumpFile($otherField, 'Personal data');
+        $this->createSubmission($form, self::OLD_SUBMISSION_NAME, self::SUBMITTED_BEFORE_RETENTION, null, [self::FILE_FIELD_ALIAS => $storedName]);
+
+        $fileUploader = $this->createMock(FileUploader::class);
+        $fileUploader->expects($this->never())->method('delete');
+        $filesystem = $this->createMock(Filesystem::class);
+        $filesystem->expects($this->never())->method('rename');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning');
+
+        $event = $this->runSubscriber($this->createSubscriber($fileUploader, $logger, $filesystem));
+
+        $this->assertSame([$this->getStatLabel() => 1], $event->getStats(), 'The submission itself is still deleted.');
+        $this->assertFileExists($otherUpload);
+        $this->assertFileExists($archived);
+        $this->assertFileExists($otherField);
+    }
+
     private function createSubscriber(FileUploader $fileUploader, LoggerInterface $logger = new NullLogger(), Filesystem $filesystem = new Filesystem()): MaintenanceSubscriber
     {
         $submissionRepository = self::getContainer()->get(SubmissionRepository::class);

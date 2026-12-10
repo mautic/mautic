@@ -116,7 +116,7 @@ final readonly class SubmissionFileRemover
         $filesDeleted     = true;
 
         foreach ($fileNames as $alias => $fileName) {
-            if (basename($fileName) !== $fileName) {
+            if (!$this->isUploadedFile($fileFields[$alias], $fileName)) {
                 $this->logger->warning('A form submission refers to an invalid file name. The file name is ignored.', ['submissionId' => $submissionId, 'fileName' => $fileName]);
 
                 continue;
@@ -178,6 +178,22 @@ final readonly class SubmissionFileRemover
         $this->fileUploader->delete($claimedPath);
 
         return file_exists($claimedPath) ? $claimedFileName : null;
+    }
+
+    /**
+     * An upload is always a regular file directly in the folder of its field. A stored name that leads anywhere else,
+     * such as "..", a path or the name of a folder, is never renamed or deleted.
+     */
+    private function isUploadedFile(Field $field, string $fileName): bool
+    {
+        if (in_array($fileName, ['', '.', '..'], true) || false !== strpbrk($fileName, '/\\')) {
+            return false;
+        }
+
+        $filePath = $this->formUploader->getCompleteFilePath($field, $fileName);
+
+        // A file that is gone already is fine, its name is only forgotten.
+        return !is_link($filePath) && (is_file($filePath) || !file_exists($filePath));
     }
 
     /**
