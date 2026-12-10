@@ -176,7 +176,7 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('dncMergeCases')]
-    public function testMergedContactCanClearDoNotContact(int $winnerReason, string $winnerDncDate, string $loserDncDate, bool $keepWinnerDnc): void
+    public function testMergedContactCanClearDoNotContact(int $winnerReason, int $loserReason, string $winnerDncDate, string $loserDncDate, bool $keepWinnerDnc): void
     {
         $email  = 'merged-unsubscribe@example.com';
         $winner = (new Lead())->setEmail($email);
@@ -186,11 +186,11 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
         $dncModel       = self::getContainer()->get(DoNotContactModel::class);
         $winnerEmailDnc = $dncModel->createDncRecord($winner, ['email' => 10], $winnerReason)
             ->setDateAdded(new \DateTime($winnerDncDate));
-        $loserEmailDnc = $dncModel->createDncRecord($loser, ['email' => 20], DoNotContact::UNSUBSCRIBED)
+        $loserEmailDnc = $dncModel->createDncRecord($loser, ['email' => 20], $loserReason)
             ->setDateAdded(new \DateTime($loserDncDate));
         $winnerSmsDnc = $dncModel->createDncRecord($winner, 'sms', $winnerReason)
             ->setDateAdded(new \DateTime($winnerDncDate));
-        $loserSmsDnc = $dncModel->createDncRecord($loser, 'sms', DoNotContact::UNSUBSCRIBED)
+        $loserSmsDnc = $dncModel->createDncRecord($loser, 'sms', $loserReason)
             ->setDateAdded(new \DateTime($loserDncDate));
 
         $this->em->persist($winner);
@@ -231,14 +231,16 @@ final class ContactMergerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{int, string, string, bool}>
+     * @return iterable<string, array{int, int, string, string, bool}>
      */
     public static function dncMergeCases(): iterable
     {
-        yield 'newer winning record' => [DoNotContact::MANUAL, '2026-01-03', '2026-01-02', true];
-        yield 'newer losing record' => [DoNotContact::MANUAL, '2026-01-01', '2026-01-02', false];
-        yield 'different reasons at the same time' => [DoNotContact::MANUAL, '2026-01-02', '2026-01-02', true];
-        yield 'same reason at the same time' => [DoNotContact::UNSUBSCRIBED, '2026-01-02', '2026-01-02', true];
+        yield 'older unsubscribe on winning contact' => [DoNotContact::UNSUBSCRIBED, DoNotContact::BOUNCED, '2026-01-01', '2026-01-02', true];
+        yield 'older unsubscribe on losing contact' => [DoNotContact::MANUAL, DoNotContact::UNSUBSCRIBED, '2026-01-03', '2026-01-02', false];
+        yield 'newer unsubscribe' => [DoNotContact::UNSUBSCRIBED, DoNotContact::UNSUBSCRIBED, '2026-01-01', '2026-01-02', false];
+        yield 'unsubscribe at the same time' => [DoNotContact::UNSUBSCRIBED, DoNotContact::UNSUBSCRIBED, '2026-01-02', '2026-01-02', true];
+        yield 'newer manual block' => [DoNotContact::MANUAL, DoNotContact::BOUNCED, '2026-01-03', '2026-01-02', true];
+        yield 'newer bounce' => [DoNotContact::MANUAL, DoNotContact::BOUNCED, '2026-01-01', '2026-01-02', false];
     }
 
     public function testMergedContactsPointsAreAccurate(): void

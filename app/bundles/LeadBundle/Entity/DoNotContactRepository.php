@@ -27,7 +27,8 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * Keeps the newest DNC record per channel, preferring the winning contact on timestamp ties.
+     * Keeps one DNC record per channel, prioritizing self-unsubscribes, then the newest record.
+     * Ties within the same priority and timestamp favor the winning contact.
      */
     public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
@@ -36,9 +37,9 @@ class DoNotContactRepository extends CommonRepository
         $entries    = $connection->fetchAllAssociative(
             "SELECT id, channel FROM {$table}
             WHERE lead_id IN (?, ?)
-            ORDER BY date_added DESC, (lead_id = ?) DESC, id DESC
+            ORDER BY (reason = ?) DESC, date_added DESC, (lead_id = ?) DESC, id DESC
             FOR UPDATE",
-            [$fromLeadId, $toLeadId, $toLeadId]
+            [$fromLeadId, $toLeadId, DoNotContact::UNSUBSCRIBED, $toLeadId]
         );
 
         $keptIds      = [];
