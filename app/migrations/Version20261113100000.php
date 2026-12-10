@@ -57,7 +57,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
             $this->addSql("CREATE TABLE `{$totals}` (
                 `id`      INT UNSIGNED AUTO_INCREMENT NOT NULL,
                 `form_id` INT {$formIdType} NOT NULL,
-                `hour`    DATETIME NOT NULL COMMENT '(DC2Type:datetime_immutable)',
+                `hour`    DATETIME NOT NULL,
                 `total`   INT NOT NULL,
                 INDEX IDX_EA3A22DE5FF69B7D (`form_id`),
                 UNIQUE INDEX form_submission_totals_form_hour (`form_id`, `hour`),
