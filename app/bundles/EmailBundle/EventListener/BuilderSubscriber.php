@@ -232,7 +232,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
 
         $email                = $event->getEmail();
-        $trackingOff          = $email instanceof Email && !$email->getTrackingEnabled();
+        $trackingOff          = $email instanceof Email && !$email->allowsTracking();
         $disableTrackableUrls = $trackingOff || $this->coreParametersHelper->get('disable_trackable_urls');
         // A shortened link goes through the shortener service, so an email with tracking off keeps its direct links
         $shortenEnabled       = !$trackingOff && $this->coreParametersHelper->get('shortener_email_enable', false);

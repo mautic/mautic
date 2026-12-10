@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -15,11 +17,13 @@ use Mautic\EmailBundle\MonitoredEmail\Processor\Address;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * An email can turn tracking of its opens and clicks off, whatever the global tracking settings are.
@@ -349,6 +353,167 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($this->apiEmail()['trackingEnabled'], 'a PATCH without the option keeps tracking on');
     }
 
+    /**
+     * A copy that was sent while tracking was on still has tracked links, so the click follows the option the email has now.
+     */
+    #[DataProvider('trackingProvider')]
+    public function testClickOnAnEarlierCopyFollowsTheOptionTheEmailHasNow(bool $trackingEnabledNow): void
+    {
+        $stat    = $this->createSentStat(true);
+        $email   = $stat->getEmail();
+        $contact = $stat->getLead();
+        $this->assertInstanceOf(Email::class, $email);
+        $this->assertInstanceOf(Lead::class, $contact);
+
+        $redirect = new Redirect();
+        $redirect->setUrl(self::LINK_URL.'?who={contactfield=email}');
+        $redirect->setRedirectId('trackingtoggleclick0000');
+        $this->em->persist($redirect);
+
+        $trackable = new Trackable();
+        $trackable->setRedirect($redirect);
+        $trackable->setChannel('email');
+        $trackable->setChannelId($email->getId());
+        $trackable->setHits(0);
+        $trackable->setUniqueHits(0);
+        $this->em->persist($trackable);
+
+        $this->em->flush();
+        // Turned off after the copy was sent
+        $this->connection->update(MAUTIC_TABLE_PREFIX.'emails', ['tracking_enabled' => (int) $trackingEnabledNow], ['id' => $email->getId()]);
+
+        $ct = ClickthroughHelper::encodeArrayForUrl([
+            'source' => ['email', $email->getId()],
+            'email'  => $email->getId(),
+            'stat'   => $stat->getTrackingHash(),
+            'lead'   => $contact->getId(),
+        ]);
+        $this->em->clear();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => $ct], [], ['REMOTE_ADDR' => '203.0.113.93']);
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND, 'the link works either way');
+
+        $target  = urldecode((string) $this->client->getResponse()->headers->get('Location'));
+        $hits    = $this->em->getRepository(Hit::class)->findBy(['redirect' => $redirect->getId()]);
+        $cookies = [];
+        foreach ($this->client->getResponse()->headers->getCookies() as $cookie) {
+            $cookies[$cookie->getName()] = (string) $cookie->getValue();
+        }
+
+        if ($trackingEnabledNow) {
+            $this->assertCount(1, $hits, 'the click is recorded');
+            $this->assertStringContainsString('opened@example.com', $target);
+
+            return;
+        }
+
+        $this->assertSame([], $hits, 'no hit is recorded for the click');
+        $this->assertStringNotContainsString('opened@example.com', $target, 'no contact data goes into the URL');
+        $this->assertStringStartsWith(self::LINK_URL, $target);
+        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.93']), 'the IP address is not stored');
+        $this->assertSame([], array_intersect(['mautic_device_id', 'mtc_id', 'mautic_referer_id'], array_keys($cookies)), 'no tracking cookie is set');
+        $this->assertSame('1', $cookies['Blocked-Tracking'] ?? null, 'the page the link leads to is told not to track the visitor');
+
+        $redirect = $this->em->find(Redirect::class, $redirect->getId());
+        $this->assertInstanceOf(Redirect::class, $redirect);
+        $this->assertSame(0, (int) $redirect->getHits(), 'the click is not counted either');
+        $trackable = $this->em->getRepository(Trackable::class)->findOneBy(['redirect' => $redirect->getId()]);
+        $this->assertInstanceOf(Trackable::class, $trackable);
+        $this->assertSame(0, (int) $trackable->getHits());
+    }
+
+    /**
+     * A translation is an email with its own option, and a new one starts with tracking on.
+     */
+    public function testTranslationOfAnEmailWithTrackingOffIsSentUntracked(): void
+    {
+        $segment = $this->createSegment('tracking-toggle-translation', []);
+        $contact = $this->createLead('', '', 'french@example.com');
+        $this->createListLead($segment, $contact);
+
+        $email = $this->createEmail('Parent');
+        $email->setSubject('Parent');
+        $email->setEmailType('list');
+        $email->setLists([$segment]);
+        $email->setTemplate('blank');
+        $email->setLanguage('en');
+        $email->setCustomHtml('<!DOCTYPE html><html><body><a href="'.self::LINK_URL.'">offer</a></body></html>');
+        $email->setTrackingEnabled(false);
+        $this->em->persist($email);
+
+        $translation = $this->createEmail('Translation');
+        $translation->setSubject('Traduction');
+        $translation->setEmailType('list');
+        $translation->setTemplate('blank');
+        $translation->setLanguage('fr');
+        $translation->setCustomHtml('<!DOCTYPE html><html><body><a href="'.self::LINK_URL.'">offre</a></body></html>');
+        $translation->setTranslationParent($email);
+        $email->addTranslationChild($translation);
+        $this->em->persist($translation);
+        $this->em->flush();
+
+        $this->connection->update(MAUTIC_TABLE_PREFIX.'leads', ['preferred_locale' => 'fr'], ['id' => $contact->getId()]);
+        $this->em->clear();
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax?action=email:sendBatch', ['id' => $email->getId(), 'pending' => 1]);
+        $this->assertResponseIsSuccessful();
+
+        $message = self::getMailerMessagesByToAddress('french@example.com')[0] ?? null;
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $this->assertSame('Traduction', $message->getSubject(), 'the contact gets the translation');
+        $body = quoted_printable_decode($message->getBody()->bodyToString());
+
+        $this->assertStringContainsString('<a href="'.self::LINK_URL.'">offre</a>', $body, 'the link goes straight to its page');
+        $this->assertDoesNotMatchRegularExpression('#/email/[^"/]+\.gif#', $body, 'no open pixel is added');
+        $this->assertSame([], $this->em->getRepository(Redirect::class)->findBy(['url' => self::LINK_URL]));
+
+        $stat = $this->em->getRepository(Stat::class)->findOneBy(['lead' => $contact->getId()]);
+        $this->assertInstanceOf(Stat::class, $stat);
+        $this->assertTrue(Stat::isHashUntracked($stat->getTrackingHash()), 'the copy stays untracked');
+    }
+
+    #[DataProvider('trackingProvider')]
+    public function testResubscribePageGetsTheAnalyticsCodeOnlyWithTrackingOn(bool $trackingEnabled): void
+    {
+        $stat       = $this->createSentStat($trackingEnabled);
+        $secretHash = self::getContainer()->get(MailHashHelper::class)->getEmailHash('opened@example.com');
+
+        $this->client->request(Request::METHOD_GET, sprintf('/email/resubscribe/%s/%s/%s', $stat->getTrackingHash(), 'opened@example.com', $secretHash));
+        $this->assertResponseIsSuccessful();
+
+        $content = (string) $this->client->getResponse()->getContent();
+        if ($trackingEnabled) {
+            $this->assertStringContainsString('analytics-code', $content);
+        } else {
+            $this->assertStringNotContainsString('analytics-code', $content);
+        }
+    }
+
+    public function testDetailsOfATranslationSayWhyTrackingIsOff(): void
+    {
+        $email = $this->createEmail('Parent details');
+        $email->setSubject('Parent details');
+        $email->setEmailType('template');
+        $email->setTrackingEnabled(false);
+        $this->em->persist($email);
+
+        $translation = $this->createEmail('Translation details');
+        $translation->setSubject('Translation details');
+        $translation->setEmailType('template');
+        $translation->setLanguage('fr');
+        $translation->setTranslationParent($email);
+        $email->addTranslationChild($translation);
+        $this->em->persist($translation);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$translation->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#email-tracking-off'), 'the badge is shown');
+        $this->assertStringContainsString('is a translation or an A/B test variant of', (string) $this->client->getResponse()->getContent());
+    }
+
     public function testEmailFormHasTheOptionAndDetailsShowItIsOff(): void
     {
         $email = $this->createEmail('Form tracking');
@@ -368,6 +533,14 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$email->getId());
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Opens and clicks aren&#039;t recorded for this email.', (string) $this->client->getResponse()->getContent());
+        $this->assertCount(1, $this->client->getCrawler()->filter('#email-tracking-off'), 'the badge next to the email type is shown');
+
+        $email->setTrackingEnabled(true);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$email->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $this->client->getCrawler()->filter('#email-tracking-off'), 'no badge while tracking is on');
     }
 
     /**

@@ -589,7 +589,8 @@ final class PublicController extends CommonFormController
 
         $analytics = $analyticsHelper->getCode();
 
-        if (!empty($analytics)) {
+        // Same as in the browser view, a page reached from an email with tracking off doesn't get the analytics code
+        if (!empty($analytics) && (!$hasStat || $stat->allowsTracking())) {
             $assetsHelper->addCustomDeclaration($analytics);
         }
 
@@ -676,7 +677,7 @@ final class PublicController extends CommonFormController
         $content = $previewHelper->generatePreviewContent($emailEntity, $contact, $company, $content);
 
         // Same as in the browser view, an email with tracking off doesn't get the analytics code
-        if ($this->security->isAnonymous() && $emailEntity->getTrackingEnabled()) {
+        if ($this->security->isAnonymous() && $emailEntity->allowsTracking()) {
             $content = $analyticsHelper->addCode($content);
         }
 

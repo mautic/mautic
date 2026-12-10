@@ -857,6 +857,25 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
+    /**
+     * Whether copies of this email are tracked. A translation and an A/B test variant are emails with their own option,
+     * but they are sent in place of their parent, so tracking that is off on the parent is off for them too.
+     */
+    public function allowsTracking(): bool
+    {
+        if (!$this->trackingEnabled) {
+            return false;
+        }
+
+        foreach ([$this->getTranslationParent(), $this->getVariantParent()] as $parent) {
+            if ($parent instanceof self && !$parent->allowsTracking()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function setSendToDnc(bool $sendToDnc): self
     {
         $this->isChanged('sendToDnc', $sendToDnc);

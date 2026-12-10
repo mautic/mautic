@@ -1199,7 +1199,7 @@ class MailHelper
      */
     private function markIdHashUntrackedIfTrackingOff(): void
     {
-        if (null !== $this->idHash && $this->email instanceof Email && !$this->email->getTrackingEnabled()) {
+        if (null !== $this->idHash && $this->email instanceof Email && !$this->email->allowsTracking()) {
             $this->idHash = Stat::markHashUntracked($this->idHash);
         }
 
@@ -1310,7 +1310,7 @@ class MailHelper
         }
 
         // An email with tracking off gets no open pixel
-        $this->setBody($customHtml, 'text/html', null, $ignoreTrackingPixel || !$email->getTrackingEnabled());
+        $this->setBody($customHtml, 'text/html', null, $ignoreTrackingPixel || !$email->allowsTracking());
 
         // Reset attachments
         $this->assets = $this->attachedAssets = [];
@@ -1482,7 +1482,7 @@ class MailHelper
             return false;
         }
 
-        return !$this->email instanceof Email || $this->email->getTrackingEnabled();
+        return !$this->email instanceof Email || $this->email->allowsTracking();
     }
 
     /**

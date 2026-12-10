@@ -481,7 +481,7 @@ class Stat
             return false;
         }
 
-        return !$this->email instanceof Email || $this->email->getTrackingEnabled();
+        return !$this->email instanceof Email || $this->email->allowsTracking();
     }
 
     /**
