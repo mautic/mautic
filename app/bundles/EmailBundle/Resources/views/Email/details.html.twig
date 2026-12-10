@@ -203,6 +203,21 @@
                 }]
             } %}
         {% endif %}
+        {% if not email.allowsTracking %}
+            {% include '@MauticCore/Helper/_tag.html.twig' with {
+                tags: [{
+                    label: 'mautic.email.tracking_enabled.off.badge',
+                    icon: 'ri-eye-off-line',
+                    color: 'warm-gray',
+                    attributes: {
+                        'id': 'email-tracking-off',
+                        'data-bs-toggle': 'tooltip',
+                        'data-placement': 'top',
+                        'title': (email.trackingEnabled ? 'mautic.email.tracking_enabled.off.inherited' : 'mautic.email.tracking_enabled.off')|trans
+                    }
+                }]
+            } %}
+        {% endif %}
 
     {% endif %}
 {% endblock %}
@@ -298,6 +313,14 @@
                                       <td>{{ email.headers|formatter_simple_array_to_html }}</td>
                                   </tr>
                               {% endif %}
+                              {% if not email.allowsTracking %}
+                                  <tr>
+                                      <td width="20%">
+                                          <span class="fw-b">{{ 'mautic.email.tracking_enabled'|trans }}</span>
+                                      </td>
+                                      <td>{{ (email.trackingEnabled ? 'mautic.email.tracking_enabled.off.inherited' : 'mautic.email.tracking_enabled.off')|trans }}</td>
+                                  </tr>
+                              {% endif %}
                               <tr>
                                   <td width="20%">
                                       <span class="fw-b" data-bs-toggle="tooltip" data-bs-placement="right" title="{{ 'mautic.email.stat.sent.details'|trans }}">{{ 'mautic.email.stat.sent'|trans }} <i class="ri-question-line"></i></span>
@@ -356,7 +379,7 @@
                                     'title': 'mautic.email.stat.read',
                                     'value': email.getReadCount(true),
                                     'desc': email.getReadPercentage(true) ~ '%',
-                                    'tooltip': 'mautic.email.stat.read.tooltip',
+                                    'tooltip': email.allowsTracking ? 'mautic.email.stat.read.tooltip' : 'mautic.email.stat.read.tooltip.tracking_off',
                                     'link': path('mautic_contact_index', {'search': ('mautic.lead.lead.searchcommand.email_read'|trans) ~ ':' ~ email.getId()}),
                                     'icon': 'ri-mail-open-line'
                                 },

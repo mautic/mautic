@@ -23,6 +23,7 @@ use Mautic\CoreBundle\Model\TranslationModelTrait;
 use Mautic\CoreBundle\Model\VariantModelTrait;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
@@ -755,6 +756,40 @@ class PageModel extends FormModel implements GlobalSearchInterface
         if (null !== $channel && null !== $channelId) {
             $this->trackableRepository->upHitCount($redirect->getId(), $channel, $channelId);
         }
+    }
+
+    /**
+     * Whether the link that was clicked comes from an email that has tracking off, or from a copy that was sent with it
+     * off. Such a click is only redirected: no hit, no count and nothing about the visitor is recorded.
+     *
+     * @param array<string, mixed> $clickthrough
+     */
+    public function isClickFromUntrackedEmail(array $clickthrough): bool
+    {
+        // The clickthrough comes from the URL, so anything that isn't the expected shape is ignored
+        $trackingHash = $clickthrough['stat'] ?? null;
+
+        if (is_string($trackingHash) && '' !== $trackingHash) {
+            if (Stat::isHashUntracked($trackingHash)) {
+                return true;
+            }
+
+            $stat = $this->statRepository->findOneBy(['trackingHash' => $trackingHash]);
+
+            if ($stat instanceof Stat) {
+                return !$stat->allowsTracking();
+            }
+        }
+
+        $emailId = $clickthrough['email'] ?? null;
+
+        if (!is_numeric($emailId)) {
+            return false;
+        }
+
+        $email = $this->emailRepository->getEntity((int) $emailId);
+
+        return $email instanceof Email && !$email->allowsTracking();
     }
 
     /**

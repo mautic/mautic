@@ -367,17 +367,19 @@ final class BuilderSubscriber implements EventSubscriberInterface
             return;
         }
 
-        // Whoever opens a forwarded copy is not the original recipient, so its links are never tracked. They keep
-        // the UTM tags of the email, which say nothing about a person.
-        $disableTrackableUrls = $event->isForwardedCopy() || $this->coreParametersHelper->get('disable_trackable_urls');
-        $shortenEnabled       = $this->coreParametersHelper->get('shortener_email_enable', false);
+        $email                = $event->getEmail();
+        // Whoever opens a forwarded copy is not the original recipient, so its links are never tracked, the same as
+        // for an email with tracking off. They keep the UTM tags of the email, which say nothing about a person.
+        $trackingOff          = $event->isForwardedCopy() || ($email instanceof Email && !$email->allowsTracking());
+        $disableTrackableUrls = $trackingOff || $this->coreParametersHelper->get('disable_trackable_urls');
+        // A shortened link goes through the shortener service, so these emails keep their direct links
+        $shortenEnabled       = !$trackingOff && $this->coreParametersHelper->get('shortener_email_enable', false);
 
-        $email          = $event->getEmail();
         $emailId        = $email instanceof Email ? $email->getId() : null;
         $utmTags        = $email instanceof Email ? $email->getUtmTags() : [];
 
         $clickthrough = $event->generateClickthrough();
-        $trackables   = $this->parseContentForUrls($event, $emailId);
+        $trackables   = $this->parseContentForUrls($event, $emailId, !$disableTrackableUrls);
 
         foreach ($trackables as $token => $trackable) {
             if ($disableTrackableUrls) {
@@ -415,18 +417,19 @@ final class BuilderSubscriber implements EventSubscriberInterface
      *
      * @throws MappingException
      */
-    private function parseContentForUrls(EmailSendEvent $event, $emailId): array
+    private function parseContentForUrls(EmailSendEvent $event, $emailId, bool $persistTrackables): array
     {
-        $cacheKey = $event->getContentHash().'-'.$emailId;
+        // The same content parsed with and without saving the entities must not share a cache entry
+        $cacheKey = $event->getContentHash().'-'.$emailId.'-'.($persistTrackables ? 'saved' : 'unsaved');
 
         // Prevent parsing the exact same content over and over
         if (!isset($this->convertedContent[$cacheKey])) {
-            [$content, $trackables] = $this->pageTrackableModel->parseContentForTrackables(
-                [$event->getContent(), $event->getPlainText()],
-                $event->getTokens(),
-                ($emailId) ? 'email' : null,
-                $emailId
-            );
+            $contents = [$event->getContent(), $event->getPlainText()];
+            $channel  = ($emailId) ? 'email' : null;
+            // Links that aren't tracked leave no trackable or redirect rows behind
+            [$content, $trackables] = $persistTrackables
+                ? $this->pageTrackableModel->parseContentForTrackables($contents, $event->getTokens(), $channel, $emailId)
+                : $this->pageTrackableModel->parseContentForTrackablesWithoutSaving($contents, $event->getTokens(), $channel, $emailId);
             $this->convertedContent[$cacheKey] = [$content, $trackables];
 
             foreach ($trackables as $trackable) {

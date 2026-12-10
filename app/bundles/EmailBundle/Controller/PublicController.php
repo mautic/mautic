@@ -119,7 +119,11 @@ final class PublicController extends CommonFormController
                 $content = '';
             }
 
-            $content = $analyticsHelper->addCode($content);
+            // The analytics code tracks the visitor, so a copy sent with tracking off, or an email that has it off now,
+            // doesn't get it in the browser either
+            if ($stat->allowsTracking()) {
+                $content = $analyticsHelper->addCode($content);
+            }
 
             // Add subject as title
             if (!empty($subject)) {
@@ -615,7 +619,8 @@ final class PublicController extends CommonFormController
 
         $analytics = $analyticsHelper->getCode();
 
-        if (!empty($analytics)) {
+        // Same as in the browser view, a page reached from an email with tracking off doesn't get the analytics code
+        if (!empty($analytics) && (!$hasStat || $stat->allowsTracking())) {
             $assetsHelper->addCustomDeclaration($analytics);
         }
 
@@ -701,7 +706,8 @@ final class PublicController extends CommonFormController
         $content = $this->generateContent($emailEntity, $assetsHelper, $draftEnabled, $objectType);
         $content = $previewHelper->generatePreviewContent($emailEntity, $contact, $company, $content);
 
-        if ($this->security->isAnonymous()) {
+        // Same as in the browser view, an email with tracking off doesn't get the analytics code
+        if ($this->security->isAnonymous() && $emailEntity->allowsTracking()) {
             $content = $analyticsHelper->addCode($content);
         }
 
