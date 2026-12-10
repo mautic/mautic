@@ -9,6 +9,7 @@ use Mautic\MessengerBundle\Retry\RetryStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 
 final class ConfigTypeTest extends MauticMysqlTestCase
 {
@@ -35,12 +36,20 @@ final class ConfigTypeTest extends MauticMysqlTestCase
         $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', ''));
     }
 
-    public function testFailedMessagesAreRetriedAfterABlankMaxRetriesIsSubmitted(): void
+    /**
+     * A blank max retries submitted after a saved one keeps the saved number: a message retried 4 times is retried
+     * again, one retried 5 times is not.
+     */
+    public function testFailedMessagesKeepTheSavedMaxRetriesAfterABlankMaxRetriesIsSubmitted(): void
     {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '5');
         $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '');
         $this->setUpSymfony($this->configParams);
 
-        $this->assertTrue(self::getContainer()->get(RetryStrategy::class)->isRetryable(new Envelope(new \stdClass())));
+        $retryStrategy = self::getContainer()->get(RetryStrategy::class);
+
+        $this->assertTrue($retryStrategy->isRetryable(new Envelope(new \stdClass(), [new RedeliveryStamp(4)])));
+        $this->assertFalse($retryStrategy->isRetryable(new Envelope(new \stdClass(), [new RedeliveryStamp(5)])));
     }
 
     /**
