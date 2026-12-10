@@ -194,7 +194,15 @@ class EventExecutioner
     public function recordLogsAsExecutedForEvent(Event $event, ArrayCollection $contacts, $isInactiveEvent = false): void
     {
         $config = $this->collector->getEventConfig($event);
-        $logs   = $this->eventLogger->generateLogsFromContacts($event, $config, $contacts, $isInactiveEvent);
+        // The campaign rotation may have been incremented immediately before this call
+        // (for example when processing a redirect from a deleted decision). Refresh the
+        // cached rotations so the execution log is written for the current rotation.
+        $logs = $this->eventLogger->fetchRotationAndGenerateLogsFromContacts(
+            $event,
+            $config,
+            $contacts,
+            $isInactiveEvent
+        );
 
         // Save updated log entries and clear from memory
         if (!$logs->isEmpty()) {
