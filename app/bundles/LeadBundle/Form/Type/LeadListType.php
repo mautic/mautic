@@ -35,7 +35,8 @@ final class LeadListType extends AbstractType
                     if (empty($options['preference_center_only'])) {
                         $choices[$l['name'].' ('.$l['id'].')'] = $l['id'];
                     } else {
-                        $choices[empty($l['publicName']) ? $l['name'].' ('.$l['id'].')' : $l['publicName'].' ('.$l['id'].')'] = $l['id'];
+                        $publicName = null === $l['publicName'] || '' === $l['publicName'] ? $l['name'] : $l['publicName'];
+                        $choices[$publicName.' ('.$l['id'].')'] = $l['id'];
                     }
                 }
 

@@ -63,7 +63,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             $this->configParams['show_contact_preferred_channels'] = 1;
         }
 
-        if (in_array($this->name(), ['testContactPreferencesFormRenderOnUnsubscribePage', 'testContactPreferencesFormUsesLocalizedSegmentNames', 'testContactPreferencesFormFallsBackToLanguageAndDefaultPublicNames', 'testPreferenceCenterLoadsTranslationsInOneBatch'], true)) {
+        if (in_array($this->name(), ['testContactPreferencesFormRenderOnUnsubscribePage', 'testContactPreferencesFormUsesLocalizedSegmentNames', 'testContactPreferencesFormPreservesZeroPublicNames', 'testContactPreferencesFormFallsBackToLanguageAndDefaultPublicNames', 'testPreferenceCenterLoadsTranslationsInOneBatch'], true)) {
             $this->configParams['show_contact_segments'] = 1;
         }
 
@@ -1035,6 +1035,24 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([(string) $first->getId(), (string) $second->getId()], $values);
         $this->assertNotContains((string) $unpublished->getId(), $values);
         $this->assertNotContains((string) $private->getId(), $values);
+    }
+
+    public function testContactPreferencesFormPreservesZeroPublicNames(): void
+    {
+        $lead = $this->createLead('fr');
+        $stat = $this->getStat(null, $lead);
+        $translated = $this->createSegment('Translated internal name', 'Default name', 'translated-zero');
+        $default = $this->createSegment('Default internal name', '0', 'default-zero');
+        $this->em->persist(new LeadListTranslation($translated, 'fr', '0'));
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        self::assertResponseIsSuccessful();
+
+        $labels = $crawler->filter('#contact-segments label[for]')->each(fn ($node): string => trim($node->text()));
+        $this->assertCount(2, $labels);
+        $this->assertContains('0 ('.$translated->getId().')', $labels);
+        $this->assertContains('0 ('.$default->getId().')', $labels);
     }
 
     public function testContactPreferencesFormFallsBackToLanguageAndDefaultPublicNames(): void

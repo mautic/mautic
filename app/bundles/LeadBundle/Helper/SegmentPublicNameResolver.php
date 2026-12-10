@@ -31,6 +31,6 @@ final readonly class SegmentPublicNameResolver
             }
         }
 
-        return $defaultPublicName ?: $internalName;
+        return null === $defaultPublicName || '' === $defaultPublicName ? $internalName : $defaultPublicName;
     }
 }
