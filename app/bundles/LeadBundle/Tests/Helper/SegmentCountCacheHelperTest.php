@@ -256,4 +256,30 @@ final class SegmentCountCacheHelperTest extends TestCase
 
         $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
     }
+
+    /**
+     * An increment on a segment with a stored count adds one to it.
+     */
+    public function testIncrementSegmentContactCountAddsOneToAStoredCount(): void
+    {
+        $segmentId = 1;
+        $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead', 5, true);
+
+        $this->cacheProviderMock
+            ->method('hasItem')
+            ->willReturnCallback(fn (string $key): bool => $key === 'segment.'.$segmentId.'.lead');
+
+        $this->cacheProviderMock
+            ->method('getItem')
+            ->willReturn($cacheItem);
+
+        $this->cacheProviderMock
+            ->expects($this->once())
+            ->method('save')
+            ->with($cacheItem);
+
+        $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
+
+        $this->assertSame(6, $cacheItem->get());
+    }
 }
