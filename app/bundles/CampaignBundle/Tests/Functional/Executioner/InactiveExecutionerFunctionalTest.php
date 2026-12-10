@@ -451,7 +451,7 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
             'campaign' => $campaign,
             'lead'     => $contact,
         ]);
-        \assert($campaignLeadAfterFirstRun instanceof CampaignLead);
+        $this->assertInstanceOf(CampaignLead::class, $campaignLeadAfterFirstRun);
 
         $decisionLogsAfterFirstRun = $this->em->getRepository(LeadEventLog::class)->findBy([
             'event' => $deletedDecision,
