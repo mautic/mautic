@@ -516,13 +516,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     }
                 });
             } catch (\Exception $exception) {
+                $stat->setIsRead(false);
+                $stat->setDateRead(null);
+
                 if ($throwDoctrineExceptions) {
                     throw $exception;
                 }
 
                 error_log($exception);
-                $stat->setIsRead(false);
-                $stat->setDateRead(null);
             }
         }
         if ($email) {
