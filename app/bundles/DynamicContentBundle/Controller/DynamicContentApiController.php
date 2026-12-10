@@ -5,6 +5,7 @@ namespace Mautic\DynamicContentBundle\Controller;
 use Mautic\CoreBundle\Controller\CommonController;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
 use Mautic\PageBundle\Model\PageModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -17,11 +18,15 @@ final class DynamicContentApiController extends CommonController
 {
     private PageModel $pageModel;
 
+    private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper;
+
     #[Required]
     public function autowireDynamicContentApiController(
         PageModel $pageModel,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ): void {
-        $this->pageModel = $pageModel;
+        $this->pageModel                       = $pageModel;
+        $this->contactTrackingPreferenceHelper = $contactTrackingPreferenceHelper;
     }
 
     public function processAction(Request $request, $objectAlias): Response
@@ -50,20 +55,28 @@ final class DynamicContentApiController extends CommonController
         ContactRequestHelper $contactRequestHelper,
         string $objectAlias,
     ): Response {
-        $lead          = $contactRequestHelper->getContactFromQuery($this->pageModel->getHitQuery($request));
-        $content       = $helper->getDynamicContentForLead($objectAlias, $lead);
+        $lead    = $contactRequestHelper->getContactFromQuery($this->pageModel->getHitQuery($request));
+        $content = $helper->getDynamicContentForLead($objectAlias, $lead);
+
+        if (empty($content)) {
+            return new Response('', Response::HTTP_NO_CONTENT);
+        }
+
+        // A contact who turned tracking off still gets the content, but nothing that would let the script recognise them again
+        if ($lead && !$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            return new JsonResponse(['content' => $content, 'id' => null, 'sid' => null, 'device_id' => null]);
+        }
+
         $trackedDevice = $deviceTrackingService->getTrackedDevice();
         $deviceId      = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
 
-        return empty($content)
-            ? new Response('', Response::HTTP_NO_CONTENT)
-            : new JsonResponse(
-                [
-                    'content'   => $content,
-                    'id'        => $lead->getId(),
-                    'sid'       => $deviceId,
-                    'device_id' => $deviceId,
-                ]
-            );
+        return new JsonResponse(
+            [
+                'content'   => $content,
+                'id'        => $lead->getId(),
+                'sid'       => $deviceId,
+                'device_id' => $deviceId,
+            ]
+        );
     }
 }

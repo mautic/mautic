@@ -34,12 +34,14 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
+use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\MessengerBundle\Message\PageHitNotification;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
@@ -128,8 +130,10 @@ class PageModel extends FormModel implements GlobalSearchInterface
         private readonly RedirectRepository $redirectRepository,
         private readonly TrackableRepository $trackableRepository,
         private readonly LeadRepository $leadRepository,
-        // Optional, so existing constructor calls keep working. The container always passes it.
+        // Optional, so existing constructor calls keep working. The container always passes them.
         ?AggregateAnalyticsHelper $aggregateAnalyticsHelper = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
+        // Without it, a model built by hand behaves as before: no contact counts as having turned tracking off
+        private readonly ?ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
     ) {
         $this->dateTimeHelper           = new DateTimeHelper();
         $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper ?? new AggregateAnalyticsHelper($coreParametersHelper);
@@ -478,14 +482,21 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
+        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value that leads to no device
+        // but stays the same for the contact, which keeps counts of unique hits right
+        $hit->setTrackingId($this->limitString(
+            $trackedDevice->getTrackingId() ?? UntrackedTrackingId::forContact($lead, (string) $this->coreParametersHelper->get('secret_key'))
+        ));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.
         $this->em->persist($hit);
         $this->em->flush();
 
-        if ($hit->getId()) {
+        if (false === $this->contactTrackingPreferenceHelper?->allowsActivityTracking($lead)) {
+            // A contact who turned tracking off keeps no hit ID, which would link their next page view to an earlier one
+            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
+        } elseif ($hit->getId()) {
             $this->cookieHelper->setCookie(
                 name: 'mautic_referer_id',
                 value: $hit->getId(),

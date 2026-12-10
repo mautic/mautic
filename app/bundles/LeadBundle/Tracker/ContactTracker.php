@@ -11,6 +11,7 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\LeadBundle\Event\LeadGetCurrentEvent;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\DefaultValueTrait;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -43,6 +44,7 @@ class ContactTracker
         private CoreParametersHelper $coreParametersHelper,
         private EventDispatcherInterface $dispatcher,
         private FieldModel $leadFieldModel,
+        private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
     }
 
@@ -258,8 +260,12 @@ class ContactTracker
         if ($this->coreParametersHelper->get('track_contact_by_ip')) {
             /** @var Lead[] $leads */
             $leads = $this->leadRepository->getLeadsByIp($ip->getIpAddress());
-            if (count($leads)) {
-                $lead = $leads[0];
+            foreach ($leads as $lead) {
+                // Sharing an IP address must not bring a contact who turned tracking off back
+                if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                    continue;
+                }
+
                 $this->logger->debug("CONTACT: Existing lead found with ID# {$lead->getId()}.");
 
                 return $lead;
