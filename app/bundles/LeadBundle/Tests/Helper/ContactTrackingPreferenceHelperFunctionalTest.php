@@ -17,9 +17,10 @@ final class ContactTrackingPreferenceHelperFunctionalTest extends MauticMysqlTes
     protected $useCleanupRollback = false;
 
     /**
-     * Otherwise the stored choice would stop a second try from forgetting the contact's tracking identifiers.
+     * Withdrawing has to be as easy as agreeing: a listener that fails, such as one of a plugin, must not take the choice
+     * back or leave the contact with an error. A tracking identifier it didn't get to is forgotten when it is next used.
      */
-    public function testChoiceIsNotStoredWhenAListenerFails(): void
+    public function testChoiceIsStoredWhenAListenerFails(): void
     {
         $contact = new Lead();
         $contact->setEmail('contact@example.com');
@@ -32,17 +33,15 @@ final class ContactTrackingPreferenceHelperFunctionalTest extends MauticMysqlTes
             10
         );
 
-        try {
-            self::getContainer()->get(ContactTrackingPreferenceHelper::class)->setActivityTracking($contact, false, TrackingPreference::SOURCE_PREFERENCE_CENTRE);
-            $this->fail('The failure of the listener should reach the caller.');
-        } catch (\RuntimeException $e) {
-            $this->assertSame('Listener failed', $e->getMessage());
-        }
+        $helper = self::getContainer()->get(ContactTrackingPreferenceHelper::class);
+        $helper->setActivityTracking($contact, false, TrackingPreference::SOURCE_PREFERENCE_CENTRE);
 
         $this->assertSame(
-            0,
-            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM '.MAUTIC_TABLE_PREFIX.TrackingPreference::TABLE_NAME.' WHERE lead_id = ?', [$contact->getId()]),
-            'A choice was stored although a listener failed.'
+            1,
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM '.MAUTIC_TABLE_PREFIX.TrackingPreference::TABLE_NAME.' WHERE lead_id = ? AND allowed = 0', [$contact->getId()]),
+            'The choice is stored although a listener failed.'
         );
+        $this->assertTrue($this->em->isOpen(), 'The rest of the request can still save what the contact changed.');
+        $this->assertFalse($helper->allowsActivityTracking($contact));
     }
 }

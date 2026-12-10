@@ -164,6 +164,7 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(RedirectRepository::class),
             $this->createStub(TrackableRepository::class),
             $this->createStub(LeadRepository::class),
+            null,
             $this->createTrackingPreferenceHelper()
         );
     }

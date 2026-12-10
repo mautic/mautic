@@ -14,6 +14,7 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\LeadBundle\Tests\Helper\ContactTrackingPreferenceHelperTrait;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
 use Mautic\LeadBundle\Tracker\Service\ContactTrackingService\ContactTrackingServiceInterface;
@@ -25,6 +26,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 final class ContactTrackerTest extends \PHPUnit\Framework\TestCase
 {
+    use ContactTrackingPreferenceHelperTrait;
+
     /**
      * @var MockObject&LeadRepository
      */
@@ -293,7 +296,8 @@ final class ContactTrackerTest extends \PHPUnit\Framework\TestCase
             $this->requestStack,
             $this->coreParametersHelperMock,
             $this->dispatcherMock,
-            $this->leadFieldModelMock
+            $this->leadFieldModelMock,
+            $this->createTrackingPreferenceHelper()
         );
     }
 }

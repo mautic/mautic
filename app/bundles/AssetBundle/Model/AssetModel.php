@@ -34,6 +34,7 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceCreatorService\DeviceCreatorServiceInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
+use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -690,10 +691,11 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * The device of a contact who turned tracking off has no tracking ID, so the download gets a value of its own that links it to nothing else.
+     * The device of a contact who turned tracking off has no tracking ID, so the download gets a value that leads to no device
+     * but stays the same for the contact, which keeps counts of unique downloads right.
      */
     private function getDownloadTrackingId(LeadDevice $device): string
     {
-        return $device->getTrackingId() ?? bin2hex(random_bytes(12));
+        return $device->getTrackingId() ?? UntrackedTrackingId::forContact($device->getLead(), (string) $this->coreParametersHelper->get('secret_key'));
     }
 }

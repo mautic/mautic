@@ -13,6 +13,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
+use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -44,6 +45,7 @@ trait ContactTrackingPreferenceHelperTrait
             new TrackingPreferenceRepository($managerRegistry),
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(EventDispatcherInterface::class),
+            new NullLogger(),
         );
     }
 }

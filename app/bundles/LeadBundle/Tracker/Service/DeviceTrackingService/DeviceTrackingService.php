@@ -4,6 +4,7 @@ namespace Mautic\LeadBundle\Tracker\Service\DeviceTrackingService;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\CookieHelper;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\RandomHelper\RandomHelperInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\LeadDevice;
@@ -24,6 +25,7 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
         private readonly RequestStack $requestStack,
         private readonly CorePermissions $security,
         private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
+        private readonly IpLookupHelper $ipLookupHelper,
     ) {
     }
 
@@ -61,6 +63,9 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
         $this->entityManager->persist($device);
         $this->entityManager->flush();
         $this->clearTrackingCookies();
+        // This request comes from the browser of that contact, so it creates no new contact and gets no new cookie,
+        // which could be merged back into their profile later
+        $this->ipLookupHelper->markVisitorAsUntracked();
 
         return null;
     }

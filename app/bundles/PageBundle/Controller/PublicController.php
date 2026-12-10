@@ -19,10 +19,10 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Mautic\LeadBundle\Model\DeviceModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
+use Mautic\LeadBundle\Tracker\TrackingIdentifierRevoker;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\Event\TrackingEvent;
@@ -659,7 +659,7 @@ final class PublicController extends AbstractFormController
      * Called by the tracking script when a visitor withdraws tracking consent in a consent tool: Mautic expires its
      * tracking cookies and forgets the device of this browser, so its old device ID no longer leads back to the contact.
      */
-    public function withdrawTrackingConsentAction(Request $request, DeviceModel $deviceModel, DeviceTrackingServiceInterface $deviceTrackingService, CookieHelper $cookieHelper): JsonResponse
+    public function withdrawTrackingConsentAction(Request $request, TrackingIdentifierRevoker $trackingIdentifierRevoker, CookieHelper $cookieHelper): JsonResponse
     {
         if (!$this->security->isAnonymous()) {
             return new JsonResponse(['success' => 0]);
@@ -677,21 +677,8 @@ final class PublicController extends AbstractFormController
             static fn (mixed $deviceId): bool => is_string($deviceId) && '' !== $deviceId
         ));
 
-        $deviceModel->forgetTrackingIds(array_values($deviceIds));
-        $deviceTrackingService->reset();
-
-        $cookies = ['mautic_device_id', 'mtc_id', 'mautic_referer_id', 'mautic_session_id'];
-
-        // Contacts tracked before 2.13.0 also have a cookie named after their session ID that holds the contact ID
-        $sessionId = $cookieHelper->getCookie('mautic_session_id');
-        if (is_string($sessionId) && '' !== $sessionId) {
-            $cookies[] = $sessionId;
-        }
-
-        foreach ($cookies as $name) {
-            // SameSite=None like when they were written, so the browser also takes the expiry from a request sent by another site
-            $cookieHelper->deleteCookie($name, sameSite: Cookie::SAMESITE_NONE);
-        }
+        // The same steps as for a contact who turns tracking off: the devices lose their tracking ID and the cookies expire
+        $trackingIdentifierRevoker->revokeTrackingIds(array_values($deviceIds));
 
         return new JsonResponse(['success' => 1]);
     }

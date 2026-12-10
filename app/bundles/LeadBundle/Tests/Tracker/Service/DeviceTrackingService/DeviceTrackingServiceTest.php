@@ -6,6 +6,7 @@ namespace Mautic\LeadBundle\Tests\Tracker\Service\DeviceTrackingService;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\CookieHelper;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\RandomHelper\RandomHelperInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\Lead;
@@ -428,7 +429,8 @@ final class DeviceTrackingServiceTest extends \PHPUnit\Framework\TestCase
             $this->randomHelperMock,
             $this->requestStackMock,
             $this->security,
-            $this->createTrackingPreferenceHelper($contactWhoTurnedTrackingOff)
+            $this->createTrackingPreferenceHelper($contactWhoTurnedTrackingOff),
+            $this->createStub(IpLookupHelper::class)
         );
     }
 }

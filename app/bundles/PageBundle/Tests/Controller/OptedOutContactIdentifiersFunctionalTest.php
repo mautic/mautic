@@ -6,6 +6,7 @@ namespace Mautic\PageBundle\Tests\Controller;
 
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\Download;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Stat;
@@ -32,6 +33,13 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
     private const TRACKING_COOKIES = ['mautic_device_id', 'mautic_referer_id', 'mtc_id'];
 
     protected $useCleanupRollback = false;
+
+    protected function setUp(): void
+    {
+        $this->configParams['track_contact_by_ip'] = str_contains($this->name(), 'ByIpAddress');
+
+        parent::setUp();
+    }
 
     /**
      * @return iterable<string, array{string, string}>
@@ -63,6 +71,84 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
             'the device ID no longer leads back to the contact'
         );
         $this->assertSame(0, $this->em->getRepository(Hit::class)->count(['lead' => $contact]), 'the page view is not recorded for the contact');
+    }
+
+    /**
+     * Otherwise the new anonymous contact would be merged back into their profile once a form or an email link identifies it.
+     */
+    #[DataProvider('endpointProvider')]
+    public function testABrowserThatTurnedTrackingOffGetsNoNewContactOrCookie(string $method, string $uri): void
+    {
+        $this->createContactWithTrackedDevice(false);
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+        $contacts = $this->em->getRepository(Lead::class)->count([]);
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/'], [], ['REMOTE_ADDR' => '203.0.113.70']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame([], $this->getTrackingCookiesWritten(), 'no new tracking cookie is written in the same response');
+        $this->assertSame($contacts, $this->em->getRepository(Lead::class)->count([]), 'no new contact is created');
+        $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]), 'and no page view is recorded');
+    }
+
+    /**
+     * With "Identify visitors by IP" on, a request without a cookie finds a contact by the IP address alone.
+     */
+    #[DataProvider('trackingChoiceProvider')]
+    public function testAContactWhoTurnedTrackingOffIsNotFoundByIpAddress(bool $allowsTracking): void
+    {
+        $contact   = $this->createContact($allowsTracking);
+        $ipAddress = new IpAddress('203.0.113.71');
+        $contact->addIpAddress($ipAddress);
+        $this->em->persist($ipAddress);
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/'], [], ['REMOTE_ADDR' => '203.0.113.71']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $hits     = $this->em->getRepository(Hit::class)->count(['lead' => $contact]);
+
+        if ($allowsTracking) {
+            $this->assertSame($contact->getId(), $response['id']);
+            $this->assertSame(1, $hits);
+
+            return;
+        }
+
+        $this->assertNotSame($contact->getId(), $response['id'], 'sharing the IP address does not bring the contact back');
+        $this->assertSame(0, $hits, 'the page view does not land on their profile');
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function trackingChoiceProvider(): iterable
+    {
+        yield 'tracking allowed' => [true];
+        yield 'tracking turned off' => [false];
+    }
+
+    /**
+     * Unique clicks and hits are counted by distinct tracking ID, so two clicks of the same contact need the same value.
+     */
+    public function testHitsOfAContactWhoTurnedTrackingOffShareOneValueThatLeadsToNoDevice(): void
+    {
+        $contact = $this->createContactWithTrackedDevice(false);
+
+        $this->clickEmailLink($contact);
+        $this->client->request(Request::METHOD_GET, $this->client->getRequest()->getRequestUri());
+
+        $trackingIds = array_map(
+            static fn (Hit $hit): string => (string) $hit->getTrackingId(),
+            $this->em->getRepository(Hit::class)->findBy(['lead' => $contact])
+        );
+        $this->assertCount(2, $trackingIds, 'both clicks are still recorded');
+        $this->assertCount(1, array_unique($trackingIds), 'and count as one unique click');
+        $this->assertNotSame(self::TRACKING_ID, $trackingIds[0]);
+        $this->assertNotInstanceOf(LeadDevice::class, $this->em->getRepository(LeadDevice::class)->findOneBy(['trackingId' => $trackingIds[0]]));
+        $this->assertSame([], $this->getTrackingCookiesWritten(), 'the value is never sent to the browser');
     }
 
     #[DataProvider('endpointProvider')]
