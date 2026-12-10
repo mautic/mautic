@@ -240,21 +240,11 @@ final class SegmentCountCacheHelperTest extends TestCase
     public function testIncrementSegmentContactCountLeavesAMissingCountMissing(): void
     {
         $segmentId = 1;
-        $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead');
-
-        $this->cacheProviderMock
-            ->method('hasItem')
-            ->willReturn(false);
-
-        $this->cacheProviderMock
-            ->method('getItem')
-            ->willReturn($cacheItem);
-
-        $this->cacheProviderMock
-            ->expects($this->never())
-            ->method('save');
+        $this->keepCacheItemsInMemory([]);
 
         $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
+
+        $this->assertFalse($this->segmentCountCacheHelper->hasSegmentContactCount($segmentId));
     }
 
     /**
@@ -263,23 +253,36 @@ final class SegmentCountCacheHelperTest extends TestCase
     public function testIncrementSegmentContactCountAddsOneToAStoredCount(): void
     {
         $segmentId = 1;
-        $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead', 5, true);
-
-        $this->cacheProviderMock
-            ->method('hasItem')
-            ->willReturnCallback(fn (string $key): bool => $key === 'segment.'.$segmentId.'.lead');
-
-        $this->cacheProviderMock
-            ->method('getItem')
-            ->willReturn($cacheItem);
-
-        $this->cacheProviderMock
-            ->expects($this->once())
-            ->method('save')
-            ->with($cacheItem);
+        $this->keepCacheItemsInMemory(['segment.'.$segmentId.'.lead' => 5]);
 
         $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
 
-        $this->assertSame(6, $cacheItem->get());
+        $this->assertSame(6, $this->segmentCountCacheHelper->getSegmentContactCount($segmentId));
+    }
+
+    /**
+     * Makes the mocked cache pool keep the values it saves in memory, starting with the given ones.
+     *
+     * @param array<string, int> $values the stored values by cache key
+     */
+    private function keepCacheItemsInMemory(array $values): void
+    {
+        $storedValues = new \ArrayObject($values);
+
+        $this->cacheProviderMock
+            ->method('getItem')
+            ->willReturnCallback(fn (string $key): CacheItem => $this->createCacheItem($key, $storedValues[$key] ?? null, isset($storedValues[$key])));
+
+        $this->cacheProviderMock
+            ->method('hasItem')
+            ->willReturnCallback(fn (string $key): bool => isset($storedValues[$key]));
+
+        $this->cacheProviderMock
+            ->method('save')
+            ->willReturnCallback(function (CacheItem $item) use ($storedValues): bool {
+                $storedValues[$item->getKey()] = $item->get();
+
+                return true;
+            });
     }
 }
