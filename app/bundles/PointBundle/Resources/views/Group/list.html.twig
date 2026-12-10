@@ -6,6 +6,7 @@
 {% block headerTitle %}{{ 'mautic.point.group.header.index'|trans }}{% endblock %}
 
 {% block content %}
+{% if isIndex %}
     <div id="page-list-wrapper" class="{% if items|length > 0 or searchValue is not empty %}panel {% endif %}panel-default">
         {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
@@ -29,6 +30,7 @@
             },
         }) -}}
         <div class="page-list">
+{% endif %}
             {% if items is defined and items is not empty %}
                 <div class="table-responsive">
                     <table class="table table-hover" id="groupTable">
@@ -121,6 +123,8 @@
                     {{ include('@MauticPoint/Group/List/introduction.html.twig') }}
                 {% endif %}
             {% endif %}
+{% if isIndex %}
         </div>
     </div>
+{% endif %}
 {% endblock %}
