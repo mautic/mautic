@@ -301,6 +301,10 @@ Mautic.insertThemeCard = function(section, card) {
  */
 Mautic.setThemeHtml = function(theme) {
     mQuery.get(mQuery('#builder_url').val()+'?template=' + theme, function(themeHtml) {
+        if (theme !== Mautic.builderTheme) {
+            return;
+        }
+
         var textarea = mQuery('textarea.builder-html');
         textarea.val(themeHtml);
     });
