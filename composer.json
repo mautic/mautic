@@ -155,7 +155,7 @@
           "ext-dom": "*",
           "ext-json": "*",
           "psr/log": "^1 || ^2 || ^3",
-          "robrichards/xmlseclibs": "^3.0",
+          "robrichards/xmlseclibs": "^4.0.1",
           "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
           "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
         },
@@ -259,7 +259,8 @@
         "Make IntegrationTestCase data providers static for PHPUnit 11": "patches/twig-integration-testcase-static-data-providers.patch"
       },
       "lightsaml2/lightsaml": {
-        "Declare getIterator() return type for IteratorAggregate compatibility": "patches/lightsaml-getiterator-return-type.patch"
+        "Declare getIterator() return type for IteratorAggregate compatibility": "patches/lightsaml-getiterator-return-type.patch",
+        "Load keys kept as PEM text, as xmlseclibs 4 does": "patches/lightsaml-castkey-pem-keys.patch"
       }
     }
   }
