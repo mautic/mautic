@@ -3,10 +3,10 @@
 namespace Mautic\FormBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\DataTransformer\ArrayLinebreakTransformer;
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\FormBundle\EventListener\MaintenanceSubscriber;
 use Symfony\Component\Form\AbstractType;
-use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -111,7 +111,7 @@ final class ConfigFormType extends AbstractType
 
         $builder->add(
             'successful_submit_action',
-            ChoiceType::class,
+            SegmentedControlType::class,
             [
                 'choices'           => [
                     'mautic.form.config.form.successful_submit_action_at_the_top'    => 'top',
@@ -120,7 +120,6 @@ final class ConfigFormType extends AbstractType
                 'label'             => 'mautic.form.config.form.successful_submit_action',
                 'required'          => true,
                 'attr'              => [
-                    'class'   => 'form-control',
                     'tooltip' => 'mautic.form.config.form.successful_submit_action.tooltip',
                 ],
             ]
