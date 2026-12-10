@@ -106,17 +106,34 @@ final readonly class BuildJsSubscriber implements EventSubscriberInterface
             }
         }
 
-        m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,
+        // A withdrawal of tracking consent waits for the page events that are still on their way
+        var settled = false;
+        var settle  = function() {
+            if (!settled) {
+                settled = true;
+                m.pageEventsInFlight--;
+            }
+        };
+        m.pageEventsInFlight = (m.pageEventsInFlight || 0) + 1;
+
+        var sent = m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,
         function(response) {
+            settle();
             m.dispatchEvent('mauticPageEventDelivered', {'event': event, 'params': params, 'response': response});
         },
         function() {
+            settle();
             // CORS failed so load an image, unless tracking consent was withdrawn in the meantime
             if (m.trackingEnabled) {
                 m.buildTrackingImage(event, params);
             }
             m.firstDeliveryMade = true;
         });
+
+        if (false === sent) {
+            // No request went out, so no answer will come
+            settle();
+        }
     }
     
     m.buildTrackingImage = function(pageview, params) {
@@ -235,7 +252,9 @@ JS;
     /**
      * Forgets this browser: stops tracking on the page, asks Mautic to expire its own cookies and stop recognising the device,
      * and then removes the identifiers the tracking script stored on this site.
-     * The optional callback receives true once Mautic confirmed it. After false the call can be repeated.
+     * The optional callback receives true once Mautic confirmed it. After false the call can be repeated. Its second
+     * argument then says whether the withdrawal was at least sent: across domains Mautic's default CORS settings let
+     * no answer through, so it goes out as a beacon that Mautic acts on but can't confirm.
      */
     m.withdrawTrackingConsent = function(callback) {
         var cookie    = d.cookie.match(/(?:^|; )mautic_device_id=([^;]*)/);
@@ -253,41 +272,72 @@ JS;
             // localStorage isn't available, so there is nothing stored in it
         }
 
-        var done = function(success) {
+        var data = deviceIds.length ? {'mautic_device_id': deviceIds.join(',')} : {};
+        var done = function(success, sent) {
             if (typeof callback === 'function') {
-                callback(success);
+                callback(success, true === sent);
             }
         };
 
-        // A tracking request that failed earlier must not keep this one from being sent
-        m.CORSRequestsAllowed = true;
-
-        m.makeCORSRequest('POST', m.trackingConsentWithdrawalUrl, deviceIds.length ? {'mautic_device_id': deviceIds.join(',')} : {},
-            function(response) {
-                if (!response || 1 !== response.success) {
-                    done(false);
-
-                    return;
-                }
-
-                // The identifiers leave the browser only now, so a failed request can be repeated with them
-                try {
-                    localStorage.removeItem('mtc_id');
-                    localStorage.removeItem('mautic_device_id');
-                } catch (e) {
-                    // Nothing is stored there
-                }
-
-                ['mtc_id', 'mautic_device_id'].forEach(function(name) {
-                    d.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure';
-                });
-
-                done(true);
-            },
-            function() {
-                done(false);
+        // A plain POST that needs no CORS answer. Mautic's cookies go with it, so the device is forgotten all the same.
+        var sendBeacon = function() {
+            try {
+                return typeof navigator.sendBeacon === 'function'
+                    && typeof URLSearchParams === 'function'
+                    && navigator.sendBeacon(m.trackingConsentWithdrawalUrl, new URLSearchParams(data));
+            } catch (e) {
+                return false;
             }
-        );
+        };
+
+        // The answer to a page event that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
+        // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes.
+        var waited = 0;
+        var send   = function() {
+            if (m.pageEventsInFlight > 0 && waited < 10000) {
+                waited += 5;
+                setTimeout(send, 5);
+
+                return;
+            }
+
+            sendWithdrawal();
+        };
+
+        var sendWithdrawal = function() {
+            // A tracking request that failed earlier must not keep this one from being sent
+            m.CORSRequestsAllowed = true;
+
+            m.makeCORSRequest('POST', m.trackingConsentWithdrawalUrl, data,
+                function(response) {
+                    if (!response || 1 !== response.success) {
+                        done(false);
+
+                        return;
+                    }
+
+                    // The identifiers leave the browser only now, so a failed request can be repeated with them
+                    try {
+                        localStorage.removeItem('mtc_id');
+                        localStorage.removeItem('mautic_device_id');
+                    } catch (e) {
+                        // Nothing is stored there
+                    }
+
+                    ['mtc_id', 'mautic_device_id'].forEach(function(name) {
+                        d.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure';
+                    });
+
+                    done(true);
+                },
+                function() {
+                    // The identifiers stay on the site, since nothing confirmed that Mautic has forgotten them
+                    done(false, sendBeacon());
+                }
+            );
+        };
+
+        send();
     };
 })(window.MauticJS, location, document);
 JS;

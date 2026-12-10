@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Cookie as ResponseCookie;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -117,14 +118,32 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * A consent tool can withdraw consent in a callback that runs right before the first page event is sent.
+     * @return iterable<string, array{string}>
+     */
+    public static function trackingScriptScenarioProvider(): iterable
+    {
+        // A consent tool can withdraw consent in a callback that runs right before the first page event is sent
+        yield 'before the first page event is sent' => ['consent-withdrawal-before-first-delivery.js'];
+        // or while the answer to it, which sets Mautic's cookie again, is still on its way
+        yield 'while the first page event is on its way' => ['consent-withdrawal-during-first-delivery.js'];
+        // or on a site that Mautic's CORS settings let no answer through for
+        yield 'when CORS lets no answer through' => ['consent-withdrawal-refused-by-cors.js'];
+    }
+
+    /**
+     * Runs the tracking script itself in a minimal browser.
      *
      * Loading the tracking script marks the whole process as not trackable, which would break the tests that follow.
      */
+    #[DataProvider('trackingScriptScenarioProvider')]
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function testNoPageEventIsSentAfterAWithdrawalBeforeTheFirstDelivery(): void
+    public function testTheTrackingScriptWithdrawsConsent(string $scenario): void
     {
+        if (null === (new ExecutableFinder())->find('node')) {
+            $this->markTestSkipped('Node.js is needed to run the tracking script.');
+        }
+
         $this->client->request(Request::METHOD_GET, '/mtc.js');
         $this->assertResponseIsSuccessful();
 
@@ -132,7 +151,7 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
         file_put_contents($scriptPath, (string) $this->client->getResponse()->getContent());
 
         try {
-            $process = new Process(['node', __DIR__.'/../Fixtures/consent-withdrawal-before-first-delivery.js', $scriptPath]);
+            $process = new Process(['node', __DIR__.'/../Fixtures/'.$scenario, $scriptPath]);
             $process->mustRun();
             $this->assertSame('', $process->getErrorOutput());
         } finally {

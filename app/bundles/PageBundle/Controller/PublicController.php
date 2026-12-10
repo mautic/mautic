@@ -655,6 +655,9 @@ final class PublicController extends AbstractFormController
             return new JsonResponse(['success' => 0]);
         }
 
+        // The endpoint takes no token and doesn't check where the request comes from, on purpose: a consent tool on any
+        // site that embeds the tracking script has to reach it, also with a plain POST when CORS lets no answer through.
+        // All another site could do with it is make this browser anonymous to Mautic again.
         // A device is found by the device ID the browser holds, never by a contact ID, which anyone could guess.
         // The cookie and the copies the script kept on the site can differ, so the script sends its own, separated by commas,
         // and all of them are forgotten. The script holds two at most, one in the site's cookie and one in localStorage.
