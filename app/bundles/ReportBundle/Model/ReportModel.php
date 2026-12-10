@@ -787,16 +787,74 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     private function getTotalCount(QueryBuilder $qb, array &$debugData): int
     {
         $countQb = clone $qb;
+
+        // Total rows must ignore the current page size and sort order.
+        $countQb->setFirstResult(0)
+            ->setMaxResults(null)
+            ->resetQueryPart('orderBy');
+
+        $canUseConstantProjection = $countQb->getQueryPart('groupBy')
+            && !$countQb->getQueryPart('having')
+            && !$countQb->getQueryPart('distinct')
+            && !$this->projectionHasParameterBindings($countQb)
+            && !$this->groupByRequiresSelectProjection($countQb);
+
+        if ($canUseConstantProjection) {
+            // For grouped reports, the count query only needs one row per group.
+            // Keeping the report's display SELECT list can select non-grouped,
+            // non-aggregated columns and fail under MySQL's ONLY_FULL_GROUP_BY mode.
+            // Keep the original projection when HAVING or GROUP BY references its aliases,
+            // when DISTINCT can change the number of projected rows, or when removing a
+            // placeholder would orphan or shift the remaining parameter bindings.
+            $countQb->resetQueryPart('select')
+                ->select('1');
+        }
+
+        $countSql = $countQb->getSQL();
         $countQb->resetQueryParts();
 
         $countQb->select('count(*)')
-            ->from('('.$qb->getSQL().')', 'c');
+            ->from('('.$countSql.')', 'c');
 
         if ($this->isDebugMode()) {
             $debugData['count_query'] = $countQb->getSQL();
         }
 
         return (int) $countQb->executeQuery()->fetchOne();
+    }
+
+    private function groupByRequiresSelectProjection(QueryBuilder $queryBuilder): bool
+    {
+        $selectAliases = [];
+        foreach ((array) $queryBuilder->getQueryPart('select') as $select) {
+            if (preg_match('/\s+AS\s+([`"\']?[a-z_][a-z0-9_ ]*[`"\']?)\s*$/i', (string) $select, $matches)) {
+                $selectAliases[] = strtolower(trim($matches[1], '`"\''));
+            }
+        }
+
+        foreach ((array) $queryBuilder->getQueryPart('groupBy') as $groupBy) {
+            $groupByEntry = strtolower(trim((string) $groupBy, '`"\''));
+            if (ctype_digit($groupByEntry) || in_array($groupByEntry, $selectAliases, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function projectionHasParameterBindings(QueryBuilder $queryBuilder): bool
+    {
+        $select = implode(' ', array_map(strval(...), (array) $queryBuilder->getQueryPart('select')));
+
+        foreach (array_keys($queryBuilder->getParameters()) as $parameter) {
+            // Positional placeholders are order-dependent, so removing any projection
+            // placeholder can bind every later value to the wrong SQL expression.
+            if (is_int($parameter) || str_contains($select, ':'.$parameter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
