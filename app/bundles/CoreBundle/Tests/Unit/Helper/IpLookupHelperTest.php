@@ -226,7 +226,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
     #[DataProvider('scriptReportedSignalProvider')]
     public function testIsRequestTrackableWithSignalReportedInTheQuery(array $parameters, bool $trackable): void
     {
-        $request = new Request($parameters, [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request = new Request($parameters, [], ['_route' => 'mautic_page_tracker'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
 
         $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
     }
@@ -237,9 +237,57 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
     #[DataProvider('scriptReportedSignalProvider')]
     public function testIsRequestTrackableWithSignalReportedInTheBody(array $parameters, bool $trackable): void
     {
-        $request = new Request([], $parameters, [], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => 'POST']);
+        $request = new Request([], $parameters, ['_route' => 'mautic_page_tracker_cors'], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => 'POST']);
 
         $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     */
+    public static function signalInOnePlaceOnlyProvider(): iterable
+    {
+        foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
+            yield $parameter.' true in the query, false in the body' => [[$parameter => 'true'], [$parameter => 'false']];
+            yield $parameter.' false in the query, true in the body' => [[$parameter => 'false'], [$parameter => 'true']];
+        }
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @param array<string, string> $body
+     */
+    #[DataProvider('signalInOnePlaceOnlyProvider')]
+    public function testIsRequestTrackableIsFalseWhenTheSignalIsTrueInEitherPlace(array $query, array $body): void
+    {
+        $request = new Request($query, $body, ['_route' => 'mautic_page_tracker_cors'], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => 'POST']);
+
+        $this->assertFalse($this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function routeOutsideTheTrackingScriptProvider(): iterable
+    {
+        foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
+            yield 'landing page, '.$parameter => ['mautic_page_public', $parameter];
+            yield 'redirect, '.$parameter => ['mautic_url_redirect', $parameter];
+            yield 'contact lookup, '.$parameter => ['mautic_page_tracker_getcontact', $parameter];
+            yield 'no route, '.$parameter => [null, $parameter];
+        }
+    }
+
+    /**
+     * Outside the tracking script's own routes the parameters come from whoever wrote the link, not from the visitor.
+     */
+    #[DataProvider('routeOutsideTheTrackingScriptProvider')]
+    public function testIsRequestTrackableIgnoresTheParametersOutsideTheTrackingRoutes(?string $route, string $parameter): void
+    {
+        $attributes = null === $route ? [] : ['_route' => $route];
+        $request    = new Request([$parameter => 'true'], [$parameter => 'true'], $attributes, [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $this->assertTrue($this->getIpHelper($request)->isRequestTrackable());
     }
 
     /**

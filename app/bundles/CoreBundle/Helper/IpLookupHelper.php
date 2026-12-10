@@ -15,6 +15,12 @@ class IpLookupHelper
     private const UNTRACKED_VISITOR = 'mautic_untracked_visitor';
 
     /**
+     * Routes the tracking script sends its page views to. Anywhere else the same parameters are part of a link
+     * someone else wrote, so they say nothing about the visitor's browser.
+     */
+    private const TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors'];
+
+    /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.
      */
     private const FORWARDED_IP_HOLDERS = [
@@ -265,7 +271,7 @@ class IpLookupHelper
      * - Prefetch/prerender requests (browser speculation)
      * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
      * - DNT: 1 (Do Not Track - user preference)
-     * - the same two signals reported by the tracking script as request parameters
+     * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool
@@ -404,9 +410,20 @@ class IpLookupHelper
 
     private function isSignalReportedByScript(Request $request, string $parameter): bool
     {
-        $value = $request->request->all()[$parameter] ?? $request->query->all()[$parameter] ?? null;
+        if (!in_array($request->attributes->get('_route'), self::TRACKING_SCRIPT_ROUTES, true)) {
+            return false;
+        }
 
-        return is_scalar($value) && in_array(strtolower(trim((string) $value)), ['1', 'true'], true);
+        // The signal counts from either place, so a false in the body can't hide a true in the query
+        foreach ([$request->request->all(), $request->query->all()] as $parameters) {
+            $value = $parameters[$parameter] ?? null;
+
+            if (is_scalar($value) && in_array(strtolower(trim((string) $value)), ['1', 'true'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function setDoNotTrackList(IpAddress $ipAddress, string $ip): void
