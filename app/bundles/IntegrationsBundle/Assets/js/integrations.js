@@ -1,4 +1,12 @@
-Mautic.integrationsConfigOnLoad = function () {
+Mautic.integrationsConfigOnLoad = function (container, response) {
+    if (response?.name) {
+        Mautic.integrationOnLoad(container, response);
+    }
+
+    if (response?.closeModal) {
+        return;
+    }
+
     mQuery('.integration-keyword-filter').each(function() {
         mQuery(this).off("keyup.integration-filter").on("keyup.integration-filter", function (event) {
             var integration = mQuery(this).attr('data-integration');

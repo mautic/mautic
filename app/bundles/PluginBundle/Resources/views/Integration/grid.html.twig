@@ -57,9 +57,10 @@
   {% endif %}
 
   {% if items|length > 0 %}
-      <div class="p-16" id="integrationCards">
-          {% set cards = [] %}
+      <div class="p-16 d-flex flex-column row-gap-32" id="integrationCards">
+          {% set cardsByGroup = {enabled: [], other: []} %}
           {% for item in items %}
+              {% set group = not item.isBundle and item.enabled ? 'enabled' : 'other' %}
               {% set tags = item.isBundle ? [] : [
                   {label: 'mautic.integration.status.enabled', color: 'green', attributes: {'data-integration-status': 'enabled', class: item.enabled ? [] : ['d-none'], id: 'integration-enabled-' ~ item.name}},
                   {label: 'mautic.integration.status.disabled', color: 'gray', attributes: {'data-integration-status': 'disabled', class: item.enabled ? ['d-none'] : [], id: 'integration-disabled-' ~ item.name}}
@@ -67,21 +68,28 @@
               {% set attributes = {
                   'data-plugin-id': item.plugin,
                   'data-integration-name': item.name,
+                  'data-integration-order': loop.index0,
                   'data-prevent-dismiss': 'true',
                   'data-toggle': 'ajaxmodal',
                   'data-target': '#IntegrationEditModal',
                   'data-header': item.display,
               } %}
-              {% set cards = cards|merge([{
+              {% set card = {
                   heading: item.display,
                   image: {src: getAssetUrl(item.icon), alt: '', fit: 'contain'},
                   ctaType: 'modal',
                   href: path(item.isBundle ? 'mautic_plugin_info' : 'mautic_plugin_config', {name: item.name}),
                   tags: tags,
                   attributes: item.isBundle ? attributes|merge({'data-footer': 'false'}) : attributes,
-              }]) %}
+              } %}
+              {% set cardsByGroup = cardsByGroup|merge({(group): cardsByGroup[group]|merge([card])}) %}
           {% endfor %}
-          {% include '@MauticCore/Components/card-group.html.twig' with {type: 'logo', gridMode: 'narrow', cardsPerRow: 4, cards: cards} only %}
+          {% for group, cards in cardsByGroup %}
+              <section data-integration-group="{{ group|e('html_attr') }}" aria-labelledby="integration-group-{{ group|e('html_attr') }}"{% if cards is empty %} class="d-none"{% endif %}>
+                  <h2 class="type-heading-03 mb-12" id="integration-group-{{ group|e('html_attr') }}">{{ ('mautic.integration.group.' ~ group)|trans }}</h2>
+                  {% include '@MauticCore/Components/card-group.html.twig' with {type: 'logo', gridMode: 'narrow', cardsPerRow: 4, cards: cards} only %}
+              </section>
+          {% endfor %}
           <div data-integration-filter-empty class="d-none" role="status">
               {% include '@MauticCore/Helper/noresults.html.twig' with {message: 'mautic.integration.filter.empty'} only %}
           </div>
