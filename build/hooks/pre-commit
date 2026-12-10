@@ -1,49 +1,49 @@
 #!/usr/bin/env bash
 
 ROOT=$(git rev-parse --show-toplevel) || exit 1
-cd "$ROOT" || exit 1
+
+echo "ecs pre commit hook start"
 
 ECS="vendor/bin/ecs"
 
-STAGED=()
-while IFS= read -r -d '' file; do
-    if git --literal-pathspecs diff --quiet -- "$file"; then
-        STAGED+=("$file")
-    else
-        printf 'Skipping code style for partially staged file: %s\n' "$file"
+if [ -x "$ROOT/$ECS" ]; then
+
+    STAGED=()
+    while IFS= read -r -d '' file; do
+        if git --literal-pathspecs diff --quiet -- "$file"; then
+            STAGED+=("$file")
+        else
+            printf 'Skipping code style for partially staged file: %s\n' "$file"
+        fi
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.php')
+
+    if [ "${#STAGED[@]}" -gt 0 ]; then
+        # Fix changed (indexed) files
+        if ! command -v php >/dev/null && command -v ddev >/dev/null && [ -f .ddev/config.yaml ]; then
+            PROJECT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P) || exit 1
+            DIRECTORY=/var/www/html
+            if [[ "$ROOT" == "$PROJECT/"* && -f "$PROJECT/.ddev/config.yaml" ]]; then
+                DIRECTORY+=/${ROOT#"$PROJECT"/}
+            else
+                PROJECT="$ROOT"
+            fi
+            (cd "$PROJECT" &&
+                ddev exec --dir "$DIRECTORY" --raw -- php "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" &&
+                ddev mutagen sync) || exit 1
+        else
+            "$ROOT/$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" || exit 1
+        fi
+
+        # Add the changes from ECS back to the git index:
+        git --literal-pathspecs add -- "${STAGED[@]}" || exit 1
     fi
-done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.php')
 
-if [ "${#STAGED[@]}" -eq 0 ]; then
-    exit 0
-fi
-
-if [ ! -x "$ECS" ]; then
+else
     echo ""
     echo "Please install the dev dependencies, e.g.:"
     echo ""
     echo "  composer install"
     echo ""
-    exit 0
 fi
-
-echo "ecs pre commit hook start"
-
-if ! command -v php >/dev/null && command -v ddev >/dev/null && [ -f .ddev/config.yaml ]; then
-    PROJECT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P) || exit 1
-    DIRECTORY=/var/www/html
-    if [[ "$ROOT" == "$PROJECT/"* && -f "$PROJECT/.ddev/config.yaml" ]]; then
-        DIRECTORY+=/${ROOT#"$PROJECT"/}
-    else
-        PROJECT="$ROOT"
-    fi
-    (cd "$PROJECT" &&
-        ddev exec --dir "$DIRECTORY" --raw -- php "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" &&
-        ddev mutagen sync) || exit 1
-else
-    "$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" || exit 1
-fi
-
-git --literal-pathspecs add -- "${STAGED[@]}" || exit 1
 
 echo "ecs pre commit hook finish"
