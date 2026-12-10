@@ -269,7 +269,7 @@ class IpLookupHelper
      * Checks for privacy signals and bot indicators:
      * - HEAD requests (bots/monitoring tools)
      * - Prefetch/prerender requests (browser speculation)
-     * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
+     * - Sec-GPC: 1 (Global Privacy Control - an opt-out of sale/sharing under 11 CCR § 7025, a privacy preference everywhere)
      * - DNT: 1 (Do Not Track - user preference)
      * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
      * - Known bots (existing IP/User-Agent filtering)
@@ -292,7 +292,7 @@ class IpLookupHelper
             return false;
         }
 
-        // Respect privacy signals - Global Privacy Control (legally required in California/CCPA)
+        // Respect privacy signals - Global Privacy Control (an opt-out of sale/sharing under 11 CCR § 7025)
         $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
         if ('1' === $secGpc) {
             return false;
