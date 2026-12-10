@@ -188,6 +188,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'local',
             'title'           => 'put again',
             'language'        => 'en',
+            // Sent because a full update without it returns a 500 on 8.x, see https://github.com/mautic/mautic/issues/18582
             'disallow'        => 1,
         ]);
         $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
