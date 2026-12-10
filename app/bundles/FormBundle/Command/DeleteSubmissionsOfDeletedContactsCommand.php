@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Command;
 
 use Mautic\CoreBundle\Helper\ExitCode;
-use Mautic\CoreBundle\Helper\FileUploader;
 use Mautic\CoreBundle\Helper\InputHelper;
-use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Entity\SubmissionRepository;
-use Mautic\FormBundle\Helper\FormUploader;
+use Mautic\FormBundle\Helper\SubmissionFileRemover;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -55,8 +53,7 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
     public function __construct(
         private readonly FormRepository $formRepository,
         private readonly SubmissionRepository $submissionRepository,
-        private readonly FormUploader $formUploader,
-        private readonly FileUploader $fileUploader,
+        private readonly SubmissionFileRemover $submissionFileRemover,
         private readonly TranslatorInterface $translator,
         private readonly LoggerInterface $logger,
     ) {
@@ -163,23 +160,13 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
     {
         $formId             = (int) $form->getId();
         $resultsTableExists = isset($existingResultsTables[$this->submissionRepository->getResultsTableName($formId, $form->getAlias())]);
-        $fileFields         = $resultsTableExists ? $this->getFileFields($form) : [];
-        $deleted            = 0;
-        $kept               = 0;
-        $lastId             = 0;
-
-        do {
-            $submissionIds = $this->submissionRepository->getSubmissionIdsOfDeletedContacts($formId, $batchLimit, $lastId);
-
-            if ([] === $submissionIds) {
-                break;
-            }
-
-            $lastId           = max($submissionIds);
-            $deletableIds     = $this->deleteUploadedFiles($form, $fileFields, $submissionIds);
-            $kept += count($submissionIds) - count($deletableIds);
-            $deleted += $this->submissionRepository->deleteSubmissionsOfDeletedContacts($form, $deletableIds, $resultsTableExists);
-        } while (count($submissionIds) === $batchLimit);
+        ['deleted' => $deleted, 'kept' => $kept] = $this->submissionFileRemover->deleteSubmissionsInBatches(
+            $form,
+            $resultsTableExists,
+            $batchLimit,
+            fn (int $lastId): array => $this->submissionRepository->getSubmissionIdsOfDeletedContacts($formId, $batchLimit, $lastId),
+            fn (array $submissionIds): int => $this->submissionRepository->deleteSubmissionsOfDeletedContacts($form, $submissionIds, $resultsTableExists)
+        );
 
         if ($deleted > 0) {
             $this->logger->info(sprintf('Deleted %d submissions of deleted contacts of form %d.', $deleted, $formId));
@@ -194,62 +181,5 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
         }
 
         return $deleted;
-    }
-
-    /**
-     * @return array<string, Field> Field alias => field
-     */
-    private function getFileFields(Form $form): array
-    {
-        $fileFields = [];
-
-        foreach ($form->getFields() as $field) {
-            if ($field->isFileType()) {
-                $fileFields[$field->getAlias()] = $field;
-            }
-        }
-
-        return $fileFields;
-    }
-
-    /**
-     * Deletes the uploaded files of the submissions, as FormUploader::deleteUploadedFiles() does for a single submission.
-     * A submission whose file could not be deleted is kept, so that the next run still knows the file.
-     *
-     * @param array<string, Field> $fileFields
-     * @param int[]                $submissionIds
-     *
-     * @return int[] The IDs of the submissions that have no uploaded files anymore
-     */
-    private function deleteUploadedFiles(Form $form, array $fileFields, array $submissionIds): array
-    {
-        $fileNames    = $this->submissionRepository->getUploadedFileNames($form, array_keys($fileFields), $submissionIds);
-        $deletableIds = [];
-
-        foreach ($submissionIds as $submissionId) {
-            $filesDeleted = true;
-
-            foreach ($fileNames[$submissionId] ?? [] as $alias => $fileName) {
-                if (basename($fileName) !== $fileName) {
-                    $this->logger->warning('A form submission of a deleted contact refers to an invalid file name. The file name is ignored.', ['submissionId' => $submissionId, 'fileName' => $fileName]);
-
-                    continue;
-                }
-
-                $filePath = $this->formUploader->getCompleteFilePath($fileFields[$alias], $fileName);
-                $this->fileUploader->delete($filePath);
-
-                if (file_exists($filePath)) {
-                    $filesDeleted = false;
-                    $this->logger->error('The uploaded file of a form submission of a deleted contact could not be deleted.', ['submissionId' => $submissionId, 'filePath' => $filePath]);
-                }
-            }
-
-            if ($filesDeleted) {
-                $deletableIds[] = $submissionId;
-            }
-        }
-
-        return $deletableIds;
     }
 }
