@@ -1,5 +1,6 @@
 .marketplace-catalog__hero {
     --marketplace-banner-color: #3c5395;
+    --marketplace-banner-text-color: #fff;
     --marketplace-banner-desktop-height: 320px;
     --marketplace-banner-mobile-media-height: 200px;
     --marketplace-banner-max-width: 1584px;
@@ -8,7 +9,7 @@
     max-inline-size: var(--marketplace-banner-max-width);
     margin-inline: auto;
     background-color: var(--marketplace-banner-color);
-    color: var(--text-on-color);
+    color: var(--marketplace-banner-text-color);
 }
 
 .marketplace-catalog__content {
