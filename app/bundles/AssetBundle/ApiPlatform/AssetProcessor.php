@@ -19,6 +19,8 @@ final readonly class AssetProcessor implements ProcessorInterface
 {
     private const TRACK_DOWNLOADS_FIELD = 'trackDownloads';
 
+    private const JSON_API_FORMAT = 'jsonapi';
+
     public function __construct(
         private ProcessorInterface $persistProcessor,
         private CoreParametersHelper $coreParametersHelper,
@@ -54,10 +56,11 @@ final readonly class AssetProcessor implements ProcessorInterface
             return false;
         }
 
-        // JSON and JSON-LD send the field at the top, JSON:API under data.attributes
-        $jsonApiAttributes = $payload['data']['attributes'] ?? null;
+        // JSON:API sends the fields under data.attributes, JSON and JSON-LD at the top
+        if (self::JSON_API_FORMAT === $request->getContentTypeFormat()) {
+            $payload = $payload['data']['attributes'] ?? null;
+        }
 
-        return array_key_exists(self::TRACK_DOWNLOADS_FIELD, $payload)
-            || (is_array($jsonApiAttributes) && array_key_exists(self::TRACK_DOWNLOADS_FIELD, $jsonApiAttributes));
+        return is_array($payload) && array_key_exists(self::TRACK_DOWNLOADS_FIELD, $payload);
     }
 }

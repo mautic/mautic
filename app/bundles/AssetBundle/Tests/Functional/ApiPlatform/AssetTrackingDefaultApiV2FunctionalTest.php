@@ -88,6 +88,34 @@ final class AssetTrackingDefaultApiV2FunctionalTest extends MauticMysqlTestCase
         $this->assertStoredTrackDownloads($expected);
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function globalSettingProvider(): iterable
+    {
+        yield 'setting off' => [false];
+        yield 'setting on' => [true];
+    }
+
+    /**
+     * A JSON-LD request doesn't use data.attributes, so a field placed there isn't a value that was sent.
+     */
+    #[DataProvider('globalSettingProvider')]
+    public function testFieldInTheJsonApiPlaceOfAJsonLdRequestIsNotTakenAsSent(bool $expected): void
+    {
+        $this->client->request(
+            Request::METHOD_POST,
+            '/api/v2/assets',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => 'application/ld+json'],
+            (string) json_encode(self::ASSET + ['data' => ['attributes' => [self::FIELD => !$expected]]])
+        );
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $this->assertStoredTrackDownloads($expected);
+    }
+
     private function assertStoredTrackDownloads(bool $expected): void
     {
         $this->em->clear();
