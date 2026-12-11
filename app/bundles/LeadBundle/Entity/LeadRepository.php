@@ -824,7 +824,8 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                 $queryBuilder->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
 
                 $filter->strict  = true;
-                $queryBuilder->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $queryBuilder->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND):
@@ -876,7 +877,8 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                 }
 
                 $filter->strict = true;
-                $queryBuilder->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $queryBuilder->setParameter("lls_seg_{$unique}", $activeSegmentIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id'):
