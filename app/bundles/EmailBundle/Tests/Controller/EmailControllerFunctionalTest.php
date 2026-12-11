@@ -1007,6 +1007,33 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($project->getId(), $savedEmail->getProjects()->first()->getId());
     }
 
+    /**
+     * The HTML box on the Advanced tab is rendered visible for a code mode email, so no builder plugin is needed to show it, and hidden for a theme.
+     */
+    #[DataProvider('customHtmlVisibilityProvider')]
+    public function testEditFormShowsCustomHtmlOnlyInCodeMode(string $template, bool $isCustomHtmlShown): void
+    {
+        $email = $this->createEmail('Email', 'Subject', 'template', $template, '<p>Hello</p>');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/edit/{$email->getId()}");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#custom-html-row'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#custom-html-row.hidden'));
+    }
+
+    /**
+     * Templates, each with whether the HTML box is shown for it.
+     *
+     * @return iterable<string, array{string, bool}> the template, and whether the HTML box is shown for it
+     */
+    public static function customHtmlVisibilityProvider(): iterable
+    {
+        yield 'code mode' => ['mautic_code_mode', true];
+        yield 'theme' => ['blank', false];
+    }
+
     public function testOptimisticLock(): void
     {
         $version = 1;

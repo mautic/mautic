@@ -10,6 +10,7 @@ use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\ProjectBundle\Entity\Project;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -226,6 +227,36 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         $this->assertEquals('New Page', $this->em->find(Page::class, $pageId)->getTitle());
+    }
+
+    /**
+     * The HTML box and the Advanced tab that holds it are rendered visible for a code mode page, so no builder plugin is needed to show them, and hidden for a theme.
+     */
+    #[DataProvider('customHtmlVisibilityProvider')]
+    public function testEditFormShowsCustomHtmlOnlyInCodeMode(string $template, bool $isCustomHtmlShown): void
+    {
+        $page = $this->createPage();
+        $page->setTemplate($template);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/pages/edit/'.$page->getId());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#custom-html-row'));
+        $this->assertCount(1, $crawler->filter('#advanced-tab'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#custom-html-row.hidden'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#advanced-tab.hidden'));
+    }
+
+    /**
+     * Templates, each with whether the HTML box and the Advanced tab are shown for it.
+     *
+     * @return iterable<string, array{string, bool}> the template, and whether the HTML box and the Advanced tab are shown for it
+     */
+    public static function customHtmlVisibilityProvider(): iterable
+    {
+        yield 'code mode' => ['mautic_code_mode', true];
+        yield 'theme' => ['blank', false];
     }
 
     public function testOptimisticLock(): void
