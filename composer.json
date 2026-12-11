@@ -262,7 +262,8 @@
     },
     "patches": {
       "javer/lightsaml": {
-        "Load PEM keys before inspecting them with OpenSSL": "patches/lightsaml-castkey-pem-keys.patch"
+        "Load PEM keys before inspecting them with OpenSSL": "patches/lightsaml-castkey-pem-keys.patch",
+        "Carry the private key passphrase into assertion decryption": "patches/lightsaml-decrypt-encrypted-private-keys.patch"
       },
       "twig/twig": {
         "Make IntegrationTestCase data providers static for PHPUnit 11": "patches/twig-integration-testcase-static-data-providers.patch"
