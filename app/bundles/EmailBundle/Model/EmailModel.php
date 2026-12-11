@@ -1196,7 +1196,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 }
 
                 if (null !== $limit && 0 == $limit) {
-                    break;
+                    break 2;
                 }
 
                 if ($batch) {
