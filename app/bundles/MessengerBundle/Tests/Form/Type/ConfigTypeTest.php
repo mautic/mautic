@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Mautic\MessengerBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\MessengerBundle\Retry\RetryStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\Envelope;
 
 final class ConfigTypeTest extends MauticMysqlTestCase
 {
+    protected $useCleanupRollback = false;
+
     private const MULTIPLIER_FIELD = 'config[messengerconfig][messenger_retry_strategy_multiplier]';
 
     /**
@@ -31,7 +35,7 @@ final class ConfigTypeTest extends MauticMysqlTestCase
     #[DataProvider('belowOneMultiplierProvider')]
     public function testMultiplierBelowOneIsRejected(string $value): void
     {
-        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier($value), 'A multiplier below 1 must be rejected with a validation error.');
+        $this->assertStringContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, $value), 'A multiplier below 1 must be rejected with a validation error.');
     }
 
     /**
@@ -45,26 +49,50 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
     public function testValidMultiplierIsAccepted(): void
     {
-        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitMultiplier('3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
+        $this->assertStringNotContainsString(self::MIN_MULTIPLIER_ERROR, $this->submitField(self::MULTIPLIER_FIELD, '3'), 'A multiplier >= 1 must not trigger the minimum-multiplier validation error.');
     }
 
     /**
-     * Submits the configuration form with the given retry-strategy multiplier
-     * and returns the resulting response HTML.
+     * Submits the queue settings form with the given value in the given field and returns the response HTML.
      */
-    private function submitMultiplier(string $value): string
+    private function submitField(string $fieldName, string $value): string
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
         $this->assertResponseIsSuccessful();
 
         $form = $crawler->selectButton('config[buttons][save]')->form();
         $form->setValues([
-            self::MULTIPLIER_FIELD => $value,
+            $fieldName => $value,
         ]);
 
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
         return $this->client->getResponse()->getContent() ?: '';
+    }
+
+    public function testZeroDelayRetriesAtOnce(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertSame(0, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())));
+    }
+
+    public function testBlankDelayIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', ''));
+    }
+
+    /**
+     * A blank delay submitted after a saved one keeps the saved delay, within the retry strategy's default jitter of 10 %.
+     */
+    public function testFailedMessagesWaitTheSavedDelayAfterABlankDelayIsSubmitted(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '5000');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertEqualsWithDelta(5000, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())), 500);
     }
 }

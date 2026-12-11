@@ -10,6 +10,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ConfigType extends AbstractType
@@ -78,7 +79,7 @@ final class ConfigType extends AbstractType
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-                'constraints' => $this->greaterThanOrEqualConstraint(0),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(0)],
             ]
         );
 
