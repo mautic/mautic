@@ -286,7 +286,7 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $before = $this->client->request(Request::METHOD_GET, $listUrl);
         self::assertResponseIsSuccessful();
         $originalOrder = $before->filter($rows)->extract(['id']);
-        self::assertEqualsCanonicalizing(['field_'.$first->getId(), 'field_'.$second->getId()], $originalOrder);
+        $this->assertEqualsCanonicalizing(['field_'.$first->getId(), 'field_'.$second->getId()], $originalOrder);
         $newOrder = array_reverse($originalOrder);
 
         $this->client->request(Request::METHOD_POST, '/s/ajax?action=lead:reorder&limit=30&page=1', [
@@ -294,13 +294,13 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         ], [], $isAjax ? $this->createAjaxHeaders() : []);
         self::assertResponseStatusCodeSame($expectedStatus);
         if (Response::HTTP_OK === $expectedStatus) {
-            self::assertJsonStringEqualsJsonString('{"success":1}', (string) $this->client->getResponse()->getContent());
+            $this->assertJsonStringEqualsJsonString('{"success":1}', (string) $this->client->getResponse()->getContent());
         }
 
         $after = $this->client->request(Request::METHOD_GET, $listUrl);
         self::assertResponseIsSuccessful();
         $expectedOrder = $canManageFields && $isAjax ? $newOrder : $originalOrder;
-        self::assertSame($expectedOrder, $after->filter($rows)->extract(['id']));
+        $this->assertSame($expectedOrder, $after->filter($rows)->extract(['id']));
     }
 
     /** @return iterable<string, array{bool, bool, int}> */
@@ -327,12 +327,12 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $before = $this->client->request(Request::METHOD_GET, $secondPage);
         self::assertResponseIsSuccessful();
         $newOrder = array_reverse($before->filter($rows)->extract(['id']));
-        self::assertCount(5, $newOrder);
+        $this->assertCount(5, $newOrder);
 
         $before = $this->client->request(Request::METHOD_GET, $thirdPage);
         self::assertResponseIsSuccessful();
         $thirdPageOrder = $before->filter($rows)->extract(['id']);
-        self::assertCount(5, $thirdPageOrder);
+        $this->assertCount(5, $thirdPageOrder);
 
         $this->client->request(Request::METHOD_POST, '/s/ajax?action=lead:reorder&limit=5&page=2', [
             'field' => array_map(static fn (string $rowId): string => substr($rowId, strlen('field_')), $newOrder),
@@ -341,11 +341,11 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
 
         $after = $this->client->request(Request::METHOD_GET, $secondPage);
         self::assertResponseIsSuccessful();
-        self::assertSame($newOrder, $after->filter($rows)->extract(['id']));
+        $this->assertSame($newOrder, $after->filter($rows)->extract(['id']));
 
         $after = $this->client->request(Request::METHOD_GET, $thirdPage);
         self::assertResponseIsSuccessful();
-        self::assertSame($thirdPageOrder, $after->filter($rows)->extract(['id']));
+        $this->assertSame($thirdPageOrder, $after->filter($rows)->extract(['id']));
     }
 
     /**
