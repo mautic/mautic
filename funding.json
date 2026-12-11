@@ -1,15 +1,5 @@
 {
   "$schema": "https://fundingjson.org/schema/v1.1.0.json",
-  "id": 0,
-  "guid": "",
-  "url": "",
-  "meta": {},
-  "status": "",
-  "status_message": null,
-  "crawl_errors": 0,
-  "crawl_message": null,
-  "created_at": "0001-01-01T00:00:00Z",
-  "updated_at": "2026-08-03T00:00:00Z",
   "version": "v1.1.0",
   "entity": {
     "type": "organisation",
@@ -49,20 +39,19 @@
     {
       "guid": "mautic-privacy-project",
       "name": "Mautic project: The Mautic Privacy Project",
-      "description": "This project is provisionally funded, subject to final confirmation. We will update this manifest once the funding is confirmed.\n\nMautic's product vision is to be the most privacy-focused, accessible and extendable marketing automation product on the market, giving everyone the power to understand, manage and grow their business or organization while respecting and safeguarding the privacy of their end users. When it comes to truly respecting privacy, there are very few marketing tools that can afford true digital sovereignty, guaranteeing ownership of data to avoid vendor lock-in, and offering granular controls over the level and types of tracking used. Mautic stands at the intersection of these needs, offering a powerful solution which can be self-hosted, with features that align with our commitment to being the most privacy-focused marketing automation solution on the market. The vision for this project is to address some issues in our product, enabling better compliance with GDPR and related legislation, and to enable the marketer to easily turn on the tracking features that they wish to use through a central, clear user interface. This will allow Mautic to ship in no-tracking mode, and also educate marketers further on the impact of each form of tracking at the point they turn it on.",
+      "description": "This project is fully funded (EUR 72,306) by NLnet through the NGI0 Commons Fund, and work started in August 2026. See https://nlnet.nl/project/Mautic-privacy/ for details.\n\nMautic's product vision is to be the most privacy-focused, accessible and extendable marketing automation product on the market, giving everyone the power to understand, manage and grow their business or organization while respecting and safeguarding the privacy of their end users. When it comes to truly respecting privacy, there are very few marketing tools that can afford true digital sovereignty, guaranteeing ownership of data to avoid vendor lock-in, and offering granular controls over the level and types of tracking used. Mautic stands at the intersection of these needs, offering a powerful solution which can be self-hosted, with features that align with our commitment to being the most privacy-focused marketing automation solution on the market. The vision for this project is to address some issues in our product, enabling better compliance with GDPR and related legislation, and to enable the marketer to easily turn on the tracking features that they wish to use through a central, clear user interface. This will allow Mautic to ship in no-tracking mode, and also educate marketers further on the impact of each form of tracking at the point they turn it on.",
       "webpageUrl": {
         "url": "https://community.mautic.org/processes/roadmap/f/4/proposals/16",
         "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
-        "url": "https://github.com/mautic/mautic",
-        "wellKnown": "https://github.com/mautic/mautic/blob/7.x/funding.json"
+        "url": "https://github.com/mautic/mautic"
       },
       "licenses": [
         "spdx:GPL-3.0"
       ],
       "tags": [
-        "provisionally-funded",
+        "funded",
         "programming",
         "core-development",
         "core",
@@ -70,20 +59,70 @@
         "gdpr",
         "compliance",
         "tracking",
-        "digital-sovereignty"
+        "digital-sovereignty",
+        "nlnet"
+      ]
+    },
+    {
+      "guid": "mautic-portability",
+      "name": "Mautic project: Mautic Portability",
+      "description": "This project was fully funded (EUR 50,000) by NLnet through the NGI0 Commons Fund and ran from June 2024 to June 2025. See https://nlnet.nl/project/MauticPortability/ for details.\n\nIt laid the foundation for portable marketing campaigns in Mautic, adding export and import of campaigns and their associated resources, so that marketers can share proven campaign workflows and install them in another Mautic instance.",
+      "webpageUrl": {
+        "url": "https://www.mautic.org",
+        "wellKnown": "https://www.mautic.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/mautic/mautic"
+      },
+      "licenses": [
+        "spdx:GPL-3.0"
+      ],
+      "tags": [
+        "funded",
+        "nlnet",
+        "programming",
+        "core-development",
+        "core",
+        "campaigns",
+        "portability",
+        "import-export"
+      ]
+    },
+    {
+      "guid": "mautic-portability-phase-2",
+      "name": "Mautic project: Mautic Portability Phase 2 (Campaign Library)",
+      "description": "This project is fully funded (EUR 54,612) by NLnet through the NGI0 Commons Fund, and work started in October 2025. See https://nlnet.nl/project/Mautic-CampaignLibrary/ for details.\n\nBuilding on phase one, which added import and export of campaigns and resources, it introduces a Campaign Library inside Mautic to find, import and export campaigns, bringing together templates shipped with core and those submitted by the community.",
+      "webpageUrl": {
+        "url": "https://www.mautic.org",
+        "wellKnown": "https://www.mautic.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/mautic/mautic"
+      },
+      "licenses": [
+        "spdx:GPL-3.0"
+      ],
+      "tags": [
+        "funded",
+        "nlnet",
+        "programming",
+        "core-development",
+        "core",
+        "campaigns",
+        "portability",
+        "templates"
       ]
     },
     {
       "guid": "sovereign-ai-marketing",
       "name": "Mautic project: Developing a digitally sovereign AI-supported marketing assistant and agentic workflows for Mautic",
-      "description": "This project will implement a marketing assistant and agentic workflows in Mautic - the open source marketing automation platform - focusing on locally hosted AI models that preserve data sovereignty. Building on Symfony's AI initiative, we'll develop a comprehensive system enabling marketers to automate complex tasks while keeping sensitive data on-premises. The implementation will include: 1) A pluggable AI interface supporting multiple open source models; 2) Workflow automation agents for campaign optimization, content generation, and segment creation; 3) Transparent operations with human oversight capabilities; and 4)A data privacy layer ensuring no sensitive information leaves the user's infrastructure. This approach democratizes AI capabilities for organizations of all sizes while respecting European values of privacy, transparency, and digital sovereignty. The outcome will be a production-ready, community-maintained framework that transforms Mautic into the first enterprise-grade marketing platform with ethics-first, locally controlled AI capabilities. It will also establish the foundation for future AI-driven features in the open source marketing technology ecosystem, allowing developers to plug in new models and capabilities as they emerge.",
+      "description": "This project will implement a marketing assistant and agentic workflows in Mautic - the open source marketing automation platform - focusing on locally hosted AI models that preserve data sovereignty. Building on Symfony's AI initiative, we'll develop a comprehensive system enabling marketers to automate complex tasks while keeping sensitive data on-premises. The implementation will include: 1) A pluggable AI interface supporting multiple open source models; 2) Workflow automation agents for campaign optimization, content generation, and segment creation; 3) Transparent operations with human oversight capabilities; and 4)A data privacy layer ensuring no sensitive information leaves the user's infrastructure. This approach democratizes AI capabilities for organizations of all sizes while respecting European values of privacy, transparency, and digital sovereignty. The outcome will be a production-ready, community-maintained framework that transforms Mautic into the first enterprise-grade marketing platform with ethics-first, locally controlled AI capabilities. It will also establish the foundation for future AI-driven features in the open source marketing technology ecosystem, allowing developers to plug in new models and capabilities as they emerge.\n\nThe work is planned in three phases, each with its own funding plan. Phase one (EUR 99,030) delivers the AI foundation on the Symfony AI components, the privacy shield, and two advisor mode features. Phase two (EUR 80,000) adds agent mode, broader content assistance and an MCP server. Phase three (EUR 98,000) delivers agentic campaign and workflow orchestration with human review.",
       "webpageUrl": {
         "url": "https://community.mautic.org/assemblies/ai-working-group",
         "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
-        "url": "https://github.com/mautic/mautic",
-        "wellKnown": "https://github.com/mautic/mautic/blob/7.x/funding.json"
+        "url": "https://github.com/mautic/mautic"
       },
       "licenses": [
         "spdx:GPL-3.0"
@@ -109,8 +148,7 @@
         "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
-        "url": "https://github.com/mautic/mautic",
-        "wellKnown": "https://github.com/mautic/mautic/blob/7.x/funding.json"
+        "url": "https://github.com/mautic/mautic"
       },
       "licenses": [
         "spdx:GPL-3.0"
@@ -132,8 +170,7 @@
         "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
-        "url": "https://github.com/mautic/mautic",
-        "wellKnown": "https://github.com/mautic/mautic/blob/7.x/funding.json"
+        "url": "https://github.com/mautic/mautic"
       },
       "licenses": [
         "spdx:MIT"
@@ -260,6 +297,102 @@
         "name": "Extended Long Term Support - Mautic 4 - 1 year",
         "description": "$2000 or appropriate rate based on your location for tax purposes using https://mau.tc/big-mac. A year's security support after the official community support has closed. Purchased in blocks of one year from 1 January to 31 December, for a maximum of two years. See tiers and pricing details at https://mau.tc/elts.",
         "amount": 2000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "privacy-project",
+        "status": "inactive",
+        "name": "The Mautic Privacy Project",
+        "description": "Funding for the project mautic-privacy-project. Fully funded by NLnet through the NGI0 Commons Fund, so no further funding is needed for this project.",
+        "amount": 72306,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "portability",
+        "status": "inactive",
+        "name": "Mautic Portability",
+        "description": "Funding for the project mautic-portability. Fully funded by NLnet through the NGI0 Commons Fund, so no further funding is needed for this project.",
+        "amount": 50000,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "portability-phase-2",
+        "status": "inactive",
+        "name": "Mautic Portability Phase 2 (Campaign Library)",
+        "description": "Funding for the project mautic-portability-phase-2. Fully funded by NLnet through the NGI0 Commons Fund, so no further funding is needed for this project.",
+        "amount": 54612,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "ai-phase-1",
+        "status": "active",
+        "name": "Sovereign AI for Mautic, phase one",
+        "description": "Funding for phase one of the project sovereign-ai-marketing, over six months. Delivers the AI foundation on the Symfony AI components, the privacy shield (local first defaults, redaction, opt in for cloud providers and audit trails), a provider abstraction, a reporting and analysis insight assistant and a content advisor in the email and landing page builder, plus developer documentation.",
+        "amount": 99030,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "ai-phase-2",
+        "status": "active",
+        "name": "Sovereign AI for Mautic, phase two",
+        "description": "Funding for phase two of the project sovereign-ai-marketing, months seven to fourteen. Introduces agent mode with marketer review and approval, extends content assistance to SMS, deepens the reporting assistant, adds early orchestration suggestions and an MCP server for interoperability with external AI tools.",
+        "amount": 80000,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "ai-phase-3",
+        "status": "active",
+        "name": "Sovereign AI for Mautic, phase three",
+        "description": "Funding for phase three of the project sovereign-ai-marketing, from month fifteen. Delivers agent mode campaign and workflow generation with human review before anything runs, mature interoperability and a reviewed catalogue of AI plugins.",
+        "amount": 98000,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "archive-old-resources",
+        "status": "active",
+        "name": "Archive old resources",
+        "description": "Funding for the project archive-old-resources, adding an archived state so marketers can retire resources they no longer use without deleting them.",
+        "amount": 5000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "bounce-management",
+        "status": "active",
+        "name": "Enhance bounce management capabilities",
+        "description": "Funding for the project mautic-bounce-management, improving how Mautic stores and processes bounce and webhook data from email service providers.",
+        "amount": 8225,
         "currency": "USD",
         "frequency": "one-time",
         "channels": [
