@@ -337,4 +337,106 @@ final class PointActionHelperTest extends TestCase
 
         $this->assertFalse($result);
     }
+
+    public function testAccumulativeTimeDoesNotAwardAgainWhenTheContactReturns(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/pricing');
+        $this->eventDetails->method('getId')->willReturn(21);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->willReturn('https://example.com/news');
+        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+            'sum'     => 90,
+            'min'     => 90,
+            'max'     => 90,
+            'average' => 90.0,
+            'count'   => 1,
+        ]);
+
+        $result = (new PointActionHelper($this->hitRepository))->validateUrlHit($this->eventDetails, [
+            'id'         => 10,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing dwell time only',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 0,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 60,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 10,
+        ]);
+
+        $this->assertFalse($result);
+    }
+
+    public function testAccumulativeTimeAwardsWhenTheSameUrlClosesThePreviousView(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/pricing');
+        $this->eventDetails->method('getId')->willReturn(22);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->willReturn('https://example.com/pricing');
+        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+            'sum'     => 90,
+            'min'     => 90,
+            'max'     => 90,
+            'average' => 90.0,
+            'count'   => 2,
+        ]);
+
+        $result = (new PointActionHelper($this->hitRepository))->validateUrlHit($this->eventDetails, [
+            'id'         => 11,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing dwell time only',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 0,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 60,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 10,
+        ]);
+
+        $this->assertTrue($result);
+    }
+
+    public function testPageHitsDoNotAwardOnTheHitThatLeavesTheUrl(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/news');
+        $this->eventDetails->method('getId')->willReturn(23);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->willReturn('https://example.com/pricing');
+        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+            'sum'     => 0,
+            'min'     => 0,
+            'max'     => 0,
+            'average' => 0.0,
+            'count'   => 1,
+        ]);
+
+        $result = (new PointActionHelper($this->hitRepository))->validateUrlHit($this->eventDetails, [
+            'id'         => 12,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing hit count',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 1,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 0,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 5,
+        ]);
+
+        $this->assertFalse($result);
+    }
 }

@@ -280,7 +280,16 @@ final class PointActionHelperFunctionalTest extends MauticMysqlTestCase
             200,
             'dwell-pricing-again'
         );
-        $this->assertTrue($this->pointActionHelper->validateUrlHit($revisit, $action));
+        $this->assertFalse($this->pointActionHelper->validateUrlHit($revisit, $action));
+
+        $nextClosingHit = $this->createHit(
+            $lead,
+            'https://example.com/blog',
+            $now->modify('+90 seconds'),
+            200,
+            'dwell-blog'
+        );
+        $this->assertTrue($this->pointActionHelper->validateUrlHit($nextClosingHit, $action));
     }
 
     private function createProductHits(Lead $lead): Hit

@@ -50,10 +50,25 @@ class PointActionHelper
         $urlWithSqlWC = $this->getSqlLikePattern($limitToUrl);
         $now          = new \DateTime();
 
-        $hasDwellTimeConditions = !empty($action['properties']['accumulative_time']) || !empty($action['properties']['page_hits']);
-        // The hit that closes a visit is often a different URL. Award that once, then only on the configured URL again.
+        $hasAccumulativeTime    = !empty($action['properties']['accumulative_time']);
+        $hasPageHits            = !empty($action['properties']['page_hits']);
+        $hasDwellTimeConditions = $hasAccumulativeTime || $hasPageHits;
+        $limitsThisVisit        = (isset($action['properties']['first_time']) && true === $action['properties']['first_time'])
+            || !empty($action['properties']['returns_within'])
+            || !empty($action['properties']['returns_after']);
+        // Accumulative time is stored when the next hit closes the visit, including a repeat view of the same URL.
+        // The total does not reset, so a later hit must not award that same visit again.
+        // Return and first-time conditions still apply only to a hit on the configured URL.
         // See https://github.com/mautic/mautic/issues/12336
-        $closedConfiguredVisit = !$urlMatches && $hasDwellTimeConditions && $this->justLeftConfiguredUrl($limitToUrl, $lead, $eventDetails->getId());
+        $justClosedConfiguredUrl = $hasAccumulativeTime
+            && !$limitsThisVisit
+            && $this->justLeftConfiguredUrl($limitToUrl, $lead, $eventDetails->getId());
+
+        if ($hasAccumulativeTime && !$limitsThisVisit && !$justClosedConfiguredUrl) {
+            return false;
+        }
+
+        $closedConfiguredVisit = !$urlMatches && $justClosedConfiguredUrl;
 
         if (!$urlMatches && !$closedConfiguredVisit) {
             return false;
