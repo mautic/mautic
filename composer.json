@@ -125,7 +125,7 @@
       "url": "app",
       "options": {
         "versions": {
-            "mautic/core-lib": "7.0.0-dev"
+            "mautic/core-lib": "7.3.x-dev"
         }
       }
     },
