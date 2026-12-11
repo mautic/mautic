@@ -35,8 +35,8 @@
                     icon: typeIcons[field.type] ?? 'ri-input-field',
                     color: isConditional ? 'warm-gray' : 'high-contrast',
                     attributes: {
-                        'data-toggle': 'tooltip',
-                        'data-original-title': 'mautic.form.field.type'|trans
+                        'data-bs-toggle': 'tooltip',
+                        'data-bs-title': 'mautic.form.field.type'|trans
                     }
                 }
             ]
@@ -56,7 +56,7 @@
                     (field.mappedObject == 'contact' ? ('mautic.lead.field.' ~ field.mappedField) :
                     (field.mappedObject == 'company' ? ('mautic.lead.field.' ~ field.mappedField) : field.mappedField)),
             'attributes': {
-                'data-toggle': 'tooltip',
+                'data-bs-toggle': 'tooltip',
                 'title': 'mautic.core.field.mapped.to'|trans({'%object%': objectLabel})
             }
         }]
@@ -92,8 +92,8 @@
         } %}
         {% endif %}
     {% else %}
-        {% if field.showWhenValueExists is defined and field.showWhenValueExists == 0 and (field.type is not defined or (field.type not in ['button', 'captcha', 'freehtml', 'freetext', 'pagebreak', 'file'])) and not isConditional %}
-        <!-- Show when value exists -->
+        {% if field.showWhenValueExists is defined and field.showWhenValueExists is not null and field.showWhenValueExists == 0 and (field.type is not defined or (field.type not in ['button', 'captcha', 'freehtml', 'freetext', 'pagebreak', 'file'])) and not isConditional %}
+        <!-- Hide when value exists -->
             {% include '@MauticCore/Helper/_tag.html.twig' with {
             tags: [
                 {
@@ -115,7 +115,7 @@
                     icon: 'ri-forward-end-mini-fill',
                     color: 'blue',
                     'attributes': {
-                        'data-toggle': 'tooltip',
+                        'data-bs-toggle': 'tooltip',
                         'title': 'mautic.form.field.hide.if.submission.count'|trans({'%count%': field.showAfterXSubmissions})
                     }
                 }
@@ -166,6 +166,19 @@
         } %}
     {% endif %}
 
+    {% if field.validation.country is defined and field.validation.country is not empty %}
+        {% include '@MauticCore/Helper/_tag.html.twig' with {
+            tags: [
+                {
+                    label: 'mautic.form.field.type.tel.country_validation',
+                    icon: 'ri-flag-fill',
+                    icon_only: true,
+                    color: 'blue'
+                }
+            ]
+        } %}
+    {% endif %}
+
     {% if field.validation.international is defined and field.validation.international == 1 %}
     <!-- International phone number -->
         {% include '@MauticCore/Helper/_tag.html.twig' with {
@@ -204,7 +217,7 @@
                 color: 'red',
                 icon_only: true,
                 attributes: {
-                    'class': 'ml-a'
+                    'class': 'ms-auto'
                 }
             }
         ]
@@ -214,7 +227,7 @@
 {% endset %}
 
 {% if footerContent|trim is not empty %}
-    <div class="d-flex ml-sm mr-sm mt-xs as-stretch gap-3 ai-center">
+    <div class="d-flex ms-12 me-12 mt-5 align-self-stretch gap-3 align-items-center">
         {{ footerContent|raw }}
     </div>
 {% endif %}
