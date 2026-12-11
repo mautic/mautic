@@ -1904,6 +1904,42 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "mahmoud-alawad",
+      "name": "Mahmoud Alawad",
+      "avatar_url": "https://avatars.githubusercontent.com/u/76591349?v=4",
+      "profile": "https://mahmoudalawad.netlify.app",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "VictorMoni",
+      "name": "Victor Moni",
+      "avatar_url": "https://avatars.githubusercontent.com/u/123900844?v=4",
+      "profile": "http://victormoni.vercel.app",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "farisbasha",
+      "name": "Faris Basha TM",
+      "avatar_url": "https://avatars.githubusercontent.com/u/72191505?v=4",
+      "profile": "https://github.com/farisbasha",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "ghanishftw",
+      "name": "ghanishftw",
+      "avatar_url": "https://avatars.githubusercontent.com/u/305554642?v=4",
+      "profile": "https://github.com/ghanishftw",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
