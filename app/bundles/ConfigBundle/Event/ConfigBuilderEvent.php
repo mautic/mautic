@@ -27,6 +27,11 @@ class ConfigBuilderEvent extends Event
      */
     protected array $encodedFields = [];
 
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $allBundles = null;
+
     public function __construct(
         private readonly BundleHelper $bundleHelper,
     ) {
