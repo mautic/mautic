@@ -58,13 +58,15 @@ class PointActionHelper
             || !empty($action['properties']['returns_after']);
         // Accumulative time is stored when the next hit closes the visit, including a repeat view of the same URL.
         // The total does not reset, so a later hit must not award that same visit again.
+        // A page-hit threshold can become true on the return itself, before another hit closes it.
         // Return and first-time conditions still apply only to a hit on the configured URL.
         // See https://github.com/mautic/mautic/issues/12336
         $justClosedConfiguredUrl = $hasAccumulativeTime
             && !$limitsThisVisit
             && $this->justLeftConfiguredUrl($limitToUrl, $lead, $eventDetails->getId());
+        $returnCanMeetPageHits = $urlMatches && $hasPageHits && !$justClosedConfiguredUrl;
 
-        if ($hasAccumulativeTime && !$limitsThisVisit && !$justClosedConfiguredUrl) {
+        if ($hasAccumulativeTime && !$limitsThisVisit && !$justClosedConfiguredUrl && !$returnCanMeetPageHits) {
             return false;
         }
 
@@ -90,6 +92,13 @@ class PointActionHelper
                 } else {
                     $changePoints['page_hits'] = false;
                 }
+            }
+
+            // The hit that closed the visit already saw this time total. Skip the return when that hit
+            // also had enough page views. This return is the first one that reaches the page-view threshold.
+            $hitsBeforeThisOne = (int) ($hitStats['count'] ?? 0) - 1;
+            if ($hasAccumulativeTime && $returnCanMeetPageHits && $hitsBeforeThisOne >= (int) $action['properties']['page_hits']) {
+                return false;
             }
         }
 

@@ -439,4 +439,72 @@ final class PointActionHelperTest extends TestCase
 
         $this->assertFalse($result);
     }
+
+    public function testReturnAwardsWhenPageHitsFirstReachTheThreshold(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/pricing');
+        $this->eventDetails->method('getId')->willReturn(24);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->willReturn('https://example.com/news');
+        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+            'sum'     => 90,
+            'min'     => 90,
+            'max'     => 90,
+            'average' => 90.0,
+            'count'   => 2,
+        ]);
+
+        $result = (new PointActionHelper($this->hitRepository))->validateUrlHit($this->eventDetails, [
+            'id'         => 13,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing time and hit count',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 2,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 60,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 10,
+        ]);
+
+        $this->assertTrue($result);
+    }
+
+    public function testReturnDoesNotAwardWhenPageHitsWereAlreadyMet(): void
+    {
+        $this->eventDetails->method('getUrl')->willReturn('https://example.com/pricing');
+        $this->eventDetails->method('getId')->willReturn(25);
+        $this->lead->method('getId')->willReturn(5);
+        $this->hitRepository->method('getPreviousHitUrl')->willReturn('https://example.com/news');
+        $this->hitRepository->method('getDwellTimesForUrl')->willReturn([
+            'sum'     => 90,
+            'min'     => 90,
+            'max'     => 90,
+            'average' => 90.0,
+            'count'   => 3,
+        ]);
+
+        $result = (new PointActionHelper($this->hitRepository))->validateUrlHit($this->eventDetails, [
+            'id'         => 14,
+            'type'       => 'url.hit',
+            'name'       => 'Pricing time and hit count',
+            'properties' => [
+                'page_url'               => 'https://example.com/pricing',
+                'page_hits'              => 2,
+                'accumulative_time_unit' => 'S',
+                'accumulative_time'      => 60,
+                'returns_within_unit'    => 'H',
+                'returns_within'         => 0,
+                'returns_after_unit'     => 'H',
+                'returns_after'          => 0,
+            ],
+            'points' => 10,
+        ]);
+
+        $this->assertFalse($result);
+    }
 }
