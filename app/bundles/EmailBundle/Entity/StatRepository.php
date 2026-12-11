@@ -625,6 +625,27 @@ class StatRepository extends CommonRepository
             ->executeStatement();
     }
 
+    /**
+     * Marks the stat as read at the given time unless it is read already, and returns whether this call marked it.
+     *
+     * @throws Exception
+     */
+    public function markReadIfUnread(string $statId, \DateTimeInterface $dateRead): bool
+    {
+        $updateQuery = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $updateQuery->update(MAUTIC_TABLE_PREFIX.'email_stats')
+            ->set('is_read', ':true')
+            ->set('date_read', ':dateRead')
+            ->where('id = :statId')
+            ->andWhere('is_read = :false')
+            ->setParameter('true', true, 'boolean')
+            ->setParameter('false', false, 'boolean')
+            ->setParameter('dateRead', (new DateTimeHelper($dateRead))->toUtcString())
+            ->setParameter('statId', $statId);
+
+        return 1 === $updateQuery->executeStatement();
+    }
+
     public function deleteStat($id): void
     {
         $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'email_stats', ['id' => (int) $id]);
