@@ -1183,6 +1183,6 @@ final class PublicController extends CommonFormController
             );
         }
 
-        return $content;
+        return (string) $content;
     }
 }
