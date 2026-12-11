@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
@@ -49,6 +50,26 @@ class ListLeadRepository extends CommonRepository
                 ->executeStatement();
         } else {
             $q->executeStatement();
+        }
+    }
+
+    /**
+     * Adds the contact to the segment as a member found by the segment filters, and returns whether a row was added.
+     * No row is added, and no error is thrown, when the contact or the segment no longer exists or the contact is a member already.
+     * Any other error is thrown.
+     */
+    public function insertMember(int $segmentId, int $contactId, \DateTime $dateAdded): bool
+    {
+        $table = $this->getTableName();
+
+        try {
+            return 1 === $this->getEntityManager()->getConnection()->executeStatement(
+                "INSERT INTO {$table} (leadlist_id, lead_id, date_added, manually_removed, manually_added) VALUES (:segmentId, :contactId, :dateAdded, :false, :false)",
+                ['segmentId' => $segmentId, 'contactId' => $contactId, 'dateAdded' => $dateAdded, 'false' => false],
+                ['segmentId' => Types::INTEGER, 'contactId' => Types::INTEGER, 'dateAdded' => Types::DATETIME_MUTABLE, 'false' => Types::BOOLEAN]
+            );
+        } catch (\Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException|\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+            return false;
         }
     }
 
