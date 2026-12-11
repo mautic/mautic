@@ -317,7 +317,7 @@ return [
                     'id'        => 'mautic_lead_field',
                     'iconClass' => 'ri-input-field',
                     'route'     => 'mautic_contactfield_index',
-                    'access'    => 'lead:fields:full',
+                    'access'    => ['lead:fields:view', 'lead:fields:full'],
                     'priority'  => 19,
                 ],
             ],
