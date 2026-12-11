@@ -145,6 +145,50 @@ final class LeadTest extends TestCase
         $this->adjustPointsTest(10, $this->getLeadChangedArray(150, 15), $lead, 'divide');
     }
 
+    public function testAdjustPointsAfterSaveIsReflectedInPoints(): void
+    {
+        $lead = new Lead();
+        $lead->setPoints(10);
+        $lead->adjustPoints(5);
+
+        // LeadRepository::postSaveEntity() stores the points it read back from the database.
+        $lead->setActualPoints(15);
+        $this->assertSame(15, $lead->getPoints());
+
+        // A second adjustment before the next save, e.g. a "Change contact's points" form action after the
+        // contact was merged (and saved) during the same form submission.
+        $lead->adjustPoints(3);
+
+        $this->assertSame(18, $lead->getPoints());
+        $this->assertEquals($this->getLeadChangedArray(15, 18), $lead->getChanges());
+        $this->assertSame(['+' => 3], $lead->getPointChanges());
+    }
+
+    public function testAdjustPointsAfterSavingZeroPoints(): void
+    {
+        $lead = new Lead();
+        $lead->setPoints(10);
+        $lead->adjustPoints(10, Lead::POINTS_SUBTRACT);
+        $lead->setActualPoints(0);
+
+        $lead->adjustPoints(3);
+
+        $this->assertSame(3, $lead->getPoints());
+        $this->assertEquals($this->getLeadChangedArray(0, 3), $lead->getChanges());
+    }
+
+    public function testAdjustPointsFromZeroBeforeSave(): void
+    {
+        $lead = new Lead();
+        $lead->setPoints(10);
+
+        $lead->adjustPoints(10, Lead::POINTS_SUBTRACT);
+        $lead->adjustPoints(5);
+
+        $this->assertSame(5, $lead->getPoints());
+        $this->assertSame(['-' => 10, '+' => 5], $lead->getPointChanges());
+    }
+
     public function testCustomFieldGetterSetters(): void
     {
         $lead = new Lead();
