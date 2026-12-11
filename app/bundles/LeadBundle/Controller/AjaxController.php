@@ -702,8 +702,8 @@ final class AjaxController extends CommonAjaxController
 
         $dataArray = ['success' => 0];
         $order     = InputHelper::clean($request->request->all('field'));
-        $page      = (int) $request->get('page');
-        $limit     = (int) $request->get('limit');
+        $page      = (int) $request->query->get('page');
+        $limit     = (int) $request->query->get('limit');
 
         if (!empty($order)) {
             $startAt = ($page > 1) ? ($page * $limit) + 1 : 1;
