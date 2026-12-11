@@ -39,6 +39,8 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    private bool $createdStatForCurrentContact = false;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -129,7 +131,8 @@ class SendEmailToContact
      */
     public function setContact(array $contact, array $tokens = []): static
     {
-        $this->contact = $contact;
+        $this->createdStatForCurrentContact = false;
+        $this->contact                      = $contact;
 
         if (!$this->emailEntityId) {
             // There was an error configuring the email so auto fail
@@ -229,11 +232,13 @@ class SendEmailToContact
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
 
-        try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
-        } catch (StatNotFoundException) {
+        if ($this->createdStatForCurrentContact) {
+            try {
+                $stat = $this->statHelper->getStat($this->contact['email']);
+                $this->downEmailSentCount($stat->getEmailId());
+                $this->statHelper->markForDeletion($stat);
+            } catch (StatNotFoundException) {
+            }
         }
 
         if ($hasBadEmail) {
@@ -300,6 +305,7 @@ class SendEmailToContact
         $this->statHelper->storeStat($stat, $email);
 
         $this->upEmailSentCount($stat->getEmail()->getId());
+        $this->createdStatForCurrentContact = true;
     }
 
     /**

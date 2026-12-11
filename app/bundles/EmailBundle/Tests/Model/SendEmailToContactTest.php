@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
@@ -940,5 +941,107 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
 
         // Don't set an email entity - emailEntityId will remain null
         $model->flush();
+    }
+
+    public function testPreSendFailureDoesNotDeleteAnEarlierStatForTheSameAddress(): void
+    {
+        $email = $this->createMock(Email::class);
+        $email->method('getId')->willReturn(9);
+        $this->prepareStatRollbackMailer($email, function (?\Closure $callback, int $attempt): array {
+            if (1 === $attempt && null !== $callback) {
+                $callback();
+
+                return [true, []];
+            }
+
+            return [false, ['vetoed']];
+        });
+
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->never())->method('deleteStats');
+        $this->emailStatModel->method('getRepository')->willReturn($repository);
+
+        $model = new SendEmailToContact($this->mailHelper, $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+        $model->setContact($this->sharedAddressContact(1, 'Ada'))->send();
+
+        try {
+            $model->setContact($this->sharedAddressContact(2, 'Grace'))->send();
+            $this->fail('The vetoed send was expected to fail.');
+        } catch (FailedToSendToContactException) {
+        }
+
+        $model->finalFlush();
+        $this->assertSame([9 => 1], $model->getSentCounts());
+    }
+
+    public function testFailedSendDeletesTheStatCreatedForThatAttempt(): void
+    {
+        $email = $this->createMock(Email::class);
+        $email->method('getId')->willReturn(9);
+        $this->prepareStatRollbackMailer($email, function (?\Closure $callback, int $attempt): array {
+            if (null !== $callback) {
+                $callback();
+            }
+
+            return [false, ['transport failed']];
+        });
+
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())->method('deleteStats')->with(['stat-a']);
+        $this->emailStatModel->method('getRepository')->willReturn($repository);
+
+        $model = new SendEmailToContact($this->mailHelper, $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+
+        try {
+            $model->setContact($this->sharedAddressContact(1, 'Ada'))->send();
+            $this->fail('The failed send was expected to throw.');
+        } catch (FailedToSendToContactException) {
+        }
+
+        $model->finalFlush();
+        $this->assertSame([9 => 0], $model->getSentCounts());
+    }
+
+    /**
+     * @param \Closure(?\Closure, int): array{0: bool, 1: array<int, string>} $queue
+     */
+    private function prepareStatRollbackMailer(Email&MockObject $email, \Closure $queue): void
+    {
+        $this->emailStatModel->method('saveEntity')->willReturnCallback(static function (Stat $stat): void {
+            (new \ReflectionProperty(Stat::class, 'id'))->setValue($stat, 'stat-a');
+        });
+        $this->mailHelper->method('setEmail')->willReturn(true);
+        $this->mailHelper->method('addTo')->willReturn(true);
+        $this->mailHelper->method('inTokenizationMode')->willReturn(false);
+        $this->mailHelper->method('createEmailStat')->willReturnCallback(static function () use ($email): Stat {
+            $stat = new Stat();
+            $stat->setEmail($email);
+
+            return $stat;
+        });
+
+        $callback = null;
+        $attempts = 0;
+        $this->mailHelper->method('afterTokensAreGenerated')->willReturnCallback(static function (\Closure $registered) use (&$callback): void {
+            $callback = $registered;
+        });
+        $this->mailHelper->method('queue')->willReturnCallback(function () use (&$callback, &$attempts, $queue): array {
+            return $queue($callback, ++$attempts);
+        });
+    }
+
+    /**
+     * @return array{id: int, email: string, firstname: string, lastname: string}
+     */
+    private function sharedAddressContact(int $id, string $firstname): array
+    {
+        return [
+            'id'        => $id,
+            'email'     => 'shared@example.com',
+            'firstname' => $firstname,
+            'lastname'  => 'Doe',
+        ];
     }
 }
