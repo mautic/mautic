@@ -835,9 +835,15 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
             return $this;
         }
 
+        // Points were saved and read back from the database, so continue from that value
+        if (null !== $this->actualPoints) {
+            $this->updatedPoints = $this->actualPoints;
+            $this->actualPoints  = null;
+        }
+
         // Use $updatedPoints in an attempt to keep track in the $changes log although this may not be accurate if the DB updates the points rather
         // than PHP memory
-        if (null == $this->updatedPoints) {
+        if (null === $this->updatedPoints) {
             $this->updatedPoints = $this->points;
         }
         $oldPoints = $this->updatedPoints;
