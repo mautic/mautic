@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email as EmailMime;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -108,12 +109,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($user->getEmail(), $email->getTo()[0]->getAddress());
     }
 
-    public function testSendTestEmailActionReturnsFailureWhenTransportThrowsUnexpectedError(): void
+    #[DataProvider('provideTransportFailures')]
+    public function testSendTestEmailActionReturnsFailure(\Throwable $failure): void
     {
         $transport = $this->createMock(TransportInterface::class);
         $transport->expects($this->once())
             ->method('send')
-            ->willThrowException(new \RuntimeException('The provider rejected the test message.'));
+            ->willThrowException($failure);
 
         $response = self::getContainer()->get(AjaxController::class)->sendTestEmailAction(
             $transport,
@@ -124,8 +126,17 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([
             'success' => 0,
-            'message' => 'The provider rejected the test message.',
-        ], json_decode((string) $this->client->getResponse()->getContent(), true));
+            'message' => $failure->getMessage(),
+        ], json_decode((string) $response->getContent(), true));
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function provideTransportFailures(): iterable
+    {
+        yield 'provider rejection' => [new TransportException('SendGrid rejected the message (code 403).')];
+        yield 'unexpected transport error' => [new \RuntimeException('The provider rejected the test message.')];
     }
 
     public function testGetDeliveredCount(): void
