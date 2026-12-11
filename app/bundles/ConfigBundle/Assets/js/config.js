@@ -77,9 +77,16 @@ Mautic.resetEmailsToNotification = function(obj) {
 
 Mautic.configDsnTestExecute = function(element, action, key) {
     const $button = mQuery(element),
-        $container = $button.closest('.config-dsn-container');
+        $container = $button.closest('.config-dsn-container'),
+        requestState = {};
+
+    $container.data('config-dsn-test', requestState);
 
     const showTestResult = function(success, message, warning) {
+        if ($container.data('config-dsn-test') !== requestState) {
+            return;
+        }
+
         const theClass = success ? (warning ? 'has-warning' : 'has-success') : 'has-error',
             messageClass = success ? (warning ? 'alert-warning' : 'alert-success') : 'alert-danger';
         $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning').addClass(theClass);
@@ -106,6 +113,8 @@ Mautic.configDsnTestExecute = function(element, action, key) {
 Mautic.configDsnTestDisable = function(element) {
     const $container = mQuery(element).closest('.config-dsn-container');
 
+    $container.removeData('config-dsn-test');
+    $container.find('.ri-loader-3-line').addClass('hide');
     $container.find('.help-block .status-msg').text('').removeClass('alert alert-success alert-warning alert-danger');
     $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning');
     $container.find('.help-block .save-config-msg').removeClass('hide');
