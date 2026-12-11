@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Controller\AjaxController;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
@@ -114,11 +115,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
             ->method('send')
             ->willThrowException(new \RuntimeException('The provider rejected the test message.'));
 
-        self::getContainer()->set('mailer.transport', $transport);
+        $response = self::getContainer()->get(AjaxController::class)->sendTestEmailAction(
+            $transport,
+            self::getContainer()->get(UserHelper::class),
+            self::getContainer()->get(CoreParametersHelper::class)
+        );
 
-        $this->client->request(Request::METHOD_POST, '/s/ajax?action=email:sendTestEmail');
-
-        self::assertResponseIsSuccessful();
+        $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([
             'success' => 0,
             'message' => 'The provider rejected the test message.',
