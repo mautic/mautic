@@ -96,8 +96,10 @@ Mautic.configDsnTestExecute = function(element, action, key) {
         // Do not treat string "0" or other truthy failure values as success.
         const success = response && (response.success === 1 || response.success === true || response.success === '1');
         showTestResult(success, response && response.message, response && response.warning === true);
-    }, undefined, undefined, undefined, function() {
-        showTestResult(false);
+    }, undefined, undefined, undefined, function(request, textStatus) {
+        if (textStatus !== 'abort') {
+            showTestResult(false);
+        }
     });
 };
 
