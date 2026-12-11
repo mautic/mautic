@@ -1,0 +1,77 @@
+.marketplace-catalog__hero {
+    --marketplace-banner-color: #3c5395;
+    --marketplace-banner-text-color: #fff;
+    --marketplace-banner-desktop-height: 320px;
+    --marketplace-banner-mobile-media-height: 200px;
+    --marketplace-banner-max-width: 1584px;
+
+    isolation: isolate;
+    max-inline-size: var(--marketplace-banner-max-width);
+    margin-inline: auto;
+    background-color: var(--marketplace-banner-color);
+    color: var(--marketplace-banner-text-color);
+}
+
+.marketplace-catalog__content {
+    z-index: 1;
+    padding-inline: var(--spacing-05);
+    padding-block-end: calc(var(--spacing-07) * 2);
+}
+
+.marketplace-catalog__media img {
+    block-size: auto;
+    object-position: right;
+}
+
+@media (max-width: 767.98px) {
+    .marketplace-catalog__media {
+        max-block-size: var(--marketplace-banner-mobile-media-height);
+    }
+}
+
+@media (min-width: 768px) {
+    .marketplace-catalog__heading {
+        max-inline-size: min(100%, max(13.5em, 75% - var(--spacing-06) / 4));
+    }
+}
+
+@media (min-width: 992px) {
+    .marketplace-catalog__hero {
+        min-block-size: var(--marketplace-banner-desktop-height);
+    }
+
+    .marketplace-catalog__hero::before {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        content: "";
+        pointer-events: none;
+        background: linear-gradient(
+            to right,
+            var(--marketplace-banner-color) 25%,
+            color-mix(in srgb, var(--marketplace-banner-color) 75%, transparent) 50%,
+            transparent 75%
+        );
+    }
+
+    .marketplace-catalog__content {
+        z-index: 2;
+        padding-inline: var(--spacing-07);
+        padding-block-end: calc(var(--spacing-07) + var(--spacing-09));
+    }
+
+    .marketplace-catalog__heading {
+        max-inline-size: min(100%, clamp(10.5em, 50% - var(--spacing-06) / 2, 12em));
+    }
+
+    .marketplace-catalog__media {
+        position: absolute;
+        inset-block: 0;
+        right: 0;
+        inline-size: 75%;
+    }
+
+    .marketplace-catalog__media img {
+        block-size: 100%;
+    }
+}

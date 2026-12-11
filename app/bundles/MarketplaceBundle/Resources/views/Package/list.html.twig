@@ -30,6 +30,14 @@
 
 {% block content %}
     {% if isIndex %}
+        <section class="marketplace-catalog__hero position-relative mb-24" aria-labelledby="marketplace-catalog-heading">
+            <div class="marketplace-catalog__content position-relative pt-32">
+                <h2 id="marketplace-catalog-heading" class="marketplace-catalog__heading type-fluid-heading-05 text-break m-0">{{ 'mautic.marketplace.browse.leadspace.heading'|trans }}</h2>
+            </div>
+            <div class="marketplace-catalog__media overflow-hidden">
+                <img class="d-block w-100 object-fit-cover" src="{{ bannerUrl|e('html_attr') }}" width="3172" height="1344" alt="{{ 'mautic.marketplace.browse.leadspace.image_alt'|trans|e('html_attr') }}" referrerpolicy="no-referrer">
+            </div>
+        </section>
         {% if isComposerEnabled %}
             <div class="alert alert-info" role="alert">
                 {% trans %}marketplace.beta.warning{% endtrans %}
