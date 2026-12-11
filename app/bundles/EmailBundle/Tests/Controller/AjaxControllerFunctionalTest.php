@@ -146,7 +146,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $transport->expects($this->once())->method('send');
 
         $parameters = $this->createMock(CoreParametersHelper::class);
-        $parameters->method('get')->willReturnMap([
+        $parameters->expects($this->atLeast(3))->method('get')->willReturnMap([
             ['mailer_from_email', null, 'sender@example.com'],
             ['mailer_from_name', null, 'Test sender'],
             ['mailer_dsn', null, $dsn],
