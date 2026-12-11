@@ -6,6 +6,7 @@ namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -13,9 +14,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Field\InputFormField;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class FieldFunctionalTest extends MauticMysqlTestCase
 {
+    use UserEntityTrait;
+
     protected $useCleanupRollback = false;
 
     #[DataProvider('provideFieldLength')]
@@ -250,6 +254,61 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('First Name', (string) $this->client->getResponse()->getContent());
         $this->assertStringContainsString('Last Name', (string) $this->client->getResponse()->getContent());
+    }
+
+    #[DataProvider('provideFieldReorderRequests')]
+    public function testReorderCustomFields(bool $canManageFields, bool $isAjax, int $expectedStatus): void
+    {
+        /** @var FieldModel $fieldModel */
+        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $first      = $this->createField('reorder_first');
+        $second     = $this->createField('reorder_second');
+        $fieldModel->saveEntity($first);
+        $fieldModel->saveEntity($second);
+
+        if (!$canManageFields) {
+            $user = $this->createUserWithPermission([
+                'role' => [
+                    'name'        => 'Custom field reader',
+                    'permissions' => ['lead:fields' => 1],
+                ],
+                'email'      => 'field-reader@example.com',
+                'user-name'  => 'field-reader',
+                'first-name' => 'Field',
+                'last-name'  => 'Reader',
+            ]);
+            $this->em->flush();
+            $this->loginOtherUser($user);
+        }
+
+        $listUrl = '/s/contacts/fields?search='.urlencode("ids:{$first->getId()},{$second->getId()}");
+        $rows   = '#leadFieldTable tbody > tr';
+        $before = $this->client->request(Request::METHOD_GET, $listUrl);
+        self::assertResponseIsSuccessful();
+        $originalOrder = $before->filter($rows)->extract(['id']);
+        self::assertEqualsCanonicalizing(['field_'.$first->getId(), 'field_'.$second->getId()], $originalOrder);
+        $newOrder = array_reverse($originalOrder);
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=lead:reorder&limit=30&page=1', [
+            'field' => array_map(static fn (string $rowId): string => substr($rowId, strlen('field_')), $newOrder),
+        ], [], $isAjax ? $this->createAjaxHeaders() : []);
+        self::assertResponseStatusCodeSame($expectedStatus);
+        if (Response::HTTP_OK === $expectedStatus) {
+            self::assertJsonStringEqualsJsonString('{"success":1}', (string) $this->client->getResponse()->getContent());
+        }
+
+        $after = $this->client->request(Request::METHOD_GET, $listUrl);
+        self::assertResponseIsSuccessful();
+        $expectedOrder = $canManageFields && $isAjax ? $newOrder : $originalOrder;
+        self::assertSame($expectedOrder, $after->filter($rows)->extract(['id']));
+    }
+
+    /** @return iterable<string, array{bool, bool, int}> */
+    public static function provideFieldReorderRequests(): iterable
+    {
+        yield 'authorized AJAX save' => [true, true, Response::HTTP_OK];
+        yield 'user without field management' => [false, true, Response::HTTP_FORBIDDEN];
+        yield 'non-AJAX request' => [true, false, Response::HTTP_FORBIDDEN];
     }
 
     /**
