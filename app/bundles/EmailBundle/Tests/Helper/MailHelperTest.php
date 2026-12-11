@@ -1580,7 +1580,7 @@ final class MailHelperTest extends TestCase
 
     public function testTokenizedQueueRunsTheStatCallbackAfterThePreSendVeto(): void
     {
-        $this->coreParametersHelper->method('get')->willReturnMap([
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
             ['mailer_from_email', null, 'nobody@nowhere.com'],
             ['mailer_from_name', null, 'No Body'],
             ['mailer_address_length_limit', null, 320],
@@ -1604,31 +1604,31 @@ final class MailHelperTest extends TestCase
         $mailer->setEmail($email);
         $mailer->setLead(['id' => 1, 'email' => 'ada@example.com']);
 
-        $seen = [];
+        $seen = new \ArrayObject();
         foreach (['one@example.com' => 'hash-one', 'two@example.com' => 'hash-two'] as $address => $hash) {
             $mailer->setIdHash($hash);
             $this->assertTrue($mailer->addTo($address));
-            $mailer->afterTokensAreGenerated(function () use ($mailer, $address, &$seen): void {
-                $seen[] = [
+            $mailer->afterTokensAreGenerated(function () use ($mailer, $address, $seen): void {
+                $seen->append([
                     'address' => $address,
                     'hash'    => $mailer->getIdHash(),
                     'header'  => $mailer->getTokens()['{listUnsubscribeHeader}'] ?? null,
-                ];
+                ]);
             });
             $this->assertTrue($mailer->queue(true));
-            $this->assertSame([], $seen);
+            $this->assertSame([], $seen->getArrayCopy());
         }
 
         $this->assertTrue($mailer->flushQueue());
         $this->assertSame([
             ['address' => 'one@example.com', 'hash' => 'hash-one', 'header' => '<https://example.test/unsub/hash-one>'],
             ['address' => 'two@example.com', 'hash' => 'hash-two', 'header' => '<https://example.test/unsub/hash-two>'],
-        ], $seen);
+        ], $seen->getArrayCopy());
     }
 
     public function testTokenizedQueueSkipsTheStatCallbackWhenPreSendIsFatal(): void
     {
-        $this->coreParametersHelper->method('get')->willReturnMap([
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
             ['mailer_from_email', null, 'nobody@nowhere.com'],
             ['mailer_from_name', null, 'No Body'],
             ['mailer_address_length_limit', null, 320],
@@ -1663,7 +1663,7 @@ final class MailHelperTest extends TestCase
 
     public function testStatCallbackSeesTheListUnsubscribeHeader(): void
     {
-        $this->coreParametersHelper->method('get')->willReturnMap([
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
             ['mailer_from_email', null, 'nobody@nowhere.com'],
             ['mailer_from_name', null, 'No Body'],
             ['mailer_address_length_limit', null, 320],
@@ -1706,7 +1706,7 @@ final class MailHelperTest extends TestCase
         $mailer->addTo('one@example.com');
         $mailer->setSubject('Hello');
         $mailer->setBody('<p>Hello</p>');
-        $mailer->afterTokensAreGenerated(function () use (&$runs): void {
+        $mailer->afterTokensAreGenerated(function () use (&$runs): never {
             ++$runs;
             throw new \RuntimeException('stat listener failed');
         });
