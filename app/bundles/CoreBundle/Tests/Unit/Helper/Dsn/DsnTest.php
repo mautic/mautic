@@ -18,7 +18,7 @@ final class DsnTest extends TestCase
     {
         $dsn = Dsn::fromString('amqp://user:pass@localhost:5672/%2f/emails');
 
-        $this->assertSame('%2f/emails', $dsn->getPath());
+        $this->assertSame('%2f/emails', $dsn->getEncodedPath());
         $this->assertSame('amqp://user:pass@localhost:5672/%2F/emails', (string) $dsn);
     }
 
@@ -37,6 +37,9 @@ final class DsnTest extends TestCase
     public static function pathProvider(): iterable
     {
         yield 'no path' => [null, 'sync://default'];
+        yield 'empty path' => ['', 'sync://default'];
+        yield 'zero path' => ['0', 'sync://default/0'];
+        yield 'encoded zero path' => ['%30', 'sync://default/0'];
         yield 'plain' => ['emails', 'sync://default/emails'];
         yield 'already encoded' => ['%2f/emails', 'sync://default/%2F/emails'];
         yield 'needs encoding' => ['my bucket/two', 'sync://default/my%20bucket/two'];
@@ -48,15 +51,72 @@ final class DsnTest extends TestCase
     }
 
     #[DataProvider('pathProvider')]
-    #[TestDox('The path given to the constructor is encoded per segment when the DSN is rebuilt')]
-    public function testConstructorPathIsEncodedPerSegment(?string $path, string $expected): void
+    #[TestDox('Explicit encoded paths retain their segments when the DSN is rebuilt')]
+    public function testEncodedPathIsEncodedPerSegment(?string $path, string $expected): void
     {
-        $dsn = (string) new Dsn('sync', 'default', null, null, null, $path);
+        $dsn = (string) (new Dsn('sync', 'default'))->setEncodedPath($path);
         $this->assertSame($expected, $dsn);
 
         for ($save = 0; $save < 3; ++$save) {
             $dsn = (string) Dsn::fromString($dsn);
             $this->assertSame($expected, $dsn);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function decodedPathProvider(): iterable
+    {
+        yield 'space' => ['my vhost', 'my+vhost', 'my vhost'];
+        yield 'literal plus' => ['my+vhost', 'my%2Bvhost', 'my+vhost'];
+        yield 'percent sequence is literal input' => ['%2f/emails', '%252f%2Femails', '%2f/emails'];
+        yield 'slash is data in decoded input' => ['bucket/name/two', 'bucket%2Fname%2Ftwo', 'bucket/name/two'];
+        yield 'zero' => ['0', '0', '0'];
+    }
+
+    #[DataProvider('decodedPathProvider')]
+    public function testDecodedPathApiRemainsCompatible(string $path, string $encoded, string $decoded): void
+    {
+        $constructed = new Dsn('scheme', 'host', null, null, null, $path);
+        $this->assertSame($path, $constructed->getPath());
+        $this->assertSame($encoded, $constructed->getEncodedPath());
+        $this->assertSame('scheme://host/'.$encoded, (string) $constructed);
+
+        $parsed = Dsn::fromString('scheme://host/'.$encoded);
+        $this->assertSame($decoded, $parsed->getPath());
+        $this->assertSame($encoded, $parsed->getEncodedPath());
+
+        $changed = $parsed->setPath($path);
+        $this->assertNotSame($parsed, $changed);
+        $this->assertSame($path, $changed->getPath());
+        $this->assertSame('scheme://host/'.$encoded, (string) $changed);
+    }
+
+    public function testParsingKeepsLegacyDecodedPathAlongsideEncodedPath(): void
+    {
+        $dsn = Dsn::fromString('amqp://host/%2f/emails');
+        $this->assertSame('emails', $dsn->getPath());
+        $this->assertSame('%2f/emails', $dsn->getEncodedPath());
+        $this->assertSame('my vhost', Dsn::fromString('amqp://host/my%20vhost')->getPath());
+        $this->assertSame('my vhost', Dsn::fromString('amqp://host/my+vhost')->getPath());
+    }
+
+    public function testSwitchingPathApisClearsPreviousRepresentation(): void
+    {
+        $original = Dsn::fromString('amqp://host/%2f/emails');
+        $decoded  = $original->setPath('%2f/other');
+        $encoded  = $decoded->setEncodedPath('%2f/hits');
+
+        $this->assertSame('amqp://host/%2F/emails', (string) $original);
+        $this->assertSame('amqp://host/%252f%2Fother', (string) $decoded);
+        $this->assertSame('amqp://host/%2F/hits', (string) $encoded);
+
+        foreach ([null, ''] as $emptyPath) {
+            $this->assertSame('amqp://host', (string) $encoded->setPath($emptyPath));
+            $this->assertSame('amqp://host', (string) $encoded->setEncodedPath($emptyPath));
+            $this->assertSame($emptyPath, $encoded->setEncodedPath($emptyPath)->getPath());
+            $this->assertSame($emptyPath, $encoded->setPath($emptyPath)->getEncodedPath());
         }
     }
 
@@ -67,6 +127,6 @@ final class DsnTest extends TestCase
         $second = Dsn::fromString((string) $first);
 
         $this->assertSame((string) $first, (string) $second);
-        $this->assertSame('%2F/emails', $second->getPath());
+        $this->assertSame('%2F/emails', $second->getEncodedPath());
     }
 }
