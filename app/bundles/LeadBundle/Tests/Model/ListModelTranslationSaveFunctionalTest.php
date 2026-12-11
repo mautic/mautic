@@ -27,6 +27,20 @@ final class ListModelTranslationSaveFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(['fr_CH' => 'Actualités Mautic'], $this->getTranslations($segment));
     }
 
+    public function testSavingTranslationsPreservesZeroPublicName(): void
+    {
+        $segment = $this->newSegment('Zero');
+        $model   = $this->getModel();
+        $model->saveEntityWithTranslations($segment, []);
+
+        $segment->setPublicName('0');
+        $model->saveEntityWithTranslations($segment, [['locale' => 'fr', 'publicName' => 'Actualités']]);
+        $this->em->refresh($segment);
+
+        $this->assertSame('0', $segment->getPublicName());
+        $this->assertSame(['fr' => 'Actualités'], $this->getTranslations($segment));
+    }
+
     public function testInvalidTranslationsDoNotSaveNewSegment(): void
     {
         $segment = $this->newSegment('Invalid');

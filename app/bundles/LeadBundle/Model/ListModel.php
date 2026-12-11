@@ -170,7 +170,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $entity->setAlias($alias);
 
         $publicName = $entity->getPublicName();
-        if (empty($publicName)) {
+        if (null === $publicName || '' === $publicName) {
             $entity->setPublicName($entity->getName());
         }
 
