@@ -17,13 +17,13 @@ final class EncryptedAssertionTest extends TestCase
     public function testDecryptsAssertionWithPasswordProtectedPrivateKey(): void
     {
         $privateKey = openssl_pkey_new(['private_key_bits' => 2048]);
-        self::assertNotFalse($privateKey);
+        $this->assertNotFalse($privateKey);
 
         $password = 'saml-test-password';
-        self::assertTrue(openssl_pkey_export($privateKey, $encryptedPrivateKey, $password));
+        $this->assertTrue(openssl_pkey_export($privateKey, $encryptedPrivateKey, $password));
 
         $publicKeyDetails = openssl_pkey_get_details($privateKey);
-        self::assertNotFalse($publicKeyDetails);
+        $this->assertNotFalse($publicKeyDetails);
 
         $publicKey = new XMLSecurityKey(XMLSecurityKey::RSA_OAEP_MGF1P, ['type' => 'public']);
         $publicKey->loadKey($publicKeyDetails['key']);
@@ -46,6 +46,6 @@ final class EncryptedAssertionTest extends TestCase
         $reader                 = new EncryptedAssertionReader();
         $reader->deserialize($document->documentElement, $deserializationContext);
 
-        self::assertSame('encrypted-assertion-test', $reader->decrypt($privateKey)->getAttribute('ID'));
+        $this->assertSame('encrypted-assertion-test', $reader->decrypt($privateKey)->getAttribute('ID'));
     }
 }
