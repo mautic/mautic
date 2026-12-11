@@ -861,7 +861,7 @@ Mautic.onPageUnload = function (container, response) {
             Mautic.builderTokens = {};
         }
         if (typeof Mautic.builderTokensForCkEditor !== 'undefined') {
-            Mautic.builderTokensForCkEditor = {};
+            Mautic.builderTokensForCkEditor = [];
         }
         Mautic.builderTokensMethod = null;
     } else if (response && response.mauticContent) {

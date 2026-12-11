@@ -1,4 +1,4 @@
-Mautic.builderTokensForCkEditor = {};
+Mautic.builderTokensForCkEditor = [];
 Mautic.builderTokens = {};
 Mautic.builderTokensMethod = null;
 Mautic.dynamicContentTokens = {};
@@ -211,12 +211,16 @@ Mautic.getTokensForPlugIn = function(method) {
             }
         },
         error: function (request, textStatus, errorThrown) {
+            Mautic.builderTokensForCkEditor = [];
             Mautic.processAjaxError(request, textStatus, errorThrown);
         },
         complete: function() {
             Mautic.builderTokensRequestInProgress = false;
         }
     });
+    if (!Array.isArray(Mautic.builderTokensForCkEditor)) {
+        Mautic.builderTokensForCkEditor = [];
+    }
     return Mautic.builderTokensForCkEditor;
 };
 
