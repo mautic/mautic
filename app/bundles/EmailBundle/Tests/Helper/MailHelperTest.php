@@ -1577,6 +1577,34 @@ final class MailHelperTest extends TestCase
         $this->assertEquals('Default Name', $bcc[1]->getName());
     }
 
+    public function testThrownStatCallbackIsNotRunAgainOnTheNextSend(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+        $runs   = 0;
+        $mailer->addTo('one@example.com');
+        $mailer->setSubject('Hello');
+        $mailer->setBody('<p>Hello</p>');
+        $mailer->afterTokensAreGenerated(function () use (&$runs): void {
+            ++$runs;
+            throw new \RuntimeException('stat listener failed');
+        });
+
+        try {
+            $mailer->send(false);
+            $this->fail('The stat callback was expected to throw.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('stat listener failed', $exception->getMessage());
+        }
+
+        $mailer->addTo('two@example.com');
+        $mailer->setSubject('Hello again');
+        $mailer->setBody('<p>Hello again</p>');
+        $this->assertTrue($mailer->send(false));
+        $this->assertSame(1, $runs);
+    }
+
     private function createMailHelperWithTransport(object $transport): MailHelper
     {
         return $this->createMailHelper(new Mailer($transport));

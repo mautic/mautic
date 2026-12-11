@@ -1550,11 +1550,12 @@ class MailHelper
 
     private function runAfterTokensAreGenerated(): void
     {
-        if (null !== $this->afterTokensAreGenerated && !$this->fatal) {
-            ($this->afterTokensAreGenerated)();
-        }
-
+        $callback                      = $this->afterTokensAreGenerated;
         $this->afterTokensAreGenerated = null;
+
+        if (null !== $callback && !$this->fatal) {
+            $callback();
+        }
     }
 
     /**
