@@ -1,7 +1,7 @@
 name: Publish GrapesJS plugin package
 
 # Pushes each tag with compiled assets to the split repo. Release recommended-project after this succeeds.
-# The npm build runs in its own job, so third-party code never sees ACCESS_TOKEN.
+# The npm build runs in its own job, so third-party code never sees the Mautic CI App token.
 
 on:
   push:
@@ -107,9 +107,27 @@ jobs:
         name: grapesjs-dist
         path: plugins/GrapesJsBuilderBundle/Assets/library/js/dist
 
+    - name: Resolve target repository
+      id: target
+      run: |
+        repo=$(jq -er '.["subtree-splits"][0].target | capture("^git@github\\.com:mautic/(?<r>[^/]+)\\.git$").r' .github/workflows/gitsplit/plugin-grapesjs.json)
+        echo "repo=$repo" >> "$GITHUB_OUTPUT"
+
+    # Short-lived token from the Mautic CI GitHub App, limited to the split repository.
+    # Workflows permission is needed because the split includes a .github/workflows file.
+    - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      id: app-token
+      with:
+        client-id: ${{ vars.MAUTIC_CI_APP_CLIENT_ID }}
+        private-key: ${{ secrets.MAUTIC_CI_APP_PRIVATE_KEY }}
+        owner: mautic
+        repositories: ${{ steps.target.outputs.repo }}
+        permission-contents: write
+        permission-workflows: write
+
     - uses: frankdejonge/use-github-token@ae451b947d7d5975ca9aaadf04655bbd75dfbd85 # 1.1.1
       with:
-        authentication: 'username:${{ secrets.ACCESS_TOKEN }}'
+        authentication: 'x-access-token:${{ steps.app-token.outputs.token }}'
         user_name: 'Mautic CI'
         user_email: 'ci@mautic.org'
 
