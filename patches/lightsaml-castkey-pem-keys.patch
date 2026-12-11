@@ -1,0 +1,17 @@
+diff --git a/src/LightSaml/Credential/KeyHelper.php b/src/LightSaml/Credential/KeyHelper.php
+index 020784c..dd95e0f 100644
+--- a/src/LightSaml/Credential/KeyHelper.php
++++ b/src/LightSaml/Credential/KeyHelper.php
+@@ -63,7 +63,11 @@ class KeyHelper
+             return $key;
+         }
+ 
+-        $keyInfo = openssl_pkey_get_details($key->key);
++        $publicKey = is_string($key->key) ? openssl_pkey_get_public($key->key) : $key->key;
++        if (false === $publicKey) {
++            throw new LightSamlSecurityException('Unable to get key details from XMLSecurityKey.');
++        }
++        $keyInfo = openssl_pkey_get_details($publicKey);
+         if (false === $keyInfo) {
+             throw new LightSamlSecurityException('Unable to get key details from XMLSecurityKey.');
+         }

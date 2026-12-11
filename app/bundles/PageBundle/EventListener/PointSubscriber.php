@@ -60,9 +60,10 @@ final readonly class PointSubscriber implements EventSubscriberInterface
         if ($event->getPage()) {
             // Mautic Landing Page was hit
             $this->pointModel->triggerAction('page.hit', $event->getHit(), null, $event->getLead());
-        } else {
-            // Mautic Tracking Pixel was hit
-            $this->pointModel->triggerAction('url.hit', $event->getHit(), null, $event->getLead());
         }
+
+        // Also runs for a Mautic landing page. A dwell-time action can be awarded by the hit that
+        // closes the configured URL, which is often a different page.
+        $this->pointModel->triggerAction('url.hit', $event->getHit(), null, $event->getLead());
     }
 }
