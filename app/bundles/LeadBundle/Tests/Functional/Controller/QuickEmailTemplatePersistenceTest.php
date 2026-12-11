@@ -38,11 +38,11 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $template = $this->persistTemplate();
         $this->persistDnc($lead);
 
-        $seenType   = null;
+        $seenEmail  = null;
         $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
         $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
-        $listener = static function (EmailSendEvent $event) use (&$seenType): void {
-            $seenType = $event->getEmail()?->getEmailType();
+        $listener = static function (EmailSendEvent $event) use (&$seenEmail): void {
+            $seenEmail = $event->getEmail();
         };
         $dispatcher->addListener(EmailEvents::EMAIL_ON_SEND, $listener);
 
@@ -52,10 +52,17 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
             $dispatcher->removeListener(EmailEvents::EMAIL_ON_SEND, $listener);
         }
         $this->assertResponseIsSuccessful();
-        $this->assertSame('template', $seenType);
+        $this->assertInstanceOf(Email::class, $seenEmail);
+        $this->assertSame('template', $seenEmail->getEmailType());
+        $this->assertSame(3, $seenEmail->getRevision());
+        $this->assertSame(20, $seenEmail->getSentCount());
+        $this->assertSame(4, $seenEmail->getReadCount());
 
         $stored = $this->reloadTemplate($template);
         $this->assertTemplateUnchanged($stored);
+        $this->assertSame(3, $stored->getRevision());
+        $this->assertSame(20, $stored->getSentCount());
+        $this->assertSame(4, $stored->getReadCount());
         $stat = $this->em->getRepository(Stat::class)->findOneBy(['emailAddress' => $lead->getEmail()]);
         $this->assertInstanceOf(Stat::class, $stat);
         $this->assertSame($stored->getId(), $stat->getEmail()?->getId());
@@ -91,7 +98,11 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Failed to send', (string) $this->client->getResponse()->getContent());
 
-        $this->assertTemplateUnchanged($this->reloadTemplate($template));
+        $stored = $this->reloadTemplate($template);
+        $this->assertTemplateUnchanged($stored);
+        $this->assertSame(3, $stored->getRevision());
+        $this->assertSame(20, $stored->getSentCount());
+        $this->assertSame(4, $stored->getReadCount());
         $this->assertSame(0, $this->em->getRepository(Stat::class)->count(['emailAddress' => $lead->getEmail()]));
     }
 
@@ -139,6 +150,9 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $email->setSendToDnc(false);
         $email->setEmailType('template');
         $email->setIsPublished(true);
+        $email->setRevision(3);
+        $email->setSentCount(20);
+        $email->setReadCount(4);
         $this->em->persist($email);
         $this->em->flush();
 
