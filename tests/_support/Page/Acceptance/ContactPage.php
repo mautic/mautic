@@ -64,8 +64,6 @@ final class ContactPage
 
     public static $importInBrowser        = '#lead_field_import_buttons_save_toolbar';
 
-    public static $importProgressComplete = '#leadImportProgressComplete';
-
     // Campaigns
     public static $campaignsModalAddOption     = '//*[@id="MauticSharedModal"]//*[@id="lead_batch_add_chosen"]/ul/li/input';
 
