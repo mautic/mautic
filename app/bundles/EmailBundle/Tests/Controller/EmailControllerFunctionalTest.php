@@ -905,7 +905,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/s/emails/view/{$parent->getId()}");
         $this->assertResponseIsSuccessful();
-        $responseContent = (string) $this->client->getResponse()->getContent();
+        $responseContent = html_entity_decode((string) $this->client->getResponse()->getContent());
         $this->assertStringContainsString('href="'.$winnerUrl.'"', $responseContent);
         $this->assertStringContainsString('The winning variant will be used for the remaining contacts on the next broadcast send.', $responseContent);
 
