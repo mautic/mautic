@@ -1577,6 +1577,42 @@ final class MailHelperTest extends TestCase
         $this->assertEquals('Default Name', $bcc[1]->getName());
     }
 
+    public function testStatCallbackSeesTheListUnsubscribeHeader(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_from_name', null, 'No Body'],
+            ['mailer_address_length_limit', null, 320],
+            ['secret_key', null, 'secret'],
+            ['unsubscribe_text', null, ''],
+            ['disable_unsubscribe_link_header', null, false],
+            ['mailer_custom_headers', [], []],
+        ]);
+        $this->router->method('generate')->willReturnCallback(
+            static fn (string $route, array $parameters = []): string => 'mautic_email_unsubscribe' === $route
+                ? 'https://example.test/unsub/'.$parameters['idHash']
+                : 'https://example.test/pixel'
+        );
+
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+        $email  = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<p>{unsubscribe_url} {listUnsubscribeHeader}</p>');
+        $email->setSendToDnc(false);
+        $mailer->setEmail($email);
+        $mailer->setIdHash('hash-1');
+        $mailer->setLead(['id' => 1, 'email' => 'ada@example.com']);
+        $mailer->addTo('ada@example.com');
+
+        $header = null;
+        $mailer->afterTokensAreGenerated(function () use ($mailer, &$header): void {
+            $header = $mailer->getTokens()['{listUnsubscribeHeader}'] ?? null;
+        });
+
+        $this->assertTrue($mailer->send(true));
+        $this->assertSame('<https://example.test/unsub/hash-1>', $header);
+    }
+
     public function testThrownStatCallbackIsNotRunAgainOnTheNextSend(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);

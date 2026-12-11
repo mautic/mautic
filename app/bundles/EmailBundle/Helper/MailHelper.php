@@ -351,6 +351,9 @@ class MailHelper
                 // Queue an asset stat if applicable
                 $this->queueAssetDownloadEntry();
 
+                // The stat snapshot needs {listUnsubscribeHeader} before it is stored.
+                $this->rememberListUnsubscribeToken();
+
                 // The stat needs the send tokens, and the transport has not accepted the message yet.
                 $this->runAfterTokensAreGenerated();
             } else {
@@ -478,6 +481,8 @@ class MailHelper
                 $this->dispatchSendEvent();
             }
 
+            // Queued metadata and the stat callback snapshot tokens before headers are applied.
+            $this->rememberListUnsubscribeToken();
             $this->runAfterTokensAreGenerated();
 
             // Metadata has to be set for each recipient
@@ -1546,6 +1551,15 @@ class MailHelper
         $event = new EmailSendEvent($this);
         $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_SEND);
         $this->eventTokens = $event->getTokens(false);
+    }
+
+    /**
+     * {listUnsubscribeHeader} is recorded while custom headers are built.
+     * Callers that snapshot tokens before setMessageHeaders() need that value first.
+     */
+    private function rememberListUnsubscribeToken(): void
+    {
+        $this->getCustomHeaders();
     }
 
     private function runAfterTokensAreGenerated(): void
