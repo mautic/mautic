@@ -343,7 +343,7 @@ class WebhookModel extends FormModel
         } catch (\Exception $e) {
             $message = $e->getMessage();
             if ($this->isSick($webhook)) {
-                if (!$this->disableAutoUnpublish && !$webhook->wasModifiedRecently()) {
+                if (!$this->disableAutoUnpublish && !$webhook->wasModifiedRecently() && $this->hasEnoughLogsToStop($webhook)) {
                     $this->killWebhook($webhook);
                     $message .= ' '.$this->translator->trans('mautic.webhook.killed', ['%limit%' => $this->disableLimit]);
                 }
@@ -397,6 +397,14 @@ class WebhookModel extends FormModel
         }
 
         return !$successRadio;
+    }
+
+    /**
+     * Checks whether the webhook has as many logs as the stop rule reads, which is the disable limit, or the log maximum when that is lower.
+     */
+    private function hasEnoughLogsToStop(Webhook $webhook): bool
+    {
+        return $this->logRepository->count(['webhook' => $webhook]) >= min($this->disableLimit, $this->logMax);
     }
 
     /**
