@@ -108,11 +108,15 @@ final class Dsn implements \Stringable
     /**
      * Percent-encode each path segment on its own, so that "/" keeps separating segments and a segment that is
      * already encoded (for example "%2f") is kept rather than encoded a second time.
+     * Preserve literal "+" separately from "%2B": transports may decode the former as a space.
      */
     private function encodePath(string $path): string
     {
         return implode('/', array_map(
-            static fn (string $segment): string => rawurlencode(rawurldecode($segment)),
+            static fn (string $segment): string => implode('+', array_map(
+                static fn (string $part): string => rawurlencode(rawurldecode($part)),
+                explode('+', $segment)
+            )),
             explode('/', $path)
         ));
     }
