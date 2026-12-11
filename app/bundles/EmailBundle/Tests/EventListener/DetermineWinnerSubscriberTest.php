@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\EventListener\DetermineWinnerSubscriber;
 use Mautic\PageBundle\Entity\HitRepository;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
@@ -157,5 +158,185 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->assertEquals($abTestResults['winners'], [2]);
         $this->assertEquals($abTestResults['support']['data'], $expectedData);
+    }
+
+    public function testOpenRateTieMakesEveryLeadingVariantAWinner(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B'), 3 => $this->createEmail(3, 'C')];
+        $this->setUpParent($parent, [1, 2, 3]);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            1 => ['totalCount' => 10, 'readCount' => 4, 'readRate' => 40],
+            2 => ['totalCount' => 20, 'readCount' => 8, 'readRate' => 40],
+            3 => ['totalCount' => 10, 'readCount' => 1, 'readRate' => 10],
+        ]);
+
+        $results = $this->determineOpenRateWinner($parent, $children);
+
+        $this->assertEqualsCanonicalizing([1, 2], $results['winners']);
+    }
+
+    public function testOpenRateWithoutOpensHasNoWinner(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B')];
+        $this->setUpParent($parent, [1, 2]);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            1 => ['totalCount' => 10, 'readCount' => 0, 'readRate' => 0],
+            2 => ['totalCount' => 10, 'readCount' => 0, 'readRate' => 0],
+        ]);
+
+        $results = $this->determineOpenRateWinner($parent, $children);
+
+        $this->assertSame([], $results['winners']);
+        $this->assertSame('email.openrate', $results['basedOn']);
+    }
+
+    public function testOpenRateIgnoresEmailsThatAreNotPartOfTheTest(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B')];
+        $this->setUpParent($parent, [1, 2, 9]);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            1 => ['totalCount' => 10, 'readCount' => 2, 'readRate' => 20],
+            2 => ['totalCount' => 10, 'readCount' => 5, 'readRate' => 50],
+            9 => ['totalCount' => 10, 'readCount' => 9, 'readRate' => 90],
+        ]);
+
+        $results = $this->determineOpenRateWinner($parent, $children);
+
+        $this->assertSame([2], $results['winners']);
+        $this->assertSame(['A (20%)', 'B (50%)'], $results['support']['labels']);
+    }
+
+    public function testOpenRateShowsParentAndPublishedVariantsWithoutStatsAsZero(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [
+            2 => $this->createEmail(2, 'B'),
+            3 => $this->createEmail(3, 'C'),
+            4 => $this->createEmail(4, 'D', false),
+        ];
+        $this->setUpParent($parent, [1, 2, 3, 4]);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            2 => ['totalCount' => 6, 'readCount' => 3, 'readRate' => 50],
+        ]);
+
+        $results = $this->determineOpenRateWinner($parent, $children);
+
+        $this->assertSame([2], $results['winners']);
+        $this->assertSame(['B (50%)', 'A (0%)', 'C (0%)'], $results['support']['labels']);
+        $this->assertSame(
+            [
+                'mautic.email.abtest.label.opened' => [3, 0, 0],
+                'mautic.email.abtest.label.sent'   => [6, 0, 0],
+            ],
+            $results['support']['data']
+        );
+    }
+
+    public function testNoWinnerIsDeterminedBeforeTheTestStarts(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B')];
+        $this->setUpParent($parent, [1, 2], null);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            2 => ['totalCount' => 6, 'readCount' => 3, 'readRate' => 50],
+        ]);
+        $this->hitRepository->method('getEmailClickthroughHitCount')->willReturn([2 => 3]);
+        $this->statRepository->method('getSentCounts')->willReturn([2 => 6]);
+
+        $this->assertSame(
+            ['winners' => [], 'support' => [], 'basedOn' => 'email.openrate'],
+            $this->determineOpenRateWinner($parent, $children)
+        );
+        $this->assertSame(
+            ['winners' => [], 'support' => [], 'basedOn' => 'email.clickthrough'],
+            $this->determineClickthroughRateWinner($parent, $children)
+        );
+    }
+
+    public function testClickthroughRateOfVariantWithoutCountIsZero(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B')];
+        $this->setUpParent($parent, [1, 2]);
+
+        $this->hitRepository->method('getEmailClickthroughHitCount')->willReturn([1 => 5, 2 => 5]);
+        $this->statRepository->method('getSentCounts')->willReturn([1 => 50]);
+
+        $results = $this->determineClickthroughRateWinner($parent, $children);
+
+        $this->assertSame([1], $results['winners']);
+        $this->assertSame(['A (10%)', 'B (0%)'], $results['support']['labels']);
+    }
+
+    public function testClickthroughRateTieMakesEveryLeadingVariantAWinner(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [2 => $this->createEmail(2, 'B'), 3 => $this->createEmail(3, 'C')];
+        $this->setUpParent($parent, [1, 2, 3]);
+
+        $this->hitRepository->method('getEmailClickthroughHitCount')->willReturn([1 => 1, 2 => 2, 3 => 4]);
+        $this->statRepository->method('getSentCounts')->willReturn([1 => 10, 2 => 10, 3 => 20]);
+
+        $results = $this->determineClickthroughRateWinner($parent, $children);
+
+        $this->assertEqualsCanonicalizing([2, 3], $results['winners']);
+        $this->assertSame(['A (10%)', 'B (20%)', 'C (20%)'], $results['support']['labels']);
+    }
+
+    /**
+     * @param int[] $ids
+     */
+    private function setUpParent(Email&Stub $parent, array $ids, ?\DateTime $startDate = new \DateTime('-1 day')): void
+    {
+        $parent->method('getRelatedEntityIds')->willReturn($ids);
+        $parent->method('getVariantStartDate')->willReturn($startDate);
+    }
+
+    private function createEmail(int $id, string $name, bool $published = true): Email&Stub
+    {
+        $email = $this->createStub(Email::class);
+        $email->method('getId')->willReturn($id);
+        $email->method('getName')->willReturn($name);
+        $email->method('isPublished')->willReturn($published);
+
+        return $email;
+    }
+
+    /**
+     * @param array<int, Email> $children
+     *
+     * @return mixed[]
+     */
+    private function determineOpenRateWinner(Email $parent, array $children): array
+    {
+        $this->translator->method('trans')->willReturnArgument(0);
+        $event = new DetermineWinnerEvent(['parent' => $parent, 'children' => $children]);
+
+        $this->subscriber->onDetermineOpenRateWinner($event);
+
+        return $event->getAbTestResults();
+    }
+
+    /**
+     * @param array<int, Email> $children
+     *
+     * @return mixed[]
+     */
+    private function determineClickthroughRateWinner(Email $parent, array $children): array
+    {
+        $this->translator->method('trans')->willReturnArgument(0);
+        $event = new DetermineWinnerEvent(['parent' => $parent, 'children' => $children]);
+
+        $this->subscriber->onDetermineClickthroughRateWinner($event);
+
+        return $event->getAbTestResults();
     }
 }
