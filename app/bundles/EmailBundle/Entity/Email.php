@@ -863,13 +863,24 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
      */
     public function allowsTracking(): bool
     {
-        if (!$this->trackingEnabled) {
-            return false;
-        }
+        $seen    = [];
+        $pending = [$this];
 
-        foreach ([$this->getTranslationParent(), $this->getVariantParent()] as $parent) {
-            if ($parent instanceof self && !$parent->allowsTracking()) {
+        while ($email = array_pop($pending)) {
+            if (in_array($email, $seen, true)) {
+                continue;
+            }
+
+            if (!$email->getTrackingEnabled()) {
                 return false;
+            }
+
+            $seen[] = $email;
+
+            foreach ([$email->getTranslationParent(), $email->getVariantParent()] as $parent) {
+                if ($parent instanceof self) {
+                    $pending[] = $parent;
+                }
             }
         }
 
