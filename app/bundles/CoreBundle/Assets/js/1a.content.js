@@ -819,6 +819,18 @@ Mautic.onPageUnload = function (container, response) {
     if (typeof container != 'undefined') {
         mQuery(container + " *[data-bs-toggle='tooltip']").tooltip('destroy');
 
+        mQuery(container).find('.offcanvas').each((index, element) => {
+            const offcanvas = bootstrap.Offcanvas.getInstance(element);
+            if (offcanvas) {
+                if (element.classList.contains('show') || element.classList.contains('showing')) {
+                    element.addEventListener('hidden.bs.offcanvas', () => offcanvas.dispose(), {once: true});
+                    offcanvas.hide();
+                } else {
+                    offcanvas.dispose();
+                }
+            }
+        });
+
         //unload lingering modals from body so that there will not be multiple modals generated from new ajaxed content
         if (typeof MauticVars.modalsReset == 'undefined') {
             MauticVars.modalsReset = {};
