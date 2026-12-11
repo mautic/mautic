@@ -231,6 +231,13 @@ class MailHelper
     private ?\Closure $afterTokensAreGenerated = null;
 
     /**
+     * Tokenized queue() returns before EMAIL_PRE_SEND, so each callback waits for the flush that sends its recipients.
+     *
+     * @var list<array{callback: \Closure, tokens: array<string, mixed>, idHash: string|null, emails: list<string>}>
+     */
+    private array $deferredTokenCallbacks = [];
+
+    /**
      * Simply a md5 of the content so that event listeners can easily determine if the content has been changed.
      */
     private ?string $contentHash = null;
@@ -357,7 +364,7 @@ class MailHelper
                 // The stat needs the send tokens, and the transport has not accepted the message yet.
                 $this->runAfterTokensAreGenerated();
             } else {
-                $this->afterTokensAreGenerated = null;
+                $this->settleDeferredTokenCallbacks();
             }
 
             $this->message->subject($this->subject);
@@ -447,6 +454,9 @@ class MailHelper
             }
         } else {
             $this->afterTokensAreGenerated = null;
+            if ($isQueueFlush) {
+                $this->settleDeferredTokenCallbacks();
+            }
         }
 
         $error = empty($this->errors);
@@ -481,9 +491,9 @@ class MailHelper
                 $this->dispatchSendEvent();
             }
 
-            // Queued metadata and the stat callback snapshot tokens before headers are applied.
+            // Metadata below snapshots tokens. The stat callback waits until this batch passes EMAIL_PRE_SEND.
             $this->rememberListUnsubscribeToken();
-            $this->runAfterTokensAreGenerated();
+            $this->deferTokenCallback(array_values(array_map(strval(...), array_keys($this->queuedRecipients))));
 
             // Metadata has to be set for each recipient
             foreach ($this->queuedRecipients as $email => $name) {
@@ -647,6 +657,7 @@ class MailHelper
         $this->fatal                   = false;
         $this->idHashState             = true;
         $this->afterTokensAreGenerated = null;
+        $this->deferredTokenCallbacks  = [];
 
         if ($cleanSlate) {
             $this->appendTrackingPixel = false;
@@ -1570,6 +1581,86 @@ class MailHelper
         if (null !== $callback && !$this->fatal) {
             $callback();
         }
+    }
+
+    /**
+     * @param list<string> $emails
+     */
+    private function deferTokenCallback(array $emails): void
+    {
+        $callback                      = $this->afterTokensAreGenerated;
+        $this->afterTokensAreGenerated = null;
+
+        if (null === $callback) {
+            return;
+        }
+
+        if ([] === $emails) {
+            $this->afterTokensAreGenerated = $callback;
+            $this->runAfterTokensAreGenerated();
+
+            return;
+        }
+
+        $this->deferredTokenCallbacks[] = [
+            'callback' => $callback,
+            'tokens'   => $this->getTokens(),
+            'idHash'   => $this->idHash,
+            'emails'   => $emails,
+        ];
+    }
+
+    private function settleDeferredTokenCallbacks(): void
+    {
+        $current = $this->currentRecipientEmails();
+        $pending = $this->deferredTokenCallbacks;
+        $this->deferredTokenCallbacks = [];
+        $kept    = [];
+
+        foreach ($pending as $deferred) {
+            $emails = array_map(strtolower(...), $deferred['emails']);
+            if ([] === array_intersect($emails, $current)) {
+                $kept[] = $deferred;
+
+                continue;
+            }
+
+            if ($this->fatal) {
+                continue;
+            }
+
+            $previousGlobal     = $this->globalTokens;
+            $previousEvent      = $this->eventTokens;
+            $previousHash       = $this->idHash;
+            $this->globalTokens = [];
+            $this->eventTokens  = $deferred['tokens'];
+            $this->idHash       = $deferred['idHash'];
+
+            try {
+                ($deferred['callback'])();
+            } finally {
+                $this->globalTokens = $previousGlobal;
+                $this->eventTokens  = $previousEvent;
+                $this->idHash       = $previousHash;
+            }
+        }
+
+        $this->deferredTokenCallbacks = array_merge($kept, $this->deferredTokenCallbacks);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function currentRecipientEmails(): array
+    {
+        $emails = [];
+        foreach ([$this->message->getTo(), $this->message->getCc(), $this->message->getBcc()] as $addresses) {
+            foreach ($addresses as $address) {
+                $emails[] = strtolower($address->getAddress());
+            }
+        }
+
+        return $emails;
     }
 
     /**
