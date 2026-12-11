@@ -81,6 +81,13 @@ final class ListModelTest extends TestCase
         );
     }
 
+    public function testPreferenceCenterListsSignatureAllowsExistingOverrides(): void
+    {
+        $method = new \ReflectionMethod(ListModel::class, 'getPreferenceCenterLists');
+
+        $this->assertSame(0, $method->getNumberOfParameters());
+    }
+
     /**
      * @param array<int, mixed> $getLookupResultsReturn
      * @param array<int, mixed> $expected

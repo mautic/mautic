@@ -24,15 +24,19 @@ final class LeadListType extends AbstractType
     {
         $resolver->setDefaults([
             'choices' => function (Options $options): array {
-                $lists = (empty($options['global_only'])) ? $this->segmentModel->getUserLists() : $this->segmentModel->getGlobalLists();
-                $lists = (empty($options['preference_center_only'])) ? $lists : $this->segmentModel->getPreferenceCenterLists();
+                if ($options['preference_center_only']) {
+                    $lists = $this->segmentModel->getLocalizedPreferenceCenterLists($options['preferred_locale']);
+                } else {
+                    $lists = $options['global_only'] ? $this->segmentModel->getGlobalLists() : $this->segmentModel->getUserLists();
+                }
 
                 $choices = [];
                 foreach ($lists as $l) {
                     if (empty($options['preference_center_only'])) {
                         $choices[$l['name'].' ('.$l['id'].')'] = $l['id'];
                     } else {
-                        $choices[empty($l['publicName']) ? $l['name'].' ('.$l['id'].')' : $l['publicName'].' ('.$l['id'].')'] = $l['id'];
+                        $publicName = null === $l['publicName'] || '' === $l['publicName'] ? $l['name'] : $l['publicName'];
+                        $choices[$publicName.' ('.$l['id'].')'] = $l['id'];
                     }
                 }
 
@@ -40,6 +44,7 @@ final class LeadListType extends AbstractType
             },
             'global_only'            => false,
             'preference_center_only' => false,
+            'preferred_locale'       => null,
             'required'               => false,
         ]);
     }
