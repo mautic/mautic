@@ -512,6 +512,15 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('#email-tracking-off'), 'the badge is shown');
         $this->assertStringContainsString('is a translation or an A/B test variant of', (string) $this->client->getResponse()->getContent());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$translation->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('1', $crawler->filter('input[name="emailform[trackingEnabled]"]:checked')->attr('value'), 'the translation keeps its own choice');
+        $this->assertStringContainsString('is a translation or an A/B test variant of', $crawler->filter('#email-tracking-off-inherited')->text());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('#email-tracking-off-inherited'), 'the parent has nothing to follow');
     }
 
     public function testEmailFormHasTheOptionAndDetailsShowItIsOff(): void
@@ -534,6 +543,7 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Opens and clicks aren&#039;t recorded for this email.', (string) $this->client->getResponse()->getContent());
         $this->assertCount(1, $this->client->getCrawler()->filter('#email-tracking-off'), 'the badge next to the email type is shown');
+        $this->assertStringContainsString('New opens aren&#039;t counted', (string) $this->client->getResponse()->getContent());
 
         $email->setTrackingEnabled(true);
         $this->em->flush();
@@ -541,6 +551,7 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$email->getId());
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $this->client->getCrawler()->filter('#email-tracking-off'), 'no badge while tracking is on');
+        $this->assertStringNotContainsString('New opens aren&#039;t counted', (string) $this->client->getResponse()->getContent());
     }
 
     /**

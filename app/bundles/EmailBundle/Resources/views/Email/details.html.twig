@@ -378,7 +378,7 @@
                                 {
                                     'title': 'mautic.email.stat.read',
                                     'value': email.getReadCount(true),
-                                    'desc': email.getReadPercentage(true) ~ '%',
+                                    'desc': email.allowsTracking ? email.getReadPercentage(true) ~ '%' : 'mautic.email.stat.read.tracking_off',
                                     'tooltip': email.allowsTracking ? 'mautic.email.stat.read.tooltip' : 'mautic.email.stat.read.tooltip.tracking_off',
                                     'link': path('mautic_contact_index', {'search': ('mautic.lead.lead.searchcommand.email_read'|trans) ~ ':' ~ email.getId()}),
                                     'icon': 'ri-mail-open-line'
