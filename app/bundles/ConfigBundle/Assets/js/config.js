@@ -79,14 +79,21 @@ Mautic.configDsnTestExecute = function(element, action, key) {
     const $button = mQuery(element),
         $container = $button.closest('.config-dsn-container');
 
+    const showTestResult = function(success, message) {
+        const theClass = success ? 'has-success' : 'has-error';
+        $container.find('.config-dsn-test-container').removeClass('has-success has-error').addClass(theClass);
+        $container.find('.help-block .status-msg').html(message || Mautic.translate('mautic.core.request.error'));
+        $container.find('.ri-loader-3-line').addClass('hide');
+    };
+
     $container.find('.ri-loader-3-line').removeClass('hide');
 
     Mautic.ajaxActionRequest(action, {key: key}, function(response) {
-        const theClass = (response.success) ? 'has-success' : 'has-error',
-            theMessage = response.message;
-        $container.find('.config-dsn-test-container').removeClass('has-success has-error').addClass(theClass);
-        $container.find('.help-block .status-msg').html(theMessage);
-        $container.find('.ri-loader-3-line').addClass('hide');
+        // Do not treat string "0" or other truthy failure values as success.
+        const success = response && (response.success === 1 || response.success === true || response.success === '1');
+        showTestResult(success, response && response.message);
+    }, undefined, undefined, undefined, function() {
+        showTestResult(false);
     });
 };
 

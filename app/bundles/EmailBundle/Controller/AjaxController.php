@@ -20,7 +20,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -179,7 +178,7 @@ final class AjaxController extends CommonAjaxController
 
         try {
             $transport->send($email);
-        } catch (TransportExceptionInterface $e) {
+        } catch (\Throwable $e) {
             $success = 0;
             $message = $e->getMessage();
         }

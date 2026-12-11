@@ -1036,8 +1036,9 @@ var Mautic = {
      * @param showLoadingBar
      * @param queue
      * @param method
+     * @param errorClosure
      */
-    ajaxActionRequest: function (action, data, successClosure, showLoadingBar, queue, method = "POST") {
+    ajaxActionRequest: function (action, data, successClosure, showLoadingBar, queue, method = "POST", errorClosure) {
         if (typeof Mautic.ajaxActionXhrQueue == 'undefined') {
             Mautic.ajaxActionXhrQueue = {};
         }
@@ -1049,7 +1050,7 @@ var Mautic = {
                     Mautic.ajaxActionXhrQueue[action] = [];
                 }
 
-                Mautic.ajaxActionXhrQueue[action].push({action: action, data: data, successClosure: successClosure, showLoadingBar: showLoadingBar, method: method});
+                Mautic.ajaxActionXhrQueue[action].push({action: action, data: data, successClosure: successClosure, showLoadingBar: showLoadingBar, method: method, errorClosure: errorClosure});
 
                 return;
             } else {
@@ -1074,6 +1075,10 @@ var Mautic = {
             },
             error: function (request, textStatus, errorThrown) {
                 Mautic.processAjaxError(request, textStatus, errorThrown, true);
+
+                if (typeof errorClosure == 'function') {
+                    errorClosure(request, textStatus, errorThrown);
+                }
             },
             complete: function () {
                 delete Mautic.ajaxActionXhr[action];
@@ -1081,7 +1086,7 @@ var Mautic = {
                 if (typeof Mautic.ajaxActionXhrQueue[action] !== 'undefined' && Mautic.ajaxActionXhrQueue[action].length) {
                     var next = Mautic.ajaxActionXhrQueue[action].shift();
 
-                    Mautic.ajaxActionRequest(next.action, next.data, next.successClosure, next.showLoadingBar, false, next.method);
+                    Mautic.ajaxActionRequest(next.action, next.data, next.successClosure, next.showLoadingBar, false, next.method, next.errorClosure);
                 }
             }
         });

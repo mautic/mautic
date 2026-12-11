@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email as EmailMime;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -104,6 +105,24 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(User::class, $user);
         $this->assertSame($user->getFirstName().' '.$user->getLastName(), $email->getTo()[0]->getName());
         $this->assertSame($user->getEmail(), $email->getTo()[0]->getAddress());
+    }
+
+    public function testSendTestEmailActionReturnsFailureWhenTransportThrowsUnexpectedError(): void
+    {
+        $transport = $this->createMock(TransportInterface::class);
+        $transport->expects($this->once())
+            ->method('send')
+            ->willThrowException(new \RuntimeException('The provider rejected the test message.'));
+
+        self::getContainer()->set(TransportInterface::class, $transport);
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=email:sendTestEmail');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([
+            'success' => 0,
+            'message' => 'The provider rejected the test message.',
+        ], json_decode((string) $this->client->getResponse()->getContent(), true));
     }
 
     public function testGetDeliveredCount(): void
