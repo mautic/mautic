@@ -76,7 +76,7 @@ final class VisitUrlWithTimeSpentBugTest extends MauticMysqlTestCase
         // the contact visited once and left, but never came back. Show that there's no
         // mechanism to trigger the point action at this point.
         $this->em->getConnection()->executeStatement(
-            'DELETE FROM test_page_hits WHERE lead_id = :lead',
+            'DELETE FROM '.MAUTIC_TABLE_PREFIX.Hit::TABLE_NAME.' WHERE lead_id = :lead',
             ['lead' => $contact1->getId()]
         );
 
