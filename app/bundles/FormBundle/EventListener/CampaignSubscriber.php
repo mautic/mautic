@@ -16,6 +16,8 @@ use Mautic\FormBundle\Form\Type\CampaignEventFormSubmitType;
 use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Model\FormModel;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final readonly class CampaignSubscriber implements EventSubscriberInterface
@@ -26,6 +28,8 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         private FormFieldHelper $formFieldHelper,
         private FormRepository $formRepository,
         private SubmissionRepository $submissionRepository,
+        #[Autowire(service: 'monolog.logger.mautic')]
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -126,6 +130,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         // The field can be gone from the form, e.g. after it was edited
         if (!$field) {
+            $this->logger->warning(sprintf('Form field value condition of campaign event %s is not met: form %d has no field "%s".', $event->getEvent()['id'], $form->getId(), $event->getConfig()['field']));
             $event->setResult(false);
 
             return;
