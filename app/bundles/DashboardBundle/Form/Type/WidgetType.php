@@ -21,6 +21,8 @@ use Symfony\Component\Form\FormEvents;
  */
 final class WidgetType extends AbstractType
 {
+    private const array FLUID_ROW = ['data-field-variant' => 'fluid'];
+
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
         private readonly CorePermissions $security,
@@ -34,8 +36,7 @@ final class WidgetType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.dashboard.widget.form.name',
-                'label_attr' => ['class' => 'form-label'],
-                'attr'       => ['class' => 'form-control form-control-widget'],
+                'row_attr'   => self::FLUID_ROW,
                 'required'   => false,
             ]
         );
@@ -52,10 +53,9 @@ final class WidgetType extends AbstractType
             [
                 'label'             => 'mautic.dashboard.widget.form.type',
                 'choices'           => $types,
-                'label_attr'        => ['class' => 'form-label'],
+                'row_attr'          => self::FLUID_ROW,
                 'placeholder'       => 'mautic.core.select',
                 'attr'              => [
-                    'class'    => 'form-control form-control-widget',
                     'onchange' => 'Mautic.updateWidgetForm(this)',
                 ],
             ]
@@ -73,8 +73,7 @@ final class WidgetType extends AbstractType
                     '100%' => '100',
                 ],
                 'empty_data'        => '100',
-                'label_attr'        => ['class' => 'form-label'],
-                'attr'              => ['class' => 'form-control form-control-widget'],
+                'row_attr'          => self::FLUID_ROW,
                 'required'          => false,
             ]
         );
@@ -92,8 +91,7 @@ final class WidgetType extends AbstractType
                     'mautic.dashboard.widget.size.extra_large' => '675',
                 ],
                 'empty_data'        => '330',
-                'label_attr'        => ['class' => 'form-label'],
-                'attr'              => ['class' => 'form-control form-control-widget'],
+                'row_attr'          => self::FLUID_ROW,
                 'required'          => false,
             ]
         );

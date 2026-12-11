@@ -71,8 +71,9 @@ class DashboardSubscriber implements EventSubscriberInterface
      */
     public function onWidgetFormGenerate(WidgetFormEvent $event): void
     {
-        if (isset($this->types[$event->getType()])) {
-            $event->setForm($this->types[$event->getType()]);
+        $type = $event->getType();
+        if (null !== $type && isset($this->types[$type])) {
+            $event->setForm($this->types[$type]);
             $event->stopPropagation();
         }
     }

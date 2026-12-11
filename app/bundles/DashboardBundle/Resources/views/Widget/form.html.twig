@@ -1,25 +1,21 @@
 {{ form_start(form) }}
-    <div class="row form-group">
-        <div class="col-xs-6">
-            {{ form_label(form.name) }}
-            {{ form_widget(form.name) }}
-            <div class="has-error">{{ form_errors(form.name) }}</div>
-        </div>
-        <div class="col-xs-6">
-            {{ form_label(form.type) }}
-            {{ form_widget(form.type) }}
-            <div class="has-error">{{ form_errors(form.type) }}</div>
-        </div>
-    </div>
-    <div class="row form-group">
-        <div class="col-xs-6">
-            {{ form_label(form.width) }}
-            {{ form_widget(form.width) }}
-        </div>
-        <div class="col-xs-6">
-            {{ form_label(form.height) }}
-            {{ form_widget(form.height) }}
-        </div>
+    {% set paramsField = form.params is defined and form.params|length == 1 ? form.params|first : null %}
+    {% set hasFluidParams = paramsField and paramsField.vars.row_attr['data-field-variant']|default(null) == 'fluid' %}
+    <div class="grid grid-cols-2 gap-0 layer-one mx-n16 mt-n16{{ form.params is not defined or hasFluidParams ? ' mb-n16' : '' }}">
+        {% for field in [form.name, form.type, form.width, form.height] %}
+            {{ form_row(field) }}
+        {% endfor %}
+        {% if form.params is defined %}
+            <div style="grid-column: 1 / -1;"{% if not hasFluidParams %} class="px-16 pt-16"{% endif %}>
+                {% if hasFluidParams %}
+                    {{ form_widget(form.params) }}
+                    {{ form_errors(form.params) }}
+                    {{ form_help(form.params) }}
+                {% else %}
+                    {{ form_row(form.params) }}
+                {% endif %}
+            </div>
+        {% endif %}
     </div>
     {{ form_row(form.buttons) }}
 {{ form_end(form) }}
