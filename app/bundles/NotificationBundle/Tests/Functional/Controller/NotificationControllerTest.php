@@ -43,6 +43,12 @@ final class NotificationControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('German notification', $crawler->text());
         $this->assertStringNotContainsString('English notification', $crawler->text());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/notifications?search=%21lang%3Ade');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('English notification', $crawler->text());
+        $this->assertStringNotContainsString('German notification', $crawler->text());
     }
 
     /**
