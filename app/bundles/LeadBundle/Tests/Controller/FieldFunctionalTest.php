@@ -311,6 +311,43 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         yield 'non-AJAX request' => [true, false, Response::HTTP_FORBIDDEN];
     }
 
+    public function testReorderCustomFieldsOnSecondPage(): void
+    {
+        $fields = $this->em->getRepository(LeadField::class)->findBy([], ['id' => 'ASC']);
+        foreach ($fields as $index => $field) {
+            $field->setOrder($index + 1);
+            $this->em->persist($field);
+        }
+        $this->em->flush();
+
+        $secondPage = '/s/contacts/fields/2?name=leadfield&limit=5';
+        $thirdPage  = '/s/contacts/fields/3';
+        $rows       = '#leadFieldTable tbody > tr';
+
+        $before = $this->client->request(Request::METHOD_GET, $secondPage);
+        self::assertResponseIsSuccessful();
+        $newOrder = array_reverse($before->filter($rows)->extract(['id']));
+        self::assertCount(5, $newOrder);
+
+        $before = $this->client->request(Request::METHOD_GET, $thirdPage);
+        self::assertResponseIsSuccessful();
+        $thirdPageOrder = $before->filter($rows)->extract(['id']);
+        self::assertCount(5, $thirdPageOrder);
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=lead:reorder&limit=5&page=2', [
+            'field' => array_map(static fn (string $rowId): string => substr($rowId, strlen('field_')), $newOrder),
+        ], [], $this->createAjaxHeaders());
+        self::assertResponseIsSuccessful();
+
+        $after = $this->client->request(Request::METHOD_GET, $secondPage);
+        self::assertResponseIsSuccessful();
+        self::assertSame($newOrder, $after->filter($rows)->extract(['id']));
+
+        $after = $this->client->request(Request::METHOD_GET, $thirdPage);
+        self::assertResponseIsSuccessful();
+        self::assertSame($thirdPageOrder, $after->filter($rows)->extract(['id']));
+    }
+
     /**
      * @param array<string, mixed> $parameters
      */

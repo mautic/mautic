@@ -706,7 +706,7 @@ final class AjaxController extends CommonAjaxController
         $limit     = (int) $request->query->get('limit');
 
         if (!empty($order)) {
-            $startAt = ($page > 1) ? ($page * $limit) + 1 : 1;
+            $startAt = ($page > 1) ? (($page - 1) * $limit) + 1 : 1;
             $model->reorderFieldsByList($order, $startAt);
             $dataArray['success'] = 1;
         }
