@@ -49,9 +49,15 @@ final readonly class AssetProcessor implements ProcessorInterface
         }
 
         try {
-            return array_key_exists(self::TRACK_DOWNLOADS_FIELD, $request->toArray());
+            $payload = $request->toArray();
         } catch (JsonException) {
             return false;
         }
+
+        // JSON and JSON-LD send the field at the top, JSON:API under data.attributes
+        $jsonApiAttributes = $payload['data']['attributes'] ?? null;
+
+        return array_key_exists(self::TRACK_DOWNLOADS_FIELD, $payload)
+            || (is_array($jsonApiAttributes) && array_key_exists(self::TRACK_DOWNLOADS_FIELD, $jsonApiAttributes));
     }
 }
