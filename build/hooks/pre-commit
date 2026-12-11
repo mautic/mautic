@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-ROOT=$(git rev-parse --show-toplevel)
+ROOT=$(git rev-parse --show-toplevel) || exit 1
 
 echo "ecs pre commit hook start"
 
@@ -8,14 +8,32 @@ ECS="vendor/bin/ecs"
 
 if [ -x "$ROOT/$ECS" ]; then
 
-    STAGED=$(git diff --cached --name-only --diff-filter=ACMR | grep '\.php$')
+    STAGED=()
+    while IFS= read -r -d '' file; do
+        if git --literal-pathspecs diff --quiet -- "$file"; then
+            STAGED+=("$file")
+        else
+            printf 'Skipping code style for partially staged file: %s\n' "$file"
+        fi
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.php')
 
-    if [ -n "$STAGED" ]; then
+    if [ "${#STAGED[@]}" -gt 0 ]; then
         # Fix changed (indexed) files
-        "$ROOT/$ECS" check $STAGED --fix --no-progress-bar
+        if ! command -v php >/dev/null && command -v ddev >/dev/null && [ -f .ddev/config.yaml ]; then
+            PROJECT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P) || exit 1
+            DIRECTORY=/var/www/html
+            if [[ "$ROOT" == "$PROJECT/"* && -f "$PROJECT/.ddev/config.yaml" ]]; then
+                DIRECTORY+=/${ROOT#"$PROJECT"/}
+            else
+                PROJECT="$ROOT"
+            fi
+            (cd "$PROJECT" && ddev composer --working-dir="$DIRECTORY" fixcs -- --no-progress-bar -- "${STAGED[@]}") || exit 1
+        else
+            "$ROOT/$ECS" check --fix --no-progress-bar -- "${STAGED[@]}" || exit 1
+        fi
 
         # Add the changes from ECS back to the git index:
-        git add $STAGED
+        git --literal-pathspecs add -- "${STAGED[@]}" || exit 1
     fi
 
 else
