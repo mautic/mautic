@@ -20,6 +20,79 @@ final class EmailTest extends TestCase
         $this->assertNotInstanceOf(\DateTimeInterface::class, $emailClone->getPublishDown());
     }
 
+    /**
+     * @return iterable<string, array{bool, bool, bool, bool}>
+     */
+    public static function trackingOfParentsProvider(): iterable
+    {
+        yield 'on everywhere' => [true, true, true, true];
+        yield 'off on the email itself' => [false, true, true, false];
+        yield 'off on the email it is a translation of' => [true, false, true, false];
+        yield 'off on the email it is a variant of' => [true, true, false, false];
+    }
+
+    #[DataProvider('trackingOfParentsProvider')]
+    public function testAllowsTrackingFollowsTheParents(bool $own, bool $translationParent, bool $variantParent, bool $expected): void
+    {
+        $email = (new Email())->setTrackingEnabled($own);
+        $email->setTranslationParent((new Email())->setTrackingEnabled($translationParent));
+        $email->setVariantParent((new Email())->setTrackingEnabled($variantParent));
+
+        $this->assertSame($expected, $email->allowsTracking());
+        $this->assertSame($own, $email->getTrackingEnabled(), 'The email keeps its own choice.');
+    }
+
+    public function testAllowsTrackingFollowsTheParentOfItsParent(): void
+    {
+        $parent = (new Email())->setTrackingEnabled(true);
+        $parent->setVariantParent((new Email())->setTrackingEnabled(false));
+        $email = new Email();
+        $email->setTranslationParent($parent);
+
+        $this->assertFalse($email->allowsTracking());
+    }
+
+    #[DataProvider('ownTrackingChoiceProvider')]
+    public function testAllowsTrackingStopsWhenAnEmailIsItsOwnTranslationParent(bool $own): void
+    {
+        $email = (new Email())->setTrackingEnabled($own);
+        $email->setTranslationParent($email);
+
+        $this->assertSame($own, $email->allowsTracking());
+    }
+
+    #[DataProvider('ownTrackingChoiceProvider')]
+    public function testAllowsTrackingStopsWhenAnEmailIsItsOwnVariantParent(bool $own): void
+    {
+        $email = (new Email())->setTrackingEnabled($own);
+        $email->setVariantParent($email);
+
+        $this->assertSame($own, $email->allowsTracking());
+    }
+
+    public function testAllowsTrackingStopsWhenTwoEmailsAreEachOthersParent(): void
+    {
+        $first  = (new Email())->setTrackingEnabled(true);
+        $second = (new Email())->setTrackingEnabled(true);
+        $first->setTranslationParent($second);
+        $second->setVariantParent($first);
+
+        $this->assertTrue($first->allowsTracking());
+
+        $second->setTrackingEnabled(false);
+
+        $this->assertFalse($first->allowsTracking());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function ownTrackingChoiceProvider(): iterable
+    {
+        yield 'tracking on' => [true];
+        yield 'tracking off' => [false];
+    }
+
     public function testCloneResetPlainText(): void
     {
         $email = new Email();
