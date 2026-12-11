@@ -77,12 +77,24 @@ final readonly class EmailSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $tokens->map(function (Token $token) use ($event): void {
+        $contact   = $event->getLead();
+        $contactId = is_array($contact) ? ($contact['id'] ?? null) : $contact?->getId();
+
+        if (null === $contactId) {
+            // Nobody to look the object up for, such as on the copy of an email that a recipient passes on
+            $tokens->map(static function (Token $token) use ($event): void {
+                $event->addToken($token->getToken(), '');
+            });
+
+            return;
+        }
+
+        $tokens->map(function (Token $token) use ($event, $contactId): void {
             try {
                 $integrationObject = $this->objectMappingRepository->getIntegrationObject(
                     $token->getIntegration(),
                     'lead',
-                    $event->getLead()['id'],
+                    $contactId,
                     $token->getObjectName()
                 );
 
