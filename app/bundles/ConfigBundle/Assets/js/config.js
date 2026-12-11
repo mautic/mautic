@@ -79,10 +79,14 @@ Mautic.configDsnTestExecute = function(element, action, key) {
     const $button = mQuery(element),
         $container = $button.closest('.config-dsn-container');
 
-    const showTestResult = function(success, message) {
-        const theClass = success ? 'has-success' : 'has-error';
-        $container.find('.config-dsn-test-container').removeClass('has-success has-error').addClass(theClass);
-        $container.find('.help-block .status-msg').html(message || Mautic.translate('mautic.core.request.error'));
+    const showTestResult = function(success, message, warning) {
+        const theClass = success ? (warning ? 'has-warning' : 'has-success') : 'has-error',
+            messageClass = success ? (warning ? 'alert-warning' : 'alert-success') : 'alert-danger';
+        $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning').addClass(theClass);
+        $container.find('.help-block .status-msg')
+            .removeClass('alert alert-success alert-warning alert-danger')
+            .addClass('alert ' + messageClass)
+            .text(message || Mautic.translate('mautic.core.request.error'));
         $container.find('.ri-loader-3-line').addClass('hide');
     };
 
@@ -91,7 +95,7 @@ Mautic.configDsnTestExecute = function(element, action, key) {
     Mautic.ajaxActionRequest(action, {key: key}, function(response) {
         // Do not treat string "0" or other truthy failure values as success.
         const success = response && (response.success === 1 || response.success === true || response.success === '1');
-        showTestResult(success, response && response.message);
+        showTestResult(success, response && response.message, response && response.warning === true);
     }, undefined, undefined, undefined, function() {
         showTestResult(false);
     });
@@ -100,7 +104,8 @@ Mautic.configDsnTestExecute = function(element, action, key) {
 Mautic.configDsnTestDisable = function(element) {
     const $container = mQuery(element).closest('.config-dsn-container');
 
-    $container.find('.help-block .status-msg').html('');
+    $container.find('.help-block .status-msg').text('').removeClass('alert alert-success alert-warning alert-danger');
+    $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning');
     $container.find('.help-block .save-config-msg').removeClass('hide');
     $container.find('.config-dsn-test-button').prop('disabled', true).addClass('disabled');
 };

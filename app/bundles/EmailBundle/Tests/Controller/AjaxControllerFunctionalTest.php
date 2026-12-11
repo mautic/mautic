@@ -139,6 +139,47 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         yield 'unexpected transport error' => [new \RuntimeException('The provider rejected the test message.')];
     }
 
+    #[DataProvider('provideTestTransportWarnings')]
+    public function testSendTestEmailActionWarnsAboutUnconfirmedSendgridDelivery(string $dsn, bool $expectWarning): void
+    {
+        $transport = $this->createMock(TransportInterface::class);
+        $transport->expects($this->once())->method('send');
+
+        $parameters = $this->createMock(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sender@example.com'],
+            ['mailer_from_name', null, 'Test sender'],
+            ['mailer_dsn', null, $dsn],
+        ]);
+
+        $response = self::getContainer()->get(AjaxController::class)->sendTestEmailAction(
+            $transport,
+            self::getContainer()->get(UserHelper::class),
+            $parameters
+        );
+
+        $data = json_decode((string) $response->getContent(), true);
+        $this->assertSame(1, $data['success']);
+        $this->assertSame($expectWarning, $data['warning'] ?? false);
+        $this->assertSame(
+            $expectWarning
+                ? 'SendGrid accepted the message, but delivery is not confirmed. Check your API key and SendGrid account status.'
+                : 'Success!',
+            $data['message']
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideTestTransportWarnings(): iterable
+    {
+        yield 'SendGrid API acceptance is not delivery' => ['sendgrid+api://fixture@default', true];
+        yield 'SMTP unchanged' => ['smtp://localhost:1025', false];
+        yield 'SendGrid SMTP unchanged' => ['sendgrid+smtp://fixture@default', false];
+        yield 'other API unchanged' => ['ses+api://fixture:fixture@default', false];
+    }
+
     public function testGetDeliveredCount(): void
     {
         $contact1 = $this->createContact('john@example.com');

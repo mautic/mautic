@@ -183,7 +183,15 @@ final class AjaxController extends CommonAjaxController
             $message = $e->getMessage();
         }
 
-        return $this->sendJsonResponse(['success' => $success, 'message' => $message]);
+        $response = ['success' => $success, 'message' => $message];
+
+        // SendGrid acknowledges API requests before delivery is attempted.
+        if ($success && str_starts_with((string) $parametersHelper->get('mailer_dsn'), 'sendgrid+api://')) {
+            $response['warning'] = true;
+            $response['message'] = $this->translator->trans('mautic.email.config.mailer.transport.test_send.sendgrid_accepted');
+        }
+
+        return $this->sendJsonResponse($response);
     }
 
     public function getEmailCountStatsAction(Request $request): JsonResponse
