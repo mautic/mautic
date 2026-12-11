@@ -85,13 +85,11 @@ class ConfigBuilderEvent extends Event
      */
     public function getParametersFromConfig($bundle)
     {
-        static $allBundles;
-
-        if (empty($allBundles)) {
-            $allBundles = $this->bundleHelper->getMauticBundles(true);
+        if (null === $this->allBundles) {
+            $this->allBundles = $this->bundleHelper->getMauticBundles(true);
         }
 
-        return $allBundles[$bundle]['config']['parameters'] ?? [];
+        return $this->allBundles[$bundle]['config']['parameters'] ?? [];
     }
 
     public function addFileFields($fields): static
