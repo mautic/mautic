@@ -138,10 +138,6 @@ return [
                     'companyId' => '\d+',
                 ],
             ],
-            'mautic_segment_contacts' => [
-                'path'       => '/segment/view/{objectId}/contact/{page}',
-                'controller' => 'Mautic\LeadBundle\Controller\ListController::contactsAction',
-            ],
             'mautic_contact_stats' => [
                 'path'       => '/contacts/view/{objectId}/stats',
                 'controller' => 'Mautic\LeadBundle\Controller\LeadController::contactStatsAction',
@@ -322,7 +318,7 @@ return [
                     'id'        => 'mautic_lead_field',
                     'iconClass' => 'ri-input-field',
                     'route'     => 'mautic_contactfield_index',
-                    'access'    => 'lead:fields:full',
+                    'access'    => ['lead:fields:view', 'lead:fields:full'],
                     'priority'  => 19,
                 ],
             ],

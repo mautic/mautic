@@ -56,6 +56,10 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, "/s/pages/view/{$parent->getId()}");
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('href="'.$winnerUrl.'"', (string) $this->client->getResponse()->getContent());
+        $responseContent = html_entity_decode((string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('stop the A/B test. Are you sure you want to do this?', $responseContent);
+        $this->assertStringNotContainsString('broadcast send', $responseContent);
+        $this->assertStringNotContainsString('remaining eligible contacts', $responseContent);
 
         $this->client->followRedirects(false);
         $this->client->request(Request::METHOD_POST, $winnerUrl);

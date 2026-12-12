@@ -649,6 +649,54 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('Test html', $secondEmail->getCustomHtml());
     }
 
+    public function testNewVariantDefaultWeightIsNotInheritedFromParent(): void
+    {
+        $segment = $this->createSegment('Variant default segment', 'variant-default-segment');
+        $parent  = $this->createEmail('Variant default parent', 'Variant default parent subject', 'list', 'blank', 'Parent html', $segment, ['weight' => 10, 'winnerCriteria' => 'email.openrate']);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+    }
+
+    public function testEmailVariantWeightIsVisibleAndEditable(): void
+    {
+        $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
+        $parent  = $this->createEmail('Variant weight parent', 'Variant weight parent subject', 'list', 'blank', 'Parent html', $segment);
+        $variant = $this->createEmail('Variant weight child', 'Variant weight child subject', 'list', 'blank', 'Child html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['winnerCriteria' => 'email.openrate']);
+        $parent->addVariantChild($variant);
+        $this->em->persist($parent);
+        $this->em->persist($variant);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+        $this->assertCount(1, $crawler->filter('label[for="'.$weight->attr('id').'"]'));
+
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[variantSettings][weight]']->setValue('30');
+        $this->client->submit($form);
+        $this->em->clear();
+
+        $savedVariant = $this->em->getRepository(Email::class)->find($variant->getId());
+        $this->assertInstanceOf(Email::class, $savedVariant);
+        $this->assertSame(30, $savedVariant->getVariantSettings()['weight']);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('30', $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]')->attr('value'));
+    }
+
     public function testCloneWithTranslationsAndVariantsAction(): void
     {
         $segment = $this->createSegment('Segment C', 'segment-C');
@@ -842,9 +890,12 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(1, $settings['enableAbTest']);
     }
 
-    public function testManualWinnerActionIsAvailableForPublishedStartedVariant(): void
+    #[DataProvider('provideManualWinnerSchedule')]
+    public function testManualWinnerActionIsAvailableForPublishedStartedVariant(bool $scheduled): void
     {
         [$parent, $variant] = $this->createManualWinnerEmailPair(true, true);
+        $parent->setPublishUp($scheduled ? new \DateTime('-1 hour') : null);
+        $this->em->flush();
         $router             = self::getContainer()->get(RouterInterface::class);
         $winnerUrl          = $router->generate('mautic_email_action', [
             'objectAction' => 'winner',
@@ -857,7 +908,10 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/s/emails/view/{$parent->getId()}");
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('href="'.$winnerUrl.'"', (string) $this->client->getResponse()->getContent());
+        $responseContent = html_entity_decode((string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('href="'.$winnerUrl.'"', $responseContent);
+        $this->assertStringContainsString('With an active broadcast schedule, the winning variant will be used for the remaining eligible contacts on the next broadcast send.', $responseContent);
+        $this->assertStringContainsString('If the schedule was cancelled, schedule the email again to send it.', $responseContent);
 
         $this->client->followRedirects(false);
         $this->client->request(Request::METHOD_POST, $winnerUrl);
@@ -873,6 +927,16 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($winner->isPublished(false));
         $this->assertFalse($oldParent->isPublished(false));
         $this->assertSame(100, $winner->getVariantSettings()['totalWeight']);
+        $this->assertSame($scheduled, null !== $winner->getPublishUp());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideManualWinnerSchedule(): iterable
+    {
+        yield 'active schedule' => [true];
+        yield 'cancelled schedule' => [false];
     }
 
     public function testManualWinnerActionIsUnavailableForUnpublishedVariant(): void
