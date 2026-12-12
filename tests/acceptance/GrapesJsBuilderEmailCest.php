@@ -211,6 +211,7 @@ JS,
             AcceptanceTester::TIMEOUT
         );
 
+        $I->waitForJS('return mQuery.active === 0;', AcceptanceTester::TIMEOUT);
         $I->waitForJS(
             "return Boolean(document.querySelector('textarea.builder-mjml')?.value || document.querySelector('textarea.builder-html')?.value);",
             AcceptanceTester::TIMEOUT
@@ -223,9 +224,8 @@ JS,
             'return Boolean(window.CKEDITOR?.ClassicEditor || window.ClassicEditor);',
             AcceptanceTester::TIMEOUT
         );
-        $I->doubleClick(
-            '(//*[normalize-space(text()) and not(self::script) and not(self::style) and not(self::html) and not(self::head) and not(self::body)])[1]'
-        );
+        // Template comment markers are hidden canvas nodes, not editable text.
+        $I->doubleClick('[data-gjs-type="mj-text"]');
         $I->waitForElementVisible(self::EDITABLE_CONTENT, AcceptanceTester::TIMEOUT);
         $I->waitForJS(
             'return Boolean(window.grapesjsCkeditorData?.editor);',
