@@ -27,6 +27,11 @@ class ConfigBuilderEvent extends Event
      */
     protected array $encodedFields = [];
 
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $allBundles = null;
+
     public function __construct(
         private readonly BundleHelper $bundleHelper,
     ) {
@@ -85,17 +90,11 @@ class ConfigBuilderEvent extends Event
      */
     public function getParametersFromConfig($bundle)
     {
-        static $allBundles;
-
-        if (empty($allBundles)) {
-            $allBundles = $this->bundleHelper->getMauticBundles(true);
+        if (null === $this->allBundles) {
+            $this->allBundles = $this->bundleHelper->getMauticBundles(true);
         }
 
-        if (isset($allBundles[$bundle]) && $allBundles[$bundle]['config']['parameters']) {
-            return $allBundles[$bundle]['config']['parameters'];
-        }
-
-        return [];
+        return $this->allBundles[$bundle]['config']['parameters'] ?? [];
     }
 
     public function addFileFields($fields): static

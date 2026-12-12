@@ -6,6 +6,7 @@ namespace Mautic\ConfigBundle\Tests\Event;
 
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
 use Mautic\CoreBundle\Tests\CommonMocks;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ConfigBuilderEventTest extends CommonMocks
 {
@@ -32,6 +33,36 @@ final class ConfigBuilderEventTest extends CommonMocks
 
         $this->assertSame([], $forms);
         $this->assertTrue($result);
+    }
+
+    /**
+     * @param array<string, mixed> $bundles
+     * @param array<string, mixed> $expected
+     */
+    #[DataProvider('provideBundleParameters')]
+    public function testGetParametersFromConfig(array $bundles, string $bundle, array $expected): void
+    {
+        $bundleHelper = $this->getBundleHelperMock();
+        $bundleHelper->method('getMauticBundles')->willReturn($bundles);
+        $event = new ConfigBuilderEvent($bundleHelper);
+
+        $this->assertSame($expected, $event->getParametersFromConfig($bundle));
+        $this->assertSame($expected, $event->getParametersFromConfig($bundle));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, array<string, mixed>}>
+     */
+    public static function provideBundleParameters(): iterable
+    {
+        yield 'missing parameters' => [['TestBundle' => ['config' => []]], 'TestBundle', []];
+        yield 'missing config' => [['TestBundle' => []], 'TestBundle', []];
+        yield 'unknown bundle' => [[], 'UnknownBundle', []];
+        yield 'preserves parameters' => [
+            ['TestBundle' => ['config' => ['parameters' => ['enabled' => false, 'limit' => 0]]]],
+            'TestBundle',
+            ['enabled' => false, 'limit' => 0],
+        ];
     }
 
     protected function initEvent(): ConfigBuilderEvent
