@@ -13,7 +13,7 @@ use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 
 final class RetryStrategyTest extends TestCase
 {
-    private const SAMPLE_COUNT = 200;
+    private const int SAMPLE_COUNT = 200;
 
     public function testIsRetryableStopsAtMaxRetries(): void
     {

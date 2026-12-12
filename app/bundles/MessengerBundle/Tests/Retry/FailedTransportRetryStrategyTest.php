@@ -21,7 +21,7 @@ final class FailedTransportRetryStrategyTest extends KernelTestCase
         restore_exception_handler();
     }
 
-    private const SAMPLE_COUNT = 200;
+    private const int SAMPLE_COUNT = 200;
 
     public function testFailedTransportRetriesWithTheJitterSettingAndSymfonyRetryValues(): void
     {

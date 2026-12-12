@@ -18,11 +18,11 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      */
     private const string MIN_MULTIPLIER_ERROR = 'greater than or equal to 1';
 
-    private const JITTER_FIELD = 'config[messengerconfig][messenger_retry_strategy_jitter]';
+    private const string JITTER_FIELD = 'config[messengerconfig][messenger_retry_strategy_jitter]';
 
-    private const JITTER_RANGE_ERROR = 'should be between 0 and 1';
+    private const string JITTER_RANGE_ERROR = 'should be between 0 and 1';
 
-    private const BLANK_ERROR = 'should not be blank';
+    private const string BLANK_ERROR = 'should not be blank';
 
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
