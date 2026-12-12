@@ -700,18 +700,14 @@ final class AjaxController extends CommonAjaxController
             $this->throwAccessDenied();
         }
 
-        $dataArray = ['success' => 0];
-        $order     = InputHelper::clean($request->request->all('field'));
-        $page      = (int) $request->query->get('page');
-        $limit     = (int) $request->query->get('limit');
-
-        if (!empty($order)) {
-            $startAt = ($page > 1) ? (($page - 1) * $limit) + 1 : 1;
-            $model->reorderFieldsByList($order, $startAt);
-            $dataArray['success'] = 1;
+        $order = $request->request->all('field');
+        foreach ($order as $id) {
+            if (!is_string($id) || !ctype_digit($id)) {
+                return $this->sendJsonResponse(['success' => 0]);
+            }
         }
 
-        return $this->sendJsonResponse($dataArray);
+        return $this->sendJsonResponse(['success' => (int) $model->reorderVisibleFields(array_values($order))]);
     }
 
     public function updateLeadFieldValuesAction(Request $request, LeadModel $leadModel): JsonResponse

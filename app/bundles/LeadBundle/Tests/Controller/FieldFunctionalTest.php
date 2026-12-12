@@ -332,7 +332,9 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectedOrder, $after->filter($rows)->extract(['id']));
     }
 
-    /** @return iterable<string, array{bool, bool, int}> */
+    /**
+     * @return iterable<string, array{bool, bool, int}>
+     */
     public static function provideFieldReorderRequests(): iterable
     {
         yield 'authorized AJAX save' => [true, true, Response::HTTP_OK];
@@ -340,14 +342,34 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         yield 'non-AJAX request' => [true, false, Response::HTTP_FORBIDDEN];
     }
 
+    public function testFilteredReorderPreservesPositionsInFullList(): void
+    {
+        $this->initializeFieldOrder();
+        $rows   = '#leadFieldTable tbody > tr';
+        $url    = '/s/contacts/fields';
+        $before = $this->client->request(Request::METHOD_GET, $url);
+        self::assertResponseIsSuccessful();
+        $expected = $before->filter($rows)->extract(['id']);
+        $first    = substr($expected[5], strlen('field_'));
+        $second   = substr($expected[7], strlen('field_'));
+
+        $filtered = $this->client->request(Request::METHOD_GET, $url.'?search='.urlencode("ids:{$first},{$second}"));
+        $this->assertSame([$expected[5], $expected[7]], $filtered->filter($rows)->extract(['id']));
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax?action=lead:reorder&limit=30&page=1', [
+            'field' => [$second, $first],
+        ], [], $this->createAjaxHeaders());
+        self::assertResponseIsSuccessful();
+
+        [$expected[5], $expected[7]] = [$expected[7], $expected[5]];
+        $after = $this->client->request(Request::METHOD_GET, $url.'?search=');
+        self::assertResponseIsSuccessful();
+        $this->assertSame($expected, $after->filter($rows)->extract(['id']));
+    }
+
     public function testReorderCustomFieldsOnSecondPage(): void
     {
-        $fields = $this->em->getRepository(LeadField::class)->findBy([], ['id' => 'ASC']);
-        foreach ($fields as $index => $field) {
-            $field->setOrder($index + 1);
-            $this->em->persist($field);
-        }
-        $this->em->flush();
+        $this->initializeFieldOrder();
 
         $secondPage = '/s/contacts/fields/2?name=leadfield&limit=5';
         $thirdPage  = '/s/contacts/fields/3';
@@ -375,6 +397,16 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $after = $this->client->request(Request::METHOD_GET, $thirdPage);
         self::assertResponseIsSuccessful();
         $this->assertSame($thirdPageOrder, $after->filter($rows)->extract(['id']));
+    }
+
+    private function initializeFieldOrder(): void
+    {
+        $fields = $this->em->getRepository(LeadField::class)->findBy([], ['id' => 'ASC']);
+        foreach ($fields as $index => $field) {
+            $field->setOrder($index + 1);
+            $this->em->persist($field);
+        }
+        $this->em->flush();
     }
 
     /**
