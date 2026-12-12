@@ -170,7 +170,7 @@ JS
         $this->waitForCanvasContent($I);
         $I->switchToIFrame('iframe.gjs-frame');
         $I->waitForJS(
-            "return Boolean(window.CKEDITOR?.ClassicEditor || window.ClassicEditor);",
+            'return Boolean(window.CKEDITOR?.ClassicEditor || window.ClassicEditor);',
             AcceptanceTester::TIMEOUT
         );
         $I->doubleClick(
