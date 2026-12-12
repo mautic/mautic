@@ -24,9 +24,7 @@ final class SegmentPendingLeadsFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $emailRepository = self::getContainer()->get(EmailRepository::class);
-        $this->assertInstanceOf(EmailRepository::class, $emailRepository);
-        $this->emailRepository = $emailRepository;
+        $this->emailRepository = self::getContainer()->get(EmailRepository::class);
     }
 
     /**
@@ -202,7 +200,7 @@ final class SegmentPendingLeadsFunctionalTest extends MauticMysqlTestCase
      */
     private function getSegmentPendingSql(EmailPendingQueryOptions $options, int $segmentId): string
     {
-        $query = (new \ReflectionMethod(EmailRepository::class, 'getSegmentPendingQuery'))->invoke($this->emailRepository, $options, $segmentId);
+        $query = new \ReflectionMethod(EmailRepository::class, 'getSegmentPendingQuery')->invoke($this->emailRepository, $options, $segmentId);
         $this->assertInstanceOf(QueryBuilder::class, $query);
 
         return $query->getSQL();
@@ -217,7 +215,7 @@ final class SegmentPendingLeadsFunctionalTest extends MauticMysqlTestCase
      */
     private function createOptions(Email $email): EmailPendingQueryOptions
     {
-        return (new EmailPendingQueryOptions($email->getId()))->setVariantIds([$email->getId()]);
+        return new EmailPendingQueryOptions($email->getId())->setVariantIds([$email->getId()]);
     }
 
     /**
