@@ -17,7 +17,7 @@
                         {% endif %}
                     </li>
                     <li>
-                        <a  href="{{ url('mautic_dashboard_action', {'objectAction': 'edit', 'objectId': widget.id}) }}"
+                        <a class="dropdown-item"  href="{{ url('mautic_dashboard_action', {'objectAction': 'edit', 'objectId': widget.id}) }}"
                             data-toggle="ajaxmodal"
                             data-target="#MauticSharedModal"
                             data-header="{{ 'mautic.dashboard.widget.header.edit'|trans }}">
@@ -30,7 +30,7 @@
                     <li>
                         <a  href="{{ url('mautic_dashboard_action', {'objectAction': 'delete', 'objectId': widget.id}) }}"
                             data-header="{{ 'mautic.dashboard.widget.header.delete'|trans }}"
-                            class="remove-widget danger">
+                            class="remove-widget danger dropdown-item">
                             <span>
                                 <i class="ri-close-line"></i>
                                 {{'mautic.core.remove'|trans}}

@@ -73,7 +73,7 @@
             if (! dropdown.length) {
                 dropdown = $('<li class="overflow-nav dropdown"></li>');
                 dropdown.addClass('float-end');
-                dropdown.append($('<a class="dropdown-toggle" data-bs-toggle="dropdown" href="#"><span class="overflow-count"></span><b class="caret"></b></a>'));
+                dropdown.append($('<a class="dropdown-toggle" data-bs-toggle="dropdown" href="#"><span class="overflow-count"></span><i class="ri-arrow-down-s-line" aria-hidden="true"></i></a>'));
                 dropdown.append($('<ul class="dropdown-menu"></ul>'));
             }
 
@@ -99,6 +99,7 @@
                         $(this).attr('data-original-dimension', $(this).outerWidth(true));
                         // Move the rightmost item to top of dropdown menu if we are running out of space
                         dropdown.children('ul.dropdown-menu').prepend(this);
+                        $(this).children('a').addClass('dropdown-item');
                     }
                     // @todo on shrinking resize some menu items are still in drop down when bootstrap mobile navigation is displaying
                 });
@@ -113,6 +114,7 @@
                     if (dimension < parent_dimension) {
                         // Restore the topmost dropdown item to the main menu
                         dropdown.before(this);
+                        $(this).children('a').removeClass('dropdown-item');
                     }
                     else {
                         // If the topmost item can't be restored, don't look any further
@@ -138,6 +140,7 @@
                 // Restore dropdown items to the main menu
                 dropdown.children('ul.dropdown-menu').children().each(function() {
                     dropdown.before(this);
+                    $(this).children('a').removeClass('dropdown-item');
                 });
                 // Remove the dropdown menu
                 dropdown.remove();

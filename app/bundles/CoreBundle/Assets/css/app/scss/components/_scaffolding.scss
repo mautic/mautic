@@ -33,19 +33,11 @@ hr,
     font-size: 9px;
     line-height: 22px;
     text-transform: uppercase;
-
-    > .caret {
-      margin-left: 0;
-      border-top: 0px;
-      border-bottom: 4px solid;
-    }
   }
 
-  a.collapsed {
-    > .caret {
-        border-top: 4px solid;
-        border-bottom: 0px;
-      }
+  a.arrow:not(.collapsed) > i {
+    display: inline-block;
+    transform: rotate(180deg);
   }
 
   &.hr-w-2 {

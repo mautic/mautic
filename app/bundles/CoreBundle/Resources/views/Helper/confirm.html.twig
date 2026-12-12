@@ -71,7 +71,7 @@
 {{- wrapOpeningTag }}
 <{{ tag }}{{ buttonType }}
     id="delete"
-    class="{{ btnClass }}"
+    class="{{ [btnClass, dropdownClass|default('')]|filter(v => v is not empty)|join(' ') }}"
     href="{{ confirmAction }}"
     data-toggle="confirmation"
     data-precheck="{{ precheck }}"
