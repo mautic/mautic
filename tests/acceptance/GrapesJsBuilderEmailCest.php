@@ -148,7 +148,7 @@ JS
         $this->openFontPasteEditor($I);
         $I->assertTrue($this->pasteCanvasHtml(
             $I,
-            '<h2>First</h2><h3 style="font-family:Arial">Second</h3>'
+            '<h2>First</h2><h3 style="font-family:Arial !important">Second</h3>'
         ));
         $I->waitForJS(
             <<<'JS'
@@ -157,6 +157,10 @@ return headings.length === 2 && headings.every((heading) => heading.style.fontFa
 JS,
             AcceptanceTester::TIMEOUT
         );
+        $priorities = $I->executeJS(
+            "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map((heading) => heading.style.getPropertyPriority('font-family'));"
+        );
+        $I->assertSame(['important', 'important'], $priorities);
         $I->switchToIFrame();
         $I->click('.gjs-pn-btn[title="Close"]');
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
@@ -170,7 +174,7 @@ JS,
         $this->openFontPasteEditor($I);
         $I->assertTrue($this->pasteCanvasHtml(
             $I,
-            '<h2>First</h2><h3 style="font-family:initial">Second</h3>'
+            '<h2>First</h2><h3 style="font-family:initial !important">Second</h3>'
         ));
         $I->waitForJS(
             "return document.querySelector('[contenteditable=\"true\"] > h3')?.textContent === 'Second';",

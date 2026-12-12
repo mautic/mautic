@@ -2,7 +2,7 @@
  * Content normalization helpers for GrapesJS CKEditor.
  */
 export const isUsableFontFamily = (value) => {
-  const normalized = `${value || ''}`.trim().toLowerCase();
+  const normalized = `${value || ''}`.replace(/\s*!\s*important\s*$/i, '').trim().toLowerCase();
 
   return Boolean(
     normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
