@@ -22,7 +22,7 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     /**
      * A rescan interval longer than any test, so consecutive runs share one rescan slot.
      */
-    private const RESCAN_INTERVAL = PHP_INT_MAX;
+    private const int RESCAN_INTERVAL = PHP_INT_MAX;
 
     /**
      * Enables the query logger, so the tests can read the bounds of each fetch.
@@ -44,17 +44,13 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $cacheProvider = self::getContainer()->get(CacheProviderInterface::class);
-        $this->assertInstanceOf(CacheProviderInterface::class, $cacheProvider);
-        $cacheProvider->clear();
+        self::getContainer()->get(CacheProviderInterface::class)->clear();
 
         $debugDataHolder = self::getContainer()->get('doctrine.debug_data_holder');
         $this->assertInstanceOf(DebugDataHolder::class, $debugDataHolder);
         $this->debugDataHolder = $debugDataHolder;
 
-        $emailModel = self::getContainer()->get(EmailModel::class);
-        $this->assertInstanceOf(EmailModel::class, $emailModel);
-        $this->emailModel = $emailModel;
+        $this->emailModel = self::getContainer()->get(EmailModel::class);
     }
 
     /**
@@ -407,7 +403,6 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     private function ageStoredCursor(Email $email, LeadList $segment): void
     {
         $store = self::getContainer()->get(SendCursorStore::class);
-        $this->assertInstanceOf(SendCursorStore::class, $store);
 
         $segmentId = $segment->getId();
         $this->assertIsInt($segmentId);
