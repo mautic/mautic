@@ -289,6 +289,12 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
                 $detachContactReference = true;
             }
 
+            if (null === $contact) {
+                $detachContactReference = false;
+
+                continue;
+            }
+
             $this->webhookModel->queueWebhooks(
                 array_filter($webhookEvents, static fn (WebhookEvent $webhookEvent): bool => $webhookEvent->getWebhook()->getIsPublished()),
                 [

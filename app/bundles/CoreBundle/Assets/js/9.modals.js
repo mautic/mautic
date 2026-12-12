@@ -52,8 +52,6 @@ Mautic.ajaxifyModal = function (el, event) {
         return false;
     }
 
-    mQuery('body').addClass('noscroll');
-
     let target = element.attr('data-target');
     let route = element.attr('data-href') ? element.attr('data-href') : element.attr('href');
 
