@@ -1,6 +1,6 @@
 <td class="visible-md visible-lg">
     {% set contactCount = leadCounts[item.id]|default(0) %}
-    {% include '@MauticCore/Helper/_tag.html.twig' with {
+    {% include '@MauticCore/Components/tag.html.twig' with {
         tags: [{
             label: 'mautic.lead.company.viewleads_count'|trans({'%count%': contactCount}),
             color: 'gray',

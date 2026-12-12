@@ -40,7 +40,7 @@
                     <div class="panel-body text-center">
                         <div class="d-flex align-items-center justify-content-center gap-5">
                             <h3 id="{{ themeNameId }}">{{ themeInfo.name }}</h3>
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: isFavorite ? 'mautic.core.theme.favorite.remove' : 'mautic.core.theme.favorite.add',
@@ -70,7 +70,7 @@
                                 <i class="ri-file-image-line ri-5x text-secondary" aria-hidden="true" style="padding-top: 75px; color: #E4E4E4;"></i>
                             </div>
                         {% endif %}
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [
                                 {
                                     href: '#',
@@ -111,7 +111,7 @@
                                 {% set tags = tags|merge([tagObj]) %}
                             {% endfor %}
                             <div class="mt-16">
-                                {% include '@MauticCore/Helper/_tag.html.twig' with { tags: tags } %}
+                                {% include '@MauticCore/Components/tag.html.twig' with { tags: tags } %}
                             </div>
                         {% endif %}
                     </div>
@@ -143,7 +143,7 @@
                 <div class="panel-body text-center" style="height: 250px">
                     <i class="ri-code-s-slash-line ri-5x text-secondary" aria-hidden="true" style="padding-top: 75px; color: #E4E4E4;"></i>
                 </div>
-                {% include '@MauticCore/Helper/button.html.twig' with {
+                {% include '@MauticCore/Components/button.html.twig' with {
                   buttons: [
                       {
                           href: '#',

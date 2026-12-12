@@ -19,7 +19,7 @@
 {% endif %}
 {% set hasActiveSearch = searchValue|default('')|trim is not empty %}
 
-{% include '@MauticCore/Helper/button.html.twig' with {
+{% include '@MauticCore/Components/button.html.twig' with {
     buttons: [
         {
             label: 'mautic.core.search.clear',
@@ -75,7 +75,7 @@
 </div>
 <div class="row">
     <div class="footer-buttons d-flex flex-nowrap gap-1 mt-24">
-        {% include '@MauticCore/Helper/button.html.twig' with {
+        {% include '@MauticCore/Components/button.html.twig' with {
             buttons: [
                 {
                     label: 'mautic.core.reset_filter',
@@ -95,7 +95,7 @@
 </div>
 {% endset %}
 
-{% include '@MauticCore/Helper/button.html.twig' with {
+{% include '@MauticCore/Components/button.html.twig' with {
     buttons: [
     {
         variant: 'ghost',

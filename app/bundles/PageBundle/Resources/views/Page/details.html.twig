@@ -107,7 +107,7 @@
     {% set allTags = blueTags|merge(grayTags) %}
     {% if allTags is not empty %}
         <div class="label__divider"></div>
-        {% include '@MauticCore/Helper/_tag.html.twig' with { tags: allTags } %}
+        {% include '@MauticCore/Components/tag.html.twig' with { tags: allTags } %}
     {% endif %}
 
 {% endblock %}
@@ -324,7 +324,7 @@
                                      readonly
                                      value="{{ previewUrl|e }}"/>
                               <span class="input-group-btn">
-                                {% include '@MauticCore/Helper/button.html.twig' with {
+                                {% include '@MauticCore/Components/button.html.twig' with {
                                     buttons: [
                                         {
                                             label: 'mautic.core.open_link',

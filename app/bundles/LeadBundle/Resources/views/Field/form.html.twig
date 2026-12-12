@@ -132,7 +132,7 @@
                 {% for item in type.items %}
                     {% set tileContent %}
                     <div class="mb-12">
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         tags: [{
                             label: '',
                             icon: item.icon,
@@ -146,7 +146,7 @@
                             <span class="type-label-01 mt-12 text-break">{{ item.copy|trans }}</span>
                         {% endif %}
                         <div class="mt-auto pt-16">
-                        {% include '@MauticCore/Helper/_tag.html.twig' with {
+                        {% include '@MauticCore/Components/tag.html.twig' with {
                             tags: [{
                                 label: type.label,
                                 color: type.color,

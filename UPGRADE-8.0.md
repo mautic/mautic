@@ -4,6 +4,17 @@
 
 - The minimum required PHP version has been increased from **8.2** to **8.4**.
 
+## Twig component paths
+
+Update includes, macro imports and overrides of these templates to the new paths:
+
+| Previous path | New path |
+|---|---|
+| `@MauticCore/Helper/accordion.html.twig` | `@MauticCore/Components/accordion.html.twig` |
+| `@MauticCore/Helper/accordion.html.twig::generate_id` | `@MauticCore/Components/accordion.html.twig::generate_id` |
+| `@MauticCore/Helper/button.html.twig` | `@MauticCore/Components/button.html.twig` |
+| `@MauticCore/Helper/_tag.html.twig` | `@MauticCore/Components/tag.html.twig` |
+
 ## Removed code
 
 ### Social media integrations
