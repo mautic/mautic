@@ -285,6 +285,12 @@ Mautic.setFocusDefaultColors = function () {
     mQuery('#focus_properties_colors_button_text').minicolors('value', 'ffffff');
 };
 
+/**
+ * Inserts the Focus item selected in a campaign event into the edit and preview URLs.
+ *
+ * @param {Object} options Options holding the windowUrl to open
+ * @returns {Object|undefined} The updated options
+ */
 Mautic.standardFocusUrl = function(options) {
     if (!options) {
         return;
