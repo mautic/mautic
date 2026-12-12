@@ -40,7 +40,7 @@ final class PointType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -50,7 +50,7 @@ final class PointType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -63,7 +63,7 @@ final class PointType extends AbstractType
                 'choices'           => $options['pointActions']['choices'],
                 'placeholder'       => '',
                 'label'             => 'mautic.point.form.type',
-                'label_attr'        => ['class' => 'control-label'],
+                'label_attr'        => ['class' => 'form-label'],
                 'attr'              => [
                     'class'    => 'form-control',
                     'onchange' => 'Mautic.getPointActionPropertiesForm(this.value);',
@@ -75,11 +75,15 @@ final class PointType extends AbstractType
             'delta',
             NumberType::class,
             [
-                'label'      => 'mautic.point.action.delta',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
+                'label'        => 'mautic.point.action.delta',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
                     'tooltip' => 'mautic.point.action.delta.help',
+                    'digits'  => 7,
+                    'size'    => 'sm',
+                    'step'    => 1,
                 ],
                 'scale' => 0,
             ]

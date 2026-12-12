@@ -15,9 +15,143 @@ final class ContactManagementCest
         $I->login('admin', 'Maut1cR0cks!');
     }
 
+    public function sortingPreservesExistingQueryParameters(AcceptanceTester $I): void
+    {
+        try {
+            $this->assertSortRequests($I);
+        } finally {
+            // Discard both the contact filter and sort order before the next scenario logs in.
+            $I->amOnPage('/s/logout');
+        }
+    }
+
+    private function assertSortRequests(AcceptanceTester $I): void
+    {
+        foreach (['sort+query@example.com', 'sort&query@example.com'] as $email) {
+            $I->haveInDatabase('test_leads', [
+                'email'           => $email,
+                'firstname'       => 'Sort',
+                'lastname'        => 'Query',
+                'is_published'    => 1,
+                'points'          => 0,
+                'date_identified' => '2026-01-01 00:00:00',
+            ]);
+        }
+
+        foreach ([
+            '',
+            '?search=',
+            '?search=sort%2Bquery%40example.com',
+            '?search=sort%26query%40example.com&category=3',
+            'clearBeforeSort' => '?search=sort%2Bquery%40example.com',
+        ] as $scenario => $query) {
+            $I->amOnPage(ContactPage::$URL.$query);
+            $I->waitForJS('return typeof Mautic !== "undefined" && typeof Mautic.reorderTableData === "function";', AcceptanceTester::TIMEOUT);
+
+            $I->executeJS(<<<'JS'
+window.tableSortRequest = null;
+mQuery(document).on('ajaxComplete.tableSortQuery', function (event, xhr, settings) {
+    var url = new URL(settings.url, window.location.href);
+    if (url.searchParams.get('orderby') !== 'l.lastname, l.firstname, l.company, l.email') {
+        return;
+    }
+    window.tableSortRequest = {
+        search: url.searchParams.get('search'),
+        category: url.searchParams.get('category'),
+        tmpl: url.searchParams.get('tmpl'),
+        name: url.searchParams.get('name'),
+        orderby: url.searchParams.get('orderby'),
+        method: settings.type,
+        status: xhr.status
+    };
+    mQuery(document).off('ajaxComplete.tableSortQuery');
+});
+JS);
+            $I->waitForElementClickable('#leadTable .col-lead-name a.table-sort', AcceptanceTester::TIMEOUT);
+            if ('clearBeforeSort' === $scenario) {
+                // Hold the search request until both real WebDriver clicks have completed.
+                $I->executeJS(<<<'JS'
+window.releaseTableSearch = null;
+mQuery.ajaxPrefilter(function (options) {
+    if (window.releaseTableSearch !== null || options.type !== 'GET' || options.url.indexOf('/s/contacts') === -1) {
+        return;
+    }
+    const createXhr = options.xhr;
+    options.xhr = function () {
+        const xhr = createXhr();
+        const send = xhr.send;
+        xhr.send = function (body) {
+            window.releaseTableSearch = function () {
+                send.call(xhr, body);
+            };
+        };
+        return xhr;
+    };
+});
+JS);
+                $clearButton = ContactPage::$clearSearch;
+                $I->waitForElementClickable($clearButton, AcceptanceTester::TIMEOUT);
+                $I->click($clearButton);
+                $I->waitForJS('return typeof window.releaseTableSearch === "function";', AcceptanceTester::TIMEOUT);
+                $I->waitForElementClickable('#leadTable .col-lead-name a.table-sort', AcceptanceTester::TIMEOUT);
+                $I->click('#leadTable .col-lead-name a.table-sort');
+                $I->assertNull($I->executeJS('return window.tableSortRequest;'));
+                $I->executeJS('window.releaseTableSearch();');
+            } else {
+                $I->click('#leadTable .col-lead-name a.table-sort');
+            }
+            $I->waitForJS('return window.tableSortRequest !== null;', AcceptanceTester::TIMEOUT);
+            $request = $I->executeJS('return window.tableSortRequest;');
+
+            parse_str('clearBeforeSort' === $scenario ? '' : ltrim($query, '?'), $expected);
+            $I->assertSame($expected['search'] ?? null, $request['search']);
+            $I->assertSame($expected['category'] ?? null, $request['category']);
+            $I->assertSame('list', $request['tmpl']);
+            $I->assertSame('lead', $request['name']);
+            $I->assertSame('l.lastname, l.firstname, l.company, l.email', $request['orderby']);
+            $I->assertSame('POST', $request['method']);
+            $I->assertSame(200, $request['status']);
+        }
+    }
+
+    public function sortingSurvivesRejectedSearches(AcceptanceTester $I): void
+    {
+        $I->amOnPage(ContactPage::$URL);
+        $I->executeJS(<<<'JS'
+window.queuedSortResult = null;
+const originalLoad = Mautic.loadContent;
+const originalSearch = Mautic.liveSearchXhr;
+const requests = [];
+const first = mQuery.Deferred();
+const replacement = mQuery.Deferred();
+first.listTarget = replacement.listTarget = '.page-list';
+Mautic.loadContent = function (route) {
+    requests.push(route);
+};
+Mautic.liveSearchXhr = first;
+Mautic.reorderTableData('lead', 'l.lastname', 'list', '.page-list');
+first.reject(null, 'searchCompleted');
+Mautic.liveSearchXhr = replacement;
+setTimeout(function () {
+    const whilePending = requests.length;
+    replacement.reject(null, 'error');
+    delete Mautic.liveSearchXhr;
+    setTimeout(function () {
+        Mautic.loadContent = originalLoad;
+        Mautic.liveSearchXhr = originalSearch;
+        window.queuedSortResult = {whilePending, requests};
+    }, 20);
+}, 20);
+JS);
+        $I->waitForJS('return window.queuedSortResult !== null;', AcceptanceTester::TIMEOUT);
+        $result = $I->executeJS('return window.queuedSortResult;');
+        $I->assertSame(0, $result['whilePending']);
+        $I->assertCount(1, $result['requests']);
+        $I->assertStringContainsString('orderby=l.lastname', $result['requests'][0]);
+    }
+
     public function createContactFromQuickAdd(
         AcceptanceTester $I,
-        ContactStep $contact,
     ): void {
         $email = sprintf('quickadd%s@example.com', time());
 
@@ -67,8 +201,8 @@ final class ContactManagementCest
         // Scroll back to the top of the page
         $I->executeJS('window.scrollTo(0, 0);');
 
-        // Click the actual form save button to ensure submit persists.
-        $I->executeJS("document.querySelector('button[name=\"lead[buttons][save]\"]').click();");
+        $I->waitForElementClickable(ContactPage::$saveAndCloseButton, AcceptanceTester::TIMEOUT);
+        $I->click(ContactPage::$saveAndCloseButton);
 
         // Confirm the contact is created
         $I->waitForElementVisible('.page-header-title .span-block', AcceptanceTester::TIMEOUT);
@@ -275,8 +409,12 @@ final class ContactManagementCest
         $I->amOnPage(ContactPage::$URL);
 
         // Capture the specific contacts to avoid row-order related flakiness.
-        $leadHref1    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[1]/td[2]/a", 'href');
-        $leadHref2    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[2]/td[2]/a", 'href');
+        $firstContactLink = "//*[@id='leadTable']/tbody/tr[1]/td[2]/a";
+        $secondContactLink = "//*[@id='leadTable']/tbody/tr[2]/td[2]/a";
+        $I->waitForElementVisible($firstContactLink, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible($secondContactLink, AcceptanceTester::TIMEOUT);
+        $leadHref1 = $I->grabAttributeFrom($firstContactLink, 'href');
+        $leadHref2 = $I->grabAttributeFrom($secondContactLink, 'href');
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref1, $leadIdMatch1);
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref2, $leadIdMatch2);
         $leadId1 = (int) ($leadIdMatch1[1] ?? 0);
@@ -398,6 +536,7 @@ final class ContactManagementCest
         $I->fillField(ContactPage::$addToTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$addToTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -440,6 +579,7 @@ final class ContactManagementCest
         $I->fillField(ContactPage::$removeFromTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$removeFromTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -507,7 +647,8 @@ final class ContactManagementCest
 
         // Wait for the import page to load
         $I->waitForText('Import Contacts', AcceptanceTester::TIMEOUT, 'h1.page-header-title');
-        $I->seeElement(ContactPage::$importModal);
+        $I->waitForElementVisible(ContactPage::$importForm, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible(ContactPage::$uploadButton, AcceptanceTester::TIMEOUT);
 
         // Click 'Choose file' and select a file
         $I->attachFile(ContactPage::$chooseFileButton, '10contacts.csv');
@@ -525,8 +666,7 @@ final class ContactManagementCest
         $I->click(ContactPage::$importInBrowser);
 
         // Wait for import completion message
-        $I->waitForElement(ContactPage::$importProgressComplete, AcceptanceTester::TIMEOUT);
-        $I->see('Successful import', 'h2');
+        $I->waitForText('Successful import', AcceptanceTester::TIMEOUT, '#leadImportProgressComplete h2');
 
         // Extract the number of contacts created from the progress message
         $expectedContactsAdded = (int) $I->grabTextFrom('#leadImportProgressComplete > div > div:nth-child(2) > div > div.panel-body > div:nth-child(2) > div > span');
