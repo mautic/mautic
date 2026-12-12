@@ -236,6 +236,18 @@ modal:
 pictogram: "Use for decorative illustrations, such as empty states, by name and size."
 ```
 
+### tabs
+
+Use to switch between related panes of content on the same page. Only one pane is visible at a time, and the selected tab always matches the visible pane.
+
+```yaml
+tabs:
+  line: "Use as the default for a few sections of a page."
+  contained: "Use when tabs need a visible container, such as settings with several panes."
+  iconOnly: "Use when each tab is an icon; the label becomes the accessible name and tooltip. Set iconSize to lg for larger icons."
+  vertical: "Use for many sections, with the tabs in a column beside the content."
+```
+
 ### tile
 
 Use for a compact block of content with an optional button or click target. Tile is the main component to create a layer: place content inside a tile to add a new layer on top of the background.

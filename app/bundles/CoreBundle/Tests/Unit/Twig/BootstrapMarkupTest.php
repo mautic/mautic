@@ -26,6 +26,7 @@ final class BootstrapMarkupTest extends TestCase
     protected function setUp(): void
     {
         $loader = new FilesystemLoader(__DIR__.'/../../../Resources/views');
+        $loader->addPath(__DIR__.'/../../../Resources/views', 'MauticCore');
         $loader->addPath(dirname(new \ReflectionClass(FormExtension::class)->getFileName(), 2).'/Resources/views/Form');
         $this->twig = new Environment($loader, ['autoescape' => 'html']);
         $this->twig->addExtension(new TranslationExtension());
@@ -77,6 +78,25 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertCount(1, $crawler->filter('.nav-tabs.tabs-horizontal'));
         $this->assertCount(1, $crawler->filter('.tab-button'));
         $this->assertSame('first', $crawler->filter('.tab-pane.active.show')->attr('id'));
+    }
+
+    public function testTabsComponentRendersSelectionAndOneRolePerElement(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/tabs.html.twig', [
+            'tabs' => [
+                ['id' => 'first', 'label' => 'first', 'content' => 'first content'],
+                ['id' => 'second', 'label' => 'second', 'content' => 'second content'],
+            ],
+            'variant' => 'contained',
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(2, $crawler->filter('.nav-link[data-bs-toggle="tab"]'));
+        $this->assertSame('#first', $crawler->filter('.nav-link.active')->attr('data-bs-target'));
+        $this->assertSame('true', $crawler->filter('.nav-link.active')->attr('aria-selected'));
+        $this->assertSame('first', $crawler->filter('.tab-pane.active.show')->attr('id'));
+        $this->assertSame(2, substr_count($html, 'role="presentation"'));
+        $this->assertSame(2, substr_count($html, 'role="tabpanel"'));
     }
 
     public function testButtonGroupUsesSiblingInputsAndLabelsWithoutJavascript(): void
