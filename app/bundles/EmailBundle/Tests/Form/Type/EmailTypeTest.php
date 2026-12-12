@@ -63,12 +63,16 @@ final class EmailTypeTest extends \PHPUnit\Framework\TestCase
         $options          = ['data' => new Email()];
         $names            = [];
         $sendToDncOptions = [];
+        $customHtmlOptions = [];
         $this->expectThemeHelper();
 
         $this->formBuilder->method('add')
             ->willReturnCallback(
-                function (string|FormBuilderInterface $name, ?string $type = null, array $fieldOptions = []) use (&$names, &$sendToDncOptions): FormBuilderInterface {
+                function (string|FormBuilderInterface $name, ?string $type = null, array $fieldOptions = []) use (&$names, &$sendToDncOptions, &$customHtmlOptions): FormBuilderInterface {
                     $names[] = $name;
+                    if ('customHtml' === $name) {
+                        $customHtmlOptions = $fieldOptions;
+                    }
                     if ('sendToDnc' === $name) {
                         $sendToDncOptions = $fieldOptions;
                     }
@@ -80,6 +84,7 @@ final class EmailTypeTest extends \PHPUnit\Framework\TestCase
         $this->form->buildForm($this->formBuilder, $options);
 
         $this->assertContains('buttons', $names);
+        $this->assertTrue($customHtmlOptions['error_bubbling']);
         $this->assertSame('btn btn-danger', $sendToDncOptions['attr']['data-confirm-btn-class']);
     }
 
