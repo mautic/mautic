@@ -16,9 +16,9 @@ use Symfony\Component\Cache\CacheItem;
 #[AllowMockObjectsWithoutExpectations]
 final class SegmentCountCacheHelperTest extends TestCase
 {
-    private MockObject&CacheProviderInterface $cacheProviderMock;
+    private MockObject $cacheProviderMock;
 
-    private MockObject&CoreParametersHelper $coreParametersHelperMock;
+    private MockObject $coreParametersHelperMock;
 
     private SegmentCountCacheHelper $segmentCountCacheHelper;
 

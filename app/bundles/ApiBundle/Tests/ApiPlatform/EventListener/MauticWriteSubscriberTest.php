@@ -25,9 +25,9 @@ final class MauticWriteSubscriberTest extends TestCase
 
     private FormEntity $formEntity;
 
-    private Request&MockObject $requestMock;
+    private MockObject $requestMock;
 
-    private UserHelper&MockObject $userHelperMock;
+    private MockObject $userHelperMock;
 
     protected function setUp(): void
     {

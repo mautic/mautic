@@ -26,9 +26,9 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ActionDispatcherTest extends TestCase
 {
-    private MockObject&EventDispatcherInterface $dispatcher;
+    private MockObject $dispatcher;
 
-    private MockObject&EventScheduler $scheduler;
+    private MockObject $scheduler;
 
     protected function setUp(): void
     {

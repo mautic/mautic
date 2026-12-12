@@ -20,9 +20,9 @@ use Symfony\Component\Validator\Context\ExecutionContext;
 #[AllowMockObjectsWithoutExpectations]
 final class CircularDependencyValidatorTest extends TestCase
 {
-    private MockObject&ListModel $mockListModel;
+    private MockObject $mockListModel;
 
-    private MockObject&ExecutionContext $context;
+    private MockObject $context;
 
     private Request $request;
 

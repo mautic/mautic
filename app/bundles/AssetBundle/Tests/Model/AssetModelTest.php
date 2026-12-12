@@ -48,27 +48,27 @@ final class AssetModelTest extends TestCase
 {
     private AssetModel $assetModel;
 
-    private CoreParametersHelper&MockObject $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private LeadModel&Stub $leadModel;
 
-    private RequestStack&MockObject $requestStack;
+    private MockObject $requestStack;
 
-    private IpLookupHelper&MockObject $ipLookupHelper;
+    private MockObject $ipLookupHelper;
 
     private DeviceDetectorFactory $deviceDetectorFactory;
 
     private DeviceCreatorService $deviceCreatorService;
 
-    private DeviceTrackingServiceInterface&MockObject $deviceTrackingService;
+    private MockObject $deviceTrackingService;
 
-    private ContactTracker&MockObject $contactTracker;
+    private MockObject $contactTracker;
 
-    private EntityManager&MockObject $entityManager;
+    private MockObject $entityManager;
 
-    private CorePermissions&MockObject $corePermissions;
+    private MockObject $corePermissions;
 
-    private EventDispatcherInterface&MockObject $eventDispatcher;
+    private MockObject $eventDispatcher;
 
     private Stub&UrlGeneratorInterface $urlGenerator;
 
@@ -78,7 +78,7 @@ final class AssetModelTest extends TestCase
 
     private LoggerInterface&Stub $logger;
 
-    private AssetRepository&MockObject $assetRepository;
+    private MockObject $assetRepository;
 
     protected function setUp(): void
     {

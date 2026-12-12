@@ -16,9 +16,9 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class EmailDefaultsHelperTest extends TestCase
 {
-    private MockObject&CoreParametersHelper $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
-    private MockObject&EntityManagerInterface $entityManager;
+    private MockObject $entityManager;
 
     private EmailDefaultsHelper $helper;
 

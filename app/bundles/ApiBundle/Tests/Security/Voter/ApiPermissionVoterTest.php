@@ -20,7 +20,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ApiPermissionVoterTest extends TestCase
 {
-    private CorePermissions&MockObject $corePermissionsMock;
+    private MockObject $corePermissionsMock;
 
     private ApiPermissionVoter $voter;
 

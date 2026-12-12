@@ -25,11 +25,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class CampaignSendSubscriberTest extends TestCase
 {
-    private MockObject&SmsModel $smsModel;
+    private MockObject $smsModel;
 
     private Stub&TransportChain $transportChain;
 
-    private MockObject&TranslatorInterface $translator;
+    private MockObject $translator;
 
     private CampaignSendSubscriber $subscriber;
 

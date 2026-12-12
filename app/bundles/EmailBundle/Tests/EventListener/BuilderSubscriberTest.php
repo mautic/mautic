@@ -27,15 +27,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class BuilderSubscriberTest extends TestCase
 {
-    private MockObject&CoreParametersHelper $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
-    private MockObject&EmailModel $emailModel;
+    private MockObject $emailModel;
 
-    private MockObject&TranslatorInterface $translator;
+    private MockObject $translator;
 
     private BuilderSubscriber $builderSubscriber;
 
-    private MockObject&LeadRepository $leadRepository;
+    private MockObject $leadRepository;
 
     protected function setUp(): void
     {

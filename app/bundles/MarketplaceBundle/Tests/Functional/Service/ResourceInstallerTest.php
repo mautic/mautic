@@ -27,11 +27,11 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
 {
     private const string PACKAGE = 'vendor/pkg';
 
-    private MockObject&Connection $marketplaceConnection;
+    private MockObject $marketplaceConnection;
 
-    private MockObject&ClientInterface $httpClient;
+    private MockObject $httpClient;
 
-    private MockObject&EventDispatcherInterface $dispatcher;
+    private MockObject $dispatcher;
 
     private string $tmpRoot;
 

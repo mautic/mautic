@@ -20,9 +20,9 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class DecisionDispatcherTest extends TestCase
 {
-    private MockObject&EventDispatcherInterface $dispatcher;
+    private MockObject $dispatcher;
 
-    private MockObject&DecisionAccessor $config;
+    private MockObject $config;
 
     private DecisionDispatcher $decisionDispatcher;
 

@@ -32,13 +32,13 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class KickoffExecutionerTest extends TestCase
 {
-    private MockObject&KickoffContactFinder $kickoffContactFinder;
+    private MockObject $kickoffContactFinder;
 
     private Stub&Translator $translator;
 
-    private MockObject&EventExecutioner $executioner;
+    private MockObject $executioner;
 
-    private MockObject&EventScheduler $scheduler;
+    private MockObject $scheduler;
 
     private Stub&CoreParametersHelper $coreParametersHelper;
 

@@ -20,7 +20,7 @@ final class AssetsSubscriberTest extends TestCase
 {
     private const string ASSET_SUBDIR = 'GrapesJsBuilderBundle/Assets/library/js/dist';
 
-    private MockObject&CustomAssetsEvent $assetsEvent;
+    private MockObject $assetsEvent;
 
     private string $projectDir;
 

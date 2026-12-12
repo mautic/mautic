@@ -21,11 +21,11 @@ final class FormValidationSubscriberTest extends TestCase
 {
     private const string MINIMUM_TWO_OPTIONS_MESSAGE = 'You must select at least 2 options.';
 
-    private MockObject&TranslatorInterface $translator;
+    private MockObject $translator;
 
     private string $locale = 'en';
 
-    private MockObject&CoreParametersHelper $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private FormValidationSubscriber $subscriber;
 

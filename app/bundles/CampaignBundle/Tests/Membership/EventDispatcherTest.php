@@ -16,7 +16,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class EventDispatcherTest extends TestCase
 {
-    private MockObject&EventDispatcherInterface $eventDispatcher;
+    private MockObject $eventDispatcher;
 
     protected function setUp(): void
     {

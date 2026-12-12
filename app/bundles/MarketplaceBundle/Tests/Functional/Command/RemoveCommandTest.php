@@ -22,9 +22,9 @@ final class RemoveCommandTest extends AbstractMauticTestCase
 {
     private Stub&LoggerInterface $logger;
 
-    private MockObject&PackageModel $packageModel;
+    private MockObject $packageModel;
 
-    private MockObject&ResourceInstallerInterface $resourceInstaller;
+    private MockObject $resourceInstaller;
 
     private string $packageName;
 

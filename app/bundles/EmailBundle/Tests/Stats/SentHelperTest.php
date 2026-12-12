@@ -28,11 +28,11 @@ final class SentHelperTest extends TestCase
 
     private SentHelper $sentHelper;
 
-    private MockObject&GeneratedColumnsProviderInterface $generatedColumnsProvider;
+    private MockObject $generatedColumnsProvider;
 
-    private MockObject&QueryBuilder $queryBuilder;
+    private MockObject $queryBuilder;
 
-    private MockObject&Result $result;
+    private MockObject $result;
 
     private GeneratedColumns $generatedColumns;
 

@@ -29,9 +29,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class DashboardModelTest extends TestCase
 {
-    private MockObject&CoreParametersHelper $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
-    private MockObject&Session $session;
+    private MockObject $session;
 
     private DashboardModel $model;
 

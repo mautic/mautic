@@ -19,7 +19,7 @@ final class ConfigSubscriberTest extends TestCase
 {
     private ConfigSubscriber $configSubscriber;
 
-    private ConfigBuilderEvent&MockObject $configBuilderEvent;
+    private MockObject $configBuilderEvent;
 
     protected function setUp(): void
     {

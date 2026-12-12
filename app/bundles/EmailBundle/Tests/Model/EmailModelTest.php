@@ -187,7 +187,7 @@ final class EmailModelTest extends TestCase
      */
     private MockObject $botRatioHelperMock;
 
-    private MockObject&AbTestSettingsService $abTestSettingsServiceMock;
+    private MockObject $abTestSettingsServiceMock;
 
     protected function setUp(): void
     {

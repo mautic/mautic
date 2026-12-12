@@ -26,7 +26,7 @@ final class MenuBuilderTest extends TestCase
 
     private MatcherInterface&Stub $matcher;
 
-    private EventDispatcherInterface&MockObject $dispatcher;
+    private MockObject $dispatcher;
 
     private MenuHelper $menuHelper;
 

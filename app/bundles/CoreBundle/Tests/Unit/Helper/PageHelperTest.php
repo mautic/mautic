@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 final class PageHelperTest extends TestCase
 {
-    private MockObject&SessionInterface $session;
+    private MockObject $session;
 
     private PageHelper $pageHelper;
 

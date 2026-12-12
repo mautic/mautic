@@ -40,15 +40,15 @@ final class SmsModelTest extends TestCase
 
     private Stub&TrackableModel $pageTrackableModel;
 
-    private MockObject&TransportChain $transport;
+    private MockObject $transport;
 
-    private MockObject&CorePermissions $security;
+    private MockObject $security;
 
-    private MockObject&EventDispatcherInterface $dispatcher;
+    private MockObject $dispatcher;
 
     private Stub&UrlGeneratorInterface $urlGenerator;
 
-    private MockObject&TranslatorInterface $translator;
+    private MockObject $translator;
 
     private Stub&UserHelper $userHelper;
 
@@ -56,7 +56,7 @@ final class SmsModelTest extends TestCase
 
     private Stub&CoreParametersHelper $coreParametersHelper;
 
-    private MockObject&SmsRepository $smsRepository;
+    private MockObject $smsRepository;
 
     private SmsModel $smsModel;
 

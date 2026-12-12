@@ -23,9 +23,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class OwnershipScopedCollectionExtensionTest extends TestCase
 {
-    private Security&MockObject $security;
+    private MockObject $security;
 
-    private EntityManagerInterface&MockObject $entityManager;
+    private MockObject $entityManager;
 
     private OwnershipScopedCollectionExtension $extension;
 

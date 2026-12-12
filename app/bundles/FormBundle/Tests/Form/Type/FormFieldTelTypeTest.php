@@ -21,7 +21,7 @@ final class FormFieldTelTypeTest extends TypeTestCase
 {
     private const string COUNTRY_UNITED_STATES = 'US';
 
-    private MockObject&TranslatorInterface $translator;
+    private MockObject $translator;
 
     private string $locale = 'en';
 

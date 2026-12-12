@@ -32,19 +32,19 @@ use Symfony\Component\Console\Output\BufferedOutput;
 #[AllowMockObjectsWithoutExpectations]
 final class ScheduledExecutionerTest extends TestCase
 {
-    private MockObject&LeadEventLogRepository $repository;
+    private MockObject $repository;
 
     private Stub&Translator $translator;
 
-    private MockObject&EventExecutioner $executioner;
+    private MockObject $executioner;
 
-    private MockObject&EventScheduler $scheduler;
+    private MockObject $scheduler;
 
-    private MockObject&ScheduledContactFinder $contactFinder;
+    private MockObject $contactFinder;
 
     private Stub&ProcessSignalService $processSignalService;
 
-    private MockObject&EventRedirectionHelper $redirectionHelper;
+    private MockObject $redirectionHelper;
 
     private Stub&EntityManagerInterface $entityManager;
 

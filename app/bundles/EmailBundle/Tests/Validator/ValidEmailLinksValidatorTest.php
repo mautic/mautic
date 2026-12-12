@@ -19,7 +19,7 @@ use Symfony\Component\Validator\Violation\ConstraintViolationBuilderInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ValidEmailLinksValidatorTest extends TestCase
 {
-    private ExecutionContextInterface&MockObject $context;
+    private MockObject $context;
 
     private ValidEmailLinksValidator $validator;
 

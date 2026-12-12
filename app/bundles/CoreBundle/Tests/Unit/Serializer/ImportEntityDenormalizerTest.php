@@ -18,7 +18,7 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ImportEntityDenormalizerTest extends TestCase
 {
-    private DenormalizerInterface&MockObject $decorated;
+    private MockObject $decorated;
 
     private ImportEntityDenormalizer $denormalizer;
 

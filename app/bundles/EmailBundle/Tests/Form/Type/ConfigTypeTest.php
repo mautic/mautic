@@ -36,7 +36,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ConfigTypeTest extends TypeTestCase
 {
-    private Mailbox&MockObject $mailbox;
+    private MockObject $mailbox;
 
     protected function getExtensions(): array
     {

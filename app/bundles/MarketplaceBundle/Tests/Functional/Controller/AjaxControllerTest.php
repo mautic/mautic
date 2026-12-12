@@ -49,9 +49,9 @@ final class AjaxControllerTest extends AbstractMauticTestCase
      */
     private MockObject $requestStack;
 
-    private MockObject&PackageModel $packageModel;
+    private MockObject $packageModel;
 
-    private MockObject&ResourceInstallerInterface $resourceInstaller;
+    private MockObject $resourceInstaller;
 
     public function testInstallPackageAction(): void
     {

@@ -20,7 +20,7 @@ use Symfony\Component\Validator\Violation\ConstraintViolationBuilder;
 #[AllowMockObjectsWithoutExpectations]
 final class PageHitValidatorTest extends TestCase
 {
-    private MockObject&CoreParametersHelper $coreParametersHelperMock;
+    private MockObject $coreParametersHelperMock;
 
     private Stub&Constraint $constraintMock;
 

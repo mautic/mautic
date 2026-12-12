@@ -16,13 +16,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class DateHelperTest extends TestCase
 {
-    private TranslatorInterface&MockObject $translator;
+    private MockObject $translator;
 
     private DateHelper $helper;
 
     private static string $oldTimezone;
 
-    private CoreParametersHelper&MockObject $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private const string TEN_MINUTES_AGO    = '-10 minutes';
 

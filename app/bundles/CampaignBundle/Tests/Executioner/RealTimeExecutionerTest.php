@@ -27,23 +27,23 @@ use Psr\Log\NullLogger;
 #[AllowMockObjectsWithoutExpectations]
 final class RealTimeExecutionerTest extends TestCase
 {
-    private MockObject&LeadModel $leadModel;
+    private MockObject $leadModel;
 
-    private MockObject&EventRepository $eventRepository;
+    private MockObject $eventRepository;
 
-    private MockObject&EventExecutioner $executioner;
+    private MockObject $executioner;
 
-    private MockObject&DecisionExecutioner $decisionExecutioner;
+    private MockObject $decisionExecutioner;
 
-    private MockObject&EventCollector $eventCollector;
+    private MockObject $eventCollector;
 
-    private MockObject&EventScheduler $eventScheduler;
+    private MockObject $eventScheduler;
 
-    private MockObject&ContactTracker $contactTracker;
+    private MockObject $contactTracker;
 
     private DecisionHelper $decisionHelper;
 
-    private EventRedirectionHelper&MockObject $redirectionHelper;
+    private MockObject $redirectionHelper;
 
     protected function setUp(): void
     {

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class TimelineTraitTest extends TestCase
 {
-    private UtmTagRepository&MockObject $repository;
+    private MockObject $repository;
 
     private \ReflectionMethod $getTimelineResults;
 

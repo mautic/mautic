@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class NotifyOfUnpublishSubscriberTest extends TestCase
 {
-    private MockObject&NotificationHelper $notificationHelper;
+    private MockObject $notificationHelper;
 
     private NotifyOfUnpublishSubscriber $subscriber;
 

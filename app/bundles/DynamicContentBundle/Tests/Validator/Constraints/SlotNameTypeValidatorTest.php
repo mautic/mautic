@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Test\ConstraintValidatorTestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class SlotNameTypeValidatorTest extends ConstraintValidatorTestCase
 {
-    private DynamicContentModel&MockObject $dynamicContentModel;
+    private MockObject $dynamicContentModel;
 
     protected function createValidator(): SlotNameTypeValidator
     {

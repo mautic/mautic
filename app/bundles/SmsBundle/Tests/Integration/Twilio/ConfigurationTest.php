@@ -16,9 +16,9 @@ use Twilio\Exceptions\ConfigurationException;
 #[AllowMockObjectsWithoutExpectations]
 final class ConfigurationTest extends TestCase
 {
-    private MockObject&IntegrationHelper $integrationHelper;
+    private MockObject $integrationHelper;
 
-    private MockObject&AbstractIntegration $integrationObject;
+    private MockObject $integrationObject;
 
     protected function setUp(): void
     {

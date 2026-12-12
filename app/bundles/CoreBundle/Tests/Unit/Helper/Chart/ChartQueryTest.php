@@ -24,9 +24,9 @@ final class ChartQueryTest extends TestCase
 
     private \DateTime $dateTo;
 
-    private MockObject&Connection $connection;
+    private MockObject $connection;
 
-    private MockObject&QueryBuilder $queryBuilder;
+    private MockObject $queryBuilder;
 
     private string $dateColumn;
 

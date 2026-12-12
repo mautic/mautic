@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class ClassMetadataBuilderTest extends TestCase
 {
-    private MockObject&ClassMetadata $classMetadata;
+    private MockObject $classMetadata;
 
     private ClassMetadataBuilder $classMetadataBuilder;
 

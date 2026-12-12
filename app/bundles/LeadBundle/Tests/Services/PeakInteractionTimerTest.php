@@ -35,7 +35,7 @@ final class TestablePeakInteractionTimer extends PeakInteractionTimer
 #[AllowMockObjectsWithoutExpectations]
 final class PeakInteractionTimerTest extends TestCase
 {
-    private MockObject&CoreParametersHelper $coreParametersHelperMock;
+    private MockObject $coreParametersHelperMock;
 
     /**
      * @var MockObject&StatRepository

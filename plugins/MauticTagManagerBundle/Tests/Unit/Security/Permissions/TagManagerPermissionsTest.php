@@ -11,7 +11,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 
 final class TagManagerPermissionsTest extends TestCase
 {
-    private TagManagerPermissions&MockObject $tagManagerPermissions;
+    private MockObject $tagManagerPermissions;
 
     protected function setUp(): void
     {

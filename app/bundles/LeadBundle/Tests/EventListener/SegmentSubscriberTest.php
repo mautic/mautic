@@ -39,7 +39,7 @@ final class SegmentSubscriberTest extends TestCase
      */
     private MockObject $listModel;
 
-    private CoreParametersHelper&MockObject $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private SegmentCountCacheHelper&Stub $segmentCountCacheHelper;
 

@@ -23,7 +23,7 @@ final class TransportChainTest extends MauticMysqlTestCase
 {
     private TransportChain $transportChain;
 
-    private MockObject&TransportInterface $twilioTransport;
+    private MockObject $twilioTransport;
 
     /**
      * Call protected/private method of a class.

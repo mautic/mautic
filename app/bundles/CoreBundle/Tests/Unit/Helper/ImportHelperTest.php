@@ -25,7 +25,7 @@ final class ImportHelperTest extends TestCase
 
     private string $mediaDir;
 
-    private PathsHelper&MockObject $pathsHelper;
+    private MockObject $pathsHelper;
 
     /**
      * @var array<string>

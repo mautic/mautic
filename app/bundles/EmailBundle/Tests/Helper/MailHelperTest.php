@@ -70,31 +70,31 @@ final class MailHelperTest extends TestCase
 
     private FromEmailHelper $fromEmailHelper;
 
-    private CoreParametersHelper&MockObject $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private Mailbox&Stub $mailbox;
 
-    private LeadRepository&MockObject $contactRepository;
+    private MockObject $contactRepository;
 
     private LoggerInterface&Stub $logger;
 
-    private RouterInterface&MockObject $router;
+    private MockObject $router;
 
     private Environment&Stub $twig;
 
     private ThemeHelper&Stub $themeHelper;
 
-    private EventDispatcherInterface&MockObject $dispatcher;
+    private MockObject $dispatcher;
 
-    private PathsHelper&MockObject $pathsHelper;
+    private MockObject $pathsHelper;
 
     private MailHashHelper $mailHashHelper;
 
     private RequestStack&Stub $requestStack;
 
-    private EntityManagerInterface&MockObject $entityManager;
+    private MockObject $entityManager;
 
-    private SMimeHelper&MockObject $sMimeHelper;
+    private MockObject $sMimeHelper;
 
     private Stub&AssetModel $assetModel;
 

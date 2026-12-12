@@ -21,9 +21,9 @@ final class SendSmsSubscriberTest extends TestCase
 {
     private SendSmsSubscriber $subscriber;
 
-    private DoNotContactRepository&MockObject $dncRepoMock;
+    private MockObject $dncRepoMock;
 
-    private MessageQueueModel&MockObject $mqmMock;
+    private MockObject $mqmMock;
 
     protected function setUp(): void
     {

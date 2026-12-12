@@ -82,9 +82,9 @@ final class SendEmailToContactTest extends TestCase
         ],
     ];
 
-    private MockObject&FromEmailHelper $fromEmaiHelper;
+    private MockObject $fromEmaiHelper;
 
-    private MockObject&CoreParametersHelper $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     private Stub&Mailbox $mailbox;
 
@@ -94,15 +94,15 @@ final class SendEmailToContactTest extends TestCase
 
     private Stub&TranslatorInterface $translator;
 
-    private MockObject&MailHelper $mailHelper;
+    private MockObject $mailHelper;
 
-    private MockObject&DoNotContact $dncModel;
+    private MockObject $dncModel;
 
-    private MockObject&EmailStatModel $emailStatModel;
+    private MockObject $emailStatModel;
 
     private Stub&Environment $twig;
 
-    private MockObject&SMimeHelper $sMimeHelper;
+    private MockObject $sMimeHelper;
 
     private Stub&EventDispatcherInterface $dispatcher;
 

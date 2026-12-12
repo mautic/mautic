@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class DateRangeUnitTraitTest extends TestCase
 {
-    private MockObject&ChartQuery $trait;
+    private MockObject $trait;
 
     protected function setUp(): void
     {

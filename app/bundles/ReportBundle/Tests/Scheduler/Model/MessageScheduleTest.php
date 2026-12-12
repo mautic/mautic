@@ -16,9 +16,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class MessageScheduleTest extends TestCase
 {
-    private MockObject&Router $router;
+    private MockObject $router;
 
-    private MockObject&TranslatorInterface $translatorMock;
+    private MockObject $translatorMock;
 
     private MessageSchedule $messageSchedule;
 

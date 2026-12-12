@@ -12,7 +12,7 @@ use Symfony\Component\Cache\CacheItem;
 
 final class AlreadyMappedFieldCollectorTest extends TestCase
 {
-    private MockObject&CacheProviderTagAwareInterface $cacheProvider;
+    private MockObject $cacheProvider;
 
     private AlreadyMappedFieldCollector $collector;
 

@@ -19,11 +19,11 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class SendWinnerServiceTest extends TestCase
 {
-    private EmailModel&MockObject $emailModel;
+    private MockObject $emailModel;
 
-    private EventDispatcherInterface&MockObject $abTestDispatcher;
+    private MockObject $abTestDispatcher;
 
-    private EventDispatcherInterface&MockObject $eventDispatcher;
+    private MockObject $eventDispatcher;
 
     private SendWinnerService $sendWinnerService;
 
