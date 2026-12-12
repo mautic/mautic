@@ -24,7 +24,8 @@ final readonly class DsnTransformer implements DataTransformerInterface
         private EscapeTransformer $escapeTransformer,
         private string $configKey,
         private bool $allowEmpty,
-        private ?DataTransformerInterface $credentialTransformer = null,
+        // Optional per-form policy from the factory; this class is explicitly excluded from services.
+        private ?DataTransformerInterface $credentialTransformer = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
     ) {
     }
 
