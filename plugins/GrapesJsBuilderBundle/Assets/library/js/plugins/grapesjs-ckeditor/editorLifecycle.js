@@ -479,17 +479,23 @@ export const editorLifecycleMixin = {
         collectFontFamilies(child, families);
       }
     };
+    const getBlockHtmlAttributesName = (block) => {
+      const heading = block?.name?.match(/^heading([1-6])$/);
+
+      return heading ? `htmlH${heading[1]}Attributes` : 'htmlPAttributes';
+    };
     const hasDirectFontFamily = (block) => {
       if (block?.hasAttribute?.('fontFamily')) {
         return Boolean(`${block.getAttribute('fontFamily') || ''}`.trim());
       }
 
-      const htmlAttributes = block?.getAttribute?.('htmlPAttributes');
+      const htmlAttributes = block?.getAttribute?.(getBlockHtmlAttributesName(block));
 
       return Boolean(`${htmlAttributes?.styles?.['font-family'] || ''}`.trim());
     };
     const setBlockFontFamily = (writer, block, family) => {
-      const currentAttributes = block.getAttribute('htmlPAttributes');
+      const attributeName = getBlockHtmlAttributesName(block);
+      const currentAttributes = block.getAttribute(attributeName);
       const currentStyles = currentAttributes?.styles;
       const htmlAttributes = {
         ...(currentAttributes && typeof currentAttributes === 'object' ? currentAttributes : {}),
@@ -498,7 +504,7 @@ export const editorLifecycleMixin = {
           'font-family': family,
         },
       };
-      writer.setAttribute('htmlPAttributes', htmlAttributes, block);
+      writer.setAttribute(attributeName, htmlAttributes, block);
     };
     const normalizeInsertedBlocks = (event, batch) => {
       if (state.applying || !state.pastePending) {

@@ -143,6 +143,28 @@ JS
         $I->assertDoesNotMatchRegularExpression('/font-family:\s*Arial\s*(?:;|["\'])/i', $firstParagraph[1]);
     }
 
+    public function pastedHeadingsKeepTheSameFontFamily(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml(
+            $I,
+            '<h2>First</h2><h3 style="font-family:Arial">Second</h3>'
+        ));
+        $I->waitForJS(
+            <<<'JS'
+const headings = Array.from(document.querySelectorAll('[contenteditable="true"] > h2, [contenteditable="true"] > h3'));
+return headings.length === 2 && headings.every((heading) => heading.style.fontFamily === 'Arial');
+JS,
+            AcceptanceTester::TIMEOUT
+        );
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        $I->assertSame(2, preg_match_all('/<h[23]\\b[^>]*font-family:\\s*Arial/i', $savedHtml));
+    }
+
     private function openFontPasteEditor(AcceptanceTester $I): void
     {
         $emailName = 'Issue 18543 font paste '.date('YmdHis');
@@ -177,6 +199,10 @@ JS
             '(//*[normalize-space(text()) and not(self::script) and not(self::style) and not(self::html) and not(self::head) and not(self::body)])[1]'
         );
         $I->waitForElementVisible(self::EDITABLE_CONTENT, AcceptanceTester::TIMEOUT);
+        $I->waitForJS(
+            'return Boolean(window.grapesjsCkeditorData?.editor);',
+            AcceptanceTester::TIMEOUT
+        );
     }
 
     private function pasteCanvasHtml(AcceptanceTester $I, string $html): bool
