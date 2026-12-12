@@ -295,6 +295,7 @@ final class EmailType extends AbstractType
                 'label'      => 'mautic.email.form.body',
                 'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
+                'error_bubbling' => true,
                 'attr'       => [
                     'tooltip'              => 'mautic.email.form.body.help',
                     'class'                => 'form-control editor-builder-tokens builder-html editor-email',
