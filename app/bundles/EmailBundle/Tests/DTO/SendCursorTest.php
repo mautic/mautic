@@ -25,7 +25,7 @@ final class SendCursorTest extends TestCase
      */
     public function testMovesToTheHighestSentContact(): void
     {
-        $cursor = (new SendCursor())->withSentBatch([3, 7, 5], []);
+        $cursor = new SendCursor()->withSentBatch([3, 7, 5], []);
 
         $this->assertSame(7, $cursor->getContactId());
         $this->assertSame(8, $cursor->getNextMinContactId());
@@ -36,7 +36,7 @@ final class SendCursorTest extends TestCase
      */
     public function testStaysBelowAFailedTopContact(): void
     {
-        $cursor = (new SendCursor())->withSentBatch([3, 5, 7], [7]);
+        $cursor = new SendCursor()->withSentBatch([3, 5, 7], [7]);
 
         $this->assertSame(5, $cursor->getContactId());
     }
@@ -46,7 +46,7 @@ final class SendCursorTest extends TestCase
      */
     public function testPassesAFailedMiddleContact(): void
     {
-        $cursor = (new SendCursor())->withSentBatch([3, 5, 7], [5]);
+        $cursor = new SendCursor()->withSentBatch([3, 5, 7], [5]);
 
         $this->assertSame(7, $cursor->getContactId());
     }
@@ -67,7 +67,7 @@ final class SendCursorTest extends TestCase
      */
     public function testStartsWithNoRescanSlot(): void
     {
-        $this->assertSame(-1, (new SendCursor())->getRescanSlot());
+        $this->assertSame(-1, new SendCursor()->getRescanSlot());
     }
 
     /**
@@ -75,7 +75,7 @@ final class SendCursorTest extends TestCase
      */
     public function testKeepsTheRescanSlotAfterABatch(): void
     {
-        $cursor = (new SendCursor(4, 9))->withSentBatch([5, 6], []);
+        $cursor = new SendCursor(4, 9)->withSentBatch([5, 6], []);
 
         $this->assertSame(6, $cursor->getContactId());
         $this->assertSame(9, $cursor->getRescanSlot());
@@ -86,7 +86,7 @@ final class SendCursorTest extends TestCase
      */
     public function testMovesUpToAHigherContactId(): void
     {
-        $cursor = (new SendCursor(4, 9))->withContactIdAtLeast(20);
+        $cursor = new SendCursor(4, 9)->withContactIdAtLeast(20);
 
         $this->assertSame(20, $cursor->getContactId());
         $this->assertSame(9, $cursor->getRescanSlot());
@@ -122,7 +122,7 @@ final class SendCursorTest extends TestCase
      */
     public function testSentBatchClearsTheExhaustedMark(): void
     {
-        $exhausted = (new SendCursor(20, 9))->withExhausted();
+        $exhausted = new SendCursor(20, 9)->withExhausted();
 
         $this->assertTrue($exhausted->withContactIdAtLeast(30)->isExhausted());
         $this->assertFalse($exhausted->withSentBatch([21], [])->isExhausted());
@@ -133,7 +133,7 @@ final class SendCursorTest extends TestCase
      */
     public function testAcceptsContactIdsAsStrings(): void
     {
-        $cursor = (new SendCursor())->withSentBatch(['3', '12'], ['12']);
+        $cursor = new SendCursor()->withSentBatch(['3', '12'], ['12']);
 
         $this->assertSame(3, $cursor->getContactId());
     }
