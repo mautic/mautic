@@ -535,10 +535,14 @@ class ListModel extends FormModel implements GlobalSearchInterface
                     break;
                 }
 
-                $processedLeads = [];
+                $removedLeads = [];
                 foreach ($removeLeadList[$segmentId] as $l) {
-                    $this->removeLead($l, $leadList, false, true, true);
-                    $processedLeads[] = $l;
+                    if (!$this->listLeadRepository->deleteMember($segmentId, (int) $l['id'])) {
+                        continue;
+                    }
+
+                    $this->countRemovedSegmentContact($segmentId);
+                    $removedLeads[] = $l;
                     ++$leadsProcessed;
                     if ($output && $leadsProcessed < $maxCount) {
                         $progress->setProgress($leadsProcessed);
@@ -550,16 +554,16 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 }
 
                 // Dispatch batch event
-                if (count($processedLeads) && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
+                if ([] !== $removedLeads && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
                     $this->dispatcher->dispatch(
-                        new ListChangeEvent($processedLeads, $leadList, false),
+                        new ListChangeEvent($removedLeads, $leadList, false),
                         LeadEvents::LEAD_LIST_BATCH_CHANGE
                     );
                 }
 
                 $start += $limit;
 
-                unset($removeLeadList);
+                unset($removeLeadList, $removedLeads);
 
                 // Free some memory
                 gc_collect_cycles();
@@ -618,6 +622,20 @@ class ListModel extends FormModel implements GlobalSearchInterface
             // FieldNotFoundException and SegmentNotFoundException are not thrown on this code path.
             return false;
         }
+    }
+
+    /**
+     * Takes one contact off the cached contact count of the segment, or drops the cached count when counts are updated in the background.
+     */
+    private function countRemovedSegmentContact(int $segmentId): void
+    {
+        if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
+            $this->segmentCountCacheHelper->invalidateSegmentContactCount($segmentId);
+
+            return;
+        }
+
+        $this->segmentCountCacheHelper->decrementSegmentContactCount($segmentId);
     }
 
     private function refreshSegmentContactCount(int $segmentId): void
