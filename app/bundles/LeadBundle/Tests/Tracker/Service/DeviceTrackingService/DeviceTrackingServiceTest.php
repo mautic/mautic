@@ -258,7 +258,7 @@ final class DeviceTrackingServiceTest extends TestCase
         $matcher = new AnyInvokedCount();
 
         $this->leadDeviceRepositoryMock->expects($matcher)->method('getByTrackingId')
-            ->willReturnCallback(function (...$parameters) use ($matcher, $trackingId, $trackedLeadDeviceMock) {
+            ->willReturnCallback(function (...$parameters) use ($matcher, $trackingId, $trackedLeadDeviceMock): ?LeadDevice {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame($trackingId, $parameters[0]);
 
