@@ -17,7 +17,7 @@ final class FailedTransportRetryJitterPassTest extends TestCase
         $container = new ContainerBuilder();
         $container->setDefinition(
             FailedTransportRetryJitterPass::FAILED_RETRY_STRATEGY_ID,
-            (new ChildDefinition('messenger.retry.abstract_multiplier_retry_strategy'))
+            new ChildDefinition('messenger.retry.abstract_multiplier_retry_strategy')
                 ->replaceArgument(0, 5)
                 ->replaceArgument(1, 500)
                 ->replaceArgument(2, 3.0)
@@ -25,7 +25,7 @@ final class FailedTransportRetryJitterPassTest extends TestCase
                 ->replaceArgument(4, 0.1)
         );
 
-        (new FailedTransportRetryJitterPass())->process($container);
+        new FailedTransportRetryJitterPass()->process($container);
 
         $failedRetryStrategy = $container->getDefinition(FailedTransportRetryJitterPass::FAILED_RETRY_STRATEGY_ID);
         $this->assertSame(5, $failedRetryStrategy->getArgument(0));
@@ -42,7 +42,7 @@ final class FailedTransportRetryJitterPassTest extends TestCase
     {
         $container = new ContainerBuilder();
 
-        (new FailedTransportRetryJitterPass())->process($container);
+        new FailedTransportRetryJitterPass()->process($container);
 
         $this->assertFalse($container->hasDefinition(FailedTransportRetryJitterPass::FAILED_RETRY_STRATEGY_ID));
     }
