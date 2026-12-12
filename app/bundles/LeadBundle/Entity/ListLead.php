@@ -64,6 +64,7 @@ class ListLead
             ->columnName('manually_added')
             ->build();
 
+        $builder->addIndex(['leadlist_id', 'manually_removed', 'lead_id'], 'segment_lookup');
         $builder->addIndex(['manually_removed'], 'manually_removed');
         $builder->addIndex(['lead_id', 'leadlist_id', 'manually_removed'], 'lead_id_lists_id_removed');
     }

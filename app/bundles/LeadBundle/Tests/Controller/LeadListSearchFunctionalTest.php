@@ -50,15 +50,15 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult('segment%3AnonExistent', [], [$leadOne, $leadTwo, $leadThree, $leadFour, $leadFive, $leadSix, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = 'nonexistent'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN (0)))) AND (l.date_identified IS NOT NULL)",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l INNER JOIN {$prefix}lead_lists_leads segment_join ON (l.id = segment_join.lead_id) AND (segment_join.manually_removed = 0) AND (segment_join.leadlist_id IN (0)) WHERE l.date_identified IS NOT NULL",
         ], $previousQueries);
 
         // first-list segment search
         $this->assertSearchResult('segment%3A'.$listOne->getAlias(), [$leadOne, $leadTwo, $leadThree], [$leadFour, $leadFive, $leadSix, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listOne->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l INNER JOIN {$prefix}lead_lists_leads segment_join ON (l.id = segment_join.lead_id) AND (segment_join.manually_removed = 0) AND (segment_join.leadlist_id IN ({$listOne->getId()})) WHERE l.date_identified IS NOT NULL",
+            "SELECT l.* FROM {$prefix}leads l INNER JOIN {$prefix}lead_lists_leads segment_join ON (l.id = segment_join.lead_id) AND (segment_join.manually_removed = 0) AND (segment_join.leadlist_id IN ({$listOne->getId()})) WHERE l.date_identified IS NOT NULL ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
 
         $this->assertSearchResult('!segment%3A'.$listOne->getAlias(), [$leadFour, $leadFive, $leadSix, $leadSeven], [$leadOne, $leadTwo, $leadThree]);
@@ -72,8 +72,8 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult('segment%3A'.$listTwo->getAlias(), [$leadOne, $leadFour, $leadFive, $leadSix], [$leadTwo, $leadThree, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listTwo->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l INNER JOIN {$prefix}lead_lists_leads segment_join ON (l.id = segment_join.lead_id) AND (segment_join.manually_removed = 0) AND (segment_join.leadlist_id IN ({$listTwo->getId()})) WHERE l.date_identified IS NOT NULL",
+            "SELECT l.* FROM {$prefix}leads l INNER JOIN {$prefix}lead_lists_leads segment_join ON (l.id = segment_join.lead_id) AND (segment_join.manually_removed = 0) AND (segment_join.leadlist_id IN ({$listTwo->getId()})) WHERE l.date_identified IS NOT NULL ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
         $this->assertSearchResult('!segment%3A'.$listTwo->getAlias(), [$leadTwo, $leadThree, $leadSeven], [$leadOne, $leadFour, $leadFive, $leadSix]);
         $this->assertQueries([
@@ -221,6 +221,13 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $doctrineExtension = new DoctrineExtension();
 
         $queries = array_map(fn (array $query) => $doctrineExtension->replaceQueryParameters($query['sql'], $query['params']), $queries);
+        $queries = array_map(static function (string $query): string {
+            if (preg_match('/INNER JOIN '.preg_quote(MAUTIC_TABLE_PREFIX, '/').'lead_lists_leads (par[0-9a-z]+) ON /', $query, $match)) {
+                $query = str_replace([' '.$match[1].' ON ', $match[1].'.'], [' segment_join ON ', 'segment_join.'], $query);
+            }
+
+            return $query;
+        }, $queries);
 
         foreach ($expectedQueries as $expectedQuery) {
             $matchedQueries = array_filter($queries, fn (string $query): bool => $expectedQuery === $query);
