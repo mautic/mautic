@@ -463,10 +463,16 @@ export const editorLifecycleMixin = {
         }
       }
 
-      const htmlAttributes = node?.getAttribute?.('htmlPAttributes');
-      const family = `${htmlAttributes?.styles?.['font-family'] || ''}`.trim();
-      if (family) {
-        families.push(family);
+      const htmlAttributeNames = [
+        'htmlPAttributes',
+        ...Array.from({ length: 6 }, (_, index) => `htmlH${index + 1}Attributes`),
+      ];
+      for (const attributeName of htmlAttributeNames) {
+        const htmlAttributes = node?.getAttribute?.(attributeName);
+        const family = `${htmlAttributes?.styles?.['font-family'] || ''}`.trim();
+        if (family) {
+          families.push(family);
+        }
       }
 
       for (const child of node?.getChildren?.() || []) {
