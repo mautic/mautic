@@ -246,7 +246,7 @@ final class MessageController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        string $objectId,
         $channel,
         int $page = 1,
     ): Response {

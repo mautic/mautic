@@ -1951,7 +1951,7 @@ final class EmailController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        string $objectId,
         int $page = 1,
     ): Response {
         $permissions = [
