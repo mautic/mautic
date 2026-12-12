@@ -19,10 +19,19 @@ final readonly class PluginDatabase
     public function __construct(
         private EntityManagerInterface $em,
         private Connection $connection,
-        #[Autowire(env: 'MAUTIC_TABLE_PREFIX')]
+        // Prefix resolution order: the mautic.db_table_prefix container parameter
+        // (populated from config/local.php via MAUTIC_DB_TABLE_PREFIX) takes precedence;
+        // when it is empty, fall back to the MAUTIC_TABLE_PREFIX constant, which AppKernel
+        // defines from the environment or config/local.php. This mirrors DoctrineEventsSubscriber
+        // so both local.php-configured and environment-only prefixes keep working.
+        #[Autowire(param: 'mautic.db_table_prefix')]
         ?string $mauticDbPrefix,
     ) {
-        $this->mauticDbPrefix = $mauticDbPrefix ?? '';
+        if (null === $mauticDbPrefix || '' === $mauticDbPrefix) {
+            $mauticDbPrefix = defined('MAUTIC_TABLE_PREFIX') ? (string) MAUTIC_TABLE_PREFIX : '';
+        }
+
+        $this->mauticDbPrefix = $mauticDbPrefix;
     }
 
     /**
