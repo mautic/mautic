@@ -16,11 +16,15 @@ final readonly class DsnTransformer implements DataTransformerInterface
 {
     private const PASSWORD_MASK = '🔒';
 
+    /**
+     * @param DataTransformerInterface<Dsn, Dsn>|null $credentialTransformer
+     */
     public function __construct(
         private CoreParametersHelper $coreParametersHelper,
         private EscapeTransformer $escapeTransformer,
         private string $configKey,
         private bool $allowEmpty,
+        private ?DataTransformerInterface $credentialTransformer = null,
     ) {
     }
 
@@ -38,11 +42,13 @@ final readonly class DsnTransformer implements DataTransformerInterface
             return [];
         }
 
+        $dsn = $this->credentialTransformer?->transform($dsn) ?? $dsn;
+
         return [
             'scheme'   => $dsn->getScheme(),
             'host'     => $dsn->getHost(),
             'user'     => $dsn->getUser(),
-            'password' => $dsn->getPassword() ? self::PASSWORD_MASK : null,
+            'password' => null !== $dsn->getPassword() ? self::PASSWORD_MASK : null,
             'port'     => $dsn->getPort(),
             'path'     => $dsn->getPath(),
             'options'  => $dsn->getOptions(),
@@ -73,8 +79,18 @@ final readonly class DsnTransformer implements DataTransformerInterface
 
         if (self::PASSWORD_MASK === $dsn->getPassword()) {
             $previousDsn = Dsn::fromString($this->coreParametersHelper->get($this->configKey));
-            $dsn         = $dsn->setPassword($previousDsn->getPassword());
+            $previousDsn = $this->credentialTransformer?->transform($previousDsn) ?? $previousDsn;
+            $userOnly    = $dsn->setPassword(null);
+            $userInput   = $this->credentialTransformer?->transform($userOnly);
+
+            // An explicitly entered API key replaces the masked saved key. Ordinary
+            // user/password transports still restore the saved password as before.
+            $dsn = null === $previousDsn->getUser() && null !== $dsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword()
+                ? $userOnly
+                : $dsn->setPassword($previousDsn->getPassword());
         }
+
+        $dsn = $this->credentialTransformer?->reverseTransform($dsn) ?? $dsn;
 
         // escape the DSN to prevent "missing parameter" errors
         return $this->escapeTransformer->reverseTransform((string) $dsn);

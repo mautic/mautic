@@ -6,6 +6,7 @@ namespace Mautic\ConfigBundle\Form\DataTransformer;
 
 use Mautic\ConfigBundle\Form\Type\EscapeTransformer;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Symfony\Component\Form\DataTransformerInterface;
 
 class DsnTransformerFactory
 {
@@ -15,8 +16,11 @@ class DsnTransformerFactory
     ) {
     }
 
-    public function create(string $configKey, bool $allowEmpty): DsnTransformer
+    /**
+     * @param DataTransformerInterface<\Mautic\CoreBundle\Helper\Dsn\Dsn, \Mautic\CoreBundle\Helper\Dsn\Dsn>|null $credentialTransformer
+     */
+    public function create(string $configKey, bool $allowEmpty, ?DataTransformerInterface $credentialTransformer = null): DsnTransformer
     {
-        return new DsnTransformer($this->coreParametersHelper, $this->escapeTransformer, $configKey, $allowEmpty);
+        return new DsnTransformer($this->coreParametersHelper, $this->escapeTransformer, $configKey, $allowEmpty, $credentialTransformer);
     }
 }

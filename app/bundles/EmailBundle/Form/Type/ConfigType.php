@@ -8,6 +8,7 @@ use Mautic\ConfigBundle\Form\Type\DsnType;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\Type\SortableListType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\EmailBundle\Form\DataTransformer\ApiKeyDsnTransformer;
 use Mautic\EmailBundle\Validator\Dsn;
 use Mautic\EmailBundle\Validator\EmailOrEmailTokenList;
 use Mautic\PageBundle\Form\Type\PreferenceCenterListType;
@@ -30,6 +31,7 @@ final class ConfigType extends AbstractType
 
     public function __construct(
         private readonly TranslatorInterface $translator,
+        private readonly ?ApiKeyDsnTransformer $apiKeyDsnTransformer = null,
     ) {
     }
 
@@ -343,7 +345,8 @@ final class ConfigType extends AbstractType
             'mailer_dsn',
             DsnType::class,
             [
-                'constraints' => [new Dsn()],
+                'credential_transformer' => $this->apiKeyDsnTransformer,
+                'constraints'            => [new Dsn()],
                 'test_button' => [
                     'action' => 'email:sendTestEmail',
                     'label'  => $this->translator->trans('mautic.email.config.mailer.transport.test_send'),

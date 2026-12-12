@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Form\Type\StandAloneButtonType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\Dsn\Dsn;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -117,7 +118,7 @@ final class DsnType extends AbstractType
             ]
         );
 
-        if ($options['test_button']['action'] && $this->getCurrentDsn($name)) {
+        if ($options['test_button']['action'] && $this->getCurrentDsn($name, $options['credential_transformer'])) {
             $builder->add(
                 'test_button',
                 StandAloneButtonType::class,
@@ -132,13 +133,14 @@ final class DsnType extends AbstractType
             );
         }
 
-        $builder->addModelTransformer($this->dsnTransformerFactory->create($name, !$options['required']));
+        $builder->addModelTransformer($this->dsnTransformerFactory->create($name, !$options['required'], $options['credential_transformer']));
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'label'         => false,
+            'label'                  => false,
+            'credential_transformer' => null,
             'error_mapping' => [
                 '.' => 'scheme',
             ],
@@ -147,6 +149,7 @@ final class DsnType extends AbstractType
                 'label'    => null,
             ],
         ]);
+        $resolver->setAllowedTypes('credential_transformer', ['null', DataTransformerInterface::class]);
     }
 
     /**
@@ -154,10 +157,13 @@ final class DsnType extends AbstractType
      */
     public function finishView(FormView $view, FormInterface $form, array $options): void
     {
-        $view->vars['currentDsn'] = $this->getCurrentDsn($form->getName());
+        $view->vars['currentDsn'] = $this->getCurrentDsn($form->getName(), $options['credential_transformer']);
     }
 
-    private function getCurrentDsn(string $name): ?Dsn
+    /**
+     * @param DataTransformerInterface<Dsn, Dsn>|null $credentialTransformer
+     */
+    private function getCurrentDsn(string $name, ?DataTransformerInterface $credentialTransformer = null): ?Dsn
     {
         $dsn = (string) $this->coreParametersHelper->get($name);
 
@@ -167,7 +173,9 @@ final class DsnType extends AbstractType
             return null;
         }
 
-        if ($dsn->getPassword()) {
+        $dsn = $credentialTransformer?->transform($dsn) ?? $dsn;
+
+        if (null !== $dsn->getPassword()) {
             $dsn = $dsn->setPassword('SECRET');
         }
 

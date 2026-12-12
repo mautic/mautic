@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Mailer\Transport;
 
 use Mautic\CoreBundle\Helper\Dsn\Dsn as MauticDsn;
+use Symfony\Component\Mailer\Exception\ExceptionInterface;
 use Symfony\Component\Mailer\Exception\IncompleteDsnException;
 use Symfony\Component\Mailer\Exception\UnsupportedSchemeException;
 use Symfony\Component\Mailer\Transport as SymfonyTransportFactory;
@@ -50,6 +51,48 @@ class TransportFactory
     public function fromStringForValidation(string $dsn): TransportInterface
     {
         return $this->fromStringWithoutUnsupportedSchemeFallback($dsn);
+    }
+
+    public function normalizeSingleCredentialDsn(MauticDsn $dsn): ?MauticDsn
+    {
+        if ((null === $dsn->getUser() && null === $dsn->getPassword()) || preg_match('/(?:^|\+)smtps?$/', $dsn->getScheme())) {
+            return null;
+        }
+
+        $withoutCredentials = $dsn->setUser(null)->setPassword(null);
+        try {
+            $this->transportFactory->fromString((string) $withoutCredentials);
+
+            // Anonymous transports do not establish that a user value is an API key.
+            return null;
+        } catch (IncompleteDsnException) {
+            // Inspect the installed factory's credential requirements, not provider names.
+        } catch (ExceptionInterface) {
+            return null;
+        }
+
+        $accepted = [];
+        foreach ([
+            $withoutCredentials->setUser($dsn->getUser() ?? $dsn->getPassword()),
+            $withoutCredentials->setPassword($dsn->getPassword() ?? $dsn->getUser()),
+        ] as $candidate) {
+            try {
+                $this->transportFactory->fromString((string) $candidate);
+
+                $accepted[] = $candidate;
+            } catch (IncompleteDsnException) {
+                // A transport requiring both user and password must keep both unchanged.
+            } catch (ExceptionInterface) {
+                return null;
+            }
+        }
+
+        if (2 === count($accepted) && null !== $dsn->getUser() && null !== $dsn->getPassword() && $dsn->getUser() !== $dsn->getPassword()) {
+            // Do not guess which credential an ambiguous factory actually uses.
+            return null;
+        }
+
+        return $accepted[0] ?? null;
     }
 
     private function fromStringWithoutUnsupportedSchemeFallback(string $dsn): TransportInterface
