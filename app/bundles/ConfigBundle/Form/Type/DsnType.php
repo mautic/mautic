@@ -133,7 +133,7 @@ final class DsnType extends AbstractType
             );
         }
 
-        $builder->addModelTransformer($this->dsnTransformerFactory->create($name, !$options['required'], $options['credential_transformer']));
+        $builder->addModelTransformer($this->dsnTransformerFactory->create($name, !$options['required'])->withCredentialTransformer($options['credential_transformer']));
     }
 
     public function configureOptions(OptionsResolver $resolver): void

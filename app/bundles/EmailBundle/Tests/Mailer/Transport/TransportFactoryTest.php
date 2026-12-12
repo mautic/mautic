@@ -102,6 +102,24 @@ final class TransportFactoryTest extends TestCase
         $transport->fromString('ses+api://:secret@default');
     }
 
+    public function testCompoundDsnWithNativeCredentialsStillUsesSymfony(): void
+    {
+        $factory   = new CapturingTransportFactory('future+api', requiresUser: true);
+        $transport = new TransportFactory(new SymfonyTransportFactory([$factory]));
+
+        $this->assertInstanceOf(SymfonyTransportFactory\FailoverTransport::class, $transport->fromString('failover(future+api://KEY@default future+api://OTHER@default)'));
+    }
+
+    public function testCompoundDsnKeepsTheOriginalMissingCredentialError(): void
+    {
+        $factory   = new CapturingTransportFactory('future+api', requiresUser: true);
+        $transport = new TransportFactory(new SymfonyTransportFactory([$factory]));
+
+        $this->expectException(IncompleteDsnException::class);
+        $this->expectExceptionMessage('User is not set');
+        $transport->fromString('failover(future+api://:KEY@default future+api://OTHER@default)');
+    }
+
     public function testPasswordOnlyApiDsnForValidationUsesTheFallback(): void
     {
         $factory   = new CapturingTransportFactory('future+api', requiresUser: true);

@@ -100,7 +100,12 @@ class TransportFactory
         try {
             return $this->transportFactory->fromString($dsn);
         } catch (IncompleteDsnException $exception) {
-            $parsed = MauticDsn::fromString($dsn);
+            try {
+                $parsed = MauticDsn::fromString($dsn);
+            } catch (\InvalidArgumentException) {
+                // Compound parsing belongs to Symfony; retain the original child error.
+                throw $exception;
+            }
 
             if (null !== $parsed->getUser()
                 || null === $parsed->getPassword()

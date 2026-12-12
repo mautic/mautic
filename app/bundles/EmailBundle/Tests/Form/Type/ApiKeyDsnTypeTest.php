@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Form\Type;
 
+use Mautic\ConfigBundle\Form\DataTransformer\DsnTransformer;
 use Mautic\ConfigBundle\Form\DataTransformer\DsnTransformerFactory;
 use Mautic\ConfigBundle\Form\Type\DsnType;
 use Mautic\ConfigBundle\Form\Type\EscapeTransformer;
@@ -103,6 +104,49 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
 
         $this->assertTrue($form->isSynchronized());
         $this->assertSame('future+api://NEW_KEY@default?region=eu', $form->getData());
+    }
+
+    #[DataProvider('transportChanges')]
+    public function testNewUserKeyReplacesMaskWhenChangingTransport(string $previous, string $scheme): void
+    {
+        $form             = $this->createDsnForm($previous);
+        $values           = $this->inputValues($form);
+        $values['scheme'] = $scheme;
+        $values['user']   = 'NEW_KEY';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame($this->nativeDsn($scheme, 'NEW_KEY'), $form->getData());
+    }
+
+    public static function transportChanges(): iterable
+    {
+        foreach (['smtp://alice:OLD_PASSWORD@default?region=eu', 'ses+api://alice:OLD_PASSWORD@default?region=eu'] as $previous) {
+            foreach (['future+api', 'password+api'] as $scheme) {
+                yield [$previous, $scheme];
+            }
+        }
+    }
+
+    public function testFactoryCreateRemainsOverridable(): void
+    {
+        $parameters = $this->createMock(CoreParametersHelper::class);
+        $factory    = new class($parameters, new EscapeTransformer([])) extends DsnTransformerFactory {
+            public function create(string $configKey, bool $allowEmpty): DsnTransformer
+            {
+                return parent::create($configKey, $allowEmpty);
+            }
+        };
+        $formFactory = \Symfony\Component\Form\Forms::createFormFactoryBuilder()
+            ->addExtensions([new ValidatorExtension(Validation::createValidator()), new PreloadedExtension([
+                new DsnType($factory, $parameters),
+            ], [])])->getFormFactory();
+        $form = $formFactory->createNamed('mailer_dsn', DsnType::class, 'future+api://KEY@default', [
+            'credential_transformer' => $this->credentialTransformer,
+        ]);
+
+        $this->assertNull($form->get('user')->getData());
+        $this->assertSame('🔒', $form->get('password')->getData());
     }
 
     public function testNewPasswordKeyReplacesTheMaskedLegacyKey(): void
