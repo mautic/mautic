@@ -862,6 +862,20 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'segment names are shown without view permission' => ['canViewSegments' => false];
     }
 
+    public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void
+    {
+        $first  = $this->createEmail('boolean-first', 'First', 'template', 'blank', 'First');
+        $second = $this->createEmail('boolean-second', 'Second', 'template', 'blank', 'Second');
+        $third  = $this->createEmail('boolean-third', 'Third', 'template', 'blank', 'Third');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('name:boolean-first OR name:boolean-second AND name:boolean-third'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($first->getName(), $crawler->text());
+        $this->assertStringNotContainsString($second->getName(), $crawler->text());
+        $this->assertStringNotContainsString($third->getName(), $crawler->text());
+    }
+
     public function testAbTestAction(): void
     {
         $segment        = $this->createSegment(self::SEGMENT_B, 'segment-B');

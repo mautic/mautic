@@ -200,6 +200,26 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         return $methodRef->invokeArgs($this->repo, $args);
     }
 
+    public function testEmptyFilterKeepsItsOrBoundary(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['addCatchAllWhereClause'])
+            ->getMock();
+        $repository->method('addCatchAllWhereClause')->willReturnCallback(
+            static fn ($qb, $filter): array => [$filter->string, []]
+        );
+        $filters = (object) ['root' => [
+            (object) ['type' => 'and', 'string' => 'first'],
+            (object) ['type' => 'or', 'string' => ''],
+            (object) ['type' => 'and', 'string' => 'last'],
+        ]];
+        $method = new \ReflectionMethod(CommonRepository::class, 'addAdvancedSearchWhereClause');
+        [$expression] = $method->invoke($repository, $this->qb, $filters);
+
+        $this->assertSame('first OR last', (string) $expression);
+    }
+
     public function testArgumentCSVArray(): void
     {
         $qb   = new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock);
