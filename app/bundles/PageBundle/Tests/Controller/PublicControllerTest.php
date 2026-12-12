@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Mautic\PageBundle\Tests\Controller;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\AssetGenerationHelper;
 use Mautic\CoreBundle\Helper\BundleHelper;
+use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Helper\CookieHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
@@ -72,8 +74,6 @@ final class PublicControllerTest extends TestCase
 
     private MockObject&IpLookupHelper $ipLookupHelper;
 
-    private IpAddress $ipAddress;
-
     private MockObject&PageModel $pageModel;
 
     private MockObject&ContactRequestHelper $contactRequestHelper;
@@ -89,7 +89,6 @@ final class PublicControllerTest extends TestCase
         $this->redirectModel        = $this->createMock(RedirectModel::class);
         $this->redirect             = new Redirect();
         $this->ipLookupHelper       = $this->createMock(IpLookupHelper::class);
-        $this->ipAddress            = new IpAddress();
         $this->pageModel            = $this->createMock(PageModel::class);
         $this->contactRequestHelper = $this->createMock(ContactRequestHelper::class);
         $this->router               = $this->createMock(RouterInterface::class);
@@ -240,8 +239,8 @@ final class PublicControllerTest extends TestCase
         $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
-            ->willReturn($this->ipAddress);
+            ->method('isRequestTrackable')
+            ->willReturn(true);
 
         $getContactFromRequestCallback = function ($queryFields) use ($clickTrough): null {
             if (empty($queryFields)) {
@@ -272,7 +271,7 @@ final class PublicControllerTest extends TestCase
             $this->createStub(ManagerRegistry::class),
             $this->modelFactory,
             $this->createStub(UserHelper::class),
-            $this->createStub(CoreParametersHelper::class),
+            $this->createConfiguredStub(CoreParametersHelper::class, ['get' => true]),
             $this->createStub(EventDispatcherInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(FlashBag::class),
@@ -309,8 +308,8 @@ final class PublicControllerTest extends TestCase
         $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
-            ->willReturn($this->ipAddress);
+            ->method('isRequestTrackable')
+            ->willReturn(true);
 
         $getContactFromRequestCallback = function ($queryFields) use ($clickThrough): null {
             if (empty($queryFields)) {
@@ -342,7 +341,7 @@ final class PublicControllerTest extends TestCase
             $this->createStub(ManagerRegistry::class),
             $this->modelFactory,
             $this->createStub(UserHelper::class),
-            $this->createStub(CoreParametersHelper::class),
+            $this->createConfiguredStub(CoreParametersHelper::class, ['get' => true]),
             $this->createStub(EventDispatcherInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(FlashBag::class),
@@ -362,6 +361,55 @@ final class PublicControllerTest extends TestCase
         );
         $this->assertSame($targetUrl, $response->getTargetUrl());
         $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
+    }
+
+    public function testRedirectStillWorksWhenCountingAnUntrackedClickFails(): void
+    {
+        $redirectId = 'dummy_redirect_id';
+
+        $this->redirectModel->method('getRedirectById')->willReturn($this->redirect);
+        $this->redirect->setIsPublished(true);
+        $this->redirect->setUrl('https://someurl.test/');
+        $this->ipLookupHelper->method('isRequestTrackable')->willReturn(false);
+        $this->router->method('generate')->willReturn('/asset');
+        $this->internalContainer->expects($this->atLeast(1))->method('get')->willReturnMap([
+            ['router', Container::EXCEPTION_ON_INVALID_REFERENCE, $this->router],
+        ]);
+
+        $this->pageModel->expects($this->once())
+            ->method('countUntrackedClick')
+            ->willThrowException(new DeadlockException($this->createStub(DriverExceptionInterface::class), null));
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error');
+
+        $this->request->query->set('ct', ClickthroughHelper::encodeArrayForUrl(['source' => ['email', 5], 'lead' => 1]));
+
+        $controller = new PublicController(
+            $this->createStub(ManagerRegistry::class),
+            $this->modelFactory,
+            $this->createStub(UserHelper::class),
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(FlashBag::class),
+            new RequestStack(),
+            $this->createStub(CorePermissions::class)
+        );
+        $controller->setContainer($this->internalContainer);
+
+        $response = $controller->redirectAction(
+            $this->request,
+            $this->contactRequestHelper,
+            $this->ipLookupHelper,
+            $logger,
+            $this->redirectModel,
+            $this->pageModel,
+            $redirectId
+        );
+
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertSame('https://someurl.test/', $response->getTargetUrl());
     }
 
     public static function provideRedirectUrls(): \Generator

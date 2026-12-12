@@ -31,7 +31,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Constraints\Sequentially;
 
 #[ORM\Entity(repositoryClass: AssetRepository::class)]
-#[ORM\Table(name: 'assets')]
+#[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\Index(name: 'asset_alias_search', columns: ['alias'])]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
@@ -67,6 +67,8 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
     use ProjectTrait;
 
     public const string ENTITY_NAME = 'asset';
+
+    public const string TABLE_NAME = 'assets';
 
     #[Groups(['asset:read', 'download:read', 'email:read'])]
     #[ORM\Id]
@@ -185,6 +187,13 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
     #[ORM\Column(type: Types::BOOLEAN, nullable: true)]
     private ?bool $disallow = true;
 
+    /**
+     * Whether a download is linked to the contact who downloads it. New assets start from the global setting.
+     */
+    #[Groups(['asset:read', 'asset:write'])]
+    #[ORM\Column(name: 'track_downloads', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $trackDownloads = true;
+
     public function __construct()
     {
         $this->initializeProjects();
@@ -219,6 +228,7 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
                     'downloadUrl',
                     'storageLocation',
                     'disallow',
+                    'trackDownloads',
                 ]
             )
             ->build();
@@ -1016,6 +1026,19 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
     public function setDisallow(bool $disallow): void
     {
         $this->disallow = $disallow;
+    }
+
+    public function getTrackDownloads(): bool
+    {
+        return $this->trackDownloads;
+    }
+
+    public function setTrackDownloads(bool $trackDownloads): self
+    {
+        $this->isChanged('trackDownloads', $trackDownloads);
+        $this->trackDownloads = $trackDownloads;
+
+        return $this;
     }
 
     /**

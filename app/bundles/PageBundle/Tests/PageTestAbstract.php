@@ -34,6 +34,7 @@ use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\TrackableRepository;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -155,7 +156,8 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(RedirectRepository::class),
             $this->createStub(TrackableRepository::class),
             $this->createStub(LeadRepository::class),
-            $this->createStub(CompanyLeadRepository::class)
+            $this->createStub(CompanyLeadRepository::class),
+            new AggregateAnalyticsHelper($coreParametersHelper),
         );
     }
 

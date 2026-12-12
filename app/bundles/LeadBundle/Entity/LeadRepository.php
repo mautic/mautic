@@ -14,7 +14,6 @@ use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\SearchStringHelper;
-use Mautic\LeadBundle\Controller\ListController;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder as SegmentQueryBuilder;
@@ -59,7 +58,6 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         LeadListRepository $leadListRepository,
         DoNotContactRepository $doNotContactRepository,
         EventDispatcherInterface $dispatcher,
-        ListLeadRepository $listLeadRepository,
     ): void {
         $this->companyRepository       = $companyRepository;
         $this->frequencyRuleRepository = $frequencyRuleRepository;
@@ -67,7 +65,6 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         $this->leadListRepository = $leadListRepository;
         $this->doNotContactRepository = $doNotContactRepository;
         $this->dispatcher = $dispatcher;
-        $this->listLeadRepository = $listLeadRepository;
     }
 
     private EventDispatcherInterface $dispatcher;
@@ -80,8 +77,6 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
      * Required to get the color based on a lead's points.
      */
     private ?TriggerModel $triggerModel = null;
-
-    private ?ListLeadRepository $listLeadRepository = null;
 
     /**
      * @var list<int> Segment IDs resolved from the current search query's list/segment command
@@ -669,7 +664,6 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         }
 
         $args['qb']    = $qb;
-        $args['count'] = (ListController::ROUTE_SEGMENT_CONTACTS == $args['route']) ? $this->listLeadRepository->getContactsCountBySegment($entityId, $filters) : null;
 
         if ($dateFrom && $dateTo) {
             $qb->andWhere('entity.date_added BETWEEN FROM_UNIXTIME(:dateFrom) AND FROM_UNIXTIME(:dateTo)')
@@ -770,6 +764,20 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                     $queryBuilder->expr()->{$nullExpr}('l.owner_id')
                 );
                 break;
+            case $this->translator->trans('mautic.lead.lead.searchcommand.isunsegmented'):
+            case $this->translator->trans('mautic.lead.lead.searchcommand.isunsegmented', [], null, 'en_US'):
+                $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
+                $sq->select('1')
+                    ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'llu')
+                    ->where(
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->eq('l.id', 'llu.lead_id'),
+                            $queryBuilder->expr()->eq('llu.manually_removed', 0)
+                        )
+                    );
+
+                $expr           = $this->getExistsExpression(!$filter->not).'('.$sq->getSQL().')';
+                break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.owner'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.owner', [], null, 'en_US'):
                 $queryBuilder->leftJoin($this->getTableAlias(), MAUTIC_TABLE_PREFIX.'users', 'u', "u.id = {$this->getTableAlias()}.owner_id");
@@ -816,18 +824,26 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                 $queryBuilder->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
 
                 $filter->strict  = true;
-                $queryBuilder->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $queryBuilder->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND):
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'):
-                $manuallyAddedValue   = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_added');
-                $manuallyAddedValueEn = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_added', [], null, 'en_US');
-                $filterAddedValue     = $this->translator->trans('mautic.lead.lead.searchcommand.source.filter_added');
-                $filterAddedValueEn   = $this->translator->trans('mautic.lead.lead.searchcommand.source.filter_added', [], null, 'en_US');
+                $manuallyAddedValue     = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_added');
+                $manuallyAddedValueEn   = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_added', [], null, 'en_US');
+                $manuallyRemovedValue   = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_removed');
+                $manuallyRemovedValueEn = $this->translator->trans('mautic.lead.lead.searchcommand.source.manually_removed', [], null, 'en_US');
+                $filterAddedValue       = $this->translator->trans('mautic.lead.lead.searchcommand.source.filter_added');
+                $filterAddedValueEn     = $this->translator->trans('mautic.lead.lead.searchcommand.source.filter_added', [], null, 'en_US');
+
+                $manuallyRemoved = false;
 
                 if (in_array($string, [$manuallyAddedValue, $manuallyAddedValueEn], true)) {
                     $manuallyAddedParam = 1;
+                } elseif (in_array($string, [$manuallyRemovedValue, $manuallyRemovedValueEn], true)) {
+                    $manuallyAddedParam = null;
+                    $manuallyRemoved    = true;
                 } elseif (in_array($string, [$filterAddedValue, $filterAddedValueEn], true)) {
                     $manuallyAddedParam = 0;
                 } else {
@@ -850,15 +866,19 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                     ->where(
                         $queryBuilder->expr()->and(
                             $queryBuilder->expr()->eq('l.id', 'lls.lead_id'),
-                            $queryBuilder->expr()->eq('lls.manually_removed', 0),
-                            $queryBuilder->expr()->eq('lls.manually_added', ":{$unique}"),
+                            $queryBuilder->expr()->eq('lls.manually_removed', $manuallyRemoved ? 1 : 0),
                             $queryBuilder->expr()->in('lls.leadlist_id', ":lls_seg_{$unique}")
                         )
                     );
 
+                if (!$manuallyRemoved) {
+                    $sq->andWhere($queryBuilder->expr()->eq('lls.manually_added', ":{$unique}"));
+                    $queryBuilder->setParameter($unique, $manuallyAddedParam, 'integer');
+                }
+
                 $filter->strict = true;
-                $queryBuilder->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
-                $queryBuilder->setParameter($unique, $manuallyAddedParam, 'integer');
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $queryBuilder->setParameter("lls_seg_{$unique}", $activeSegmentIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id'):
@@ -1077,6 +1097,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
             'mautic.lead.lead.searchcommand.isanonymous',
             'mautic.core.searchcommand.ismine',
             'mautic.lead.lead.searchcommand.isunowned',
+            'mautic.lead.lead.searchcommand.isunsegmented',
             self::LIST_SEARCH_COMMAND,
             'mautic.lead.lead.searchcommand.campaign_membership',
             'mautic.core.searchcommand.name',
@@ -1649,8 +1670,16 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         $conjunctiveFilters = [];
         foreach ($filters as $filter) {
-            if (!$filter instanceof \stdClass || 'and' !== ($filter->type ?? null)) {
+            if (!$filter instanceof \stdClass) {
                 return null;
+            }
+
+            if ('and' !== ($filter->type ?? null)) {
+                if ($this->containsSegmentOrSourceCommand($filter)) {
+                    return null;
+                }
+
+                continue;
             }
 
             if (isset($filter->children)) {
@@ -1686,6 +1715,27 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
                 ->executeQuery()
                 ->fetchFirstColumn()
         );
+    }
+
+    private function containsSegmentOrSourceCommand(mixed $filters): bool
+    {
+        if ($filters instanceof \stdClass) {
+            if (isset($filters->command) && in_array($filters->command, [
+                $this->translator->trans(self::LIST_SEARCH_COMMAND),
+                $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
+                $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
+            ], true)) {
+                return true;
+            }
+
+            $filters = get_object_vars($filters);
+        }
+
+        if (!is_array($filters)) {
+            return false;
+        }
+        return array_any($filters, fn($filter): bool => $this->containsSegmentOrSourceCommand($filter));
     }
 
     private function getExistsExpression(bool $isNegated): string

@@ -106,16 +106,6 @@ abstract class AbstractMauticTestCase extends WebTestCase
         $this->databaseTool = $this->getService(DatabaseToolCollection::class)->get();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        // The kernel boot registers an exception handler that is not removed on shutdown.
-        // PHPUnit 11.5 fails the test if a leaked handler remains on the stack.
-        // @see https://github.com/sebastianbergmann/phpunit/issues/5721
-        restore_exception_handler();
-    }
-
     /**
      * @param array<string, mixed> $defaultConfigOptions
      */

@@ -6362,7 +6362,7 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "98d6083c70efa6dfb55df770385fbfb382b8dfca"
+                "reference": "88aa98dbe3d2016d78b9cc1e61d8fbd83777256a"
             },
             "require": {
                 "api-platform/core": "^4.3.0",
@@ -6465,7 +6465,8 @@
                 "wikimedia/less.php": "^5.5"
             },
             "conflict": {
-                "psr/simple-cache": ">=3.0.0"
+                "psr/simple-cache": ">=3.0.0",
+                "symfony/error-handler": "<8.1.5"
             },
             "type": "mautic-core",
             "extra": {

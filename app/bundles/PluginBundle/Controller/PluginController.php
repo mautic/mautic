@@ -193,8 +193,8 @@ final class PluginController extends AbstractFormController
             ]
         );
 
+        $valid = false;
         if ('POST' === $request->getMethod()) {
-            $valid = false;
             if (!$cancelled = $this->isFormCancelled($form)) {
                 $currentKeys            = $integrationObject->getDecryptedApiKeys($entity);
                 $currentFeatureSettings = $entity->getFeatureSettings();
@@ -308,7 +308,7 @@ final class PluginController extends AbstractFormController
                 return new JsonResponse(
                     [
                         'closeModal'    => 1,
-                        'enabled'       => $entity->getIsPublished(),
+                        'enabled'       => $entity->isPublished(),
                         'name'          => $integrationObject->getName(),
                         'mauticContent' => 'integrationConfig',
                         'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
@@ -370,6 +370,7 @@ final class PluginController extends AbstractFormController
                     'route'         => false,
                     'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
                     'pluginVersion' => $version,
+                    ...($valid ? ['name' => $integrationObject->getName(), 'enabled' => $entity->isPublished()] : []),
                 ],
             ]
         );

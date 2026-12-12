@@ -16,12 +16,14 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\MergeRecordRepository;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\User;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AllowMockObjectsWithoutExpectations]
 final class ContactMergerTest extends TestCase
@@ -45,6 +47,8 @@ final class ContactMergerTest extends TestCase
 
     private MockObject&LeadRepository $leadRepository;
 
+    private \PHPUnit\Framework\MockObject\MockObject&TranslatorInterface $translator;
+
     protected function setUp(): void
     {
         $this->leadModel       = $this->createMock(LeadModel::class);
@@ -52,8 +56,13 @@ final class ContactMergerTest extends TestCase
         $this->mergeRecordRepo = $this->createMock(MergeRecordRepository::class);
         $this->logger          = $this->createMock(Logger::class);
         $this->companyLeadRepo = $this->createMock(CompanyLeadRepository::class);
+        $this->translator      = $this->createMock(TranslatorInterface::class);
 
         $this->leadRepository->method('getFieldValues')->willReturn([]);
+        $this->translator->method('trans')->willReturnArgument(0);
+        $this->mergeRecordRepo->method('wrapInTransaction')->willReturnCallback(
+            static fn (callable $callback): mixed => $callback()
+        );
     }
 
     public function testMergeTimestamps(): void
@@ -358,6 +367,42 @@ final class ContactMergerTest extends TestCase
         $this->assertSame($loserOwner->getUserIdentifier(), $winner->getOwner()->getUserIdentifier());
     }
 
+    public function testMergeStagesKeepsWinnerStageWhenBothHaveOne(): void
+    {
+        $winnerStage = new Stage();
+        $loserStage  = new Stage();
+        $winner      = new Lead()->setStage($winnerStage);
+        $loser       = new Lead()->setStage($loserStage);
+
+        $this->getMerger()->mergeStages($winner, $loser);
+
+        $this->assertSame($winnerStage, $winner->getStage());
+    }
+
+    public function testMergeStagesInheritsLoserStageWithChangeLog(): void
+    {
+        $stage  = new Stage();
+        $winner = new Lead();
+        $loser  = new Lead()->setStage($stage);
+
+        $this->leadModel->expects($this->once())
+            ->method('addToStage')
+            ->with($winner, $stage, 'mautic.lead.event.merge');
+
+        $this->getMerger()->mergeStages($winner, $loser);
+    }
+
+    public function testMergeStagesKeepsWinnerStageWhenLoserHasNone(): void
+    {
+        $winnerStage = new Stage();
+        $winner      = new Lead()->setStage($winnerStage);
+        $loser       = new Lead();
+
+        $this->getMerger()->mergeStages($winner, $loser);
+
+        $this->assertSame($winnerStage, $winner->getStage());
+    }
+
     public function testMergePoints(): void
     {
         $winner = new Lead();
@@ -420,6 +465,13 @@ final class ContactMergerTest extends TestCase
         $this->mergeRecordRepo->expects($this->once())
             ->method('moveMergeRecord')
             ->with(2, 1);
+
+        // mergeStages: the winner inherits the loser's stage and records the change before it is saved
+        $stage = new Stage();
+        $loser->setStage($stage);
+        $this->leadModel->expects($this->once())
+            ->method('addToStage')
+            ->with($winner, $stage, 'mautic.lead.event.merge');
 
         // mergeTags
         $this->leadModel->expects($this->once())
@@ -624,7 +676,8 @@ final class ContactMergerTest extends TestCase
             $this->createStub(EventDispatcher::class),
             $this->logger,
             $this->companyLeadRepo,
-            $this->leadRepository
+            $this->leadRepository,
+            $this->translator,
         );
     }
 }

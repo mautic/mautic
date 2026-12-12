@@ -345,9 +345,21 @@ Mautic.onPageLoad = function (container, response, inModal) {
         Mautic.activateLiveSearch(mQuery(this), "lastSearchStr", "liveCache");
     });
 
+    mQuery(container).find('[data-bs-toggle="tab"], [data-bs-toggle="pill"]').each((index, element) => {
+        if (bootstrap.Tab.getInstance(element)) {
+            return;
+        }
+        const selector = element.dataset.bsTarget || element.getAttribute('href');
+        const pane = selector?.startsWith('#') ? document.getElementById(selector.slice(1)) : null;
+        element.classList.toggle('active', Boolean(pane?.classList.contains('active')));
+        bootstrap.Tab.getOrCreateInstance(element);
+    });
+
+    Mautic.initSegmentedControl(container);
+
     //initialize tooltips
-    var pageTooltips = mQuery(container + " *[data-bs-toggle='tooltip']");
-    pageTooltips.tooltip({html: true, container: 'body'});
+    const pageTooltips = mQuery(container + " *[data-bs-toggle='tooltip']");
+    pageTooltips.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true, container: 'body'}));
 
     // Enable tooltips on checkbox & radio input's to
     // show when hovering their parent LABEL element
@@ -359,9 +371,9 @@ Mautic.onPageLoad = function (container, response, inModal) {
             elementParent.append('<i class="ri-question-line"></i>');
 
             elementParent.hover(function () {
-                thisTooltip.tooltip('show')
+                thisTooltip.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element).show())
             }, function () {
-                thisTooltip.tooltip('hide');
+                thisTooltip.each((index, element) => bootstrap.Tooltip.getInstance(element)?.hide());
             });
         }
     });
@@ -451,10 +463,7 @@ Mautic.onPageLoad = function (container, response, inModal) {
             var activeTab  = mQuery(this).find('a[href=' + hash + ']').first();
 
             if (mQuery(activeTab).length) {
-                mQuery('.nav-tabs li').removeClass('active');
-                mQuery('.tab-pane').removeClass('in active');
-                mQuery(activeTab).parent().addClass('active');
-                mQuery(hash).addClass('in active');
+                bootstrap.Tab.getOrCreateInstance(activeTab[0]).show();
             }
         }
 
@@ -697,7 +706,7 @@ Mautic.onPageLoad = function (container, response, inModal) {
                 $panel.empty();
             });
 
-        $results.on('click', 'a', () => $modal.modal('hide'));
+        $results.on('click', 'a', () => $modal.each((index, element) => Mautic.hideModal(element)));
     }
 
     Mautic.renderCharts(container);
@@ -817,7 +826,8 @@ Mautic.makeLinksAlive = function(jQueryObject) {
 Mautic.onPageUnload = function (container, response) {
     //unload tooltips so they don't double show
     if (typeof container != 'undefined') {
-        mQuery(container + " *[data-bs-toggle='tooltip']").tooltip('destroy');
+        mQuery(container + " *[data-bs-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
+        mQuery(container).find("*[data-bs-toggle='tab'], *[data-bs-toggle='pill']").each((index, element) => bootstrap.Tab.getInstance(element)?.dispose());
 
         //unload lingering modals from body so that there will not be multiple modals generated from new ajaxed content
         if (typeof MauticVars.modalsReset == 'undefined') {
@@ -1221,7 +1231,7 @@ Mautic.activateModalEmbeddedForms = function(container) {
         event.preventDefault();
 
         var modal = mQuery(this).closest('.modal');
-        mQuery(modal).modal('hide');
+        mQuery(modal).each((index, element) => Mautic.hideModal(element));
 
         if (mQuery(this).attr('data-embedded-form-clear') === 'true') {
             Mautic.resetForm(modal);
@@ -1238,13 +1248,7 @@ Mautic.activateModalEmbeddedForms = function(container) {
     mQuery(container + " *[data-embedded-form='add']").each(function() {
         var submitButton = this;
         var modal = mQuery(this).closest('.modal');
-        if (typeof mQuery(modal).data('bs.modal') !== 'undefined' && typeof mQuery(modal).data('bs.modal').options !== 'undefined') {
-            mQuery(modal).data('bs.modal').options.keyboard = false;
-            mQuery(modal).data('bs.modal').options.backdrop = 'static';
-        } else {
-            mQuery(modal).attr('data-keyboard', false);
-            mQuery(modal).attr('data-backdrop', 'static');
-        }
+        Mautic.configureModal(modal[0], {keyboard: false, backdrop: 'static'});
 
         mQuery(modal).on('show.bs.modal', function () {
             // Don't allow submitting with enter key
@@ -1270,7 +1274,7 @@ Mautic.activateModalEmbeddedForms = function(container) {
         event.preventDefault();
 
         var modal = mQuery(this).closest('.modal');
-        mQuery(modal).modal('hide');
+        mQuery(modal).each((index, element) => Mautic.hideModal(element));
 
         if (typeof mQuery(this).attr('data-embedded-form-callback') != 'undefined') {
             if (typeof window["Mautic"][mQuery(this).attr('data-embedded-form-callback')] == 'function') {
@@ -1341,6 +1345,7 @@ Mautic.applySearchScopeState = function (searchEl, searchString) {
     const setSearchInputValue = function (value) {
         Mautic.suppressLiveSearch = true;
         searchInput.val(value);
+        searchInput[0].dispatchEvent(new Event('input', { bubbles: true }));
         // Only sync typeahead when it is already initialized (bundle OnLoad runs later).
         if (searchInput.parent('.twitter-typeahead').length) {
             searchInput.typeahead('val', value);
@@ -1350,7 +1355,6 @@ Mautic.applySearchScopeState = function (searchEl, searchString) {
 
     if (!scopeSelect.length) {
         setSearchInputValue(initialSearch);
-        Mautic.updateLiveSearchButton(searchId, initialSearch);
 
         return;
     }
@@ -1381,7 +1385,6 @@ Mautic.applySearchScopeState = function (searchEl, searchString) {
     const visibleValue = parsed.command ? parsed.value : initialSearch;
     setSearchInputValue(visibleValue);
     Mautic.refreshSearchScopeChosen(scopeSelect);
-    Mautic.updateLiveSearchButton(searchId, initialSearch);
 };
 
 /**
@@ -1406,8 +1409,10 @@ Mautic.updateSearchScopeMobileTrigger = function (scopeSelect) {
         .attr('aria-expanded', $select.next('.chosen-container').hasClass('chosen-with-drop') ? 'true' : 'false')
         .toggleClass('search-scope-mobile-trigger--active', command !== '');
 
-    if ($trigger.data('bs.tooltip')) {
-        $trigger.attr('data-bs-title', tooltipTitle).tooltip('fixTitle');
+    const tooltip = bootstrap.Tooltip.getInstance($trigger[0]);
+    if (tooltip) {
+        $trigger.removeAttr('title').attr('data-bs-title', tooltipTitle);
+        tooltip.setContent({'.tooltip-inner': tooltipTitle});
     }
 };
 
@@ -1422,8 +1427,8 @@ Mautic.activateSearchScopeMobileTrigger = function (scopeSelect) {
         return;
     }
 
-    if (!$trigger.data('bs.tooltip')) {
-        $trigger.tooltip({container: 'body'});
+    if (!bootstrap.Tooltip.getInstance($trigger[0])) {
+        $trigger.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {container: 'body'}));
     }
 
     $trigger.off('click.searchScopeMobile').on('click.searchScopeMobile', function (event) {
@@ -1710,31 +1715,12 @@ Mautic.getLiveSearchFilterValue = function (elId) {
 };
 
 /**
- * Toggle the livesearch button between search and clear (eraser) icons.
- */
-Mautic.updateLiveSearchButton = function (elId, filterValue) {
-    const btn = mQuery("button[data-livesearch-parent='" + elId + "']");
-    if (!btn.length) {
-        return;
-    }
-
-    filterValue = (filterValue || '').trim();
-    const icon = btn.children('i').first();
-
-    if (filterValue) {
-        btn.attr('data-livesearch-action', 'clear');
-        icon.removeClass('ri-search-line').addClass('ri-eraser-line');
-    } else {
-        btn.attr('data-livesearch-action', 'search');
-        icon.removeClass('ri-eraser-line').addClass('ri-search-line');
-    }
-};
-
-/**
  * Apply the selected search scope immediately (used by the scope dropdown).
  */
 Mautic.submitSearchScopeChange = function (scopeSelect, searchInput, searchId) {
     const command = scopeSelect.val() || '';
+    const clear = searchInput.closest('.form-field-with-action').find('.form-field-clear');
+    clear.prop('hidden', searchInput.val() === '' && !command);
     const inputValue = Mautic.normalizeSearchScopeInputValue(scopeSelect, searchInput.val());
     const scopedValue = Mautic.composeScopedSearchValue(command, inputValue);
 
@@ -1753,7 +1739,6 @@ Mautic.submitSearchScopeChange = function (scopeSelect, searchInput, searchId) {
                 searchInput.attr('data-target'),
                 'liveCache'
             );
-            Mautic.updateLiveSearchButton(searchId, scopedValue);
         }
 
         searchInput.trigger('focus');
@@ -1776,7 +1761,6 @@ Mautic.submitSearchScopeChange = function (scopeSelect, searchInput, searchId) {
         searchInput.attr('data-target'),
         'liveCache'
     );
-    Mautic.updateLiveSearchButton(searchId, scopedValue);
 };
 
 /**
@@ -1917,9 +1901,6 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
 
     let activeIndex = -1;
 
-    //find associated button
-    var btn = "button[data-livesearch-parent='" + mQuery(el).attr('id') + "']";
-
     mQuery(el).on('focus', function () {
         Mautic.currentSearchString = mQuery(this).val().trim();
     });
@@ -2012,12 +1993,12 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
         }
     });
 
-    if (mQuery(btn).length) {
-        mQuery(btn).on('click', {'parent': mQuery(el).attr('id')}, function (event) {
-            var searchStr = mQuery(el).val().trim();
+    // Legacy #btn-filter stays hidden until 8.0 so custom code that clicks it still filters.
+    const legacyButton = mQuery("button[data-livesearch-parent='" + mQuery(el).attr('id') + "']");
+    if (legacyButton.length) {
+        legacyButton.on('click', {'parent': mQuery(el).attr('id')}, function (event) {
+            const searchStr = mQuery(el).val().trim();
             MauticVars[searchStrVar] = searchStr;
-
-            Mautic.filterButtonClicked = true;
 
             Mautic.filterList(
                 event,
@@ -2025,11 +2006,9 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
                 mQuery('#' + event.data.parent).attr('data-action'),
                 mQuery('#' + event.data.parent).attr('data-target'),
                 'liveCache',
-                mQuery(this).attr('data-livesearch-action')
+                'search'
             );
         });
-
-        Mautic.updateLiveSearchButton(mQuery(el).attr('id'), Mautic.getLiveSearchFilterValue(mQuery(el).attr('id')));
     }
 
     if (Mautic.isGlobalSearchInput(el)) {
@@ -2039,7 +2018,7 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             const key = Mautic.Keyboard.getKey(e);
 
             if (Mautic.Keyboard.isEscape(key)) {
-                mQuery('#gsearchModal').modal('hide');
+                mQuery('#gsearchModal').each((index, element) => Mautic.hideModal(element));
                 return;
             }
 
@@ -2633,10 +2612,11 @@ Mautic.applyFilters = function () {
 
     const newSearchValue = (currentSearchValue + ' ' + searchCommands.concat(selectedFilterValues).join(' ')).trim();
     searchInput.value = newSearchValue;
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
 
     // Properly destroy and reinitialize popover
     const popoverTrigger = mQuery('[data-quick-filter]');
-    popoverTrigger.popover('destroy');
+    popoverTrigger.each((index, element) => bootstrap.Popover.getInstance(element)?.dispose());
     popoverTrigger.popover(Mautic.getQuickFilterPopoverOptions());
 
     const enterKeyEvent = new KeyboardEvent('keyup', {
@@ -2670,9 +2650,7 @@ Mautic.resetFilters = function () {
         }
     }
 
-    if (typeof mQuery !== 'undefined') {
-        Mautic.updateLiveSearchButton('list-search', '');
-    }
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
 
     const activeFilters = document.querySelectorAll('.label.active');
     activeFilters.forEach(function (filterElement) {
@@ -2690,7 +2668,7 @@ Mautic.resetFilters = function () {
 
     // Properly destroy the popover instead of hiding it
     const popoverTrigger = mQuery('[data-quick-filter]');
-    popoverTrigger.popover('destroy');
+    popoverTrigger.each((index, element) => bootstrap.Popover.getInstance(element)?.dispose());
 
     const enterKeyEvent = new KeyboardEvent('keyup', {
         key: 'Enter',
@@ -2810,7 +2788,7 @@ Mautic.initializePopoverFilters = function (popoverElement) {
  * Handles the insertion of the popover and initializes active filter labels.
  */
 Mautic.handlePopoverInsertion = function () {
-    mQuery(document).on('inserted.bs.popover', '[data-bs-toggle="popover"]', function () {
+    mQuery(document).off('inserted.bs.popover.mauticFilters').on('inserted.bs.popover.mauticFilters', '[data-bs-toggle="popover"]', function () {
         const popoverId = mQuery(this).attr('aria-describedby');
         if (!popoverId) return;
 
@@ -2821,10 +2799,12 @@ Mautic.handlePopoverInsertion = function () {
         Mautic.initializePopoverFilters(popoverElement);
 
         // Initialize Chosen after popover content is inserted
-        mQuery('.popover-body select').chosen({
+        mQuery(popoverElement).find('.popover-body select').chosen({
             width: '100%',
-            allow_single_deselect: true
+            allow_single_deselect: true,
+            disable_search_threshold: 10
         });
+        popoverElement.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(element => bootstrap.Tooltip.getOrCreateInstance(element));
     });
 };
 
@@ -2834,6 +2814,95 @@ mQuery(document).off('click.passwordVisibility', '.form-field-toggle').on('click
     field.type = shown ? 'password' : 'text';
     this.setAttribute('aria-label', shown ? this.dataset.labelShow : this.dataset.labelHide);
     this.querySelector('i').className = shown ? 'ri-eye-line' : 'ri-eye-off-line';
+});
+
+document.addEventListener('input', (event) => {
+    const field = event.target;
+    if (!field.matches?.('.form-field-with-action input')) return;
+
+    const clear = field.closest('.form-field-with-action').querySelector('.form-field-clear');
+    if (!clear) return;
+
+    const scopeSelect = field.id ? document.querySelector("select[data-livesearch-scope-for='" + field.id + "']") : null;
+    clear.hidden = field.value === '' && !scopeSelect?.value;
+});
+
+document.addEventListener('click', (event) => {
+    const toggle = event.target.closest('.search-expandable__toggle');
+    if (!toggle) return;
+
+    const wrapper = toggle.closest('[data-search-expandable]');
+    wrapper.classList.add('is-open');
+    toggle.hidden = true;
+    toggle.setAttribute('aria-expanded', 'true');
+    wrapper.querySelector('.search-expandable__field').hidden = false;
+    wrapper.querySelector('.search-expandable__field input').focus();
+});
+
+/**
+ * @deprecated since 7.3, will be removed in Mautic 8. The search field's clear button now updates itself.
+ */
+Mautic.updateLiveSearchButton = function () {};
+
+const clearSearchField = (clear, field) => {
+    if (field.disabled || field.readOnly) return;
+
+    const isLiveSearch = field.dataset.toggle === 'livesearch';
+    if (isLiveSearch) {
+        MauticVars.lastSearchStr = '';
+    }
+
+    field.value = '';
+
+    if (isLiveSearch) {
+        const event = mQuery.Event('click', { target: clear });
+        event.data = {};
+        Mautic.filterList(event, field.id, field.dataset.action, field.dataset.target, 'liveCache', 'clear');
+    }
+
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+
+    if (!isLiveSearch) {
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    field.focus();
+};
+
+const collapseSearchExpandable = (wrapper) => {
+    wrapper.classList.remove('is-open');
+    wrapper.querySelector('.search-expandable__field').hidden = true;
+    const toggle = wrapper.querySelector('.search-expandable__toggle');
+    toggle.hidden = false;
+    toggle.setAttribute('aria-expanded', 'false');
+    return toggle;
+};
+
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const input = event.target.closest('.search-expandable__field input');
+    if (!input) return;
+
+    const clear = input.closest('.form-field-with-action').querySelector('.form-field-clear');
+    if (input.value !== '') clearSearchField(clear, input);
+    collapseSearchExpandable(input.closest('[data-search-expandable]')).focus();
+});
+
+document.addEventListener('focusout', (event) => {
+    const field = event.target.closest('.search-expandable__field');
+    if (!field) return;
+
+    const wrapper = field.closest('[data-search-expandable]');
+    if (wrapper.contains(event.relatedTarget) || field.querySelector('input').value !== '') return;
+
+    collapseSearchExpandable(wrapper);
+});
+
+document.addEventListener('click', (event) => {
+    const clear = event.target.closest('.form-field-clear');
+    if (!clear) return;
+
+    clearSearchField(clear, clear.parentElement.querySelector('input:not(.tt-hint)'));
 });
 
 // Initialize filter commands on page load

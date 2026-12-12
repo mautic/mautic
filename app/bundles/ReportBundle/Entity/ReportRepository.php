@@ -10,6 +10,8 @@ use Mautic\CoreBundle\Entity\CommonRepository;
  */
 final class ReportRepository extends CommonRepository
 {
+    public const string SEARCH_COMMAND_SOURCE = 'mautic.report.report.searchcommand.source';
+
     public function getEntities(array $args = []): iterable
     {
         $q = $this
@@ -53,12 +55,17 @@ final class ReportRepository extends CommonRepository
                 break;
             case $this->translator->trans('mautic.core.searchcommand.ismine'):
             case $this->translator->trans('mautic.core.searchcommand.ismine', [], null, 'en_US'):
-                $expr = $queryBuilder->expr()->eq('IDENTITY(r.createdBy)', $this->currentUser->getId());
+                $expr = $queryBuilder->expr()->eq('r.createdBy', $this->currentUser->getId());
                 break;
             case $this->translator->trans('mautic.report.report.searchcommand.isscheduled'):
             case $this->translator->trans('mautic.report.report.searchcommand.isscheduled', [], null, 'en_US'):
                 $expr            = $queryBuilder->expr()->eq('r.isScheduled', ":{$unique}");
                 $forceParameters = [$unique => true];
+                break;
+            case $this->translator->trans(self::SEARCH_COMMAND_SOURCE):
+            case $this->translator->trans(self::SEARCH_COMMAND_SOURCE, [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('r.source', ":{$unique}");
+                $forceParameters = [$unique => $filter->string];
                 break;
         }
 
@@ -83,6 +90,7 @@ final class ReportRepository extends CommonRepository
             'mautic.core.searchcommand.isunpublished',
             'mautic.core.searchcommand.ismine',
             'mautic.report.report.searchcommand.isscheduled',
+            self::SEARCH_COMMAND_SOURCE,
         ];
 
         return array_merge($commands, parent::getSearchCommands());

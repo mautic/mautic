@@ -248,13 +248,12 @@ class FormController extends CommonFormController
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_form_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        // Submission stats per time period
-        $timeStats = $this->submissionModel->getSubmissionsLineChartData(
+        // Submission stats per time period, from the recorded totals rather than the submission rows
+        $timeStats = $this->submissionModel->getSubmissionTotalsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
-            null,
-            ['form_id' => $objectId]
+            $activeForm
         );
 
         // Only show actions and fields that still exist
@@ -285,6 +284,7 @@ class FormController extends CommonFormController
                 'viewParameters' => [
                     'activeForm'       => $activeForm,
                     'submissionCounts' => $submissionCounts,
+                    'submissionTotal'  => $this->submissionModel->getSubmissionTotal($activeForm),
                     'page'             => $page,
                     'logs'             => $logs,
                     'permissions'      => $permissions,
@@ -294,8 +294,8 @@ class FormController extends CommonFormController
                     'dateRangeForm'     => $dateRangeForm->createView(),
                     'activeFormActions' => $activeFormActions,
                     'activeFormFields'  => $activeFormFields,
-                    'formScript'        => htmlspecialchars($this->formModel->getFormScript($activeForm), ENT_QUOTES, 'UTF-8'),
-                    'formContent'       => htmlspecialchars($this->formModel->getContent($activeForm, false), ENT_QUOTES, 'UTF-8'),
+                    'formScript'        => $this->formModel->getFormScript($activeForm),
+                    'formContent'       => $this->formModel->getContent($activeForm, false),
                     'availableActions'  => $customComponents['actions'],
                 ],
                 'contentTemplate' => '@MauticForm/Form/details.html.twig',

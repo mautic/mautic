@@ -668,6 +668,16 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                 $expr            = '('.$queryBuilder->expr()->eq('e.language', ":{$unique}").' OR '.$queryBuilder->expr()->like('e.language', ":{$langUnique}").')';
                 $returnParameter = true;
                 break;
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered'):
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'template'];
+                break;
+            case $this->translator->trans('mautic.email.email.searchcommand.segment'):
+            case $this->translator->trans('mautic.email.email.searchcommand.segment', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'list'];
+                break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
@@ -720,6 +730,8 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             'mautic.email.email.searchcommand.ispending',
             'mautic.core.searchcommand.category',
             'mautic.core.searchcommand.lang',
+            'mautic.email.email.searchcommand.triggered',
+            'mautic.email.email.searchcommand.segment',
             'mautic.project.searchcommand.name',
         ];
 
