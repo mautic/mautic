@@ -10,6 +10,8 @@ final class Dsn implements \Stringable
         'sync://' => ['sync', ''],
     ];
 
+    private ?string $encodedPath = null;
+
     /**
      * Create a new DSN.
      *
@@ -18,7 +20,7 @@ final class Dsn implements \Stringable
      * @param string|null           $user     The DSN user (e.g. root)
      * @param string|null           $password The DSN password (e.g. root)
      * @param int|null              $port     The DSN port (e.g. 3306)
-     * @param string|null           $path     The DSN path (e.g. bucket/name/two)
+     * @param string|null           $path     The decoded DSN path (e.g. bucket/name/two); use setEncodedPath() for encoded segments
      * @param array<string, string> $options  The DSN options (e.g. ['charset' => 'utf8'])
      */
     public function __construct(
@@ -61,10 +63,13 @@ final class Dsn implements \Stringable
         $user     = '' !== ($parsedDsn['user'] ?? '') ? urldecode($parsedDsn['user']) : null;
         $password = '' !== ($parsedDsn['pass'] ?? '') ? urldecode($parsedDsn['pass']) : null;
         $port     = $parsedDsn['port'] ?? null;
-        $path     = isset($parsedDsn['path']) ? ltrim(urldecode($parsedDsn['path']), '/') : null;
         parse_str($parsedDsn['query'] ?? '', $query);
 
-        return new self($parsedDsn['scheme'], $host, $user, $password, $port, $path, $query);
+        // Remove only the separator after the authority, so a path that starts with "/" survives a parse and a rebuild.
+        $path = isset($parsedDsn['path']) ? preg_replace('#^/#', '', $parsedDsn['path']) : null;
+
+        return (new self($parsedDsn['scheme'], $host, $user, $password, $port, null, $query))
+            ->setEncodedPath($path);
     }
 
     public function __toString(): string
@@ -89,8 +94,9 @@ final class Dsn implements \Stringable
             $dsn .= ':'.$this->port;
         }
 
-        if ($this->path) {
-            $dsn .= '/'.urlencode($this->path);
+        $path = $this->getEncodedPath();
+        if (null !== $path && '' !== $path) {
+            $dsn .= '/'.(null !== $this->encodedPath ? $this->encodePath($path) : $path);
         }
 
         $query = http_build_query($this->options);
@@ -100,6 +106,22 @@ final class Dsn implements \Stringable
         }
 
         return $dsn;
+    }
+
+    /**
+     * Percent-encode each path segment on its own, so that "/" keeps separating segments and a segment that is
+     * already encoded (for example "%2f") is kept rather than encoded a second time.
+     * Preserve literal "+" separately from "%2B": transports may decode the former as a space.
+     */
+    private function encodePath(string $path): string
+    {
+        return implode('/', array_map(
+            static fn (string $segment): string => implode('+', array_map(
+                static fn (string $part): string => rawurlencode(rawurldecode($part)),
+                explode('+', $segment)
+            )),
+            explode('/', $path)
+        ));
     }
 
     public function getScheme(): string
@@ -198,8 +220,33 @@ final class Dsn implements \Stringable
 
     public function setPath(?string $path): self
     {
-        $dsn       = clone $this;
-        $dsn->path = $path;
+        $dsn              = clone $this;
+        $dsn->path        = $path;
+        $dsn->encodedPath = null;
+
+        return $dsn;
+    }
+
+    /**
+     * Return the encoded path without the leading URI separator, preserving segment boundaries.
+     *
+     * A path given to setEncodedPath() is returned exactly as it was set. Only __toString() encodes its segments,
+     * so cast the DSN to a string rather than putting this value into a DSN yourself.
+     */
+    public function getEncodedPath(): ?string
+    {
+        return $this->encodedPath ?? (null !== $this->path ? urlencode($this->path) : null);
+    }
+
+    /**
+     * Set a path containing encoded segments, such as "%2f/emails". Literal slashes separate segments.
+     */
+    public function setEncodedPath(?string $path): self
+    {
+        $dsn              = clone $this;
+        $dsn->encodedPath = $path;
+        // Preserve the historical decoded and trimmed getPath() representation for existing callers.
+        $dsn->path = null !== $path ? ltrim(urldecode($path), '/') : null;
 
         return $dsn;
     }
