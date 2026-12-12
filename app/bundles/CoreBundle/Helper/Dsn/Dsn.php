@@ -65,8 +65,11 @@ final class Dsn implements \Stringable
         $port     = $parsedDsn['port'] ?? null;
         parse_str($parsedDsn['query'] ?? '', $query);
 
+        // Remove only the separator after the authority, so a path that starts with "/" survives a parse and a rebuild.
+        $path = isset($parsedDsn['path']) ? preg_replace('#^/#', '', $parsedDsn['path']) : null;
+
         return (new self($parsedDsn['scheme'], $host, $user, $password, $port, null, $query))
-            ->setEncodedPath(isset($parsedDsn['path']) ? ltrim($parsedDsn['path'], '/') : null);
+            ->setEncodedPath($path);
     }
 
     public function __toString(): string
@@ -226,6 +229,9 @@ final class Dsn implements \Stringable
 
     /**
      * Return the encoded path without the leading URI separator, preserving segment boundaries.
+     *
+     * A path given to setEncodedPath() is returned exactly as it was set. Only __toString() encodes its segments,
+     * so cast the DSN to a string rather than putting this value into a DSN yourself.
      */
     public function getEncodedPath(): ?string
     {

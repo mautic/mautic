@@ -120,6 +120,30 @@ final class DsnTest extends TestCase
         }
     }
 
+    #[TestDox('A path that starts with "/" keeps that slash when the DSN is parsed and rebuilt')]
+    public function testLeadingSlashInPathIsKept(): void
+    {
+        $dsn = (new Dsn('amqp', 'localhost'))->setEncodedPath('/emails');
+        $this->assertSame('amqp://localhost//emails', (string) $dsn);
+
+        for ($save = 0; $save < 3; ++$save) {
+            $dsn = Dsn::fromString((string) $dsn);
+            $this->assertSame('/emails', $dsn->getEncodedPath());
+            $this->assertSame('amqp://localhost//emails', (string) $dsn);
+        }
+
+        $this->assertSame('emails', $dsn->getPath());
+    }
+
+    #[TestDox('getEncodedPath() returns the path as set, only the DSN string is encoded')]
+    public function testEncodedPathIsReturnedAsSet(): void
+    {
+        $dsn = (new Dsn('sync', 'default'))->setEncodedPath('my bucket/two');
+
+        $this->assertSame('my bucket/two', $dsn->getEncodedPath());
+        $this->assertSame('sync://default/my%20bucket/two', (string) $dsn);
+    }
+
     #[TestDox('Parsing the rebuilt DSN gives the same path again')]
     public function testRoundTripIsStable(): void
     {
