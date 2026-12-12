@@ -58,8 +58,9 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
 
         $this->assertSame('', $view['user']->vars['value']);
         $this->assertSame('🔒', $view['password']->vars['value']);
-        $this->assertNull($view->vars['currentDsn']->getUser());
-        $this->assertSame('SECRET', $view->vars['currentDsn']->getPassword());
+        $this->assertSame($this->nativeDsn($scheme, 'SECRET'), (string) $view->vars['currentDsn']);
+        $nativeFactory = new SymfonyTransportFactory([new CredentialShapeTransportFactory($scheme, 'future+api' === $scheme ? 'user' : 'password')]);
+        $this->assertInstanceOf(TransportInterface::class, $nativeFactory->fromString((string) $view->vars['currentDsn']));
         $this->assertSame($stored, $this->savedDsn);
         $this->assertSame($stored, $form->getData());
 

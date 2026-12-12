@@ -179,6 +179,7 @@ final class DsnType extends AbstractType
             $dsn = $dsn->setPassword('SECRET');
         }
 
-        return $dsn;
+        // The preview must retain the native credential position as well as hide it.
+        return $credentialTransformer?->reverseTransform($dsn) ?? $dsn;
     }
 }
