@@ -2402,7 +2402,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
             $fieldMapping             = [];
             $fieldMapping[$object]    = [
-                'update' => !empty($fieldsToUpdateInSf) ? array_intersect_key($fieldsToCreate, $fieldsToUpdateInSf) : [],
+                'update' => $fieldsToUpdateInSf !== [] ? array_intersect_key($fieldsToCreate, $fieldsToUpdateInSf) : [],
                 'create' => $fieldsToCreate,
             ];
             $entity['primaryCompany'] = $company->getProfileFields();

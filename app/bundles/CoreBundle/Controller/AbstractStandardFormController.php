@@ -527,10 +527,8 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Get controller base if different than MauticCoreBundle:Standard.
-     *
-     * @return string
      */
-    protected function getControllerBase()
+    protected function getControllerBase(): string
     {
         return static::class;
     }
@@ -719,10 +717,8 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Get custom or core translation.
-     *
-     * @return string
      */
-    protected function getTranslatedString(string $string)
+    protected function getTranslatedString(string $string): string
     {
         return $this->translator->hasId($this->getTranslationBase().'.'.$string) ? $this->getTranslationBase()
             .'.'.$string : 'mautic.core.'.$string;
