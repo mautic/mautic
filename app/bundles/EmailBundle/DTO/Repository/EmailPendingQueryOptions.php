@@ -35,6 +35,7 @@ final class EmailPendingQueryOptions
     private ?\DateTimeInterface $sendStopDate = null;
 
     private bool $segmentMembershipViaJoin = false;
+
     private bool $boundedChecks            = false;
 
     public function __construct(
