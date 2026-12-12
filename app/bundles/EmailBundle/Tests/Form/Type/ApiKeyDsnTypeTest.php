@@ -130,10 +130,14 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
 
     public function testFactoryCreateRemainsOverridable(): void
     {
-        $parameters = $this->createMock(CoreParametersHelper::class);
+        $parameters = $this->createStub(CoreParametersHelper::class);
         $factory    = new class($parameters, new EscapeTransformer([])) extends DsnTransformerFactory {
+            public int $calls = 0;
+
             public function create(string $configKey, bool $allowEmpty): DsnTransformer
             {
+                ++$this->calls;
+
                 return parent::create($configKey, $allowEmpty);
             }
         };
@@ -145,6 +149,7 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
             'credential_transformer' => $this->credentialTransformer,
         ]);
 
+        $this->assertSame(1, $factory->calls);
         $this->assertNull($form->get('user')->getData());
         $this->assertSame('🔒', $form->get('password')->getData());
     }
