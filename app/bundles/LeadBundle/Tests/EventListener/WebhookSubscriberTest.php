@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
 use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\LeadBundle\Entity\Company;
@@ -11,8 +12,6 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ChannelSubscriptionChange;
-use Mautic\LeadBundle\Event\CompanyPostDeleteEvent;
-use Mautic\LeadBundle\Event\CompanyPostSaveEvent;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
 use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
@@ -183,22 +182,52 @@ final class WebhookSubscriberTest extends TestCase
         $this->dispatcher->dispatch($event);
     }
 
-    public function testOnCompanySaveAndDelete(): void
+    public function testOnCompanySave(): void
     {
-        $dispatcher       = new EventDispatcher();
-        $this->mockModel  = $this->createMock(WebhookModel::class);
+        $dispatcher      = new EventDispatcher();
+        $this->mockModel = $this->createMock(WebhookModel::class);
 
-        $this->mockModel->expects($this->exactly(2))
-            ->method('queueWebhooksByType');
+        $company = new Company();
+        $company->setName('company');
+
+        $this->mockModel->expects($this->once())
+            ->method('queueWebhooksByType')
+            ->with(
+                LeadEvents::COMPANY_POST_SAVE,
+                ['company' => $company]
+            );
 
         $webhookSubscriber = new WebhookSubscriber($this->mockModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
 
         AttributeEventListenerRegistrar::register($dispatcher, $webhookSubscriber);
 
+        $dispatcher->dispatch(new EntityPostSave($company));
+    }
+
+    public function testOnCompanyDelete(): void
+    {
+        $dispatcher      = new EventDispatcher();
+        $this->mockModel = $this->createMock(WebhookModel::class);
+
         $company = new Company();
         $company->setName('company');
-        $dispatcher->dispatch(new CompanyPostSaveEvent($company));
-        $dispatcher->dispatch(new CompanyPostDeleteEvent($company));
+        $company->deletedId = 123;
+
+        $this->mockModel->expects($this->once())
+            ->method('queueWebhooksByType')
+            ->with(
+                LeadEvents::COMPANY_POST_DELETE,
+                [
+                    'id'      => 123,
+                    'company' => $company,
+                ]
+            );
+
+        $webhookSubscriber = new WebhookSubscriber($this->mockModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        AttributeEventListenerRegistrar::register($dispatcher, $webhookSubscriber);
+
+        $dispatcher->dispatch(new EntityPostDelete($company));
     }
 
     public function testOnSegmentChangeWithArrayContact(): void
