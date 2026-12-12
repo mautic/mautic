@@ -890,9 +890,12 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(1, $settings['enableAbTest']);
     }
 
-    public function testManualWinnerActionIsAvailableForPublishedStartedVariant(): void
+    #[DataProvider('provideManualWinnerSchedule')]
+    public function testManualWinnerActionIsAvailableForPublishedStartedVariant(bool $scheduled): void
     {
         [$parent, $variant] = $this->createManualWinnerEmailPair(true, true);
+        $parent->setPublishUp($scheduled ? new \DateTime('-1 hour') : null);
+        $this->em->flush();
         $router             = self::getContainer()->get(RouterInterface::class);
         $winnerUrl          = $router->generate('mautic_email_action', [
             'objectAction' => 'winner',
@@ -905,7 +908,10 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/s/emails/view/{$parent->getId()}");
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('href="'.$winnerUrl.'"', (string) $this->client->getResponse()->getContent());
+        $responseContent = html_entity_decode((string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('href="'.$winnerUrl.'"', $responseContent);
+        $this->assertStringContainsString('With an active broadcast schedule, the winning variant will be used for the remaining eligible contacts on the next broadcast send.', $responseContent);
+        $this->assertStringContainsString('If the schedule was cancelled, schedule the email again to send it.', $responseContent);
 
         $this->client->followRedirects(false);
         $this->client->request(Request::METHOD_POST, $winnerUrl);
@@ -921,6 +927,16 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($winner->isPublished(false));
         $this->assertFalse($oldParent->isPublished(false));
         $this->assertSame(100, $winner->getVariantSettings()['totalWeight']);
+        $this->assertSame($scheduled, null !== $winner->getPublishUp());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideManualWinnerSchedule(): iterable
+    {
+        yield 'active schedule' => [true];
+        yield 'cancelled schedule' => [false];
     }
 
     public function testManualWinnerActionIsUnavailableForUnpublishedVariant(): void

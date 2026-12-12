@@ -1,0 +1,12 @@
+diff --git a/src/LightSaml/Model/Assertion/EncryptedElementReader.php b/src/LightSaml/Model/Assertion/EncryptedElementReader.php
+index 65d7345..b4c6491 100644
+--- a/src/LightSaml/Model/Assertion/EncryptedElementReader.php
++++ b/src/LightSaml/Model/Assertion/EncryptedElementReader.php
+@@ -193,5 +193,6 @@ class EncryptedElementReader extends EncryptedElement
+         /** @var XMLSecEnc $encKey */
+         $encKey = $this->symmetricKeyInfo->encryptedCtx;
+         $this->symmetricKeyInfo->key = $inputKey->key;
++        $this->symmetricKeyInfo->passphrase = $inputKey->passphrase;
+-
++
+         $keySize = $this->symmetricKey->getSymmetricKeySize();
