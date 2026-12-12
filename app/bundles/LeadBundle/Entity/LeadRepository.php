@@ -84,6 +84,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /** @var array<string, list<int>> */
     private array $searchSegmentIdsByAlias = [];
 
+    private bool $segmentSearchCanUseJoin = false;
+
     private bool $searchSegmentContextInitialized = false;
 
     private bool $combineSegmentAndSourceFilters = false;
@@ -733,6 +735,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
             $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($this->searchSegmentIdsByAlias))));
             $this->combineSegmentAndSourceFilters = $this->canCombineSegmentAndSourceFilters($filters);
+            $this->segmentSearchCanUseJoin = !$this->containsDisjunctiveSearchFilter($filters);
             $this->searchSegmentContextInitialized = true;
         }
 
@@ -837,6 +840,18 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
                 $listIds = $this->searchSegmentIdsByAlias[$string] ?? $this->getListIdsByAlias($string);
                 $listIds = $listIds ?: [0];
+
+                if ($this->segmentSearchCanUseJoin && !$filter->not && 1 === count($listIds)) {
+                    $alias = $this->generateRandomParameterName();
+                    $q->innerJoin('l', MAUTIC_TABLE_PREFIX.'lead_lists_leads', $alias, $q->expr()->and(
+                        $q->expr()->eq('l.id', $alias.'.lead_id'),
+                        $q->expr()->eq($alias.'.manually_removed', 0),
+                        $q->expr()->in($alias.'.leadlist_id', ":{$unique}")
+                    ));
+                    $q->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
+                    $filter->strict = true;
+                    break;
+                }
 
                 $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
                 $sq->select('1')
@@ -1600,6 +1615,26 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $qb->having('count(*) > 1');
 
         return $qb;
+    }
+
+    private function containsDisjunctiveSearchFilter(mixed $filters): bool
+    {
+        if ($filters instanceof \stdClass) {
+            if ('or' === ($filters->type ?? null) || (isset($filters->children) && !empty($filters->not))) {
+                return true;
+            }
+            $filters = get_object_vars($filters);
+        }
+        if (!is_array($filters)) {
+            return false;
+        }
+        foreach ($filters as $filter) {
+            if ($this->containsDisjunctiveSearchFilter($filter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
