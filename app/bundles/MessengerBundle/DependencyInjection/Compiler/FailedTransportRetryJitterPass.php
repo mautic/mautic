@@ -11,9 +11,9 @@ use Symfony\Component\ExpressionLanguage\Expression;
 
 final class FailedTransportRetryJitterPass implements CompilerPassInterface
 {
-    public const FAILED_RETRY_STRATEGY_ID = 'messenger.retry.multiplier_retry_strategy.failed';
+    public const string FAILED_RETRY_STRATEGY_ID = 'messenger.retry.multiplier_retry_strategy.failed';
 
-    private const JITTER_ARGUMENT_INDEX = 4;
+    private const int JITTER_ARGUMENT_INDEX = 4;
 
     /**
      * Gives the failed transport's retry strategy the jitter setting and keeps its other retry values.
