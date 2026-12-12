@@ -44,7 +44,7 @@
     "gaufrette/extras": "^0.1.0",
     "geoip2/geoip2": "~2.0",
     "giggsey/libphonenumber-for-php": "^8.12",
-    "guzzlehttp/guzzle": "~7.15.2",
+    "guzzlehttp/guzzle": "~7.17.5",
     "guzzlehttp/oauth-subscriber": "^0.8.1",
     "helios-ag/fm-elfinder-bundle": "^13.0",
     "illuminate/collections": "^10.48",
@@ -141,7 +141,7 @@
           "ext-dom": "*",
           "ext-json": "*",
           "psr/log": "^1 || ^2 || ^3",
-          "robrichards/xmlseclibs": "^3.0",
+          "robrichards/xmlseclibs": "^4.0.1",
           "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
           "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
         },
