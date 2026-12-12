@@ -350,13 +350,19 @@ final class ImportController extends AbstractStandardFormController
                                 $this->requestStack->getSession()->set('mautic.'.$object.'.import.config', $config);
 
                                 // Get the headers for matching
-                                $headers = $file->fgetcsv($config['delimiter'], $config['enclosure'], $config['escape']);
+                                // Parsed the way ImportModel::process() parses the rows; SplFileObject::fgetcsv() is deprecated since PHP 8.6
+                                $headers = CsvHelper::strGetCsv((string) $file->current(), $config['delimiter'], $config['enclosure'], $config['escape']);
 
-                                // Get the number of lines so we can track progress
-                                $file->seek(PHP_INT_MAX);
-                                $linecount = $file->key();
+                                // Get the number of lines so we can track progress. Counted as line breaks, which is what
+                                // seek(PHP_INT_MAX) and key() gave before PHP 8.6; since then they count one more line when
+                                // the file does not end with a line break, and the import would never reach 100%
+                                $file->rewind();
+                                $linecount = 0;
+                                while (!$file->eof()) {
+                                    $linecount += substr_count((string) $file->fread(65536), "\n");
+                                }
 
-                                if (!empty($headers) && is_array($headers)) {
+                                if ($headers !== [] && is_array($headers)) {
                                     $headers = CsvHelper::sanitizeHeaders($headers);
 
                                     $this->requestStack->getSession()->set('mautic.'.$object.'.import.headers', $headers);
