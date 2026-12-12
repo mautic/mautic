@@ -22,10 +22,8 @@ final class LeadEvents
     public const string LEAD_POINTS_CHANGE = 'mautic.lead_points_change';
 
     /**
-     * The mautic.lead_utmtags_add event is dispatched when UTM tags are added to a lead.
-     *
-     * The event listener receives a
-     * Mautic\LeadBundle\Event\LeadUtmTagsEvent instance.
+     * Not dispatched under this name: subscribe to Mautic\LeadBundle\Event\LeadUtmTagsEvent::class,
+     * which is dispatched when UTM tags are added to a lead.
      */
     public const string LEAD_UTMTAGS_ADD = 'mautic.lead_utmtags_add';
 
