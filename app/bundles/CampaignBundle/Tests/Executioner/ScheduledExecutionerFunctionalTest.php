@@ -8,6 +8,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\Result\Counter;
 use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
@@ -25,8 +26,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->scheduledExecutioner = self::getContainer()->get(TestScheduledExecutioner::class);
-        $this->assertInstanceOf(ScheduledExecutioner::class, $this->scheduledExecutioner);
+        $this->scheduledExecutioner = $this->getService(TestScheduledExecutioner::class);
     }
 
     public function testEventsAreExecuted(): void
@@ -55,7 +55,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $counter = $this->scheduledExecutioner->execute($campaign, $limiter, new BufferedOutput());
         $this->assertInstanceOf(Counter::class, $counter);
 
-        $this->assertEquals(4, $counter->getTotalEvaluated());
+        $this->assertSame(4, $counter->getTotalEvaluated());
     }
 
     public function testEventsAreExecutedInQuietMode(): void
@@ -84,7 +84,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $counter = $this->scheduledExecutioner->execute($campaign, $limiter);
         $this->assertInstanceOf(Counter::class, $counter); // Quiet mode - no output
 
-        $this->assertEquals(4, $counter->getTotalEvaluated());
+        $this->assertSame(4, $counter->getTotalEvaluated());
     }
 
     public function testSpecificEventsAreExecuted(): void
@@ -106,7 +106,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $counter = $this->scheduledExecutioner->executeByIds([$log1->getId(), $log2->getId()]);
         $this->assertInstanceOf(Counter::class, $counter);
 
-        $this->assertEquals(2, $counter->getTotalEvaluated());
+        $this->assertSame(2, $counter->getTotalEvaluated());
     }
 
     public function testAlreadyLockedScheduledEventIsNotSelectedAgain(): void
@@ -122,14 +122,13 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($log);
         $this->em->flush();
 
-        $optimisticLockService = self::getContainer()->get(OptimisticLockServiceInterface::class);
-        $this->assertInstanceOf(OptimisticLockServiceInterface::class, $optimisticLockService);
+        $optimisticLockService = $this->getService(OptimisticLockServiceInterface::class);
         $this->assertTrue($optimisticLockService->acquireLock($log));
         $this->assertSame(2, $log->getVersion());
 
         $this->em->clear();
 
-        $scheduledLogs = $this->em->getRepository(LeadEventLog::class)->getScheduled(
+        $scheduledLogs = $this->getService(LeadEventLogRepository::class)->getScheduled(
             $event->getId(),
             new \DateTime(),
             new ContactLimiter(100, 0, 0, 0),
@@ -160,9 +159,9 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Counter::class, $counter);
 
         // Both events should be evaluated since they are due for execution
-        $this->assertEquals(2, $counter->getTotalEvaluated());
+        $this->assertSame(2, $counter->getTotalEvaluated());
         // No events should be scheduled since they were due and processed
-        $this->assertEquals(0, $counter->getTotalScheduled());
+        $this->assertSame(0, $counter->getTotalScheduled());
     }
 
     public function testDeletedEventsAreRedirectedToTargetEvent(): void
@@ -304,7 +303,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $counter = $this->scheduledExecutioner->executeByIds([$log1->getId(), $log2->getId()]);
         $this->assertInstanceOf(Counter::class, $counter);
 
-        $this->assertEquals(2, $counter->getTotalEvaluated());
+        $this->assertSame(2, $counter->getTotalEvaluated());
     }
 
     public function testSpecificEventsWithUnpublishedCampaign(): void
@@ -326,7 +325,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $counter = $this->scheduledExecutioner->executeByIds([$log1->getId(), $log2->getId()]);
         $this->assertInstanceOf(Counter::class, $counter);
 
-        $this->assertEquals(0, $counter->getTotalEvaluated());
+        $this->assertSame(0, $counter->getTotalEvaluated());
     }
 
     public function testExecuteByIdsWithNonDeletedEvent(): void
@@ -347,7 +346,7 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Counter::class, $counter);
 
         // Event should be evaluated since it's not deleted and campaign is published
-        $this->assertEquals(1, $counter->getTotalEvaluated());
+        $this->assertSame(1, $counter->getTotalEvaluated());
 
         // Verify the log still points to the original event (no redirection occurred)
         $updatedLog = $this->em->find(LeadEventLog::class, $log->getId());
@@ -471,17 +470,23 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->refresh($campaignMember);
 
-        $this->assertEquals($initialRotation + 1, $campaignMember->getRotation(),
-            'Campaign member rotation should be incremented during redirection.');
+        $this->assertEquals(
+            $initialRotation + 1,
+            $campaignMember->getRotation(),
+            'Campaign member rotation should be incremented during redirection.'
+        );
 
-        $updatedLog = $this->em->getRepository(LeadEventLog::class)->findOneBy([
+        $updatedLog = $this->getService(LeadEventLogRepository::class)->findOneBy([
             'lead'     => $contact,
             'campaign' => $campaign,
         ]);
 
         $this->assertInstanceOf(LeadEventLog::class, $updatedLog, 'Log should exist after redirection');
-        $this->assertEquals($redirectEvent->getId(), $updatedLog->getEvent()->getId(),
-            'Log should be updated to reference the redirect event');
+        $this->assertEquals(
+            $redirectEvent->getId(),
+            $updatedLog->getEvent()->getId(),
+            'Log should be updated to reference the redirect event'
+        );
     }
 
     private function createCampaign(bool $published = true): Campaign
@@ -528,8 +533,12 @@ final class ScheduledExecutionerFunctionalTest extends MauticMysqlTestCase
         return $contact;
     }
 
-    private function createScheduledLog(Event $event, Lead $contact, ?\DateTime $triggerDate = null,
-        int $rotation = 1): LeadEventLog
+    private function createScheduledLog(
+        Event $event,
+        Lead $contact,
+        ?\DateTime $triggerDate = null,
+        int $rotation = 1
+    ): LeadEventLog
     {
         $log = new LeadEventLog();
         $log->setEvent($event);

@@ -4,31 +4,34 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
-use Mautic\CampaignBundle\Event\CampaignEvent;
 use Mautic\CampaignBundle\EventListener\CampaignSubscriber;
 use Mautic\CampaignBundle\Service\CampaignAuditService;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignSubscriberTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&IpLookupHelper
+     * @var MockObject&IpLookupHelper
      */
-    private \PHPUnit\Framework\MockObject\MockObject $ipLookupHelper;
+    private MockObject $ipLookupHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&AuditLogModel
+     * @var MockObject&AuditLogModel
      */
-    private \PHPUnit\Framework\MockObject\MockObject $auditLogModel;
+    private MockObject $auditLogModel;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&CampaignAuditService
+     * @var MockObject&CampaignAuditService
      */
-    private \PHPUnit\Framework\MockObject\MockObject $campaignAuditService;
+    private MockObject $campaignAuditService;
 
     private CampaignSubscriber $subscriber;
 
@@ -47,18 +50,10 @@ final class CampaignSubscriberTest extends TestCase
         );
     }
 
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertSame([
-            CampaignEvents::CAMPAIGN_POST_SAVE     => ['onCampaignPostSave', 0],
-            CampaignEvents::CAMPAIGN_POST_DELETE   => ['onCampaignDelete', 0],
-        ], CampaignSubscriber::getSubscribedEvents());
-    }
-
     public function testOnCampaignPostSaveNothingHappened(): void
     {
         $campaign            = new Campaign();
-        $event               = new CampaignEvent($campaign);
+        $event               = new EntityPostSave($campaign);
 
         $this->auditLogModel->expects($this->never())
             ->method('writeToLog');
@@ -76,7 +71,7 @@ final class CampaignSubscriberTest extends TestCase
         $campaign = new Campaign();
         $campaign->setPublishDown($dateTime);
 
-        $event = new CampaignEvent($campaign);
+        $event = new EntityPostSave($campaign);
 
         $this->ipLookupHelper->expects($this->once())
             ->method('getIpAddressFromRequest')
@@ -115,7 +110,7 @@ final class CampaignSubscriberTest extends TestCase
         $campaign->setPublishUp($dateTime);
         $campaign->setName($campaignName);
 
-        $event = new CampaignEvent($campaign);
+        $event = new EntityPostSave($campaign);
 
         $this->campaignAuditService->expects($this->once())
             ->method('addWarningForUnpublishedEmails')
@@ -160,7 +155,7 @@ final class CampaignSubscriberTest extends TestCase
         $campaign->deletedId = $deletedId;
         $campaign->setName($campaignName);
 
-        $event = new CampaignEvent($campaign);
+        $event = new EntityPostDelete($campaign);
 
         $this->ipLookupHelper->expects($this->once())
             ->method('getIpAddressFromRequest')

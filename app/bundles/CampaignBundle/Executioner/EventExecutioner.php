@@ -3,6 +3,7 @@
 namespace Mautic\CampaignBundle\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\FailedLeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -18,6 +19,7 @@ use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Result\Responses;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
+use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\LoggerInterface;
@@ -37,6 +39,7 @@ class EventExecutioner
         private readonly LoggerInterface $logger,
         private readonly EventScheduler $scheduler,
         private readonly RemovedContactTracker $removedContactTracker,
+        private readonly SummaryModel $summaryModel,
         private readonly OptimisticLockServiceInterface $optimisticLockService,
     ) {
         // Be sure that all events are compared using the exact same \DateTime
@@ -65,8 +68,9 @@ class EventExecutioner
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Event> $events
      */
-    public function executeEventsForContact(ArrayCollection $events, Lead $contact, ?Responses $responses = null, ?Counter $counter = null): void
+    public function executeEventsForContact(Collection $events, Lead $contact, ?Responses $responses = null, ?Counter $counter = null): void
     {
         if ($responses) {
             $this->responses = $responses;
@@ -79,14 +83,13 @@ class EventExecutioner
 
     /**
      * @param ArrayCollection<int,Lead> $contacts
-     * @param bool                      $isInactiveEvent
      *
      * @throws Dispatcher\Exception\LogNotProcessedException
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
      */
-    public function executeForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null, $isInactiveEvent = false): void
+    public function executeForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null, bool $isInactiveEvent = false): void
     {
         if (!$contacts->count()) {
             $this->logger->debug('CAMPAIGN: No contacts to process for event ID '.$event->getId());
@@ -101,12 +104,14 @@ class EventExecutioner
     }
 
     /**
+     * @param Collection<int, LeadEventLog> $logs
+     *
      * @throws Dispatcher\Exception\LogNotProcessedException
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
      */
-    public function executeLogs(Event $event, ArrayCollection $logs, ?Counter $counter = null): void
+    public function executeLogs(Event $event, Collection $logs, ?Counter $counter = null): void
     {
         $this->logger->debug('CAMPAIGN: Executing '.$event->getType().' ID '.$event->getId());
 
@@ -161,14 +166,14 @@ class EventExecutioner
     }
 
     /**
-     * @param bool $isInactive
-     *
      * @throws Dispatcher\Exception\LogNotProcessedException
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
+     * @param Collection<int, Event> $events
      */
-    public function executeEventsForContacts(ArrayCollection $events, ArrayCollection $contacts, ?Counter $childrenCounter = null, $isInactive = false): void
+    public function executeEventsForContacts(Collection $events, Collection $contacts, ?Counter $childrenCounter = null, bool $isInactive = false): void
     {
         if (!$contacts->count()) {
             return;
@@ -205,9 +210,9 @@ class EventExecutioner
     }
 
     /**
-     * @param bool $isInactiveEvent
+     * @param Collection<int, Lead> $contacts
      */
-    public function recordLogsAsExecutedForEvent(Event $event, ArrayCollection $contacts, $isInactiveEvent = false): void
+    public function recordLogsAsExecutedForEvent(Event $event, Collection $contacts, bool $isInactiveEvent = false): void
     {
         $config = $this->collector->getEventConfig($event);
         $logs   = $this->eventLogger->generateLogsFromContacts($event, $config, $contacts, $isInactiveEvent);
@@ -220,9 +225,9 @@ class EventExecutioner
     }
 
     /**
-     * @param bool $isInactiveEvent
+     * @param Collection<int, Lead> $contacts
      */
-    public function recordLogsAsFailedForEvent(Event $event, ArrayCollection $contacts, $reason, $isInactiveEvent = false): void
+    public function recordLogsAsFailedForEvent(Event $event, Collection $contacts, $reason, bool $isInactiveEvent = false): void
     {
         $config = $this->collector->getEventConfig($event);
         $logs   = $this->eventLogger->generateLogsFromContacts($event, $config, $contacts, $isInactiveEvent);
@@ -245,13 +250,13 @@ class EventExecutioner
     }
 
     /**
-     * @param bool $isInactive
-     *
-     * @return ArrayCollection
+     * @return Collection<int, Event>
      *
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
+     * @param Collection<int, Event> $events
      */
-    private function scheduleEvents(ArrayCollection $events, ArrayCollection $contacts, ?Counter $childrenCounter = null, $isInactive = false)
+    private function scheduleEvents(Collection $events, Collection $contacts, ?Counter $childrenCounter = null, bool $isInactive = false): Collection
     {
         $events = clone $events;
 
@@ -286,7 +291,10 @@ class EventExecutioner
         return $events;
     }
 
-    private function persistLogs(ArrayCollection $logs): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    private function persistLogs(Collection $logs): void
     {
         if ($this->responses) {
             // Extract responses
@@ -300,7 +308,10 @@ class EventExecutioner
             ->clearCollection($logs);
     }
 
-    private function checkForRemovedContacts(ArrayCollection $logs): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    private function checkForRemovedContacts(Collection $logs): void
     {
         /**
          * @var int          $key
@@ -327,8 +338,9 @@ class EventExecutioner
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
      */
-    private function executeActionEventsForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null): void
+    private function executeActionEventsForContacts(Event $event, Collection $contacts, ?Counter $counter = null): void
     {
         $childrenCounter = new Counter();
         $actions         = $event->getChildrenByEventType(Event::TYPE_ACTION);
@@ -349,8 +361,9 @@ class EventExecutioner
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
      */
-    private function executeConditionEventsForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null): void
+    private function executeConditionEventsForContacts(Event $event, Collection $contacts, ?Counter $counter = null): void
     {
         $childrenCounter = new Counter();
         $conditions      = $event->getChildrenByEventType(Event::TYPE_CONDITION);
@@ -389,8 +402,9 @@ class EventExecutioner
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
      */
-    private function executePositivePathEventsForContacts(Event $event, ArrayCollection $contacts, Counter $counter): void
+    private function executePositivePathEventsForContacts(Event $event, Collection $contacts, Counter $counter): void
     {
         if (!$contacts->count()) {
             return;
@@ -409,8 +423,9 @@ class EventExecutioner
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
      * @throws Scheduler\Exception\NotSchedulableException
+     * @param Collection<int, Lead> $contacts
      */
-    private function executeNegativePathEventsForContacts(Event $event, ArrayCollection $contacts, Counter $counter): void
+    private function executeNegativePathEventsForContacts(Event $event, Collection $contacts, Counter $counter): void
     {
         if (!$contacts->count()) {
             return;
@@ -430,6 +445,6 @@ class EventExecutioner
      */
     public function persistSummaries(): void
     {
-        $this->eventLogger->getSummaryModel()->persistSummaries();
+        $this->summaryModel->persistSummaries();
     }
 }

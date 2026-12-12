@@ -7,7 +7,6 @@ namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\SyncDataExchange\Internal\Ex
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Event\InternalObjectCreateEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\OrderDAO;
@@ -20,13 +19,15 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Company;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\ObjectInterface;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class OrderExecutionerTest extends TestCase
 {
-    private const INTEGRATION_NAME = 'Test';
+    private const string INTEGRATION_NAME = 'Test';
 
     /**
      * @var MockObject&MappingHelper
@@ -88,7 +89,6 @@ final class OrderExecutionerTest extends TestCase
                         $this->assertCount(2, $event->getUpdateObjects());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectCreateEvent $event): void {
@@ -96,7 +96,6 @@ final class OrderExecutionerTest extends TestCase
                         $this->assertCount(1, $event->getCreateObjects());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -157,7 +156,6 @@ final class OrderExecutionerTest extends TestCase
                         $event->setUpdatedObjectMappings($updatedObjectMappings);
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectCreateEvent $event): void {
@@ -165,7 +163,6 @@ final class OrderExecutionerTest extends TestCase
                         $this->assertCount(1, $event->getCreateObjects());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -203,7 +200,6 @@ final class OrderExecutionerTest extends TestCase
                         $this->assertCount(2, $event->getUpdateObjects());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectCreateEvent $event): void {
@@ -211,7 +207,6 @@ final class OrderExecutionerTest extends TestCase
                         $this->assertCount(1, $event->getCreateObjects());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -285,7 +280,6 @@ final class OrderExecutionerTest extends TestCase
                         $event->setUpdatedObjectMappings($updatedObjectMappings);
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectUpdateEvent $event): void {
@@ -310,13 +304,13 @@ final class OrderExecutionerTest extends TestCase
                         $event->setUpdatedObjectMappings($updatedObjectMappings);
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (3 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectCreateEvent $event): void {
                         $this->assertSame(Contact::NAME, $event->getObject()->getName());
 
                         $createdObjectMappings = [];
+                        /** @var ObjectChangeDAO $createObject */
                         foreach ($event->getCreateObjects() as $createObject) {
                             $objectMapping = new ObjectMapping();
                             $objectMapping->setIntegration($createObject->getIntegration());
@@ -328,13 +322,13 @@ final class OrderExecutionerTest extends TestCase
                         $event->setObjectMappings($createdObjectMappings);
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
                 if (4 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectCreateEvent $event): void {
                         $this->assertSame(Company::NAME, $event->getObject()->getName());
 
                         $createdObjectMappings = [];
+                        /** @var ObjectChangeDAO $createObject */
                         foreach ($event->getCreateObjects() as $createObject) {
                             $objectMapping = new ObjectMapping();
                             $objectMapping->setIntegration($createObject->getIntegration());
@@ -346,7 +340,6 @@ final class OrderExecutionerTest extends TestCase
                         $event->setObjectMappings($createdObjectMappings);
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -377,7 +370,7 @@ final class OrderExecutionerTest extends TestCase
 
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(InternalObjectCreateEvent::class), IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS);
+            ->with($this->isInstanceOf(InternalObjectCreateEvent::class));
 
         $this->orderExecutioner->execute($syncOrder);
     }
@@ -389,7 +382,7 @@ final class OrderExecutionerTest extends TestCase
 
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(InternalObjectUpdateEvent::class), IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS);
+            ->with($this->isInstanceOf(InternalObjectUpdateEvent::class));
 
         $this->orderExecutioner->execute($syncOrder);
     }

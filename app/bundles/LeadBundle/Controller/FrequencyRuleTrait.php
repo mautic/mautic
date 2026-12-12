@@ -7,47 +7,60 @@ namespace Mautic\LeadBundle\Controller;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Form\Type\ContactFrequencyType;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Model\LeadModel;
-use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\Attribute\Required;
 
 trait FrequencyRuleTrait
 {
-    protected $leadLists;
+    /**
+     * @var array<LeadList>
+     */
+    protected array $leadLists = [];
 
     protected $dncChannels;
 
-    /**
-     * @var bool
-     */
-    protected $isPublicView = false;
+    protected bool $isPublicView = false;
 
     private \Mautic\LeadBundle\Model\DoNotContact $doNotContactModel;
 
     private RequestStack $requestStack;
 
+    private LeadModel $frequencyRuleLeadModel;
+
+    private EmailModel $frequencyRuleEmailModel;
+
     private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper;
 
+    #[Required]
+    public function autowireFrequencyRuleTrait(
+        \Mautic\LeadBundle\Model\DoNotContact $doNotContactModel,
+        RequestStack $requestStack,
+        LeadModel $frequencyRuleLeadModel,
+        EmailModel $frequencyRuleEmailModel,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
+    ): void {
+        $this->doNotContactModel = $doNotContactModel;
+        $this->requestStack = $requestStack;
+        $this->frequencyRuleLeadModel = $frequencyRuleLeadModel;
+        $this->frequencyRuleEmailModel = $frequencyRuleEmailModel;
+        $this->contactTrackingPreferenceHelper = $contactTrackingPreferenceHelper;
+    }
+
     /**
-     * @param array $viewParameters
-     * @param bool  $isPublic
-     * @param bool  $isPreferenceCenter
-     *
      * @return true|FormInterface
      */
-    protected function getFrequencyRuleForm(Lead $lead, &$viewParameters = [], &$data = null, $isPublic = false, $action = null, $isPreferenceCenter = false)
+    protected function getFrequencyRuleForm(Lead $lead, array &$viewParameters = [], &$data = null, bool $isPublic = false, $action = null, bool $isPreferenceCenter = false)
     {
-        /** @var LeadModel $model */
-        $model = $this->getModel('lead');
 
-        $leadChannels = $model->getContactChannels($lead);
-        $allChannels  = $model->getPreferenceChannels();
-        $leadLists    = $model->getLists($lead, true, true, $isPublic, $isPreferenceCenter);
+        $leadChannels = $this->frequencyRuleLeadModel->getContactChannels($lead);
+        $allChannels  = $this->frequencyRuleLeadModel->getPreferenceChannels();
+        $leadLists    = $this->frequencyRuleLeadModel->getLists($lead, true, true, $isPublic, $isPreferenceCenter);
 
         $viewParameters = array_merge(
             $viewParameters,
@@ -61,9 +74,7 @@ trait FrequencyRuleTrait
         // find the email
         $currentChannelId = null;
         if (!empty($viewParameters['idHash'])) {
-            $emailModel = $this->getModel('email');
-            \assert($emailModel instanceof EmailModel);
-            if ($stat = $emailModel->getEmailStatus($viewParameters['idHash'])) {
+            if ($stat = $this->frequencyRuleEmailModel->getEmailStatus($viewParameters['idHash'])) {
                 if ($email = $stat->getEmail()) {
                     $currentChannelId = $email->getId();
                 }
@@ -102,26 +113,15 @@ trait FrequencyRuleTrait
         return $form;
     }
 
-    /**
-     * @param bool $isPublic
-     */
-    protected function getFrequencyRuleFormData(Lead $lead, ?array $allChannels = null, $leadChannels = null, $isPublic = false, $frequencyRules = null, $isPreferenceCenter = false): array
+    protected function getFrequencyRuleFormData(Lead $lead, ?array $allChannels = null, $leadChannels = null, bool $isPublic = false, $frequencyRules = null, bool $isPreferenceCenter = false): array
     {
         $data = [];
 
-        /** @var LeadModel $model */
-        $model = $this->getModel('lead');
-        if (null === $allChannels) {
-            $allChannels = $model->getPreferenceChannels();
-        }
+        $allChannels ??= $this->frequencyRuleLeadModel->getPreferenceChannels();
 
-        if (null === $leadChannels) {
-            $leadChannels = $model->getContactChannels($lead);
-        }
+        $leadChannels ??= $this->frequencyRuleLeadModel->getContactChannels($lead);
 
-        if (null === $frequencyRules) {
-            $frequencyRules = $model->getFrequencyRules($lead);
-        }
+        $frequencyRules ??= $this->frequencyRuleLeadModel->getFrequencyRules($lead);
 
         foreach ($allChannels as $channel) {
             if (isset($frequencyRules[$channel])) {
@@ -142,11 +142,14 @@ trait FrequencyRuleTrait
             }
         }
 
-        $data['global_categories'] = $frequencyRules['global_categories'] ?? $model->getSubscribedAndNewCategoryIds(
-            $lead, ['global', 'email']);
+        $data['global_categories'] = $frequencyRules['global_categories'] ?? $this->frequencyRuleLeadModel->getSubscribedAndNewCategoryIds(
+            $lead,
+            ['global', 'email']
+        );
 
-        $this->leadLists    = $model->getLists($lead, false, false, $isPublic, $isPreferenceCenter);
+        $this->leadLists    = $this->frequencyRuleLeadModel->getLists($lead, false, false, $isPublic, $isPreferenceCenter);
         $data['lead_lists'] = [];
+
         foreach ($this->leadLists as $leadList) {
             $data['lead_lists'][] = $leadList->getId();
         }
@@ -162,12 +165,11 @@ trait FrequencyRuleTrait
     }
 
     /**
-     * @param int $currentChannelId
+     * @param int                  $currentChannelId
+     * @param array<string, mixed> $formData
      */
     protected function persistFrequencyRuleFormData(Lead $lead, array $formData, array $allChannels, array $leadChannels, $currentChannelId = null): void
     {
-        /** @var LeadModel $leadModel */
-        $leadModel = $this->getModel('lead.lead');
 
         $request = $this->requestStack->getCurrentRequest();
         \assert(null !== $request);
@@ -189,7 +191,7 @@ trait FrequencyRuleTrait
                 $this->doNotContactModel->addDncForContact($lead->getId(), $channel, ($this->isPublicView) ? DoNotContact::UNSUBSCRIBED : DoNotContact::MANUAL, 'user');
             }
         }
-        $leadModel->setFrequencyRules($lead, $formData, $this->leadLists);
+        $this->frequencyRuleLeadModel->setFrequencyRules($lead, $formData, $this->leadLists);
 
         // A page that doesn't show the choice doesn't submit it, so the contact's choice stays as it is
         if ($this->isPublicView && isset($formData['allow_activity_tracking'])) {
@@ -198,16 +200,5 @@ trait FrequencyRuleTrait
                 $this->contactTrackingPreferenceHelper->setActivityTracking($lead, $allowed, TrackingPreference::SOURCE_PREFERENCE_CENTRE);
             }
         }
-    }
-
-    #[Required]
-    public function autowireFrequencyRuleTrait(
-        \Mautic\LeadBundle\Model\DoNotContact $doNotContactModel,
-        RequestStack $requestStack,
-        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
-    ): void {
-        $this->doNotContactModel = $doNotContactModel;
-        $this->requestStack = $requestStack;
-        $this->contactTrackingPreferenceHelper = $contactTrackingPreferenceHelper;
     }
 }

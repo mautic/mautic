@@ -7,6 +7,7 @@ namespace Mautic\CoreBundle\Tests\Functional;
 use GuzzleHttp\Client;
 use GuzzleHttp\Cookie\CookieJar as GuzzleCookieJar;
 use GuzzleHttp\RequestOptions;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -17,11 +18,9 @@ use Twig\Environment;
 
 final class SamlTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     public function testDiscoveryTemplateIsOverridden(): void
     {
-        $twig    = self::getContainer()->get(Environment::class);
+        $twig    = $this->getService(Environment::class);
         $content = $twig->render('@LightSamlSp/discovery.html.twig', ['parties' => []]);
 
         $this->assertStringContainsString('SAML not configured or configured incorrectly.', (string) $content);
@@ -32,6 +31,7 @@ final class SamlTest extends MauticMysqlTestCase
      *
      * @see https://github.com/mautic/mautic/pull/13742#issue-2291225011
      */
+    #[ResetDatabase]
     public function testSamlLogin(): void
     {
         if (!isset($_ENV['SAML_PORT'])) {
@@ -81,7 +81,7 @@ final class SamlTest extends MauticMysqlTestCase
         ]);
         $this->client->submit($configForm);
         $clientResponse = $this->client->getResponse();
-        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
         $content = $clientResponse->getContent();
         $this->assertNotFalse($content);
         $this->assertStringContainsString('Configuration successfully updated', $content);
@@ -172,7 +172,7 @@ final class SamlTest extends MauticMysqlTestCase
 
         $this->client->followRedirect();
         $clientResponse = $this->client->getResponse();
-        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
         $content = $clientResponse->getContent();
         $this->assertNotFalse($content);
         $this->assertStringContainsString('user1@example.com user1@example.com', $content);

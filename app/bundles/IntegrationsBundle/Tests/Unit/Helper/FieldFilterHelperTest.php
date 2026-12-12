@@ -7,9 +7,11 @@ namespace Mautic\IntegrationsBundle\Tests\Unit\Helper;
 use Mautic\IntegrationsBundle\Helper\FieldFilterHelper;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
 use Mautic\IntegrationsBundle\Mapping\MappedFieldInfoInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FieldFilterHelperTest extends TestCase
 {
     public function testFieldsFilteredByPage(): void
@@ -82,7 +84,7 @@ final class FieldFilterHelperTest extends TestCase
             ->willReturn('field five');
 
         $integrationObject = $this->createMock(ConfigFormSyncInterface::class);
-        $integrationObject->method('getAllFieldsForMapping')
+        $integrationObject->expects($this->once())->method('getAllFieldsForMapping')
             ->willReturn(
                 [
                     'field1' => $field1,

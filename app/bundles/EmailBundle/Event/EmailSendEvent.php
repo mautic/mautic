@@ -10,10 +10,7 @@ use Mautic\LeadBundle\Entity\Lead;
 
 class EmailSendEvent extends CommonEvent
 {
-    /**
-     * @var Email|null
-     */
-    private $email;
+    private readonly ?Email $email;
 
     private string $content;
 
@@ -55,12 +52,12 @@ class EmailSendEvent extends CommonEvent
     private array $errors = [];
 
     /**
-     * @param bool $isDynamicContentParsing
+     * @param array<string, mixed> $args
      */
     public function __construct(
         private readonly ?MailHelper $helper = null,
         array $args = [],
-        private $isDynamicContentParsing = false,
+        private readonly bool $isDynamicContentParsing = false,
     ) {
         $this->content     = $args['content'] ?? '';
         $this->plainText   = $args['plainText'] ?? '';
@@ -76,7 +73,7 @@ class EmailSendEvent extends CommonEvent
         $this->skip        = $args['skip'] ?? false;
 
         if (!$this->subject && $this->email instanceof Email) {
-            $this->subject = (string) $args['email']->getSubject();
+            $this->subject = (string) $this->email->getSubject();
         }
 
         if (isset($args['internalSend'])) {
@@ -106,10 +103,8 @@ class EmailSendEvent extends CommonEvent
 
     /**
      * Returns the Email entity.
-     *
-     * @return ?Email
      */
-    public function getEmail()
+    public function getEmail(): ?Email
     {
         return (null !== $this->helper) ? $this->helper->getEmail() : $this->email;
     }
@@ -119,7 +114,7 @@ class EmailSendEvent extends CommonEvent
      *
      * @return string
      */
-    public function getContent($replaceTokens = false)
+    public function getContent(bool $replaceTokens = false)
     {
         if (null !== $this->helper) {
             $content = $this->helper->getBody();
@@ -216,7 +211,7 @@ class EmailSendEvent extends CommonEvent
      */
     public function getLead()
     {
-        return (null !== $this->helper) ? $this->helper->getLead() : $this->lead;
+        return $this->helper?->getLead() ?? $this->lead;
     }
 
     /**
@@ -227,12 +222,9 @@ class EmailSendEvent extends CommonEvent
         return (null !== $this->helper) ? $this->helper->getIdHash() : $this->idHash;
     }
 
-    /**
-     * @return array
-     */
-    public function getSource()
+    public function getSource(): array
     {
-        return (null !== $this->helper) ? $this->helper->getSource() : $this->source;
+        return $this->helper?->getSource() ?? $this->source;
     }
 
     public function addTokens(array $tokens): void
@@ -240,7 +232,7 @@ class EmailSendEvent extends CommonEvent
         $this->tokens = array_merge($this->tokens, $tokens);
     }
 
-    public function addToken($key, $value): void
+    public function addToken(string $key, string $value): void
     {
         $this->tokens[$key] = $value;
     }
@@ -248,18 +240,16 @@ class EmailSendEvent extends CommonEvent
     /**
      * Get token array.
      */
-    public function getTokens($includeGlobal = true): array
+    public function getTokens(bool $includeGlobal = true): array
     {
-        $tokens = $this->tokens;
-
         if ($includeGlobal && null !== $this->helper) {
-            $tokens = array_merge($this->helper->getGlobalTokens(), $tokens);
+            return array_merge($this->helper->getGlobalTokens(), $this->tokens);
         }
 
-        return $tokens;
+        return $this->tokens;
     }
 
-    public function addTextHeader($name, $value): void
+    public function addTextHeader(string $name, string $value): void
     {
         if (null !== $this->helper) {
             $this->helper->addCustomHeader($name, $value);
@@ -270,7 +260,7 @@ class EmailSendEvent extends CommonEvent
 
     public function getTextHeaders(): array
     {
-        return (null !== $this->helper) ? $this->helper->getCustomHeaders() : $this->textHeaders;
+        return $this->helper?->getCustomHeaders() ?? $this->textHeaders;
     }
 
     /**
@@ -316,10 +306,7 @@ class EmailSendEvent extends CommonEvent
         return md5($this->getContent().$this->getPlainText());
     }
 
-    /**
-     * @return bool
-     */
-    public function isDynamicContentParsing()
+    public function isDynamicContentParsing(): bool
     {
         return $this->isDynamicContentParsing;
     }

@@ -14,10 +14,15 @@ use Mautic\UserBundle\Security\OIDC\Settings;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-#[AsAlias(UserFactoryInterface::class)]
+#[AsAlias(id: UserFactoryInterface::class)]
 final readonly class UserFactory implements UserFactoryInterface
 {
-    public function __construct(private Settings $parameters, private UserRepository $userRepository, private RoleRepository $roleRepository, private LoggerInterface $logger)
+    public function __construct(
+        private Settings $parameters,
+        private UserRepository $userRepository,
+        private RoleRepository $roleRepository,
+        private LoggerInterface $logger
+    )
     {
     }
 

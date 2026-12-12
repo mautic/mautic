@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\Tests\Functional\Sync\Notification;
 
 use Mautic\CoreBundle\Entity\Notification;
+use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\IntegrationsBundle\Sync\Notification\BulkNotification;
 
@@ -16,12 +17,12 @@ final class BulkNotificationTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->bulkNotification = self::getContainer()->get(BulkNotification::class);
+        $this->bulkNotification = $this->getService(BulkNotification::class);
     }
 
     public function testNotifications(): void
     {
-        $notificationRepository = $this->em->getRepository(Notification::class);
+        $notificationRepository = $this->getService(NotificationRepository::class);
 
         $this->bulkNotification->addNotification('dup1', 'message 1', 'Integration name', 'Lead', 'lead', 0, 'link 1');
         $this->bulkNotification->addNotification('dup2', 'message 2', 'Integration name', 'Lead', 'lead', 0, 'link 2');

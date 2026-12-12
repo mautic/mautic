@@ -15,6 +15,7 @@ use Mautic\UserBundle\Security\OIDC\OidcAuthenticator;
 use Mautic\UserBundle\Tests\Security\OIDC\Builder\DTO\ParametersBuilder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
@@ -48,7 +49,7 @@ final class AuthenticatorTest extends TestCase
 
     public function testAuthenticateSuccess(): void
     {
-        $parameters         = (new ParametersBuilder())->build();
+        $parameters         = new ParametersBuilder()->build();
         $credentialsFactory = $this->createMock(UserCredentialsFactoryInterface::class);
         $userProvider       = $this->createMock(CredentialsUserProviderInterface::class);
         $urlGenerator       = $this->createStub(UrlGeneratorInterface::class);
@@ -57,6 +58,7 @@ final class AuthenticatorTest extends TestCase
         $translator         = $this->createStub(TranslatorInterface::class);
         $credentials        = new UserCredentials('123', 'email@example.com', 'username', 'given_name', 'family_name');
         $user               = new User();
+        $user->setUsername('username');
         $user->setEmail('email@example.com');
 
         $credentialsFactory->expects($this->once())
@@ -74,7 +76,7 @@ final class AuthenticatorTest extends TestCase
 
     public function testAuthenticateThrowsAuthenticationExceptionOnOpenIDConnectClientException(): void
     {
-        $parameters         = (new ParametersBuilder())->build();
+        $parameters         = new ParametersBuilder()->build();
         $credentialsFactory = $this->createMock(UserCredentialsFactoryInterface::class);
         $userProvider       = $this->createStub(CredentialsUserProviderInterface::class);
         $urlGenerator       = $this->createStub(UrlGeneratorInterface::class);
@@ -95,7 +97,7 @@ final class AuthenticatorTest extends TestCase
 
     public function testAuthenticateThrowsAuthenticationExceptionOnOidcException(): void
     {
-        $parameters         = (new ParametersBuilder())->build();
+        $parameters         = new ParametersBuilder()->build();
         $credentialsFactory = $this->createMock(UserCredentialsFactoryInterface::class);
         $userProvider       = $this->createStub(CredentialsUserProviderInterface::class);
         $urlGenerator       = $this->createStub(UrlGeneratorInterface::class);
@@ -121,7 +123,7 @@ final class AuthenticatorTest extends TestCase
 
     public function testOnAuthenticationSuccess(): void
     {
-        $parameters         = (new ParametersBuilder())->build();
+        $parameters         = new ParametersBuilder()->build();
         $credentialsFactory = $this->createStub(UserCredentialsFactoryInterface::class);
         $userProvider       = $this->createStub(CredentialsUserProviderInterface::class);
         $urlGenerator       = $this->createMock(UrlGeneratorInterface::class);
@@ -136,13 +138,13 @@ final class AuthenticatorTest extends TestCase
         $authenticator = new OidcAuthenticator($parameters, $credentialsFactory, $userProvider, $urlGenerator, $flashBag, $translator);
         $result        = $authenticator->onAuthenticationSuccess($request, $token, $firewallName);
 
-        $this->assertSame(302, $result->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $result->getStatusCode(), (string) $result->getContent());
         $this->assertSame('https://mautic.local', $result->getTargetUrl());
     }
 
     public function testOnAuthenticationFailure(): void
     {
-        $parameters         = (new ParametersBuilder())->build();
+        $parameters         = new ParametersBuilder()->build();
         $credentialsFactory = $this->createStub(UserCredentialsFactoryInterface::class);
         $userProvider       = $this->createStub(CredentialsUserProviderInterface::class);
         $urlGenerator       = $this->createMock(UrlGeneratorInterface::class);
@@ -156,13 +158,13 @@ final class AuthenticatorTest extends TestCase
         $authenticator = new OidcAuthenticator($parameters, $credentialsFactory, $userProvider, $urlGenerator, $flashBag, $translator);
         $result        = $authenticator->onAuthenticationFailure($request, $exception);
 
-        $this->assertSame(302, $result->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $result->getStatusCode(), (string) $result->getContent());
         $this->assertSame('https://mautic.local', $result->getTargetUrl());
     }
 
     private function buildAuthenticator(bool $isEnabled = true): OidcAuthenticator
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled($isEnabled)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled($isEnabled)->build();
 
         return new OidcAuthenticator(
             $parameters,

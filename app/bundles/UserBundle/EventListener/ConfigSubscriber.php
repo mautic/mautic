@@ -4,21 +4,22 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\EventListener;
 
-use Mautic\ConfigBundle\ConfigEvents;
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
 use Mautic\ConfigBundle\Event\ConfigEvent;
+use Mautic\ConfigBundle\Event\ConfigPostSaveEvent;
+use Mautic\ConfigBundle\Event\ConfigPreSaveEvent;
 use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Form\Type\ConfigType;
 use Mautic\UserBundle\Security\OIDC\ClientCredentials;
 use Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ConfigSubscriber implements EventSubscriberInterface
+final class ConfigSubscriber
 {
-    private const PRESERVED_OIDC_FIELDS = [
+    private const array PRESERVED_OIDC_FIELDS = [
         'open_id_registered_user_role',
         'open_id_client_url',
         'open_id_client_id',
@@ -42,15 +43,9 @@ final class ConfigSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ConfigEvents::CONFIG_ON_GENERATE => ['onConfigGenerate', 0],
-            ConfigEvents::CONFIG_PRE_SAVE    => ['onConfigSave', 0],
-            ConfigEvents::CONFIG_POST_SAVE   => ['onConfigPostSave', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ConfigBuilderEvent::class,
+    )]
     public function onConfigGenerate(ConfigBuilderEvent $event): void
     {
         $event->addFileFields($this->fileFields)
@@ -65,6 +60,9 @@ final class ConfigSubscriber implements EventSubscriberInterface
             );
     }
 
+    #[AsEventListener(
+        event: ConfigPreSaveEvent::class,
+    )]
     public function onConfigSave(ConfigEvent $event): void
     {
         $this->validateOidcConnection($event);
@@ -76,6 +74,9 @@ final class ConfigSubscriber implements EventSubscriberInterface
         $this->processSamlConfig($event);
     }
 
+    #[AsEventListener(
+        event: ConfigPostSaveEvent::class,
+    )]
     public function onConfigPostSave(ConfigEvent $event): void
     {
         $this->deleteOidcLinksIfProviderChanged($event);

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PageBundle\Entity;
 
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -7,12 +9,9 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 /**
  * @extends CommonRepository<Redirect>
  */
-class RedirectRepository extends CommonRepository
+final class RedirectRepository extends CommonRepository
 {
-    /**
-     * @return array
-     */
-    public function findByUrls(array $urls)
+    public function findByUrls(array $urls): array
     {
         $q = $this->createQueryBuilder('r');
 
@@ -26,34 +25,29 @@ class RedirectRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    /**
-     * @param int        $increaseBy
-     * @param bool|false $unique
-     */
-    public function upHitCount($id, $increaseBy = 1, $unique = false): void
+    public function upHitCount($id, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'page_redirects')
-            ->set('hits', 'hits + '.(int) $increaseBy)
+            ->set('hits', 'hits + '.$increaseBy)
             ->where('id = '.(int) $id);
 
         if ($unique) {
-            $q->set('unique_hits', 'unique_hits + '.(int) $increaseBy);
+            $q->set('unique_hits', 'unique_hits + '.$increaseBy);
         }
 
         $q->executeStatement();
     }
 
     /**
-     * @param int      $limit
      * @param int|null $createdByUserId
      * @param int|null $companyId
      * @param int|null $campaignId
      * @param int|null $segmentId
      */
     public function getMostHitEmailRedirects(
-        $limit,
+        ?int $limit,
         \DateTime $dateFrom,
         \DateTime $dateTo,
         $createdByUserId = null,
@@ -67,7 +61,7 @@ class RedirectRepository extends CommonRepository
             ->addSelect('count(distinct ph.tracking_id) as unique_hits')
             ->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
             ->join('ph', MAUTIC_TABLE_PREFIX.'page_redirects', 'pr', 'pr.id = ph.redirect_id')
-            ->join('ph', MAUTIC_TABLE_PREFIX.'email_stats', 'es', 'ph.source = \'email\' and ph.source_id = es.email_id and ph.lead_id = es.lead_id')
+            ->join('ph', MAUTIC_TABLE_PREFIX.'email_stats', 'es', "ph.source = 'email' and ph.source_id = es.email_id and ph.lead_id = es.lead_id")
             ->join('es', MAUTIC_TABLE_PREFIX.'emails', 'e', 'es.email_id = e.id')
             ->addSelect('e.id AS email_id')
             ->addSelect('e.name AS email_name');
@@ -118,7 +112,7 @@ class RedirectRepository extends CommonRepository
                     $sb->expr()->and(
                         $sb->expr()->eq('lll.leadlist_id', ':segmentId'),
                         $sb->expr()->eq('lll.lead_id', 'ph.lead_id'),
-                        $sb->expr()->eq('lll.manually_removed', 0)
+                        $sb->expr()->eq('lll.manually_removed', '0')
                     )
                 );
 

@@ -11,7 +11,9 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\EventListener\ApiUserSubscriber;
 use Mautic\UserBundle\Security\Authentication\Token\Permissions\TokenPermissions;
 use Mautic\UserBundle\Security\Provider\UserProvider;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\BadgeInterface;
@@ -20,14 +22,17 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
 use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ApiUserSubscriberTest extends TestCase
 {
-    public function testSubscribedEvents(): void
+    public function testCheckPassportListenerRunsBeforeUserProviderListener(): void
     {
-        $this->assertSame([
-            CheckPassportEvent::class              => ['onCheckPassport', 2560],
-            AuthenticationTokenCreatedEvent::class => 'onTokenCreated',
-        ], ApiUserSubscriber::getSubscribedEvents());
+        $attributes = new \ReflectionMethod(ApiUserSubscriber::class, 'onCheckPassport')->getAttributes(AsEventListener::class);
+        $this->assertCount(1, $attributes);
+
+        $listener = $attributes[0]->newInstance();
+        $this->assertSame(CheckPassportEvent::class, $listener->event);
+        $this->assertSame(2560, $listener->priority);
     }
 
     public function testIfAuthenticationHasNoUserInvolved(): void
@@ -213,7 +218,9 @@ final class ApiUserSubscriberTest extends TestCase
     public function testIfOauthAuthenticationAndIdentifierIsUserFromLoader(): void
     {
         $userIdentifier = 'The user';
-        $userRoles      = ['role' => 'test'];
+        $user           = new User();
+        $user->setUsername('the-user');
+        $userRoles      = $user->getRoles();
         $userBadge      = $this->createMock(UserBadge::class);
         $userBadge->expects($this->once())
             ->method('getUserLoader')
@@ -258,9 +265,6 @@ final class ApiUserSubscriberTest extends TestCase
         $event->expects($this->once())
             ->method('getPassport')
             ->willReturn($passport);
-
-        $user = $this->createMock(User::class);
-        $user->method('getRoles')->willReturn($userRoles);
 
         $userProvider = $this->createMock(UserProvider::class);
         $userProvider->expects($this->once())
@@ -285,7 +289,9 @@ final class ApiUserSubscriberTest extends TestCase
     public function testIfOauthAuthenticationAndIdentifierIsFromTokenPermisions(): void
     {
         $userIdentifier = 'The user';
-        $userRoles      = ['role' => 'test'];
+        $user           = new User();
+        $user->setUsername('the-user');
+        $userRoles      = $user->getRoles();
         $userBadge      = $this->createMock(UserBadge::class);
         $userBadge->expects($this->once())
             ->method('getUserLoader')
@@ -330,9 +336,6 @@ final class ApiUserSubscriberTest extends TestCase
         $event->expects($this->once())
             ->method('getPassport')
             ->willReturn($passport);
-
-        $user = $this->createMock(User::class);
-        $user->method('getRoles')->willReturn($userRoles);
 
         $userProvider = $this->createMock(UserProvider::class);
         $userProvider->expects($this->once())
@@ -406,7 +409,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('hasBadge')
             ->with(AccessTokenBadge::class)
             ->willReturn(true);
-        $passport->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
+        $passport->expects($this->once())->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
 
         $event = $this->createMock(AuthenticationTokenCreatedEvent::class);
         $event->expects($this->once())
@@ -450,7 +453,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('hasBadge')
             ->with(AccessTokenBadge::class)
             ->willReturn(true);
-        $passport->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
+        $passport->expects($this->once())->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
 
         $event = $this->createMock(AuthenticationTokenCreatedEvent::class);
         $event->expects($this->once())

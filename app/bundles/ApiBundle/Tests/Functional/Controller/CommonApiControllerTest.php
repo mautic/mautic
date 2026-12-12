@@ -8,8 +8,11 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\UserTokenSetter;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -28,7 +31,7 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         $this->assertInstanceOf(\DateTimeInterface::class, $email->getCheckedOut());
         $this->assertEquals('Admin User', $email->getCheckedOutByUser());
 
-        $this->client->request('PATCH', '/api/emails/'.$email->getId().'/edit', [
+        $this->client->request(Request::METHOD_PATCH, '/api/emails/'.$email->getId().'/edit', [
             'name' => 'Updated Email',
         ]);
         $response = $this->client->getResponse();
@@ -40,12 +43,9 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
         $this->assertEquals(Response::HTTP_CONFLICT, $error['code']);
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
-        $this->assertInstanceOf(TranslatorInterface::class, $translator);
+        $translator = $this->getService(TranslatorInterface::class);
 
-        /** @var CoreParametersHelper $coreParametersHelper */
-        $coreParametersHelper = self::getContainer()->get(CoreParametersHelper::class);
-        $this->assertInstanceOf(CoreParametersHelper::class, $coreParametersHelper);
+        $coreParametersHelper = $this->getService(CoreParametersHelper::class);
         $dateFormat = $coreParametersHelper->get('date_format_dateonly');
         $timeFormat = $coreParametersHelper->get('date_format_timeonly');
 
@@ -67,7 +67,7 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
         $this->createAndAuthenticateApiUser('api_lead_user', 'api-lead@example.com');
 
-        $this->client->request('PATCH', '/api/contacts/'.$lead->getId().'/edit', [
+        $this->client->request(Request::METHOD_PATCH, '/api/contacts/'.$lead->getId().'/edit', [
             'firstname' => 'Updated Firstname',
         ]);
         $response = $this->client->getResponse();
@@ -94,7 +94,7 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             '/api/emails/batch/edit',
             [],
             [],
@@ -113,12 +113,9 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
         $this->assertEquals(Response::HTTP_CONFLICT, $error['code']);
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
-        $this->assertInstanceOf(TranslatorInterface::class, $translator);
+        $translator = $this->getService(TranslatorInterface::class);
 
-        /** @var CoreParametersHelper $coreParametersHelper */
-        $coreParametersHelper = self::getContainer()->get(CoreParametersHelper::class);
-        $this->assertInstanceOf(CoreParametersHelper::class, $coreParametersHelper);
+        $coreParametersHelper = $this->getService(CoreParametersHelper::class);
         $dateFormat = $coreParametersHelper->get('date_format_dateonly');
         $timeFormat = $coreParametersHelper->get('date_format_timeonly');
 
@@ -134,7 +131,7 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
     private function lockEntityAsAdmin(object $entity): void
     {
-        $adminUser = $this->em->getRepository(User::class)->find(1);
+        $adminUser = $this->getService(UserRepository::class)->find(1);
         $entity->setCheckedOut(new \DateTime())
             ->setCheckedOutBy($adminUser);
 
@@ -143,10 +140,10 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
     private function createAndAuthenticateApiUser(string $username, string $email): void
     {
-        $role = $this->em->getRepository(Role::class)->find(1);
+        $role = $this->getService(RoleRepository::class)->find(1);
         $this->assertInstanceOf(Role::class, $role);
 
-        $user = (new User())
+        $user = new User()
             ->setFirstName('API')
             ->setLastName('User')
             ->setEmail($email)
@@ -157,6 +154,6 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         $this->em->persist($user);
         $this->em->flush();
 
-        self::getContainer()->get(UserTokenSetter::class)->setUser($user->getId());
+        $this->getService(UserTokenSetter::class)->setUser($user->getId());
     }
 }

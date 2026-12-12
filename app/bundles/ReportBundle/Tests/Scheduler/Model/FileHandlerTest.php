@@ -10,9 +10,12 @@ use Mautic\CoreBundle\Helper\FileProperties;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Exception\FileTooBigException;
 use Mautic\ReportBundle\Scheduler\Model\FileHandler;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class FileHandlerTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class FileHandlerTest extends TestCase
 {
     /**
      * @var MockObject&FilePathResolver
@@ -96,11 +99,8 @@ final class FileHandlerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetPathToCompressedCsvFileForReport(): void
     {
-        $report = $this->createMock(Report::class);
-
-        $report->expects($this->once())
-            ->method('getId')
-            ->willReturn(33);
+        $report = new Report();
+        $report->setId(33);
 
         $this->coreParametersHelper->expects($this->once())
             ->method('get')
@@ -114,12 +114,9 @@ final class FileHandlerTest extends \PHPUnit\Framework\TestCase
 
     public function testMoveZipToPermanentLocation(): void
     {
-        $report   = $this->createMock(Report::class);
+        $report   = new Report();
+        $report->setId(33);
         $filePath = 'file/path.csv';
-
-        $report->expects($this->once())
-            ->method('getId')
-            ->willReturn(33);
 
         $this->coreParametersHelper->expects($this->once())
             ->method('get')
@@ -144,16 +141,12 @@ final class FileHandlerTest extends \PHPUnit\Framework\TestCase
     public function testDeleteCompressedCsvFileForReportId(): void
     {
         $reportId   = 33;
-        $tempDir    = sys_get_temp_dir();
+        $tempDir    = sys_get_temp_dir().'/'.uniqid('report_temp_dir_', true);
         $reportsDir = $tempDir.'/csv_reports';
-        $fileName   = "report_{$reportId}.zip";
-        $filePath   = $reportsDir.'/'.$fileName;
+        $filePath   = $reportsDir.'/'."report_{$reportId}.zip";
 
-        if (!file_exists($reportsDir)) {
-            mkdir($reportsDir);
-        }
-
-        $this->createTmpFile('csv_reports/'.$fileName);
+        mkdir($reportsDir, 0777, true);
+        file_put_contents($filePath, '');
 
         $this->coreParametersHelper->expects($this->once())
             ->method('get')
@@ -168,6 +161,7 @@ final class FileHandlerTest extends \PHPUnit\Framework\TestCase
 
         unlink($filePath);
         rmdir($reportsDir);
+        rmdir($tempDir);
     }
 
     private function createTmpFile(string $name = 'test.csv', string $content = ''): string

@@ -2,13 +2,13 @@
 
 namespace Mautic\EmailBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
+use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Helper\ThemeHelperInterface;
 use Mautic\CoreBundle\Helper\TrackingPixelHelper;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
@@ -21,6 +21,7 @@ use Mautic\EmailBundle\Helper\EmailPreviewHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Model\FormModel;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
@@ -35,7 +36,6 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\EventListener\BuilderSubscriber;
 use Mautic\PageBundle\Model\PageModel;
-use Mautic\PageBundle\PageEvents;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Psr\Log\LoggerInterface;
@@ -44,7 +44,9 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\LocaleAwareInterface;
 
@@ -52,9 +54,11 @@ final class PublicController extends CommonFormController
 {
     use FrequencyRuleTrait;
 
-    private const MESSAGE_TYPE_PREFERENCE_CENTER = 'preference_center';
-    private const MESSAGE_TYPE_RESUBSCRIBED      = 'resubscribed';
-    private const MESSAGE_TYPE_UNSUBSCRIBED      = 'unsubscribed';
+    private const string MESSAGE_TYPE_PREFERENCE_CENTER = 'preference_center';
+
+    private const string MESSAGE_TYPE_RESUBSCRIBED      = 'resubscribed';
+
+    private const string MESSAGE_TYPE_UNSUBSCRIBED      = 'unsubscribed';
 
     private LeadRepository $leadRepository;
 
@@ -89,6 +93,10 @@ final class PublicController extends CommonFormController
         $this->mauticLogger = $mauticLogger;
     }
 
+    #[Route(
+        path: '/email/view/{idHash}',
+        name: 'mautic_email_webview',
+    )]
     public function indexAction(Request $request, AnalyticsHelper $analyticsHelper, string $idHash): Response
     {
         $stat = $this->emailModel->getEmailStatus($idHash);
@@ -135,6 +143,10 @@ final class PublicController extends CommonFormController
         return $this->notFound();
     }
 
+    #[Route(
+        path: '/email/{idHash}.gif',
+        name: 'mautic_email_tracker',
+    )]
     public function trackingImageAction(
         Request $request,
         MessageBusInterface $messageBus,
@@ -156,9 +168,14 @@ final class PublicController extends CommonFormController
         return TrackingPixelHelper::getResponse($request);
     }
 
+    #[Route(
+        path: '/email/validate/{action}/{secretHash}/{idHash}',
+        name: 'mautic_email_validate_email_form',
+        defaults: ['idHash' => null],
+    )]
     public function validateEmailAction(Request $request, string $action, string $secretHash, string $idHash): Response
     {
-        if (!in_array($action, ['unsubscribe', 'resubscribe'])) {
+        if (!in_array($action, ['unsubscribe', 'resubscribe'], true)) {
             return $this->notFound();
         }
 
@@ -222,7 +239,15 @@ final class PublicController extends CommonFormController
         ));
     }
 
-    public function unsubscribeAction(Request $request, ContactTracker $contactTracker, EmailModel $model, FormModel $formModel, PageModel $pageModel, MailHashHelper $mailHash, EmailDefaultsHelper $emailDefaultsHelper, string $idHash, ?string $secretHash = null, ?string $urlEmail = null): Response
+    /**
+     * @throws \Exception
+     * @throws FileNotFoundException
+     */
+    #[Route(
+        path: '/email/unsubscribe/{idHash}/{urlEmail}/{secretHash}',
+        name: 'mautic_email_unsubscribe',
+    )]
+    public function unsubscribeAction(Request $request, ContactTracker $contactTracker, EmailModel $model, FormModel $formModel, PageModel $pageModel, MailHashHelper $mailHash, EmailDefaultsHelper $emailDefaultsHelper, string $idHash, ?string $secretHash, ?string $urlEmail): Response
     {
         $stat                   = $model->getEmailStatus($idHash);
         $hasStat                = $stat instanceof Stat;
@@ -233,8 +258,8 @@ final class PublicController extends CommonFormController
         $formTemplate           = null;
         $formContent            = null;
         $session                = $request->getSession();
-        $isOneClickUnsubscribe  = $request->isMethod(Request::METHOD_POST) && 'One-Click' === $request->get('List-Unsubscribe');
-        $isUnsubscribeAll       = $request->get('unsubscribe_all');
+        $isOneClickUnsubscribe  = $request->isMethod(Request::METHOD_POST) && 'One-Click' === ($request->attributes->all()['List-Unsubscribe'] ?? $request->query->all()['List-Unsubscribe'] ?? $request->request->all()['List-Unsubscribe'] ?? null);
+        $isUnsubscribeAll       = $request->attributes->all()['unsubscribe_all'] ?? $request->query->all()['unsubscribe_all'] ?? $request->request->all()['unsubscribe_all'] ?? null;
         $showContactPreferences = $this->coreParametersHelper->get('show_contact_preferences');
         $isHeadRequest          = $request->isMethod(Request::METHOD_HEAD);
 
@@ -266,7 +291,7 @@ final class PublicController extends CommonFormController
                 $template = null; // Use system default
             }
 
-            /** @var \Mautic\FormBundle\Entity\Form $unsubscribeForm */
+            /** @var Form $unsubscribeForm */
             $unsubscribeForm = $email->getUnsubscribeForm();
             if (null != $unsubscribeForm && $unsubscribeForm->isPublished()) {
                 $formTemplate = $unsubscribeForm->getTemplate();
@@ -310,7 +335,7 @@ final class PublicController extends CommonFormController
             } elseif (!$hasStat) {
                 $contacts = $this->leadRepository->getContactsByEmail($urlEmail);
                 $lead     = null;
-                if (is_array($contacts) && count($contacts) > 0) {
+                if (count($contacts) > 0) {
                     $lead  = array_pop($contacts);
                 } else {
                     $message = $this->translator->trans('mautic.email.stat_record.not_found');
@@ -480,7 +505,7 @@ final class PublicController extends CommonFormController
         );
 
         $event = new PageDisplayEvent($html, $prefCenter, $eventParameters);
-        $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY);
+        $this->dispatcher->dispatch($event);
 
         $request->getSession()->remove($successSessionName);
         $pageModel->hitPage($prefCenter, $request, 200, $lead);
@@ -492,6 +517,11 @@ final class PublicController extends CommonFormController
         );
     }
 
+    #[Route(
+        path: '/email/dnc/{idHash}/{urlEmail}/{secretHash}',
+        name: 'mautic_email_unsubscribe_all',
+        defaults: ['urlEmail' => null, 'secretHash' => null],
+    )]
     public function unsubscribeAllAction(Request $request, string $idHash, ?string $urlEmail = null, ?string $secretHash = null): Response
     {
         $request->attributes->set('unsubscribe_all', 1);
@@ -506,8 +536,13 @@ final class PublicController extends CommonFormController
 
     /**
      * @throws \Exception
-     * @throws \Mautic\CoreBundle\Exception\FileNotFoundException
+     * @throws FileNotFoundException
      */
+    #[Route(
+        path: '/email/resubscribe/{idHash}/{urlEmail}/{secretHash}',
+        name: 'mautic_email_resubscribe',
+        defaults: ['urlEmail' => null, 'secretHash' => null],
+    )]
     public function resubscribeAction(ContactTracker $contactTracker, EmailModel $model, MailHashHelper $mailHash, AssetsHelper $assetsHelper, AnalyticsHelper $analyticsHelper, string $idHash, ?string $urlEmail = null, ?string $secretHash = null): Response
     {
         $stat    = $model->getEmailStatus($idHash);
@@ -579,7 +614,7 @@ final class PublicController extends CommonFormController
 
         // Ensure template still exists
         $theme = $this->themeHelper->getTheme($template);
-        if (empty($theme) || $theme->getTheme() !== $template) {
+        if ($theme->getTheme() !== $template) {
             $template = $this->coreParametersHelper->get('theme');
         }
 
@@ -607,14 +642,33 @@ final class PublicController extends CommonFormController
     /**
      * Handles mailer transport webhook post.
      */
+    #[Route(
+        path: '/mailer/callback',
+        name: 'mautic_mailer_transport_callback',
+    )]
     public function mailerCallbackAction(Request $request): Response
     {
         $event = new TransportWebhookEvent($request);
-        $this->dispatcher->dispatch($event, EmailEvents::ON_TRANSPORT_WEBHOOK);
+        $this->dispatcher->dispatch($event);
 
         return $event->getResponse() ?? new Response('No email transport that could process this callback was found', Response::HTTP_NOT_FOUND);
     }
 
+    /**
+     * Preview email.
+     */
+    #[Route(
+        path: '/email/preview/{objectId}/{objectType}',
+        name: 'mautic_email_preview',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectType' => null, 'objectId' => 0],
+    )]
+    #[Route(
+        path: '/s/campaign/preview/{objectId}',
+        name: 'mautic_campaign_preview',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function previewAction(
         AnalyticsHelper $analyticsHelper,
         AssetsHelper $assetsHelper,
@@ -678,6 +732,11 @@ final class PublicController extends CommonFormController
         return new Response($content);
     }
 
+    #[Route(
+        path: '/email/download/preview/{objectId}/{objectType}/{downloadType}',
+        name: 'mautic_email_preview_download',
+        defaults: ['downloadType' => null, 'objectType' => 'real'],
+    )]
     public function downloadAction(
         AssetsHelper $assetsHelper,
         EmailConfig $emailConfig,
@@ -735,7 +794,9 @@ final class PublicController extends CommonFormController
             $this->addFlash(FlashBag::LEVEL_ERROR, $this->translator->trans('mautic.email.preview.company.access.denied', [], 'flashes'));
         }
 
-        $previewPageUrl = $this->generateUrl('mautic_email_preview', [
+        $previewPageUrl = $this->generateUrl(
+            'mautic_email_preview',
+            [
             'objectId'   => $objectId,
             'objectType' => $objectType,
             'contactId'  => $contactId,
@@ -806,7 +867,7 @@ final class PublicController extends CommonFormController
     /**
      * @throws \Exception
      */
-    private function doTracking(Request $request, IntegrationsHelper $integrationsHelper, IntegrationHelper $integrationHelper, MailHelper $mailer, $integration): void
+    private function doTracking(Request $request, IntegrationsHelper $integrationsHelper, IntegrationHelper $integrationHelper, MailHelper $mailer, string $integration): void
     {
         // if additional data were sent with the tracking pixel
         $query_string = $request->server->get('QUERY_STRING');
@@ -830,7 +891,7 @@ final class PublicController extends CommonFormController
         }
 
         // get secret from plugin settings
-        $keys = $this->getIntegrationApiKeys($integrationsHelper, $integrationHelper, (string) $integration);
+        $keys = $this->getIntegrationApiKeys($integrationsHelper, $integrationHelper, $integration);
 
         if (null === $keys) {
             $this->mauticLogger->log('error', $integration.': integration not found');
@@ -854,7 +915,7 @@ final class PublicController extends CommonFormController
             parse_str($gz, $query);
         } else {
             // signatures don't match: stop
-            $this->mauticLogger->log('error', $integration.': signatures don\'t match');
+            $this->mauticLogger->log('error', $integration.": signatures don't match");
 
             unset($query);
         }
@@ -920,7 +981,12 @@ final class PublicController extends CommonFormController
         return $myIntegration->getDecryptedApiKeys();
     }
 
-    public function pluginTrackingGifAction(Request $request, IntegrationsHelper $integrationsHelper, IntegrationHelper $integrationHelper, MailHelper $mailer, $integration): Response
+    #[Route(
+        path: '/plugin/{integration}/tracking.gif',
+        name: 'mautic_plugin_tracker',
+        requirements: ['integration' => Requirement::CATCH_ALL],
+    )]
+    public function pluginTrackingGifAction(Request $request, IntegrationsHelper $integrationsHelper, IntegrationHelper $integrationHelper, MailHelper $mailer, string $integration): Response
     {
         $this->doTracking($request, $integrationsHelper, $integrationHelper, $mailer, $integration);
 
@@ -930,7 +996,7 @@ final class PublicController extends CommonFormController
     /**
      * @param array<string, mixed> $query
      */
-    private function addStat(MailHelper $mailer, $lead, string $email, array $query, string $idHash): ?Stat
+    private function addStat(MailHelper $mailer, ?array $lead, string $email, array $query, string $idHash): ?Stat
     {
         if (null !== $lead) {
             // To lead
@@ -971,14 +1037,14 @@ final class PublicController extends CommonFormController
         return $this->leadRepository->getLeadByEmail($email);
     }
 
-    public function getUnsubscribeMessage(string $idHash, $model, $stat): string
+    private function getUnsubscribeMessage(string $idHash, EmailModel $model, Stat $stat): string
     {
         $model->setDoNotContact($stat, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
 
         return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash);
     }
 
-    public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
+    private function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
     {
         $model->setDoNotContactLead($lead, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
 

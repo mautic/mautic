@@ -2,7 +2,6 @@
 
 namespace Mautic\CoreBundle\Twig\Helper;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomButtonEvent;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -14,47 +13,47 @@ final class ButtonHelper
     /**
      * List dropdown actions.
      */
-    public const LOCATION_LIST_ACTIONS = 'list_actions';
+    public const string LOCATION_LIST_ACTIONS = 'list_actions';
 
     /**
      * Toolbar actions.
      */
-    public const LOCATION_TOOLBAR_ACTIONS = 'toolbar_actions';
+    public const string LOCATION_TOOLBAR_ACTIONS = 'toolbar_actions';
 
     /**
      * Toolbar actions.
      */
-    public const LOCATION_TOOLBAR_BULK_ACTIONS = 'toolbar_bulk_actions';
+    public const string LOCATION_TOOLBAR_BULK_ACTIONS = 'toolbar_bulk_actions';
 
     /**
      * Page actions.
      */
-    public const LOCATION_PAGE_ACTIONS = 'page_actions';
+    public const string LOCATION_PAGE_ACTIONS = 'page_actions';
 
     /**
      * Navbar actions.
      */
-    public const LOCATION_NAVBAR = 'navbar_actions';
+    public const string LOCATION_NAVBAR = 'navbar_actions';
 
     /**
      * Bulk actions.
      */
-    public const LOCATION_BULK_ACTIONS = 'bulk_actions';
+    public const string LOCATION_BULK_ACTIONS = 'bulk_actions';
 
     /**
      * Buttons are displayed in group and/or dropdown depending on button count.
      */
-    public const TYPE_BUTTON_DROPDOWN = 'button-dropdown';
+    public const string TYPE_BUTTON_DROPDOWN = 'button-dropdown';
 
     /**
      * Buttons are displayed in dropdown depending on button count.
      */
-    public const TYPE_DROPDOWN = 'dropdown';
+    public const string TYPE_DROPDOWN = 'dropdown';
 
     /**
      * Buttons are grouped together.
      */
-    public const TYPE_GROUP = 'group';
+    public const string TYPE_GROUP = 'group';
 
     /**
      * Location of the buttons.
@@ -83,7 +82,7 @@ final class ButtonHelper
     /**
      * @var array<array<string,mixed>>
      */
-    private $buttons = [];
+    private array $buttons = [];
 
     private int $buttonCount = 0;
 
@@ -161,18 +160,14 @@ final class ButtonHelper
         return $this->buttonCount;
     }
 
-    /**
-     * @param string $dropdownHtml
-     * @param string $closingDropdownHtml
-     */
-    public function renderButtons($dropdownHtml = '', $closingDropdownHtml = ''): string
+    public function renderButtons(string $dropdownHtml = '', string $closingDropdownHtml = ''): string
     {
         $this->fetchCustomButtons();
         $this->orderButtons();
 
         $content              = '';
         $dropdownHtmlAppended = false;
-        if (!empty($this->buttons)) {
+        if ($this->buttons !== []) {
             $buttonCount = 0;
 
             foreach ($this->buttons as $button) {
@@ -203,10 +198,7 @@ final class ButtonHelper
         return $this->location;
     }
 
-    /**
-     * @param mixed $location
-     */
-    public function setLocation($location): self
+    public function setLocation(?string $location): self
     {
         $this->location = $location;
 
@@ -242,9 +234,8 @@ final class ButtonHelper
 
     /**
      * @param array<string,mixed> $button
-     * @param int                 $buttonCount
      */
-    private function buildButton(array $button, $buttonCount = 0): string
+    private function buildButton(array $button, int $buttonCount = 0): string
     {
         $buttons = '';
 
@@ -254,9 +245,7 @@ final class ButtonHelper
             $this->wrapClosingTag = "</li>\n";
         }
 
-        if (!isset($button['attr'])) {
-            $button['attr'] = [];
-        }
+        $button['attr'] ??= [];
 
         // Add or remove button classes based on group type
         if (self::TYPE_GROUP === $this->groupType || (self::TYPE_BUTTON_DROPDOWN === $this->groupType && $buttonCount < $this->listMarker)) {
@@ -314,11 +303,8 @@ final class ButtonHelper
 
     private function fetchCustomButtons(): self
     {
-        if (!$this->buttonsFetched && $this->dispatcher->hasListeners(CoreEvents::VIEW_INJECT_CUSTOM_BUTTONS)) {
-            $event = $this->dispatcher->dispatch(
-                new CustomButtonEvent($this->location, $this->request, $this->buttons, $this->item),
-                CoreEvents::VIEW_INJECT_CUSTOM_BUTTONS
-            );
+        if (!$this->buttonsFetched && $this->dispatcher->hasListeners(CustomButtonEvent::class)) {
+            $event = $this->dispatcher->dispatch(new CustomButtonEvent($this->location, $this->request, $this->buttons, $this->item));
             $this->buttonsFetched = true;
             $this->buttons        = $event->getButtons();
             $this->buttonCount    = count($this->buttons);

@@ -2,14 +2,14 @@
 
 namespace Mautic\LeadBundle\Segment\Query;
 
-use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
+use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Event\LeadListFilteringEvent;
 use Mautic\LeadBundle\Event\LeadListQueryBuilderGeneratedEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\ContactSegmentFilter;
 use Mautic\LeadBundle\Segment\ContactSegmentFilters;
 use Mautic\LeadBundle\Segment\Exception\PluginHandledFilterException;
@@ -30,24 +30,20 @@ final class ContactSegmentQueryBuilder
     private array $dependencyMap = [];
 
     public function __construct(
-        private EntityManagerInterface $entityManager,
-        private RandomParameterName $randomParameterName,
-        private EventDispatcherInterface $dispatcher,
-        private LeadListRepository $leadListRepository,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly RandomParameterName $randomParameterName,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly LeadListRepository $leadListRepository,
     ) {
     }
 
     /**
-     * @param int                   $segmentId
-     * @param ContactSegmentFilters $segmentFilters
-     *
      * @throws SegmentQueryException
      */
-    public function assembleContactsSegmentQueryBuilder($segmentId, $segmentFilters, bool $changeAlias = false): QueryBuilder
+    public function assembleContactsSegmentQueryBuilder(int $segmentId, ContactSegmentFilters $segmentFilters, bool $changeAlias = false): QueryBuilder
     {
-        /** @var Connection $connection */
         $connection = $this->entityManager->getConnection();
-        if ($connection instanceof \Doctrine\DBAL\Connections\PrimaryReadReplicaConnection) {
+        if ($connection instanceof PrimaryReadReplicaConnection) {
             // Prefer a replica connection if available.
             $connection->ensureConnectedToReplica();
         }
@@ -90,13 +86,12 @@ final class ContactSegmentQueryBuilder
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function wrapInCount(QueryBuilder $qb): QueryBuilder
     {
-        /** @var Connection $connection */
         $connection = $this->entityManager->getConnection();
-        if ($connection instanceof \Doctrine\DBAL\Connections\PrimaryReadReplicaConnection) {
+        if ($connection instanceof PrimaryReadReplicaConnection) {
             // Prefer a replica connection if available.
             $connection->ensureConnectedToReplica();
         }
@@ -205,12 +200,12 @@ final class ContactSegmentQueryBuilder
 
     public function queryBuilderGenerated(LeadList $segment, QueryBuilder $queryBuilder): void
     {
-        if (!$this->dispatcher->hasListeners(LeadEvents::LIST_FILTERS_QUERYBUILDER_GENERATED)) {
+        if (!$this->dispatcher->hasListeners(LeadListQueryBuilderGeneratedEvent::class)) {
             return;
         }
 
         $event = new LeadListQueryBuilderGeneratedEvent($segment, $queryBuilder);
-        $this->dispatcher->dispatch($event, LeadEvents::LIST_FILTERS_QUERYBUILDER_GENERATED);
+        $this->dispatcher->dispatch($event);
     }
 
     /**
@@ -226,13 +221,13 @@ final class ContactSegmentQueryBuilder
      */
     private function dispatchPluginFilteringEvent(ContactSegmentFilter $filter, QueryBuilder $queryBuilder): void
     {
-        if ($this->dispatcher->hasListeners(LeadEvents::LIST_FILTERS_ON_FILTERING)) {
+        if ($this->dispatcher->hasListeners(LeadListFilteringEvent::class)) {
             //  This has to run for every filter
             $filterCrate = $filter->contactSegmentFilterCrate->getArray();
 
             $alias = $this->generateRandomParameterName();
             $event = new LeadListFilteringEvent($filterCrate, null, $alias, $filterCrate['operator'], $queryBuilder, $this->entityManager);
-            $this->dispatcher->dispatch($event, LeadEvents::LIST_FILTERS_ON_FILTERING);
+            $this->dispatcher->dispatch($event);
             if ($event->isFilteringDone()) {
                 $queryBuilder->addLogic($event->getSubQuery(), $filter->getGlue());
 
@@ -244,21 +239,15 @@ final class ContactSegmentQueryBuilder
     /**
      * Returns array with plan for processing.
      *
-     * @param int   $segmentId
-     * @param array $seen
-     * @param array $resolved
-     *
-     * @return array
+     * @param int[] $resolved
      *
      * @throws SegmentQueryException
      */
-    private function getResolutionPlan($segmentId, $seen = [], &$resolved = [])
+    private function getResolutionPlan(int $segmentId, array $seen = [], array &$resolved = []): array
     {
         $seen[] = $segmentId;
 
-        if (!isset($this->dependencyMap[$segmentId])) {
-            $this->dependencyMap[$segmentId] = $this->getSegmentEdges($segmentId);
-        }
+        $this->dependencyMap[$segmentId] ??= $this->getSegmentEdges($segmentId);
 
         $edges = $this->dependencyMap[$segmentId];
 
@@ -276,10 +265,7 @@ final class ContactSegmentQueryBuilder
         return $resolved;
     }
 
-    /**
-     * @param int $segmentId
-     */
-    private function getSegmentEdges($segmentId): array
+    private function getSegmentEdges(int $segmentId): array
     {
         $segment = $this->leadListRepository->find($segmentId);
         if (null === $segment) {

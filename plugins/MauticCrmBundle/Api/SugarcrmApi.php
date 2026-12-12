@@ -13,13 +13,13 @@ final class SugarcrmApi extends CrmApi
     private string $object = 'Leads';
 
     /**
-     * @param string $method
+     * @param array<string, mixed> $data
      *
      * @return mixed|string
      *
      * @throws ApiErrorException
      */
-    public function request($sMethod, array $data = [], $method = 'GET', $object = null)
+    public function request(string $sMethod, array $data = [], string $method = 'GET', ?string $object = null)
     {
         if (!$object) {
             $object = $this->object;
@@ -103,11 +103,11 @@ final class SugarcrmApi extends CrmApi
     }
 
     /**
-     * @return array
+     * @param array<string, mixed> $fields
      *
      * @throws ApiErrorException
      */
-    public function createLead(array $fields, $lead)
+    public function createLead(array $fields, $lead): array
     {
         $tokenData       = $this->integration->getKeys();
         $createdLeadData = [];
@@ -317,11 +317,13 @@ final class SugarcrmApi extends CrmApi
         if ([] !== $activity) {
             foreach ($activity as $sugarId => $records) {
                 foreach ($records['records'] as $record) {
-                    $rec   = [];
-                    $rec[] = ['name' => 'name', 'value' => $record['name']];
-                    $rec[] = ['name' => 'description', 'value' => $record['description']];
-                    $rec[] = ['name' => 'url', 'value' => $records['leadUrl']];
-                    $rec[] = ['name' => 'date_entered', 'value' => $record['dateAdded']->format('c')];
+                    /** @var \DateTimeInterface $recordDateAdded */
+                    $recordDateAdded = $record['dateAdded'];
+                    $rec             = [];
+                    $rec[]           = ['name' => 'name', 'value' => $record['name']];
+                    $rec[]           = ['name' => 'description', 'value' => $record['description']];
+                    $rec[]           = ['name' => 'url', 'value' => $records['leadUrl']];
+                    $rec[]           = ['name' => 'date_entered', 'value' => $recordDateAdded->format('c')];
                     $rec[] = ['name' => 'reference_id', 'value' => $record['id'].'-'.$sugarId];
                     if ('Contacts' == $object) {
                         $rec[] = ['name' => 'contact_id_c', 'value' => $sugarId];
@@ -480,6 +482,7 @@ final class SugarcrmApi extends CrmApi
         }
         // TODO
 
+        $filter = [];
         if (isset($query['emails'])) {
             $filter[] = ['email_addresses.email_address' => ['$in' => $query['emails']]];
             $filter[] = ['deleted' => '0'];
@@ -548,11 +551,11 @@ final class SugarcrmApi extends CrmApi
     /**
      * Get SugarCRM leads.
      *
-     * @param string $object
+     * @param array<string, mixed> $query
      *
      * @return mixed
      */
-    public function getLeads(array $query, $object)
+    public function getLeads(array $query, string $object)
     {
         $tokenData       = $this->integration->getKeys();
         $availableFields = $this->integration->getIntegrationSettings()->getFeatureSettings();
@@ -566,7 +569,7 @@ final class SugarcrmApi extends CrmApi
             default:
                 $mixedFields = array_filter($availableFields['leadFields']);
                 $fields      = [];
-                $object      = ('Contacts' == $object) ? 'Contacts' : 'Leads';
+                $object      = ('Contacts' === $object) ? 'Contacts' : 'Leads';
                 foreach ($mixedFields as $sugarField => $mField) {
                     if (str_contains($sugarField, '__'.$object)) {
                         $fields[] = str_replace('__'.$object, '', $sugarField);
@@ -581,7 +584,6 @@ final class SugarcrmApi extends CrmApi
             $result = [];
 
             if ([] !== $fields) {
-                $q   = '';
                 $qry = [];
                 if (isset($query['start'])) {
                     $qry[] = ' '.strtolower($object).".date_modified >= '".$query['start']."' ";
@@ -690,5 +692,6 @@ final class SugarcrmApi extends CrmApi
                 return $this->request("{$object}/filter", $parameters, 'GET', $object);
             }
         }
+        return null;
     }
 }

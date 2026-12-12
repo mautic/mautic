@@ -3,71 +3,54 @@
 namespace Mautic\PageBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
 
+#[ORM\Entity(repositoryClass: RedirectRepository::class)]
+#[ORM\Table(name: 'page_redirects')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Redirect extends FormEntity
 {
     /**
-     * @var string
+     * @var int|string
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
+    #[ORM\Column(name: 'redirect_id', type: 'string', length: 25)]
     private $redirectId;
 
+    #[ORM\Column(type: 'text')]
     private $url;
 
     /**
      * @var int
      */
+    #[ORM\Column(type: 'integer')]
     private $hits = 0;
 
     /**
      * @var int
      */
+    #[ORM\Column(name: 'unique_hits', type: 'integer')]
     private $uniqueHits = 0;
 
     /**
      * @var ArrayCollection<int, Trackable>
      */
+    #[ORM\OneToMany(targetEntity: Trackable::class, mappedBy: 'redirect', fetch: 'EXTRA_LAZY')]
     private $trackables;
 
     public function __construct()
     {
         $this->trackables = new ArrayCollection();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('page_redirects')
-            ->setCustomRepositoryClass(RedirectRepository::class);
-
-        $builder->addBigIntIdField();
-
-        $builder->createField('redirectId', 'string')
-            ->columnName('redirect_id')
-            ->length(25)
-            ->build();
-
-        $builder->addField('url', 'text');
-
-        $builder->addField('hits', 'integer');
-
-        $builder->createField('uniqueHits', 'integer')
-            ->columnName('unique_hits')
-            ->build();
-
-        $builder->createOneToMany('trackables', 'Trackable')
-            ->mappedBy('redirect')
-            ->fetchExtraLazy()
-            ->build();
     }
 
     /**
@@ -105,14 +88,9 @@ class Redirect extends FormEntity
         return $this->redirectId;
     }
 
-    /**
-     * @param string $redirectId
-     */
-    public function setRedirectId($redirectId = null): void
+    public function setRedirectId(?string $redirectId = null): void
     {
-        if (null === $redirectId) {
-            $redirectId = substr(hash('sha1', uniqid(mt_rand())), 0, 25);
-        }
+        $redirectId ??= substr(hash('sha1', uniqid(mt_rand())), 0, 25);
         $this->redirectId = $redirectId;
     }
 
@@ -121,18 +99,12 @@ class Redirect extends FormEntity
         return trim($this->url);
     }
 
-    /**
-     * @param string $url
-     */
-    public function setUrl($url): void
+    public function setUrl(string $url): void
     {
         $this->url = trim($url);
     }
 
-    /**
-     * @param int $hits
-     */
-    public function setHits($hits): self
+    public function setHits(int $hits): self
     {
         $this->hits = $hits;
 
@@ -147,10 +119,7 @@ class Redirect extends FormEntity
         return $this->hits;
     }
 
-    /**
-     * @param int $uniqueHits
-     */
-    public function setUniqueHits($uniqueHits): self
+    public function setUniqueHits(int $uniqueHits): self
     {
         $this->uniqueHits = $uniqueHits;
 
@@ -166,17 +135,17 @@ class Redirect extends FormEntity
     }
 
     /**
-     * @return ArrayCollection
+     * @return Collection<int, Trackable>
      */
-    public function getTrackableList()
+    public function getTrackableList(): Collection
     {
         return $this->trackables;
     }
 
     /**
-     * @param ArrayCollection $trackables
+     * @param Collection<int, Trackable> $trackables
      */
-    public function setTrackables($trackables): static
+    public function setTrackables(Collection $trackables): static
     {
         $this->trackables = $trackables;
 

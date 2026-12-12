@@ -4,23 +4,32 @@ namespace Mautic\CoreBundle\Helper;
 
 final class SearchStringHelper
 {
-    public const COMMAND_NEGATE  = 0;
+    public const int COMMAND_NEGATE  = 0;
 
-    public const COMMAND_POSIT   = 1;
+    public const int COMMAND_POSIT   = 1;
 
-    public const COMMAND_NEUTRAL = 2;
+    public const int COMMAND_NEUTRAL = 2;
 
+    /**
+     * @var string[]
+     */
     private array $needsParsing = [
         ' ',
         '(',
         ')',
     ];
 
+    /**
+     * @var array<string, string>
+     */
     private array $needsClosing = [
         'quote'       => '"',
         'parenthesis' => '(',
     ];
 
+    /**
+     * @var array<string, string>
+     */
     private array $closingChars = [
         'quote'       => '"',
         'parenthesis' => ')',
@@ -41,10 +50,7 @@ final class SearchStringHelper
         }
     }
 
-    /**
-     * @param string $input
-     */
-    public static function parseSearchString($input, ?array $needsParsing = null, ?array $needsClosing = null, ?array $closingChars = null): \stdClass
+    public static function parseSearchString(string $input, ?array $needsParsing = null, ?array $needsClosing = null, ?array $closingChars = null): \stdClass
     {
         $input = trim(strip_tags($input));
 
@@ -58,7 +64,7 @@ final class SearchStringHelper
         return $this->splitUpSearchString($input);
     }
 
-    public static function mergeCommands(&$filters, array $commands): void
+    public static function mergeCommands(\stdClass $filters, array $commands): void
     {
         if (!isset($filters->commands)) {
             $filters->commands = $commands;
@@ -77,7 +83,7 @@ final class SearchStringHelper
         }
     }
 
-    private function addFilterCommand(&$filters, $mergeFilter): void
+    private function addFilterCommand(\stdClass $filters, \stdClass $mergeFilter): void
     {
         $command = $mergeFilter->command;
         if ('is' === $command) {
@@ -154,7 +160,7 @@ final class SearchStringHelper
                 // arrived at a character that has a closing partner and thus needs to be parsed as a group
 
                 // find the closing match
-                $key = array_search($char, $this->needsClosing);
+                $key = array_search($char, $this->needsClosing, true);
 
                 $openingCount = 1;
                 $closingCount = 1;
@@ -214,10 +220,17 @@ final class SearchStringHelper
         return $filters;
     }
 
-    private function setFilter(\stdClass &$filters, string &$baseName, int &$keyCount, string &$string, string &$command, string $overrideCommand,
+    private function setFilter(
+        \stdClass &$filters,
+        string $baseName,
+        int &$keyCount,
+        string &$string,
+        string &$command,
+        string $overrideCommand,
         bool $setFilter = true,
         ?string $type = null,
-        bool $setUpNext = true): void
+        bool $setUpNext = true
+    ): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -243,12 +256,8 @@ final class SearchStringHelper
                 $string = strtolower($string);
             }
 
-            if (!isset($filters->{$baseName}[$keyCount]->strict)) {
-                $filters->{$baseName}[$keyCount]->strict = 0;
-            }
-            if (!isset($filters->{$baseName}[$keyCount]->not)) {
-                $filters->{$baseName}[$keyCount]->not = 0;
-            }
+            $filters->{$baseName}[$keyCount]->strict ??= 0;
+            $filters->{$baseName}[$keyCount]->not ??= 0;
 
             $strictPos = strpos($string, '+');
             $notPos    = strpos($string, '!');

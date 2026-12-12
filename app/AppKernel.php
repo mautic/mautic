@@ -10,25 +10,13 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\Kernel;
 
-/**
- * Mautic Application Kernel.
- */
 class AppKernel extends Kernel
 {
-    /**
-     * @var bool|null
-     */
-    private $installed;
+    private ?bool $installed = null;
 
-    /**
-     * @var ParameterLoader|null
-     */
-    private $parameterLoader;
+    private ?\Mautic\CoreBundle\Loader\ParameterLoader $parameterLoader = null;
 
-    /**
-     * @var string
-     */
-    private $projectDir;
+    private ?string $projectDir = null;
 
     /**
      * @param string $environment The environment
@@ -36,12 +24,16 @@ class AppKernel extends Kernel
      *
      * @api
      */
-    public function __construct($environment, $debug)
+    public function __construct(string $environment, bool $debug)
     {
         $metadata = ThisRelease::getMetadata();
 
-        defined('MAUTIC_ENV') or define('MAUTIC_ENV', $environment);
-        defined('MAUTIC_VERSION') or define('MAUTIC_VERSION', $metadata->getVersion());
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', $environment);
+        }
+        if (!defined('MAUTIC_VERSION')) {
+            define('MAUTIC_VERSION', $metadata->getVersion());
+        }
 
         /**
          * This is required for Doctrine's automatic database detection. When Mautic hasn't been
@@ -59,22 +51,21 @@ class AppKernel extends Kernel
 
     public function handle(Request $request, $type = HttpKernelInterface::MAIN_REQUEST, $catch = true): Response
     {
-        if (false !== strpos($request->getRequestUri(), 'installer') || !$this->isInstalled()) {
-            defined('MAUTIC_INSTALLER') or define('MAUTIC_INSTALLER', 1);
+        if (str_contains($request->getRequestUri(), 'installer') || !$this->isInstalled()) {
+            if (!defined('MAUTIC_INSTALLER')) {
+                define('MAUTIC_INSTALLER', 1);
+            }
         }
 
         if (defined('MAUTIC_INSTALLER')) {
             $uri = $request->getRequestUri();
-            if (false === strpos($uri, 'installer')) {
+            if (!str_contains($uri, 'installer')) {
                 $base   = $request->getBaseUrl();
                 $prefix = '';
                 // check to see if the .htaccess file exists or if not running under apache
                 if (false === stripos($request->server->get('SERVER_SOFTWARE', ''), 'apache')
                     || !file_exists($this->getProjectDir().'/.htaccess')
-                    && false === strpos(
-                        $base,
-                        'index'
-                    )
+                    && !str_contains($base, 'index')
                 ) {
                     $prefix .= '/index.php';
                 }
@@ -91,7 +82,9 @@ class AppKernel extends Kernel
         if (!defined('MAUTIC_INSTALLER')) {
             $db = $this->getContainer()->get('database_connection');
             try {
-                $db->connect();
+                // DBAL 4 made connect() protected; getNativeConnection() is the public way to
+                // force the connection to be established (and to fail if it cannot be).
+                $db->getNativeConnection();
             } catch (Exception $e) {
                 error_log($e);
                 throw new Mautic\CoreBundle\Exception\DatabaseConnectionException($this->getContainer()->get('translator')->trans('mautic.core.db.connection.error', ['%code%' => $e->getCode()]), 0, $e);
@@ -203,7 +196,7 @@ class AppKernel extends Kernel
             $bundles[] = new Symfony\Bundle\MakerBundle\MakerBundle();
         }
 
-        if (in_array($this->getEnvironment(), ['test'])) {
+        if ($this->getEnvironment() === 'test') {
             $bundles[] = new Liip\FunctionalTestBundle\LiipFunctionalTestBundle();
             $bundles[] = new Liip\TestFixturesBundle\LiipTestFixturesBundle();
         }
@@ -216,15 +209,9 @@ class AppKernel extends Kernel
         return $bundles;
     }
 
-    protected function build(ContainerBuilder $container): void
-    {
-        $container->registerForAutoconfiguration(Mautic\CoreBundle\Model\MauticModelInterface::class)
-            ->addTag(Mautic\CoreBundle\DependencyInjection\Compiler\ModelPass::TAG);
-    }
-
     public function boot(): void
     {
-        if (true === $this->booted) {
+        if ($this->booted) {
             return;
         }
 
@@ -250,7 +237,7 @@ class AppKernel extends Kernel
         $this->initializeContainer();
 
         // boot bundles
-        foreach ($this->getBundles() as $name => $bundle) {
+        foreach ($this->getBundles() as $bundle) {
             $bundle->setContainer($this->container);
             $bundle->boot();
         }
@@ -328,7 +315,7 @@ class AppKernel extends Kernel
     public function getCacheDir(): string
     {
         if ($cachePath = $this->getParameterLoader()->getLocalParameterBag()->get('cache_path')) {
-            $envFolder = ('/' != substr($cachePath, -1)) ? '/'.$this->environment : $this->environment;
+            $envFolder = (! str_ends_with($cachePath, '/')) ? '/'.$this->environment : $this->environment;
 
             return str_replace('%kernel.project_dir%', $this->getProjectDir(), $cachePath.$envFolder);
         }

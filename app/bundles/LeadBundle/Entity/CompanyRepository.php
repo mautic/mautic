@@ -5,10 +5,11 @@ namespace Mautic\LeadBundle\Entity;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Event\CompanyBuildSearchEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -16,7 +17,7 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends CommonRepository<Company>
  */
-class CompanyRepository extends CommonRepository implements CustomFieldRepositoryInterface
+final class CompanyRepository extends CommonRepository implements CustomFieldRepositoryInterface
 {
     use CustomFieldRepositoryTrait;
     use ProjectRepositoryTrait;
@@ -64,7 +65,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             $entity = null;
         }
 
-        if (null === $entity) {
+        if (! $entity instanceof Company) {
             return null;
         }
 
@@ -81,18 +82,13 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
     /**
      * Get a list of leads.
-     *
-     * @return array
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         return $this->getEntitiesWithCustomFields('company', $args);
     }
 
-    /**
-     * @return \Doctrine\DBAL\Query\QueryBuilder
-     */
-    public function getEntitiesDbalQueryBuilder()
+    public function getEntitiesDbalQueryBuilder(): \Mautic\CoreBundle\Doctrine\Query\QueryBuilder
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -102,14 +98,11 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
     /**
      * @param mixed[] $args
-     *
-     * @return QueryBuilder
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[])
+    public function getEntitiesOrmQueryBuilder($order, array $args=[]): QueryBuilder
     {
-        $q = $this->getEntityManager()->createQueryBuilder();
+        $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
         $q->select($this->getTableAlias().','.$order)
-            ->from(Company::class, $this->getTableAlias(), $this->getTableAlias().'.id')
             ->andWhere($q->expr()->isNull($this->getTableAlias().'.deleted'));
 
         return $q;
@@ -117,6 +110,8 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
     /**
      * Get the groups available for fields.
+     *
+     * @return array{string, string, string}
      */
     public function getFieldGroups(): array
     {
@@ -150,7 +145,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         return 'comp';
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $customFields       = $this->getSearchableFieldAliases($this->leadFieldRepository, 'company');
         $availableForSearch = array_map(fn (string $alias): string => 'comp.'.$alias, $customFields);
@@ -164,15 +159,15 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         );
 
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             $columns
         );
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Mautic\CoreBundle\Doctrine\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters]     = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters]     = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         $unique                  = $this->generateRandomParameterName();
         $returnParameter         = true;
         $command                 = $filter->command;
@@ -182,7 +177,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'),
         ])) {
             return $this->handleProjectFilter(
-                $this->_em->getConnection()->createQueryBuilder(),
+                $this->getEntityManager()->getConnection()->createQueryBuilder(),
                 'company_id',
                 'company_projects_xref',
                 $this->getTableAlias(),
@@ -195,17 +190,17 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             $this->translator->trans('mautic.lead.company.searchcommand.isunowned'),
             $this->translator->trans('mautic.lead.company.searchcommand.isunowned', [], null, 'en_US'),
         ])) {
-            $expr = $q->expr()->isNull('comp.owner_id');
+            $expr = $queryBuilder->expr()->isNull('comp.owner_id');
             $returnParameter = false;
         }
 
         if (in_array($command, $this->availableSearchFields)) {
-            $expr = $q->expr()->like($this->getTableAlias().".{$command}", ":{$unique}");
+            $expr = $queryBuilder->expr()->like($this->getTableAlias().".{$command}", ":{$unique}");
         }
 
         if ($this->dispatcher) {
-            $event = new CompanyBuildSearchEvent($filter->string, $filter->command, $unique, $filter->not, $q);
-            $this->dispatcher->dispatch($event, LeadEvents::COMPANY_BUILD_SEARCH_COMMANDS);
+            $event = new CompanyBuildSearchEvent($filter->string, $filter->command, $unique, $filter->not, $queryBuilder);
+            $this->dispatcher->dispatch($event);
             if ($event->isSearchDone()) {
                 $returnParameter = $event->getReturnParameters();
                 $filter->strict  = $event->getStrict();
@@ -235,21 +230,15 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             'mautic.lead.company.searchcommand.isunowned',
         ], $this->getStandardSearchCommands());
         if ([] !== $this->availableSearchFields) {
-            $commands = array_merge($commands, $this->availableSearchFields);
+            return array_merge($commands, $this->availableSearchFields);
         }
 
         return $commands;
     }
 
-    /**
-     * @param bool   $user
-     * @param string $id
-     *
-     * @return array|mixed
-     */
-    public function getCompanies($user = false, $id = '')
+    public function getCompanies(bool $user = false, string $id = ''): array
     {
-        $q                = $this->_em->getConnection()->createQueryBuilder();
+        $q                = $this->getEntityManager()->getConnection()->createQueryBuilder();
         static $companies = [];
 
         if ($user) {
@@ -291,9 +280,9 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
      *
      * @return array
      */
-    public function getLeadCount($companyIds)
+    public function getLeadCount($companyIds): array|int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(cl.lead_id) as thecount, cl.company_id')
             ->from(MAUTIC_TABLE_PREFIX.'companies_leads', 'cl');
@@ -318,9 +307,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
         // Ensure lists without leads have a value
         foreach ($companyIds as $l) {
-            if (!isset($return[$l])) {
-                $return[$l] = 0;
-            }
+            $return[$l] ??= 0;
         }
 
         return ($returnArray) ? $return : $return[$companyIds[0]];
@@ -328,12 +315,10 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
     /**
      * Get a list of lists.
-     *
-     * @return array
      */
-    public function identifyCompany($companyName, $city = null, $country = null, $state = null)
+    public function identifyCompany($companyName, $city = null, $country = null, $state = null): ?array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         // A company can be named "0"
         if (!is_scalar($companyName) || '' === (string) $companyName) {
             return [];
@@ -363,7 +348,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
         $results = $q->executeQuery()->fetchAllAssociative();
 
-        return ($results) ? $results[0] : null;
+        return ($results !== []) ? $results[0] : null;
     }
 
     public function getCompaniesForContacts(array $contacts): array
@@ -391,9 +376,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         // Group companies per contact
         $contactCompanies = [];
         foreach ($companies as $company) {
-            if (!isset($contactCompanies[$company['lead_id']])) {
-                $contactCompanies[$company['lead_id']] = [];
-            }
+            $contactCompanies[$company['lead_id']] ??= [];
 
             $contactCompanies[$company['lead_id']][] = $company;
         }
@@ -404,12 +387,10 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
     /**
      * Get companies grouped by column.
      *
-     * @param \Doctrine\DBAL\Query\QueryBuilder $query
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getCompaniesByGroup($query, $column): array
+    public function getCompaniesByGroup(\Doctrine\DBAL\Query\QueryBuilder $query, string $column): array
     {
         $query->select('count(comp.id) as companies, '.$column)
             ->addGroupBy($column)
@@ -424,13 +405,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         return $query->executeQuery()->fetchAllAssociative();
     }
 
-    /**
-     * @param int $limit
-     * @param int $offset
-     *
-     * @return mixed
-     */
-    public function getMostCompanies($query, $limit = 10, $offset = 0)
+    public function getMostCompanies(\Mautic\CoreBundle\Doctrine\Query\QueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query->setMaxResults($limit)
             ->setFirstResult($offset);
@@ -438,25 +413,22 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         return $query->executeQuery()->fetchAllAssociative();
     }
 
-    /**
-     * @param string $valueColumn
-     */
     public function getAjaxSimpleList(
         ?CompositeExpression $expr = null,
         array $parameters = [],
         $labelColumn = null,
-        $valueColumn = 'id',
+        string $valueColumn = 'id',
         int $limit = 10,
         int $start = 0,
     ): array {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $alias = $prefix = $this->getTableAlias();
         if (!empty($prefix)) {
             $prefix .= '.';
         }
 
-        $tableName = $this->_em->getClassMetadata($this->getEntityName())->getTableName();
+        $tableName = $this->getEntityManager()->getClassMetadata($this->getEntityName())->getTableName();
 
         $class      = '\\'.$this->getClassName();
         $reflection = new \ReflectionClass(new $class());
@@ -510,7 +482,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
      *
      * @return array<array{id: string}>
      */
-    public function getCompanyIdsByUniqueFields($uniqueFieldsWithData, ?int $companyId = null, ?int $limit = null): array
+    public function getCompanyIdsByUniqueFields(iterable $uniqueFieldsWithData, ?int $companyId = null, ?int $limit = null): array
     {
         return $this->getCompanyFieldsByUniqueFields($uniqueFieldsWithData, 'c.id', $companyId, $limit);
     }
@@ -524,7 +496,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
      *
      * @return array<array{id: string}>
      */
-    public function getCompanyFieldsByUniqueFields($uniqueFieldsWithData, string $select, ?int $companyId = null, ?int $limit = null): array
+    public function getCompanyFieldsByUniqueFields(iterable $uniqueFieldsWithData, string $select, ?int $companyId = null, ?int $limit = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select($select)
@@ -532,8 +504,8 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
 
         // loop through the fields and
         foreach ($uniqueFieldsWithData as $col => $val) {
-            $q->{$this->getUniqueIdentifiersWherePart()}("c.{$col} = :".$col)
-                ->setParameter($col, $val);
+            $q->{$this->getUniqueIdentifiersWherePart()}("c.{$col} = :".$col);
+            $q->setParameter($col, $val);
         }
 
         // if we have a company ID lets use it
@@ -564,9 +536,7 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             $companies[(int) $r['id']] = $r;
         }
 
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->select('c')
-            ->from(Company::class, 'c');
+        $q = $this->createQueryBuilder('c');
 
         $q->where(
             $q->expr()->in('c.id', ':ids')
@@ -593,11 +563,11 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
      */
     public function getCompanyLookupData(string $filterVal): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('id, companyname, companycity, companystate')
             ->from(MAUTIC_TABLE_PREFIX.Company::TABLE_NAME)
-            ->where($q->expr()->eq('is_published', true))
+            ->where($q->expr()->eq('is_published', '1'))
             ->andWhere($q->expr()->like('companyname', ':filterVar'))
             ->setParameter('filterVar', '%'.$filterVal.'%')
             ->andWhere($q->expr()->isNull('deleted'))

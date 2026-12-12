@@ -7,7 +7,6 @@ namespace Mautic\LeadBundle\Provider;
 use Mautic\LeadBundle\Entity\OperatorListTrait;
 use Mautic\LeadBundle\Event\FieldOperatorsEvent;
 use Mautic\LeadBundle\Event\TypeOperatorsEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class TypeOperatorProvider implements TypeOperatorProviderInterface
@@ -30,8 +29,8 @@ final class TypeOperatorProvider implements TypeOperatorProviderInterface
     private string $context = '';
 
     public function __construct(
-        private EventDispatcherInterface $dispatcher,
-        private FilterOperatorProviderInterface $filterOperatorProvider,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly FilterOperatorProviderInterface $filterOperatorProvider,
     ) {
     }
 
@@ -79,7 +78,7 @@ final class TypeOperatorProvider implements TypeOperatorProviderInterface
         if ([] === $this->cachedTypeOperators) {
             $event = new TypeOperatorsEvent($this->context);
 
-            $this->dispatcher->dispatch($event, LeadEvents::COLLECT_OPERATORS_FOR_FIELD_TYPE);
+            $this->dispatcher->dispatch($event);
 
             $this->cachedTypeOperators = $event->getOperatorsForAllFieldTypes();
         }
@@ -102,22 +101,16 @@ final class TypeOperatorProvider implements TypeOperatorProviderInterface
             $this->getOperatorsForFieldType($type)
         );
 
-        $this->dispatcher->dispatch($event, LeadEvents::COLLECT_OPERATORS_FOR_FIELD);
+        $this->dispatcher->dispatch($event);
 
         return $event->getOperators();
     }
 
     /**
-     * Overwriting deprecated method from OperatorListTrait.
-     *
-     * @param string $operator
-     *
      * @return array<string,mixed[]>
      */
-    public function getFilterExpressionFunctions($operator = null)
+    private function getFilterOperators(): array
     {
-        $operatorOptions = $this->filterOperatorProvider->getAllOperators();
-
-        return (null === $operator) ? $operatorOptions : $operatorOptions[$operator];
+        return $this->filterOperatorProvider->getAllOperators();
     }
 }

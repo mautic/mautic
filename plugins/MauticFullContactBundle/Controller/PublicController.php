@@ -57,7 +57,7 @@ final class PublicController extends FormController
      * @param string $iconClass CSS class for the icon (e.g. ri-eye-line)
      * @param User   $user      User object; defaults to current user
      */
-    public function addNewNotification($message, $header, $iconClass, User $user): void
+    private function addNewNotification(string $message, string $header, string $iconClass, User $user): void
     {
         $this->notificationModel->addNotification($message, 'FullContact', false, $header, $iconClass, null, $user);
     }
@@ -256,8 +256,8 @@ final class PublicController extends FormController
     /**
      * This is only called internally.
      *
-     * @param mixed[] $result
-     * @param mixed[] $validatedRequest
+     * @param array<string, mixed> $result
+     * @param array<string, mixed> $validatedRequest
      *
      * @throws \InvalidArgumentException
      */

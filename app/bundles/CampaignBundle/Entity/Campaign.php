@@ -18,8 +18,8 @@ use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CampaignBundle\Validator\Constraints\NoOrphanEvents;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Entity\UuidInterface;
@@ -31,8 +31,10 @@ use Mautic\ProjectBundle\Entity\Project;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: CampaignRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('campaign:campaigns:viewown')"),
@@ -52,7 +54,14 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterface
+#[NoOrphanEvents]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'campaign_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'campaign_projects_xref'),
+)])]
+class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
@@ -60,14 +69,17 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
 
     use ProjectTrait;
 
-    public const TABLE_NAME  = 'campaigns';
+    public const string TABLE_NAME  = 'campaigns';
 
-    public const ENTITY_NAME = 'campaign';
+    public const string ENTITY_NAME = 'campaign';
 
     /**
      * @var int
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
@@ -75,67 +87,82 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
      */
     #[Groups(['campaign:read', 'campaign:write'])]
     #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['campaign:read', 'campaign:write'])]
-    private $publishUp;
-
-    /**
-     * @var \DateTimeInterface|null
-     */
-    #[Groups(['campaign:read', 'campaign:write'])]
-    private $publishDown;
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishUp = null;
 
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishDown = null;
+
+    #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(type: 'datetime', nullable: true)]
     public ?\DateTimeInterface $deleted = null;
 
     // see Mautic\CampaignBundle\Enum\RepublishBehavior for available values.
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(name: 'republish_behavior', type: Types::STRING, length: 32, nullable: true)]
     private ?string $republishBehavior = null;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['campaign:read', 'campaign:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var Collection<int, Event>|ArrayCollection<int, Event>
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\OneToMany(targetEntity: Event::class, mappedBy: 'campaign', cascade: ['all'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\OrderBy(value: ['order' => 'ASC'])]
     private $events;
 
     /**
      * @var ArrayCollection<int, Lead>
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\OneToMany(targetEntity: Lead::class, mappedBy: 'campaign', fetch: 'EXTRA_LAZY')]
     private Collection $leads;
 
     /**
      * @var Collection<int, LeadList>
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\ManyToMany(targetEntity: LeadList::class, indexBy: 'id')]
+    #[ORM\JoinTable(name: 'campaign_leadlist_xref')]
+    #[ORM\JoinColumn(name: 'campaign_id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'leadlist_id', nullable: false, onDelete: 'CASCADE')]
     private Collection $lists;
 
     /**
      * @var Collection<int, Form>
      */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\ManyToMany(targetEntity: Form::class, indexBy: 'id')]
+    #[ORM\JoinTable(name: 'campaign_form_xref')]
+    #[ORM\JoinColumn(name: 'campaign_id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'form_id', nullable: false, onDelete: 'CASCADE')]
     private Collection $forms;
 
+    /**
+     * @var array<string, mixed>
+     */
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(name: 'canvas_settings', type: 'array', nullable: true)]
     private array $canvasSettings = [];
 
     #[Groups(['campaign:read', 'campaign:write'])]
+    #[ORM\Column(name: 'allow_restart', type: 'boolean')]
     private bool $allowRestart = false;
 
     public function __construct()
@@ -156,70 +183,6 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         $this->id     = null;
 
         parent::__clone();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(CampaignRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->addPublishDates();
-
-        $builder->createField('republishBehavior', Types::STRING)
-            ->columnName('republish_behavior')
-            ->nullable()
-            ->length(32)
-            ->build();
-
-        $builder->addCategory();
-
-        $builder->createOneToMany('events', Event::class)
-            ->setIndexBy('id')
-            ->setOrderBy(['order' => 'ASC'])
-            ->mappedBy('campaign')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('leads', Lead::class)
-            ->mappedBy('campaign')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createManyToMany('lists', LeadList::class)
-            ->setJoinTable('campaign_leadlist_xref')
-            ->setIndexBy('id')
-            ->addInverseJoinColumn('leadlist_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('campaign_id', 'id', true, false, 'CASCADE')
-            ->build();
-
-        $builder->createManyToMany('forms', Form::class)
-            ->setJoinTable('campaign_form_xref')
-            ->setIndexBy('id')
-            ->addInverseJoinColumn('form_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('campaign_id', 'id', true, false, 'CASCADE')
-            ->build();
-
-        $builder->createField('canvasSettings', 'array')
-            ->columnName('canvas_settings')
-            ->nullable()
-            ->build();
-
-        $builder->addNamedField('allowRestart', 'boolean', 'allow_restart');
-        $builder->addNullableField('deleted', 'datetime');
-
-        self::addVersionField($builder);
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'campaign_projects_xref', 'campaign_id');
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addConstraint(new NoOrphanEvents());
     }
 
     /**
@@ -273,13 +236,14 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
 
     /**
      * @param string $prop
-     * @param mixed  $val
      */
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
         if ('category' == $prop) {
+            /** @var Category|null $current */
+            /** @var Category|null $val */
             $currentId = ($current) ? $current->getId() : '';
             $newId     = ($val) ? $val->getId() : null;
             if ($currentId != $newId) {
@@ -288,7 +252,8 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         } elseif ('projects' === $prop) {
             // Initialize project tracking on first change
             if (!isset($this->changes['projects']['old'])) {
-                $currentProjects           = array_map(fn ($project) => $project->getName(), iterator_to_array($current));
+                /** @var Collection<int, Project> $current */
+                $currentProjects = array_map(fn (Project $project): ?string => $project->getName(), $current->toArray());
                 $this->changes['projects'] = [
                     'old' => $currentProjects,
                     'new' => $currentProjects,
@@ -321,7 +286,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     /**
      * Override to convert projects changes to final format.
      */
-    public function getChanges($includePast = false)
+    public function getChanges(bool $includePast = false): array
     {
         $changes = parent::getChanges($includePast);
 
@@ -336,10 +301,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return $changes;
     }
 
-    /**
-     * @param string $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -401,14 +363,17 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     }
 
     /**
-     * @return ArrayCollection<int, Event>
+     * @return Collection<int, Event>
      */
-    public function getEvents()
+    public function getEvents(): Collection
     {
         return $this->events;
     }
 
-    public function getRootEvents(): ArrayCollection
+    /**
+     * @return Collection<int, Event>
+     */
+    public function getRootEvents(): Collection
     {
         $criteria = Criteria::create()->where(
             Criteria::expr()->andX(
@@ -421,7 +386,10 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return $this->reindexEventsByIdKey($events);
     }
 
-    public function getInactionBasedEvents(): ArrayCollection
+    /**
+     * @return Collection<int, Event>
+     */
+    public function getInactionBasedEvents(): Collection
     {
         $criteria = Criteria::create()->where(Criteria::expr()->eq('decisionPath', Event::PATH_INACTION));
         $events   = $this->events->matching($criteria);
@@ -432,9 +400,9 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     /**
      * @param string $type
      *
-     * @return ArrayCollection<int,Event>
+     * @return Collection<int, Event>
      */
-    public function getEventsByType($type): ArrayCollection
+    public function getEventsByType($type): Collection
     {
         $criteria = Criteria::create()->where(Criteria::expr()->eq('eventType', $type));
         $events   = $this->events->matching($criteria);
@@ -443,9 +411,9 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     }
 
     /**
-     * @return ArrayCollection<int, Event>
+     * @return Collection<int, Event>
      */
-    public function getEmailSendEvents(): ArrayCollection
+    public function getEmailSendEvents(): Collection
     {
         $criteria = Criteria::create()->where(Criteria::expr()->eq('type', 'email.send'));
         $events   = $this->events->matching($criteria);
@@ -472,7 +440,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     /**
      * @param ?\DateTime $publishUp
      */
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -480,10 +448,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishUp()
+    public function getPublishUp(): ?\DateTimeInterface
     {
         return $this->publishUp;
     }
@@ -491,7 +456,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     /**
      * @param ?\DateTime $publishDown
      */
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -512,32 +477,23 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishDown()
+    public function getPublishDown(): ?\DateTimeInterface
     {
         return $this->publishDown;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param mixed $category
-     */
-    public function setCategory($category): void
+    public function setCategory(?Category $category): void
     {
         $this->isChanged('category', $category);
         $this->category = $category;
     }
 
-    public function addLead($key, Lead $lead): static
+    public function addLead(?int $key, Lead $lead): static
     {
         $action     = ($this->leads->contains($lead)) ? 'updated' : 'added';
         $leadEntity = $lead->getLead();
@@ -564,7 +520,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     }
 
     /**
-     * @return ArrayCollection<int, LeadList>
+     * @return Collection<int, LeadList>
      */
     public function getLists(): Collection
     {
@@ -587,7 +543,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     }
 
     /**
-     * @return ArrayCollection<int, Form>
+     * @return Collection<int, Form>
      */
     public function getForms(): Collection
     {
@@ -627,15 +583,13 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
      */
     public function hasOrphanEvents(): bool
     {
-        $canvasSettings = $this->canvasSettings;
-
-        if (empty($canvasSettings['nodes'])) {
+        if (empty($this->canvasSettings['nodes'])) {
             return false;
         }
 
         // Extract event IDs from canvas nodes (excludes 'lists', 'forms' and other non-event nodes)
         $eventIds = array_filter(
-            array_column($canvasSettings['nodes'], 'id'),
+            array_column($this->canvasSettings['nodes'], 'id'),
             fn ($id): bool => !in_array($id, ['lists', 'forms'])
         );
 
@@ -645,8 +599,8 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
 
         // Extract connected event IDs from connections
         $connectedEventIds = [];
-        if (!empty($canvasSettings['connections'])) {
-            $connectedEventIds = array_filter(array_column($canvasSettings['connections'], 'targetId'));
+        if (!empty($this->canvasSettings['connections'])) {
+            $connectedEventIds = array_filter(array_column($this->canvasSettings['connections'], 'targetId'));
         }
 
         return !empty(array_diff($eventIds, $connectedEventIds));
@@ -659,13 +613,10 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
 
     public function allowRestart(): bool
     {
-        return $this->getAllowRestart();
+        return $this->allowRestart;
     }
 
-    /**
-     * @param bool $allowRestart
-     */
-    public function setAllowRestart($allowRestart): static
+    public function setAllowRestart(?bool $allowRestart): static
     {
         $allowRestart = (bool) $allowRestart;
         $this->isChanged('allowRestart', $allowRestart);
@@ -686,6 +637,9 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return null !== $this->deleted;
     }
 
+    /**
+     * @return Collection<int, Lead>
+     */
     public function getContactMembership(Contact $contact): Collection
     {
         return $this->leads->matching(
@@ -696,47 +650,14 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     }
 
     /**
-     * @deprecated use CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE to change template params instead
-     */
-    public function getOnclickMethod(): string
-    {
-        return 'Mautic.confirmationCampaignPublishStatus(mQuery(this));';
-    }
-
-    /**
-     * @deprecated use CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE to change template params instead
-     *
-     * @return array<string, string>
-     */
-    public function getDataAttributes(): array
-    {
-        return [
-            'data-toggle'           => 'confirmation',
-            'data-confirm-callback' => 'confirmCallbackCampaignPublishStatus',
-            'data-cancel-callback'  => 'dismissConfirmation',
-        ];
-    }
-
-    /**
-     * @deprecated use CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE to change template params instead
-     *
-     * @return array<string, string>
-     */
-    public function getTranslationKeysDataAttributes(): array
-    {
-        return [
-            'data-message'      => 'mautic.campaign.form.confirmation.message',
-            'data-confirm-text' => 'mautic.campaign.form.confirmation.confirm_text',
-            'data-cancel-text'  => 'mautic.campaign.form.confirmation.cancel_text',
-        ];
-    }
-
-    /**
      * Re-index collection by event ID to work around Doctrine's indexBy mapping issue.
      *
      * @see https://github.com/doctrine/doctrine2/issues/4693
+     *
+     * @return Collection<int, Event>
+     * @param Collection<int, Event> $events
      */
-    private function reindexEventsByIdKey(Collection $events): ArrayCollection
+    private function reindexEventsByIdKey(Collection $events): Collection
     {
         // Doctrine loses the indexBy mapping definition when using matching so we have to manually reset them.
         // @see https://github.com/doctrine/doctrine2/issues/4693

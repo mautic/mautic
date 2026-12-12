@@ -4,25 +4,26 @@ namespace Mautic\EmailBundle\EventListener;
 
 use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\EmojiHelper;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class BuilderSubscriber implements EventSubscriberInterface
+final class BuilderSubscriber
 {
     /**
      * @var array<string, array{array{string, string}, Trackable[]|Redirect[]}>
@@ -42,26 +43,10 @@ final class BuilderSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_BUILD => ['onEmailBuild', 0],
-            EmailEvents::EMAIL_ON_SEND  => [
-                ['fixEmailAccessibility', 10000],
-                ['onEmailGenerate', 0],
-                // Ensure this is done last in order to catch all tokenized URLs
-                ['convertUrlsToTokens', -9999],
-            ],
-            EmailEvents::EMAIL_ON_DISPLAY => [
-                ['fixEmailAccessibility', 10000],
-                ['onEmailGenerate', 0],
-                // Ensure this is done last in order to catch all tokenized URLs
-                ['convertUrlsToTokens', -9999],
-            ],
-        ];
-    }
-
-    public function onEmailBuild(EmailBuilderEvent $event): void
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    public function onEmailBuild(EmailOnBuildEvent $event): void
     {
         if ($event->abTestWinnerCriteriaRequested()) {
             // add AB Test Winner Criteria
@@ -109,6 +94,14 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+        priority: 10000
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+        priority: 10000
+    )]
     public function fixEmailAccessibility(EmailSendEvent $event): void
     {
         if ($event->isDynamicContentParsing() || !$event->getEmail() instanceof Email) {
@@ -147,11 +140,16 @@ final class BuilderSubscriber implements EventSubscriberInterface
         $event->setContent($content);
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function onEmailGenerate(EmailSendEvent $event): void
     {
         $idHash = $event->getIdHash() ?? uniqid(); // Generate a bogus idHash to prevent errors for routes that may include it
         $lead   = $event->getLead();
-        /** @var Email|null $email */
         $email  = $event->getEmail();
 
         // Get email
@@ -182,9 +180,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
 
         // We will replace tokens in unsubscribe text too
-        $unsubscribeText = \Mautic\LeadBundle\Helper\TokenHelper::findLeadTokens($unsubscribeText, $lead, true);
+        $unsubscribeText = TokenHelper::findLeadTokens($unsubscribeText, $lead, true);
         $unsubscribeText = str_replace('|URL|', $unsubscribeUrl, $unsubscribeText);
-        $event->addToken('{unsubscribe_text}', EmojiHelper::toHtml($unsubscribeText));
+        $event->addToken('{unsubscribe_text}', $unsubscribeText);
         $event->addToken('{unsubscribe_url}', $unsubscribeUrl);
         $event->addToken('{dnc_url}', $this->emailModel->buildUrl('mautic_email_unsubscribe_all', ['idHash' => $idHash, 'urlEmail' => $toEmail, 'secretHash' => $unsubscribeHash]));
         $event->addToken('{resubscribe_url}', $resubscribeUrl);
@@ -195,10 +193,10 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
         $webviewLink = $this->emailModel->buildUrl('mautic_email_webview', ['idHash' => $idHash]);
         $webviewText = str_replace('|URL|', $webviewLink, $webviewText);
-        $event->addToken('{webview_text}', EmojiHelper::toHtml($webviewText));
+        $event->addToken('{webview_text}', $webviewText);
 
         // Show public email preview if the lead is not known to prevent 404
-        if (empty($lead['id']) && $email) {
+        if (empty($lead['id']) && $email instanceof Email) {
             $event->addToken('{webview_url}', $this->emailModel->buildUrl('mautic_email_preview', ['objectId' => $email->getId()]));
         } else {
             $event->addToken('{webview_url}', $webviewLink);
@@ -207,7 +205,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
         $signatureText = (string) $this->coreParametersHelper->get('default_signature_text');
 
         // In owner-mailer mode, use the owner's signature for display/send generation.
-        if ($email && $email->getUseOwnerAsMailer() && is_array($lead)) {
+        if ($email instanceof Email && $email->getUseOwnerAsMailer() && is_array($lead)) {
             $this->fromEmailHelper->getFromAddressConsideringOwner($this->fromEmailHelper->getFrom($email), $lead, $email);
             if ($this->fromEmailHelper->hasSignature()) {
                 $signatureText = $this->fromEmailHelper->getSignature();
@@ -219,12 +217,20 @@ final class BuilderSubscriber implements EventSubscriberInterface
             $signatureText = str_replace('|FROM_NAME|', $fromName, nl2br($signatureText));
         }
 
-        $event->addToken('{signature}', EmojiHelper::toHtml($signatureText));
+        $event->addToken('{signature}', $signatureText);
 
-        $event->addToken('{subject}', EmojiHelper::toHtml($event->getSubject()));
+        $event->addToken('{subject}', $event->getSubject());
         $event->addToken('{brand=name}', (string) $this->coreParametersHelper->get('brand_name'));
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+        priority: -9999
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+        priority: -9999
+    )]
     public function convertUrlsToTokens(EmailSendEvent $event): void
     {
         if ($event->isInternalSend()) {
@@ -256,7 +262,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
                     $this->pageRedirectModel->generateRedirectUrl($trackable, $clickthrough);
             }
 
-            if ($utmTags) {
+            if ($utmTags !== []) {
                 $url = $this->pageRedirectModel->applyUtmTags($url, $utmTags);
             }
 
@@ -271,13 +277,11 @@ final class BuilderSubscriber implements EventSubscriberInterface
     /**
      * Parses the content for URLs and replaces them for trackables.
      *
-     * @param ?int $emailId
-     *
      * @return Trackable[]|Redirect[]
      *
      * @throws MappingException
      */
-    private function parseContentForUrls(EmailSendEvent $event, $emailId): array
+    private function parseContentForUrls(EmailSendEvent $event, ?int $emailId): array
     {
         $cacheKey = $event->getContentHash().'-'.$emailId;
 

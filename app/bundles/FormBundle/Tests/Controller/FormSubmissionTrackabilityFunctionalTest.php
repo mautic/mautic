@@ -7,16 +7,23 @@ namespace Mautic\FormBundle\Tests\Controller;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CoreBundle\Entity\AuditLog;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
+use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Entity\LeadDevice;
+use Mautic\LeadBundle\Entity\LeadDeviceRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
+use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\PointBundle\Entity\LeadPointLog;
+use Mautic\PointBundle\Entity\LeadPointLogRepository;
 use Mautic\PointBundle\Entity\LeadTriggerLog;
+use Mautic\PointBundle\Entity\LeadTriggerLogRepository;
 use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
@@ -30,7 +37,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
 {
-    private const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Version/17.5 Safari/605.1.15';
+    private const string USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Version/17.5 Safari/605.1.15';
 
     protected $useCleanupRollback = false;
 
@@ -93,7 +100,7 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectTracking, $cookieJar->get('mtc_id') instanceof Cookie);
 
         $this->em->clear();
-        $submissions = $this->em->getRepository(Submission::class)->findBy(['form' => $formId]);
+        $submissions = $this->getContainer()->get(SubmissionRepository::class)->findBy(['form' => $formId]);
         $this->assertCount(1, $submissions);
         $submission = $submissions[0];
 
@@ -108,7 +115,7 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('visitor@example.com', $contact?->getEmail());
 
         // The "Record UTM tags" action keeps the campaign source, and follows the same rules for an untracked submitter
-        $utmTag = $this->em->getRepository(UtmTag::class)->findOneBy(['lead' => $contact]);
+        $utmTag = $this->getContainer()->get(\Mautic\LeadBundle\Entity\UtmTagRepository::class)->findOneBy(['lead' => $contact]);
         $this->assertInstanceOf(UtmTag::class, $utmTag);
         $this->assertSame('newsletter', $utmTag->getUtmSource());
         $this->assertSame($expectTracking ? $referer : $page.'?utm_source=newsletter', $utmTag->getReferer());
@@ -117,29 +124,29 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectTracking, str_contains((string) $utmTag->getUrl(), '?'));
         $this->assertSame($expectTracking, [] !== $utmTag->getQuery());
         $this->assertSame($expectTracking, !$contact->getIpAddresses()->isEmpty());
-        $this->assertSame($expectTracking, [] !== $this->em->getRepository(LeadDevice::class)->findBy(['lead' => $contact]));
+        $this->assertSame($expectTracking, [] !== $this->getContainer()->get(LeadDeviceRepository::class)->findBy(['lead' => $contact]));
 
         // The visitor's IP address is not saved anywhere, not even on its own
-        $this->assertSame($expectTracking, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.9']) instanceof IpAddress);
+        $this->assertSame($expectTracking, $this->getContainer()->get(IpAddressRepository::class)->findOneBy(['ipAddress' => '203.0.113.9']) instanceof IpAddress);
 
         // The visitor still gets the points, the points log just has no IP
         $this->assertSame(5, $contact->getPoints());
-        $pointsChangeLog = $this->em->getRepository(PointsChangeLog::class)->findOneBy(['lead' => $contact]);
+        $pointsChangeLog = $this->getContainer()->get(PointsChangeLogRepository::class)->findOneBy(['lead' => $contact]);
         $this->assertInstanceOf(PointsChangeLog::class, $pointsChangeLog);
         $this->assertSame($expectTracking, null !== $pointsChangeLog->getIpAddress());
-        $pointLog = $this->em->getRepository(LeadPointLog::class)->findOneBy(['lead' => $contact]);
+        $pointLog = $this->getContainer()->get(LeadPointLogRepository::class)->findOneBy(['lead' => $contact]);
         $this->assertInstanceOf(LeadPointLog::class, $pointLog);
         $this->assertSame($expectTracking, null !== $pointLog->getIpAddress());
 
         // The point trigger fired for the new contact keeps no IP either
-        $triggerLog = $this->em->getRepository(LeadTriggerLog::class)->findOneBy(['lead' => $contact]);
+        $triggerLog = $this->getContainer()->get(LeadTriggerLogRepository::class)->findOneBy(['lead' => $contact]);
         $this->assertInstanceOf(LeadTriggerLog::class, $triggerLog);
         $this->assertSame($expectTracking, null !== $triggerLog->getIpAddress());
 
         // Neither do the audit log entries for the contact and the company the submission created
         $auditLogs = array_merge(
-            $this->em->getRepository(AuditLog::class)->findBy(['object' => 'lead', 'objectId' => $contact->getId()]),
-            $this->em->getRepository(AuditLog::class)->findBy(['object' => 'company'])
+            $this->getContainer()->get(AuditLogRepository::class)->findBy(['object' => 'lead', 'objectId' => $contact->getId()]),
+            $this->getContainer()->get(AuditLogRepository::class)->findBy(['object' => 'company'])
         );
         $this->assertCount(2, array_unique(array_map(static fn (AuditLog $log): string => $log->getObject(), $auditLogs)));
         foreach ($auditLogs as $auditLog) {
@@ -183,12 +190,12 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseRedirects();
 
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertSame($returnUrl, $submission->getReferer());
         $this->assertSame($expectTracking, null !== $submission->getTrackingId());
 
-        $utmTag = $this->em->getRepository(UtmTag::class)->findOneBy(['lead' => $submission->getLead()]);
+        $utmTag = $this->getContainer()->get(\Mautic\LeadBundle\Entity\UtmTagRepository::class)->findOneBy(['lead' => $submission->getLead()]);
         $this->assertInstanceOf(UtmTag::class, $utmTag);
 
         // A tag on the submit URL wins, and the referring page fills in the tags the submit URL does not have
@@ -214,11 +221,11 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertNotInstanceOf(Cookie::class, $this->client->getCookieJar()->get('mautic_device_id'));
 
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertNotInstanceOf(IpAddress::class, $submission->getIpAddress());
         $this->assertNotInstanceOf(Lead::class, $submission->getLead());
-        $this->assertSame([], $this->em->getRepository(Lead::class)->findAll());
+        $this->assertSame([], $this->getContainer()->get(LeadRepository::class)->findAll());
     }
 
     public function testUntrackedVisitorCanSubmitFormWithFieldsHiddenByProgressiveProfiling(): void
@@ -263,7 +270,7 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertSame('visitor@example.com', $submission->getLead()?->getEmail());
     }
@@ -296,16 +303,16 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->submitForm($formId, ['mauticform[email]' => 'visitor@example.com'], ['HTTP_DNT' => '1', 'REMOTE_ADDR' => '203.0.113.9']);
 
         $this->em->clear();
-        $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => 'visitor@example.com']);
+        $contact = $this->getContainer()->get(LeadRepository::class)->findOneBy(['email' => 'visitor@example.com']);
         $this->assertInstanceOf(Lead::class, $contact);
         $this->assertSame(7, $contact->getPoints());
 
-        $pointsChangeLogs = $this->em->getRepository(PointsChangeLog::class)->findBy(['lead' => $contact]);
+        $pointsChangeLogs = $this->getContainer()->get(PointsChangeLogRepository::class)->findBy(['lead' => $contact]);
         $this->assertEqualsCanonicalizing(['campaign', 'form'], array_map(static fn (PointsChangeLog $log): string => $log->getType(), $pointsChangeLogs));
         foreach ($pointsChangeLogs as $pointsChangeLog) {
             $this->assertNotInstanceOf(IpAddress::class, $pointsChangeLog->getIpAddress(), $pointsChangeLog->getType());
         }
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.9']));
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(IpAddressRepository::class)->findOneBy(['ipAddress' => '203.0.113.9']));
     }
 
     public function testFormActionsUpdateTheExistingContactMatchedByEmailForUntrackedVisitor(): void
@@ -346,7 +353,7 @@ final class FormSubmissionTrackabilityFunctionalTest extends MauticMysqlTestCase
         $this->submitForm($formId, ['mauticform[email]' => 'returning@example.com'], ['HTTP_DNT' => '1']);
 
         $this->em->clear();
-        $contacts = $this->em->getRepository(Lead::class)->findAll();
+        $contacts = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->findAll();
         $this->assertCount(1, $contacts);
         $this->assertSame($existingContact->getId(), $contacts[0]->getId());
         $this->assertSame(3, $contacts[0]->getPoints());

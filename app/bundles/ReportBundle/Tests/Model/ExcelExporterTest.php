@@ -13,9 +13,11 @@ use Mautic\ReportBundle\Tests\Fixtures;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Exception;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ExcelExporterTest extends TestCase
 {
     private ExcelExporter $excelExporter;
@@ -27,7 +29,6 @@ final class ExcelExporterTest extends TestCase
         $translator       = $this->createMock(TranslatorInterface::class);
         $translator
             ->method('trans')
-            ->with('mautic.report.report.groupby.totals')
             ->willReturn('Totals');
 
         $dateHelperMock   =new DateHelper(

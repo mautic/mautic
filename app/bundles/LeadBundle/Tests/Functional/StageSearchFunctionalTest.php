@@ -25,8 +25,7 @@ final class StageSearchFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $leadRepository = $this->em->getRepository(Lead::class);
-        $this->assertInstanceOf(LeadRepository::class, $leadRepository);
+        $leadRepository = $this->getService(LeadRepository::class);
         $this->assertContains('mautic.lead.lead.searchcommand.stage_id', $leadRepository->getSearchCommands());
 
         $this->assertSearchResult($firstStageSearch, [$firstContact], [$secondContact, $noStageContact]);

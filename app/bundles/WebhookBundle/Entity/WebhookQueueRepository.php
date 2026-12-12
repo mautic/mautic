@@ -11,7 +11,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 /**
  * @extends CommonRepository<WebhookQueue>
  */
-class WebhookQueueRepository extends CommonRepository
+final class WebhookQueueRepository extends CommonRepository
 {
     /**
      * Deletes all the webhook queues by ID.
@@ -25,7 +25,7 @@ class WebhookQueueRepository extends CommonRepository
             return;
         }
 
-        $qb = $this->_em->getConnection()->createQueryBuilder();
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->delete(MAUTIC_TABLE_PREFIX.'webhook_queue')
             ->where(
                 $qb->expr()->in('id', ':ids')
@@ -43,7 +43,7 @@ class WebhookQueueRepository extends CommonRepository
             return;
         }
 
-        $qb = $this->_em->getConnection()->createQueryBuilder();
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->update(MAUTIC_TABLE_PREFIX.'webhook_queue')
             ->where(
                 $qb->expr()->in('id', ':ids')
@@ -51,20 +51,20 @@ class WebhookQueueRepository extends CommonRepository
             ->set('retries', 'retries + 1')
             ->set('date_modified', ':date_modified')
             ->setParameter('ids', $idList, ArrayParameterType::INTEGER)
-            ->setParameter('date_modified', (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB))
+            ->setParameter('date_modified', new \DateTimeImmutable()->format(DateTimeHelper::FORMAT_DB))
             ->executeStatement();
     }
 
     /**
      * Check if there is webhook to process.
      */
-    public function exists(int $id): bool
+    public function exists(int $webhookId): bool
     {
-        $qb     = $this->_em->getConnection()->createQueryBuilder();
+        $qb     = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $result = $qb->select($this->getTableAlias().'.id')
             ->from(MAUTIC_TABLE_PREFIX.'webhook_queue', $this->getTableAlias())
             ->where($this->getTableAlias().'.webhook_id = :id')
-            ->setParameter('id', $id)
+            ->setParameter('id', $webhookId)
             ->setMaxResults(1)
             ->executeQuery()
             ->fetchOne();

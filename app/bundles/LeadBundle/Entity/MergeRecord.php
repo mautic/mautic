@@ -5,54 +5,46 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
+#[ORM\Entity(repositoryClass: MergeRecordRepository::class)]
+#[ORM\Table(name: 'contact_merge_records')]
+#[ORM\Index(name: 'contact_merge_date_added', columns: ['date_added'])]
+#[ORM\Index(name: 'contact_merge_ids', columns: ['merged_id'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class MergeRecord
 {
     /**
      * @var int
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer')]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var Lead
      */
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'contact_id', nullable: false, onDelete: 'CASCADE')]
     private $contact;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var int
      */
+    #[ORM\Column(name: 'merged_id', type: 'integer')]
     private $mergedId;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('contact_merge_records')
-            ->setCustomRepositoryClass(MergeRecordRepository::class)
-            ->addIndex(['date_added'], 'contact_merge_date_added')
-            ->addIndex(['merged_id'], 'contact_merge_ids');
-
-        $builder->createField('id', 'integer')
-            ->makePrimaryKey()
-            ->generatedValue()
-            ->build();
-
-        $builder->addContact()
-            ->addDateAdded()
-            ->addNamedField('mergedId', 'integer', 'merged_id')
-            ->addField('name', 'string');
-    }
 
     /**
      * @return int
@@ -62,10 +54,7 @@ class MergeRecord
         return $this->id;
     }
 
-    /**
-     * @return Lead
-     */
-    public function getContact()
+    public function getContact(): Lead
     {
         return $this->contact;
     }
@@ -87,9 +76,7 @@ class MergeRecord
 
     public function setDateAdded(?\DateTime $dateAdded = null): static
     {
-        if (null === $dateAdded) {
-            $dateAdded = new \DateTime();
-        }
+        $dateAdded ??= new \DateTime();
 
         $this->dateAdded = $dateAdded;
 

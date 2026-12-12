@@ -3,6 +3,7 @@
 namespace Mautic\UserBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
@@ -10,19 +11,14 @@ use Mautic\CoreBundle\Event\GlobalSearchEvent;
 /**
  * @extends CommonRepository<Role>
  */
-class RoleRepository extends CommonRepository
+final class RoleRepository extends CommonRepository
 {
-    /**
-     * Get a list of roles.
-     *
-     * @return Paginator
-     */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $q = $this->createQueryBuilder('r');
         $q->select('r');
 
-        $sq = $this->_em->createQueryBuilder()
+        $sq = $this->getEntityManager()->createQueryBuilder()
             ->select('count(u.id)')
             ->from(User::class, 'u')
             ->where('u.role = r');
@@ -64,18 +60,13 @@ class RoleRepository extends CommonRepository
     /**
      * Get a list of roles.
      *
-     * @param string $search
-     * @param int    $limit
-     * @param int    $start
-     *
-     * @return array
+     * $search arrives as null from UserModel::getLookupResults().
      */
-    public function getRoleList($search = '', $limit = 10, $start = 0)
+    public function getRoleList(?string $search = '', int $limit = 10, int $start = 0): array
     {
-        $q = $this->_em->createQueryBuilder();
+        $q = $this->createQueryBuilder('r');
 
-        $q->select('partial r.{id, name}')
-            ->from(Role::class, 'r');
+        $q->select('partial r.{id, name}');
 
         if (!empty($search)) {
             $q->where('r.name LIKE :search')
@@ -92,10 +83,10 @@ class RoleRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             [
                 'r.name',
@@ -104,27 +95,27 @@ class RoleRepository extends CommonRepository
         );
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command                 = $filter->command;
         $unique                  = $this->generateRandomParameterName();
         $returnParameter         = false; // returning a parameter that is not used will lead to a Doctrine error
-        [$expr, $parameters]     = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters]     = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         switch ($command) {
             case $this->translator->trans('mautic.user.user.searchcommand.isadmin'):
             case $this->translator->trans('mautic.user.user.searchcommand.isadmin', [], null, 'en_US'):
-                $expr = $q->expr()->eq('r.isAdmin', 1);
+                $expr = $queryBuilder->expr()->eq('r.isAdmin', 1);
                 break;
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
-                $expr            = $q->expr()->like('r.name', ':'.$unique);
+                $expr            = $queryBuilder->expr()->like('r.name', ':'.$unique);
                 $returnParameter = true;
                 break;
         }
 
         if ($filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if ($returnParameter) {
@@ -138,14 +129,9 @@ class RoleRepository extends CommonRepository
         ];
     }
 
-    /**
-     * Get a count of users that belong to the role.
-     *
-     * @return array
-     */
-    public function getUserCount($roleIds)
+    public function getUserCount($roleIds): mixed
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(u.id) as thecount, u.role_id')
             ->from(MAUTIC_TABLE_PREFIX.'users', 'u');
@@ -171,9 +157,7 @@ class RoleRepository extends CommonRepository
 
         // Ensure lists without leads have a value
         foreach ($roleIds as $r) {
-            if (!isset($return[$r])) {
-                $return[$r] = 0;
-            }
+            $return[$r] ??= 0;
         }
 
         return ($returnArray) ? $return : $return[$roleIds[0]];

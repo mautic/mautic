@@ -32,9 +32,11 @@ use Mautic\FormBundle\Model\FormModel;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Validator\UploadFieldValidator;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel as LeadFieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -45,8 +47,10 @@ use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -55,7 +59,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Twig\Environment;
 
-final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class SubmissionModelTest extends TestCase
 {
     /**
      * @var MockObject&IpLookupHelper
@@ -164,9 +169,6 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $schemaManager = $this->createMock(AbstractSchemaManager::class);
         $schemaManager->method('tablesExist')->willReturn(true);
         $connection->method('createSchemaManager')->willReturn($schemaManager);
-        $connection->method('beginTransaction')->willReturn(true);
-        $connection->method('commit')->willReturn(true);
-        $connection->method('rollBack')->willReturn(true);
         $connection->method('executeStatement')->willReturn(1);
         $classMetadata = $this->createMock(ClassMetadata::class);
         $classMetadata->method('getTableName')->willReturn('forms');
@@ -181,7 +183,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $userRepository                   = $this->createMock(UserRepository::class);
 
         $entityManager->method('getRepository')
-            ->willReturnCallback(fn (string $class): ?\PHPUnit\Framework\MockObject\MockObject => match ($class) {
+            ->willReturnCallback(fn (string $class): ?MockObject => match ($class) {
                 Submission::class => $this->submissioRepository,
                 Lead::class       => $this->leadRepository,
                 User::class       => $userRepository,
@@ -216,6 +218,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(MembershipManager::class),
             $this->leadFieldModel,
             $this->companyModel,
+            new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
             $fieldHelper,
             $this->uploadFieldValidatorMock,
             $this->createStub(FormUploader::class),
@@ -237,6 +240,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(StageRepository::class), // $stageRepository
             $this->createStub(UserRepository::class), // $userRepository
+            $this->createStub(CompanyLeadRepository::class), // $companyLeadRepository
             new SubmissionTotalRepository($managerRegistry), // $submissionTotalRepository, final so it is built for real
         );
 
@@ -272,6 +276,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             ->method('getUser')
             ->willReturn(new User());
 
+        $mockLeadField          = [];
         $mockLeadField['email'] = [
             'label'        => 'Email',
             'alias'        => 'email',
@@ -296,7 +301,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $this->leadRepository
             ->method('getLeadsByUniqueFields')
-            ->willReturn(null);
+            ->willReturn([]);
 
         $this->file1Mock
             ->method('getClientOriginalName')
@@ -352,6 +357,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $reflection            = new \ReflectionClass(SubmissionModel::class);
         $method                = $reflection->getMethod('normalizeValue');
         $fieldSession          = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
+        $fields                = [];
         $fields[$fieldSession] = [
             'label'        => 'Email',
             'showLabel'    => 1,
@@ -398,6 +404,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
     private function getTestFormFields(): array
     {
         $fieldSession          = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
+        $fields                = [];
         $fields[$fieldSession] = [
             'label'        => 'Email',
             'showLabel'    => 1,
@@ -462,8 +469,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $this->translator
             ->method('trans')
-            ->with($this->anything())
-            ->willReturnCallback(fn ($text): ?string => match ($text) {
+            ->willReturnCallback(fn (string $text): ?string => match ($text) {
                 'mautic.form.report.submission.id'  => $values[0],
                 'mautic.lead.report.contact_id'     => $values[1],
                 'mautic.form.result.thead.date'     => $values[2],

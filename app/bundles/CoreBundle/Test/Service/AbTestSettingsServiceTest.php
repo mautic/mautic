@@ -6,8 +6,10 @@ namespace Mautic\CoreBundle\Test\Service;
 
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Mautic\EmailBundle\Entity\Email;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class AbTestSettingsServiceTest extends TestCase
 {
     /**

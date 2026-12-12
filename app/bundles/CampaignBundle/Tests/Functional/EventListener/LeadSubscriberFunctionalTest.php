@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Mautic\CampaignBundle\Tests\Functional\EventListener;
+
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
@@ -10,7 +12,7 @@ use Mautic\CampaignBundle\EventListener\LeadSubscriber;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 
 final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
 {
@@ -30,14 +32,14 @@ final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
         $campaignLead = new CampaignLead();
         $campaignLead->setCampaign($campaign);
         $campaignLead->setLead($victor);
-        $campaignLead->setDateAdded(new DateTime());
+        $campaignLead->setDateAdded(new \DateTime());
 
         $this->em->persist($campaignLead);
 
         $campaignLead = new CampaignLead();
         $campaignLead->setCampaign($campaign);
         $campaignLead->setLead($loser);
-        $campaignLead->setDateAdded(new DateTime());
+        $campaignLead->setDateAdded(new \DateTime());
 
         $this->em->persist($campaignLead);
 
@@ -64,14 +66,12 @@ final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        /** @var CampaignModel $leadModel */
-        $leadModel = self::getContainer()->get(CampaignModel::class);
+        $leadModel = $this->getService(CampaignModel::class);
 
         $this->assertCount(2, $leadModel->getCampaignLeads($campaign));
 
-        $leadMergeEvent = new LeadMergeEvent($victor, $loser);
-        /** @var LeadSubscriber $subscriber */
-        $subscriber = self::getContainer()->get(LeadSubscriber::class);
+        $leadMergeEvent = new LeadPostMergeEvent($victor, $loser);
+        $subscriber = $this->getService(LeadSubscriber::class);
 
         $subscriber->onLeadMerge($leadMergeEvent);
 

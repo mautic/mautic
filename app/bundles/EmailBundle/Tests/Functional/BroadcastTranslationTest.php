@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\Functional;
 
 use Mautic\CategoryBundle\Entity\Category;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
@@ -15,11 +16,6 @@ use Mautic\LeadBundle\Model\LeadModel;
 
 final class BroadcastTranslationTest extends MauticMysqlTestCase
 {
-    /**
-     * Disabled so the kernel can be rebooted mid-test to simulate consecutive cron runs.
-     */
-    protected $useCleanupRollback = false;
-
     public function testTranslationChildrenAreNotBroadcastIndependently(): void
     {
         $segment  = $this->createSegment();
@@ -28,8 +24,7 @@ final class BroadcastTranslationTest extends MauticMysqlTestCase
         $this->createEmail('Email PT', 'pt_PT', $segment, $parent, $category);
         $this->em->clear();
 
-        $repository = $this->em->getRepository(Email::class);
-        $this->assertInstanceOf(EmailRepository::class, $repository);
+        $repository = $this->getService(EmailRepository::class);
 
         $broadcastIds = [];
         foreach ($repository->getPublishedBroadcastsIterable() as $email) {
@@ -39,6 +34,7 @@ final class BroadcastTranslationTest extends MauticMysqlTestCase
         $this->assertSame([$parent->getId()], $broadcastIds);
     }
 
+    #[ResetDatabase]
     public function testBroadcastSendsTranslationByPreferredLocale(): void
     {
         // Contacts are created before the segment because LeadModel::saveEntity()
@@ -100,6 +96,7 @@ final class BroadcastTranslationTest extends MauticMysqlTestCase
      * translation parent behind an association that does not cascade persist,
      * which aborts the whole cron run with an ORMInvalidArgumentException.
      */
+    #[ResetDatabase]
     public function testAutoUnpublishOfALaterBroadcastDoesNotBreakOnADetachedTranslationParent(): void
     {
         $contacts = [
@@ -128,8 +125,7 @@ final class BroadcastTranslationTest extends MauticMysqlTestCase
         $this->assertSame(0, $commandTester->getStatusCode(), 'The broadcast run must not abort: '.$commandTester->getDisplay());
 
         $this->em->clear();
-        $repository = $this->em->getRepository(Email::class);
-        $this->assertInstanceOf(EmailRepository::class, $repository);
+        $repository = $this->getService(EmailRepository::class);
 
         foreach ([$translatedParent->getId(), $secondEmail->getId()] as $emailId) {
             $email = $repository->find($emailId);
@@ -159,8 +155,7 @@ final class BroadcastTranslationTest extends MauticMysqlTestCase
             $contact->addUpdatedField('preferred_locale', $preferredLocale);
         }
 
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
 
         return $contact;

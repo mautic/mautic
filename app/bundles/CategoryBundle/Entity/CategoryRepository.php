@@ -2,20 +2,21 @@
 
 namespace Mautic\CategoryBundle\Entity;
 
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
  * @extends CommonRepository<Category>
  */
-class CategoryRepository extends CommonRepository
+final class CategoryRepository extends CommonRepository
 {
     /**
      * Get a list of entities.
      *
      * @return Paginator
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $q = $this
             ->createQueryBuilder('c')
@@ -27,14 +28,11 @@ class CategoryRepository extends CommonRepository
     }
 
     /**
-     * @param string $bundle
-     * @param mixed  $search
-     * @param int    $limit
-     * @param int    $start
+     * @param string|int[] $search either a title prefix to match, or the ids to restrict to
      *
      * @return mixed[]
      */
-    public function getCategoryList($bundle, $search = '', $limit = 10, $start = 0, $includeGlobal = true)
+    public function getCategoryList(string $bundle, string|array $search = '', int $limit = 10, int $start = 0, bool $includeGlobal = true): array
     {
         $q = $this->createQueryBuilder('c');
         $q->select('partial c.{id, title, alias, color, bundle}');
@@ -76,41 +74,35 @@ class CategoryRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             'c.title',
             'c.description',
         ]);
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command                 = $field                 = $filter->command;
         $unique                  = $this->generateRandomParameterName();
-        [$expr, $parameters]     = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters]     = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         switch ($command) {
             case $this->translator->trans('mautic.core.searchcommand.ispublished'):
             case $this->translator->trans('mautic.core.searchcommand.ispublished', [], null, 'en_US'):
-                $expr                = $q->expr()->eq('c.isPublished', ":{$unique}");
+                $expr                = $queryBuilder->expr()->eq('c.isPublished', ":{$unique}");
                 $parameters[$unique] = true;
                 break;
             case $this->translator->trans('mautic.core.searchcommand.isunpublished'):
             case $this->translator->trans('mautic.core.searchcommand.isunpublished', [], null, 'en_US'):
-                $expr                = $q->expr()->eq('c.isPublished', ":{$unique}");
+                $expr                = $queryBuilder->expr()->eq('c.isPublished', ":{$unique}");
                 $parameters[$unique] = false;
                 break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         return [
@@ -143,13 +135,11 @@ class CategoryRepository extends CommonRepository
     }
 
     /**
-     * @param string $bundle
-     * @param string $alias
-     * @param object $entity
-     *
-     * @return mixed
+     * @param string        $bundle
+     * @param string        $alias
+     * @param Category|null $entity
      */
-    public function checkUniqueCategoryAlias($bundle, $alias, $entity = null)
+    public function checkUniqueCategoryAlias($bundle, $alias, ?object $entity = null): int
     {
         $q = $this->createQueryBuilder('e')
             ->select('count(e.id) as aliascount')

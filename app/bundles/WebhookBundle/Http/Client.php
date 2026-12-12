@@ -3,22 +3,23 @@
 namespace Mautic\WebhookBundle\Http;
 
 use GuzzleHttp\Psr7\Request;
+use Http\Client\Exception;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PrivateAddressChecker;
 use Mautic\WebhookBundle\Exception\PrivateAddressException;
 use Psr\Http\Message\ResponseInterface;
 
-class Client
+final readonly class Client
 {
     public function __construct(
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly \GuzzleHttp\Client $httpClient,
-        private readonly PrivateAddressChecker $privateAddressChecker,
+        private CoreParametersHelper $coreParametersHelper,
+        private \GuzzleHttp\Client $httpClient,
+        private PrivateAddressChecker $privateAddressChecker,
     ) {
     }
 
     /**
-     * @throws \Http\Client\Exception
+     * @throws Exception
      */
     public function post($url, array $payload, ?string $secret = null): ResponseInterface
     {

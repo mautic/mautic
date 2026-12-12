@@ -7,12 +7,13 @@ use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\Language\Installer;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Helper class for managing Mautic's installed languages.
  */
-class LanguageHelper
+final class LanguageHelper
 {
     private readonly string $cacheFile;
 
@@ -57,6 +58,8 @@ class LanguageHelper
      * Extracts a downloaded package for the specified language.
      *
      * This will attempt to download the package if it is not found
+     *
+     * @return array{error: bool, message?: string, vars?: array<string, string|int>}
      */
     public function extractLanguagePackage($languageCode): array
     {
@@ -117,12 +120,8 @@ class LanguageHelper
 
     /**
      * Fetches the list of available languages.
-     *
-     * @param bool $overrideCache
-     *
-     * @return array
      */
-    public function fetchLanguages($overrideCache = false, $returnError = true)
+    public function fetchLanguages(bool $overrideCache = false, bool $returnError = true): array
     {
         $overrideFile = $this->coreParametersHelper->get('language_list_file');
         if (!empty($overrideFile) && is_readable($overrideFile)) {
@@ -205,6 +204,8 @@ class LanguageHelper
 
     /**
      * Fetches a language package from the remote server.
+     *
+     * @return array{error: bool, message?: string, vars?: array<string, string|int>}
      */
     public function fetchPackage(?string $languageCode): array
     {
@@ -312,7 +313,7 @@ class LanguageHelper
                 $finder = new Finder();
                 $finder->files()->in($translationsDir)->name('*.ini');
 
-                /** @var \Symfony\Component\Finder\SplFileInfo $file */
+                /** @var SplFileInfo $file */
                 foreach ($finder as $file) {
                     $files[$bundle['bundle']][] = $file->getPathname();
                 }

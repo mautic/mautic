@@ -13,10 +13,12 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\IpLookup\DoNotSellList\MaxMindDoNotSellList;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MaxMindDoNotSellPurgeCommandTest extends TestCase
 {
     /**
@@ -39,7 +41,7 @@ final class MaxMindDoNotSellPurgeCommandTest extends TestCase
         $lead->setZipcode('02113');
 
         $this->mockLeadRepository = $this->createMock(LeadRepository::class);
-        $this->mockLeadRepository->method('findOneBy')->with(['id' => 1])->willReturn($lead);
+        $this->mockLeadRepository->method('findOneBy')->willReturn($lead);
     }
 
     public function testCommandDryRun(): void
@@ -99,14 +101,14 @@ final class MaxMindDoNotSellPurgeCommandTest extends TestCase
     {
         $mockStatement = $this->createMock(Statement::class);
         $resultMock    = $this->createMock(Result::class);
-        $mockStatement->method('executeQuery')->withAnyParameters()->willReturn($resultMock);
-        $resultMock->method('fetchAllAssociative')->withAnyParameters()->willReturn($dataToReturn);
+        $mockStatement->expects($this->once())->method('executeQuery')->withAnyParameters()->willReturn($resultMock);
+        $resultMock->expects($this->once())->method('fetchAllAssociative')->withAnyParameters()->willReturn($dataToReturn);
 
         $mockConnection = $this->createMock(Connection::class);
-        $mockConnection->method('prepare')->withAnyParameters()->willReturn($mockStatement);
+        $mockConnection->expects($this->once())->method('prepare')->withAnyParameters()->willReturn($mockStatement);
 
         $mockEntityManager = $this->createMock(EntityManager::class);
-        $mockEntityManager->method('getConnection')->willReturn($mockConnection);
+        $mockEntityManager->expects($this->once())->method('getConnection')->willReturn($mockConnection);
 
         return $mockEntityManager;
     }

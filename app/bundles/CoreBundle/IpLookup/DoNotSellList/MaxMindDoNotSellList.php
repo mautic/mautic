@@ -6,7 +6,7 @@ use Mautic\CoreBundle\Exception\BadConfigurationException;
 use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
-class MaxMindDoNotSellList implements DoNotSellListInterface
+final class MaxMindDoNotSellList implements DoNotSellListInterface
 {
     private int $position = 0;
 
@@ -21,17 +21,15 @@ class MaxMindDoNotSellList implements DoNotSellListInterface
 
     public function loadList(): bool
     {
-        $listPath = $this->listPath;
-
-        if (false == $listPath) {
+        if (false == $this->listPath) {
             throw new BadConfigurationException('Please configure the path to the MaxMind Do Not Sell List.');
         }
 
-        if (!file_exists($listPath)) {
+        if (!file_exists($this->listPath)) {
             throw new FileNotFoundException('Please make sure the MaxMind Do Not Sell List file has been downloaded.');
         }
 
-        $json = file_get_contents($listPath);
+        $json = file_get_contents($this->listPath);
 
         if ($data = json_decode($json, true)) {
             $this->list = $data['exclusions'];

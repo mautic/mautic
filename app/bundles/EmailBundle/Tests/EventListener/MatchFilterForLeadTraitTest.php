@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 final class MatchFilterForLeadTraitTest extends TestCase
 {
     /**
-     * @var mixed[]
+     * @var array<string, int|string>
      */
     private array $lead = [
         'id'     => 1,
@@ -21,7 +21,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
     ];
 
     /**
-     * @var mixed[]
+     * @var array<int, array<string, string|null>>
      */
     private array $filter = [
         0 => [
@@ -40,9 +40,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
         $this->matchFilterForLeadTrait = new MatchFilterForLeadTraitTestable();
 
         // Set required environment variable for FormFieldHelper
-        if (!isset($_ENV['MAUTIC_UPLOAD_DIR'])) {
-            $_ENV['MAUTIC_UPLOAD_DIR'] = '/tmp';
-        }
+        $_ENV['MAUTIC_UPLOAD_DIR'] ??= '/tmp';
     }
 
     /**
@@ -328,7 +326,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
                 'value' => 'Some country',
             ],
             [
-                'operator' => OperatorOptions::IN,
+                'operator' => OperatorOptions::INCLUDING_ANY,
                 'value'    => 'Some country',
             ],
             true,
@@ -341,7 +339,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
                 'value' => 'Some country',
             ],
             [
-                'operator' => OperatorOptions::IN,
+                'operator' => OperatorOptions::INCLUDING_ANY,
                 'value'    => 'Some country',
             ],
             true,
@@ -354,7 +352,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
                 'value' => 'Some country',
             ],
             [
-                'operator' => OperatorOptions::NOT_IN,
+                'operator' => OperatorOptions::EXCLUDING_ANY,
                 'value'    => 'Some country',
             ],
             false,
@@ -367,7 +365,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
                 'value' => 'Some country',
             ],
             [
-                'operator' => OperatorOptions::NOT_IN,
+                'operator' => OperatorOptions::EXCLUDING_ANY,
                 'value'    => 'Some country',
             ],
             false,
@@ -484,7 +482,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             $fieldDetails['name'] => $fieldDetails['value'],
         ];
         $segmentId  = 1;
-        $operator   = OperatorOptions::IN;
+        $operator   = OperatorOptions::INCLUDING_ANY;
 
         $segmentRepository = $this->createMock(LeadListRepository::class);
         $segmentRepository->expects($this->once())
@@ -533,7 +531,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             $fieldDetails['name'] => $fieldDetails['value'],
         ];
         $segmentId  = 1;
-        $operator   = OperatorOptions::NOT_IN;
+        $operator   = OperatorOptions::EXCLUDING_ANY;
 
         $segmentRepository = $this->createMock(LeadListRepository::class);
         $segmentRepository->expects($this->once())
@@ -815,7 +813,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
 
     public function testIsContactSegmentRelationshipValidInAll(): void
     {
-        $lead['id'] = 1;
+        $lead       = ['id' => 1];
         $segmentId  = 1;
         $operator   = OperatorOptions::INCLUDING_ALL;
 
@@ -848,7 +846,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
 
     public function testIsContactSegmentRelationshipValidNotInAll(): void
     {
-        $lead['id'] = 1;
+        $lead       = ['id' => 1];
         $segmentId  = 1;
         $operator   = OperatorOptions::EXCLUDING_ALL;
 

@@ -2,18 +2,19 @@
 
 namespace Mautic\AssetBundle\Model;
 
+use DateTime;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\PersistentCollection;
-use Mautic\AssetBundle\AssetEvents;
+use Exception;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\AssetRepository;
 use Mautic\AssetBundle\Entity\Download;
 use Mautic\AssetBundle\Entity\DownloadRepository;
-use Mautic\AssetBundle\Event\AssetEvent;
 use Mautic\AssetBundle\Event\AssetLoadEvent;
 use Mautic\AssetBundle\Form\Type\AssetType;
 use Mautic\CategoryBundle\Entity\CategoryRepository;
-use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\Chart\PieChart;
@@ -36,33 +37,35 @@ use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServic
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Asset>
  */
-class AssetModel extends FormModel implements GlobalSearchInterface
+final class AssetModel extends FormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'asset.asset';
+    }
+
     /**
      * @var int
      */
-    protected $maxAssetSize;
+    private $maxAssetSize;
 
     private AggregateAnalyticsHelper $aggregateAnalyticsHelper;
 
     public function __construct(
-        protected LeadModel $leadModel,
-        protected CategoryModel $categoryModel,
+        private readonly LeadModel $leadModel,
         private readonly RequestStack $requestStack,
-        protected IpLookupHelper $ipLookupHelper,
+        private readonly IpLookupHelper $ipLookupHelper,
         private readonly DeviceCreatorServiceInterface $deviceCreatorService,
         private readonly DeviceDetectorFactoryInterface $deviceDetectorFactory,
         private readonly DeviceTrackingServiceInterface $deviceTrackingService,
@@ -86,12 +89,17 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     #[Required]
-    public function autowireAssetModel(AggregateAnalyticsHelper $aggregateAnalyticsHelper): void
+    public function autowireAssetModel(
+        AggregateAnalyticsHelper $aggregateAnalyticsHelper
+    ): void
     {
         $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper;
     }
 
-    public function saveEntity($entity, $unlock = true): void
+    /**
+     * @param Asset $entity
+     */
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         if (!$entity->isNew()) {
             // increase the revision
@@ -104,15 +112,15 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param array $systemEntry
+     * @param array<string, mixed> $systemEntry
      *
-     * @throws \Doctrine\ORM\ORMException
-     * @throws \Exception
+     * @throws ORMException
+     * @throws Exception
      */
-    public function trackDownload(Asset $asset, $request = null, int $code = 200, $systemEntry = []): void
+    public function trackDownload(Asset $asset, ?Request $request = null, int $code = 200, array $systemEntry = []): void
     {
         // Don't skew results with in-house downloads
-        if (empty($systemEntry) && !$this->security->isAnonymous()) {
+        if ([] === $systemEntry && !$this->security->isAnonymous()) {
             return;
         }
 
@@ -127,12 +135,12 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         }
 
         $download = new Download();
-        $download->setDateDownload(new \DateTime());
-        $download->setUtmCampaign($request->get('utm_campaign'));
-        $download->setUtmContent($request->get('utm_content'));
-        $download->setUtmMedium($request->get('utm_medium'));
-        $download->setUtmSource($request->get('utm_source'));
-        $download->setUtmTerm($request->get('utm_term'));
+        $download->setDateDownload(new DateTime());
+        $download->setUtmCampaign($request->attributes->all()['utm_campaign'] ?? $request->query->all()['utm_campaign'] ?? $request->request->all()['utm_campaign'] ?? null);
+        $download->setUtmContent($request->attributes->all()['utm_content'] ?? $request->query->all()['utm_content'] ?? $request->request->all()['utm_content'] ?? null);
+        $download->setUtmMedium($request->attributes->all()['utm_medium'] ?? $request->query->all()['utm_medium'] ?? $request->request->all()['utm_medium'] ?? null);
+        $download->setUtmSource($request->attributes->all()['utm_source'] ?? $request->query->all()['utm_source'] ?? $request->request->all()['utm_source'] ?? null);
+        $download->setUtmTerm($request->attributes->all()['utm_term'] ?? $request->query->all()['utm_term'] ?? $request->request->all()['utm_term'] ?? null);
 
         // Denied (401) or missing (404) files weren't downloaded, so they don't count as downloads
         $countsAsDownload = $code < Response::HTTP_BAD_REQUEST;
@@ -142,7 +150,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         if (!$asset->getTrackDownloads() || !$this->ipLookupHelper->isRequestTrackable()) {
             // Still counted, but with nothing that links it to the visitor. Without an identifier it can't count as unique.
             // Bots, excluded IP addresses and prefetches aren't counted, privacy signals are.
-            if ($countsAsDownload && empty($systemEntry) && $this->ipLookupHelper->isRequestCountable()) {
+            if ($countsAsDownload && [] === $systemEntry && $this->ipLookupHelper->isRequestCountable()) {
                 $this->upDownloadCount($asset, 1, false);
             }
 
@@ -152,15 +160,15 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         $ipAddress = $this->ipLookupHelper->getIpAddress();
 
         // Download triggered by lead
-        if (empty($systemEntry)) {
+        if ([] === $systemEntry) {
             // check for any clickthrough info
-            $clickthrough = $request->get('ct', false);
+            $clickthrough = $request->attributes->all()['ct'] ?? $request->query->all()['ct'] ?? $request->request->all()['ct'] ?? false;
             if (!empty($clickthrough)) {
                 $clickthrough = $this->decodeArrayFromUrl($clickthrough);
 
                 if (!empty($clickthrough['lead'])) {
                     $lead = $this->leadModel->getEntity($clickthrough['lead']);
-                    if (null !== $lead) {
+                    if ($lead instanceof Lead) {
                         $wasTrackedAlready                    = $this->deviceTrackingService->isTracked();
                         $deviceDetector                       = $this->deviceDetectorFactory->create($request->server->get('HTTP_USER_AGENT'));
                         $deviceDetector->parse();
@@ -175,7 +183,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
                 }
                 if (!empty($clickthrough['channel'])) {
                     if (1 === count($clickthrough['channel'])) {
-                        $channelId = reset($clickthrough['channel']);
+                        $channelId = (int) reset($clickthrough['channel']);
                         $channel   = key($clickthrough['channel']);
                     } else {
                         $channel   = $clickthrough['channel'][0];
@@ -185,7 +193,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
                     $download->setSourceId($channelId);
                 } elseif (!empty($clickthrough['source'])) {
                     $download->setSource($clickthrough['source'][0]);
-                    $download->setSourceId($clickthrough['source'][1]);
+                    $download->setSourceId((int) $clickthrough['source'][1]);
                 }
 
                 if (!empty($clickthrough['email'])) {
@@ -265,7 +273,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
 
         // Skip persisting download record when there is no tracking context
         // (e.g. programmatic/API requests without a browser session). Without an identifier it can't count as unique.
-        if (null === $trackingId && empty($systemEntry)) {
+        if (null === $trackingId && [] === $systemEntry) {
             if ($countsAsDownload) {
                 $this->upDownloadCount($asset, 1, false);
             }
@@ -273,7 +281,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
             return;
         }
 
-        if (empty($systemEntry)) {
+        if ([] === $systemEntry) {
             $download->setAsset($asset);
 
             if ($countsAsDownload) {
@@ -289,16 +297,16 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         $download->setReferer($request->server->get('HTTP_REFERER'));
 
         // Dispatch event
-        if ($this->dispatcher->hasListeners(AssetEvents::ASSET_ON_LOAD)) {
+        if ($this->dispatcher->hasListeners(AssetLoadEvent::class)) {
             $event = new AssetLoadEvent($download, $isUnique);
-            $this->dispatcher->dispatch($event, AssetEvents::ASSET_ON_LOAD);
+            $this->dispatcher->dispatch($event);
         }
 
         // Wrap in a try/catch to prevent deadlock errors on busy servers
         try {
             $this->em->persist($download);
             $this->em->flush();
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             if (MAUTIC_ENV === 'dev') {
                 throw $e;
             }
@@ -310,17 +318,14 @@ class AssetModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Increase the download count.
-     *
-     * @param int        $increaseBy
-     * @param bool|false $unique
      */
-    public function upDownloadCount($asset, $increaseBy = 1, $unique = false): void
+    public function upDownloadCount(Asset|int $asset, int $increaseBy = 1, bool $unique = false): void
     {
         if (!$this->aggregateAnalyticsHelper->isEnabled()) {
             return;
         }
 
-        $id = ($asset instanceof Asset) ? $asset->getId() : (int) $asset;
+        $id = ($asset instanceof Asset) ? $asset->getId() : $asset;
 
         $this->assetRepository->upDownloadCount($id, $increaseBy, $unique);
     }
@@ -328,11 +333,6 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     public function getRepository(): AssetRepository
     {
         return $this->assetRepository;
-    }
-
-    public function getDownloadRepository(): DownloadRepository
-    {
-        return $this->downloadRepository;
     }
 
     public function getPermissionBase(): string
@@ -345,7 +345,10 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         return 'getTitle';
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    /**
+     * @param Asset|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Asset) {
             throw new MethodNotAllowedHttpException(['Asset']);
@@ -355,7 +358,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(AssetType::class, $entity, $options);
+        return $this->formFactory->create(AssetType::class, $entity, $options);
     }
 
     /**
@@ -367,59 +370,17 @@ class AssetModel extends FormModel implements GlobalSearchInterface
             $entity = new Asset();
             // A new asset starts from the global setting, and keeps its own value after that
             $entity->setTrackDownloads((bool) $this->coreParametersHelper->get('track_asset_downloads', true));
-        } else {
-            $entity = parent::getEntity($id);
+
+            return $entity;
         }
 
-        return $entity;
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Asset) {
-            throw new MethodNotAllowedHttpException(['Asset']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = AssetEvents::ASSET_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = AssetEvents::ASSET_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = AssetEvents::ASSET_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = AssetEvents::ASSET_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new AssetEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
+        return parent::getEntity($id);
     }
 
     /**
      * Get list of entities for autopopulate fields.
-     *
-     * @return array
      */
-    public function getLookupResults($type, $filter = '', $limit = 10)
+    public function getLookupResults(string $type, string $filter = '', int $limit = 10): array
     {
         $results = [];
         switch ($type) {
@@ -428,15 +389,15 @@ class AssetModel extends FormModel implements GlobalSearchInterface
                 $request   = $this->requestStack->getCurrentRequest();
                 $this->assetRepository->setCurrentUser($this->userHelper->getUser());
                 // During the form submit & edit, make sure that the data is checked against available assets
-                if ('mautic_segment_action' === $request->get('_route')
-                    && (Request::METHOD_POST === $request->getMethod() || 'edit' === $request->get('objectAction'))
+                if ('mautic_segment_action' === ($request->attributes->all()['_route'] ?? $request->query->all()['_route'] ?? $request->request->all()['_route'] ?? null)
+                    && (Request::METHOD_POST === $request->getMethod() || 'edit' === ($request->attributes->all()['objectAction'] ?? $request->query->all()['objectAction'] ?? $request->request->all()['objectAction'] ?? null))
                 ) {
                     $limit = 0;
                 }
                 $results = $this->assetRepository->getAssetList($filter, $limit, 0, $viewOther);
                 break;
             case 'category':
-                $results = $this->categoryRepository->getCategoryList($filter, $limit, 0);
+                $results = $this->categoryRepository->getCategoryList('asset', $filter, $limit, 0);
                 break;
         }
 
@@ -476,7 +437,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
      *
      * @return float
      */
-    public function getMaxUploadSize($unit = 'M', $humanReadable = false)
+    public function getMaxUploadSize(string $unit = 'M', bool $humanReadable = false)
     {
         $maxAssetSize  = $this->maxAssetSize;
         $maxAssetSize  = (-1 == $maxAssetSize || 0 === $maxAssetSize) ? PHP_INT_MAX : FileHelper::convertMegabytesToBytes($maxAssetSize);
@@ -494,7 +455,10 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         return $number;
     }
 
-    public function getTotalFilesize($assets): int|string
+    /**
+     * @param Collection<Asset>|Asset[] $assets
+     */
+    public function getTotalFilesize(Collection|array $assets): int|string
     {
         $firstAsset = is_array($assets) ? reset($assets) : false;
         if ($assets instanceof PersistentCollection || is_object($firstAsset)) {
@@ -516,7 +480,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         $size = $this->assetRepository->getAssetSize($assets);
 
         if ($size) {
-            $size = Asset::convertBytesToHumanReadable($size);
+            return Asset::convertBytesToHumanReadable($size);
         }
 
         return $size;
@@ -525,12 +489,10 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     /**
      * Get line chart data of downloads.
      *
-     * @param string|null $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string      $dateFormat
-     * @param array       $filter
-     * @param bool        $canViewOthers
      */
-    public function getDownloadsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $filter = [], $canViewOthers = true): array
+    public function getDownloadsLineChartData($unit, DateTime $dateFrom, DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -553,12 +515,11 @@ class AssetModel extends FormModel implements GlobalSearchInterface
      * Get pie chart data of unique vs repetitive downloads.
      * Repetitive in this case mean if a lead downloaded any of the assets more than once.
      *
-     * @param \DateTime $dateFrom
-     * @param \DateTime $dateTo
+     * @param DateTime $dateFrom
+     * @param DateTime $dateTo
      * @param mixed[]   $filters
-     * @param bool      $canViewOthers
      */
-    public function getUniqueVsRepetitivePieChartData($dateFrom, $dateTo, $filters = [], $canViewOthers = true): array
+    public function getUniqueVsRepetitivePieChartData($dateFrom, $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $chart   = new PieChart();
         $query   = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -599,14 +560,8 @@ class AssetModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get a list of popular (by downloads) assets.
-     *
-     * @param int    $limit
-     * @param string $dateFrom
-     * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
      */
-    public function getPopularAssets($limit = 10, $dateFrom = null, $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getPopularAssets(int $limit = 10, ?DateTime $dateFrom = null, ?DateTime $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS download_count, a.id, a.title')
@@ -621,7 +576,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
                 ->setParameter('userId', $this->userHelper->getUser()->getId());
         }
 
-        $chartQuery = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
+        $chartQuery = new ChartQuery($this->em->getConnection(), $dateFrom ?? new DateTime('-30 days'), $dateTo ?? new DateTime());
         $chartQuery->applyFilters($q, $filters);
         $chartQuery->applyDateFilters($q, 'date_download');
 
@@ -631,10 +586,9 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     /**
      * Get a list of assets in a date range.
      *
-     * @param int   $limit
-     * @param array $filters
+     * @param array<string, mixed> $options
      */
-    public function getAssetList($limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $filters = [], array $options = []): array
+    public function getAssetList(int $limit = 10, ?DateTime $dateFrom = null, ?DateTime $dateTo = null, array $filters = [], array $options = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('t.id, t.title as name, t.date_added, t.date_modified')
@@ -665,23 +619,23 @@ class AssetModel extends FormModel implements GlobalSearchInterface
      *
      * @note The alias portion of the slug is no longer used for matching or validation.
      */
-    public function getEntityBySlugs($slug): Asset|bool
+    public function getEntityBySlugs(string $slug): ?Asset
     {
-        if (!is_string($slug) || !str_contains($slug, ':')) {
-            return false;
+        if (!str_contains($slug, ':')) {
+            return null;
         }
 
         [$id] = array_pad(explode(':', $slug, 2), 1, null);
 
         if (empty($id) || !ctype_digit($id)) {
-            return false;
+            return null;
         }
 
         $entity = $this->getEntity((int) $id);
-        if ($entity && null !== $entity->getAlias()) {
+        if ($entity instanceof Asset && null !== $entity->getAlias()) {
             return $entity;
         }
 
-        return false;
+        return null;
     }
 }

@@ -12,9 +12,10 @@ use Mautic\LeadBundle\Field\Event\UpdateColumnEvent;
 use Mautic\LeadBundle\Field\Exception\AbortColumnCreateException;
 use Mautic\LeadBundle\Field\Exception\AbortColumnUpdateException;
 use Mautic\LeadBundle\Field\Settings\BackgroundSettings;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class FieldColumnDispatcherTest extends \PHPUnit\Framework\TestCase
+final class FieldColumnDispatcherTest extends TestCase
 {
     public function testNoBackground(): void
     {
@@ -30,7 +31,6 @@ final class FieldColumnDispatcherTest extends \PHPUnit\Framework\TestCase
             ->method('dispatch')
             ->with(
                 $this->isInstanceOf(AddColumnEvent::class),
-                'mautic.lead_field_pre_add_column',
             );
 
         $fieldColumnDispatcher = new FieldColumnDispatcher($dispatcher, $backgroundSettings);
@@ -52,7 +52,6 @@ final class FieldColumnDispatcherTest extends \PHPUnit\Framework\TestCase
             ->method('dispatch')
             ->with(
                 $this->isInstanceOf(AddColumnEvent::class),
-                'mautic.lead_field_pre_add_column'
             );
 
         $fieldColumnDispatcher = new FieldColumnDispatcher($dispatcher, $backgroundSettings);
@@ -85,7 +84,6 @@ final class FieldColumnDispatcherTest extends \PHPUnit\Framework\TestCase
             ->method('dispatch')
             ->with(
                 $this->isInstanceOf(UpdateColumnEvent::class),
-                'mautic.lead_field_pre_update_column'
             );
 
         $fieldColumnDispatcher = new FieldColumnDispatcher($dispatcher, $backgroundSettings);
@@ -114,7 +112,6 @@ final class FieldColumnDispatcherTest extends \PHPUnit\Framework\TestCase
             ->method('dispatch')
             ->with(
                 $this->isInstanceOf(DeleteColumnEvent::class),
-                'mautic.lead_field_pre_delete_column',
             );
 
         $fieldColumnDispatcher = new FieldColumnDispatcher($dispatcher, $backgroundSettings);

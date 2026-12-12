@@ -15,13 +15,12 @@ use PHPStan\Rules\RuleErrorBuilder;
  * A test must not define the "MAUTIC_TABLE_PREFIX" const, it is already defined by the test bootstrap.
  *
  * @implements Rule<FuncCall>
+ *
+ * @see \Utils\PHPStan\Tests\Rule\NoTablePrefixDefinitionInTestsRuleTest
  */
 final class NoTablePrefixDefinitionInTestsRule implements Rule
 {
-    /**
-     * @var string
-     */
-    private const TABLE_PREFIX_CONSTANT = 'MAUTIC_TABLE_PREFIX';
+    private const string TABLE_PREFIX_CONSTANT = 'MAUTIC_TABLE_PREFIX';
 
     public function getNodeType(): string
     {

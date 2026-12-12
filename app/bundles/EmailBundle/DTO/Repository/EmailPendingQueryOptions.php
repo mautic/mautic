@@ -15,18 +15,30 @@ final class EmailPendingQueryOptions
      * @var ?int[]
      */
     private ?array $listIds = null;
+
     private bool $countOnly = false;
+
     private ?int $limit = null;
+
     private ?int $minContactId = null;
+
     private ?int $maxContactId = null;
+
     private bool $countWithMaxMin = false;
+
     private ?\DateTimeInterface $maxDate = null;
+
     private ?int $maxThreads = null;
+
     private ?int $threadId = null;
+
     private ?\DateTimeInterface $sendStopDate = null;
+
     private bool $segmentMembershipViaJoin = false;
 
-    public function __construct(private readonly int $emailId)
+    public function __construct(
+        private readonly int $emailId
+    )
     {
     }
 
@@ -170,7 +182,7 @@ final class EmailPendingQueryOptions
     private function copy(string $property, mixed $value): self
     {
         $copy            = clone $this;
-        $copy->$property = $value;
+        $copy->{$property} = $value;
 
         return $copy;
     }

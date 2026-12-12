@@ -11,15 +11,15 @@ use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Helper\EmailMediaImageHelper;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 /**
  * Takes the MJML of a builder email along with the exported email, so the builder can open the imported email.
  * Without it, the builder reads the email as HTML, which breaks the layout of an MJML email.
  */
-final readonly class ImportExportSubscriber implements EventSubscriberInterface
+final readonly class ImportExportSubscriber
 {
-    public const KEY = 'grapesjsbuilder';
+    public const string KEY = 'grapesjsbuilder';
 
     public function __construct(
         private GrapesJsBuilderRepository $grapesJsBuilderRepository,
@@ -28,15 +28,10 @@ final readonly class ImportExportSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            // After the email itself is exported and imported
-            EntityExportEvent::class => ['onEmailExport', -10],
-            EntityImportEvent::class => ['onEmailImport', -10],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+        priority: -10
+    )]
     public function onEmailExport(EntityExportEvent $event): void
     {
         if (Email::ENTITY_NAME !== $event->getEntityName()) {
@@ -53,6 +48,10 @@ final readonly class ImportExportSubscriber implements EventSubscriberInterface
         $event->addEntityData(Email::ENTITY_NAME, $event->getEntityId(), [self::KEY => ['custom_mjml' => $mjml]]);
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+        priority: -10
+    )]
     public function onEmailImport(EntityImportEvent $event): void
     {
         if (Email::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {

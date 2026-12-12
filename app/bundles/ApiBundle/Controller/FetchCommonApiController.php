@@ -2,15 +2,14 @@
 
 namespace Mautic\ApiBundle\Controller;
 
-use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use FOS\RestBundle\Controller\AbstractFOSRestController;
 use FOS\RestBundle\View\View;
 use JMS\Serializer\Exclusion\ExclusionStrategyInterface;
-use Mautic\ApiBundle\ApiEvents;
 use Mautic\ApiBundle\Event\ApiInitializeEvent;
-use Mautic\ApiBundle\Event\ApiSerializationContextEvent;
+use Mautic\ApiBundle\Event\PostSerializationContextEvent;
+use Mautic\ApiBundle\Event\PreSerializationContextEvent;
 use Mautic\ApiBundle\Helper\BatchIdToEntityHelper;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
 use Mautic\ApiBundle\Serializer\Exclusion\ParentChildrenExclusionStrategy;
@@ -30,14 +29,13 @@ use Mautic\CoreBundle\Security\Exception\PermissionException;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\UserBundle\Entity\User;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * @template E of object
+ * @template TEntity of object
  */
 class FetchCommonApiController extends AbstractFOSRestController implements MauticController
 {
@@ -46,95 +44,80 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
     /**
      * If set to true, serializer will not return null values.
-     *
-     * @var bool
      */
-    protected $customSelectRequested = false;
+    protected bool $customSelectRequested = false;
 
     /**
      * Class for the entity.
      *
-     * @var class-string<E>
+     * @var string|class-string<TEntity>
      */
-    protected $entityClass;
+    protected string $entityClass = '';
 
     /**
      * Key to return for entity lists.
-     *
-     * @var string
      */
-    protected $entityNameMulti;
+    protected string $entityNameMulti;
 
     /**
      * Key to return for a single entity.
-     *
-     * @var string
      */
-    protected $entityNameOne;
+    protected string $entityNameOne;
 
     /**
      * Custom JMS strategies to add to the view's context.
      *
      * @var array<int, ExclusionStrategyInterface>
      */
-    protected $exclusionStrategies = [];
+    protected array $exclusionStrategies = [];
 
     /**
      * Pass to the model's getEntities() method.
      *
      * @var array<mixed>
      */
-    protected $extraGetEntitiesArguments = [];
+    protected array $extraGetEntitiesArguments = [];
 
-    /**
-     * @var bool
-     */
-    protected $inBatchMode = false;
+    protected bool $inBatchMode = false;
 
     /**
      * Used to set default filters for entity lists such as restricting to owning user.
      *
      * @var array<array<string, mixed>>
      */
-    protected $listFilters = [];
+    protected array $listFilters = [];
 
     /**
      * Model object for processing the entity.
      *
-     * @var AbstractCommonModel<E>|null
+     * @var AbstractCommonModel<TEntity>|null
      */
     protected $model;
 
     /**
      * The level parent/children should stop loading if applicable.
-     *
-     * @var int
      */
-    protected $parentChildrenLevelDepth = 3;
+    protected int $parentChildrenLevelDepth = 3;
 
     /**
      * Permission base for the entity such as page:pages.
-     *
-     * @var string|null
      */
-    protected $permissionBase;
+    protected ?string $permissionBase = null;
 
     /**
      * @var array<int, string>
      */
-    protected $serializerGroups = [];
-
-    protected ContainerBagInterface $parametersContainer;
+    protected array $serializerGroups = [];
 
     /**
-     * @param ModelFactory<E> $modelFactory
+     * @param ModelFactory<TEntity> $modelFactory
      */
     public function __construct(
         protected CorePermissions $security,
         protected Translator $translator,
         protected EntityResultHelper $entityResultHelper,
-        private AppVersion $appVersion,
-        private RequestStack $requestStack,
+        private readonly AppVersion $appVersion,
+        private readonly RequestStack $requestStack,
         protected ManagerRegistry $doctrine,
         protected ModelFactory $modelFactory,
         protected EventDispatcherInterface $dispatcher,
@@ -145,7 +128,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
         }
 
         $event = new ApiInitializeEvent(
-            (string) $this->entityClass,
+            $this->entityClass,
             $this->serializerGroups,
             $this->exclusionStrategies,
         );
@@ -157,15 +140,13 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
     /**
      * Obtains a list of entities as defined by the API URL.
-     *
-     * @return Response
      */
-    public function getEntitiesAction(Request $request, UserHelper $userHelper)
+    public function getEntitiesAction(Request $request, UserHelper $userHelper): Response
     {
         $repo          = $this->model->getRepository();
         $tableAlias    = $repo->getTableAlias();
-        $publishedOnly = $request->get('published', 0);
-        $minimal       = $request->get('minimal', 0);
+        $publishedOnly = $request->attributes->all()['published'] ?? $request->query->all()['published'] ?? $request->request->all()['published'] ?? 0;
+        $minimal       = $request->attributes->all()['minimal'] ?? $request->query->all()['minimal'] ?? $request->request->all()['minimal'] ?? 0;
         try {
             if (!$this->security->isGranted($this->permissionBase.':view')) {
                 return $this->accessDenied();
@@ -250,7 +231,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      *
      * @return array<mixed>
      */
-    protected function getWhereFromRequest(Request $request)
+    protected function getWhereFromRequest(Request $request): array
     {
         $where = $request->query->all()['where'] ?? [];
 
@@ -301,13 +282,11 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      * Obtains a specific entity as defined by the API URL.
      *
      * @param int $id Entity ID
-     *
-     * @return Response
      */
-    public function getEntityAction(Request $request, $id)
+    public function getEntityAction(Request $request, $id): Response
     {
         $args = [];
-        if ($select = InputHelper::cleanArray($request->get('select', []))) {
+        if ($select = InputHelper::cleanArray($request->attributes->all()['select'] ?? $request->query->all()['select'] ?? $request->request->all()['select'] ?? [])) {
             $args['select']              = $select;
             $this->customSelectRequested = true;
         }
@@ -341,12 +320,12 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      *
      * @return object
      */
-    public function getNewEntity(array $params)
+    protected function getNewEntity(array $params)
     {
         return $this->model->getEntity();
     }
 
-    public function getCurrentRequest(): Request
+    protected function getCurrentRequest(): Request
     {
         $request = $this->requestStack->getCurrentRequest();
 
@@ -361,22 +340,16 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      * Alias for notFound method. It's used in the LeadAccessTrait.
      *
      * @param array<mixed> $args
-     *
-     * @return Response
      */
-    public function postActionRedirect(array $args = [])
+    protected function postActionRedirect(array $args = []): Response
     {
         return $this->notFound('mautic.contact.error.notfound');
     }
 
     /**
      * Returns a 403 Access Denied.
-     *
-     * @param string $msg
-     *
-     * @return Response
      */
-    protected function accessDenied($msg = 'mautic.core.error.accessdenied')
+    protected function accessDenied(string $msg = 'mautic.core.error.accessdenied'): Response
     {
         return $this->returnError($msg, Response::HTTP_FORBIDDEN);
     }
@@ -388,12 +361,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
     /**
      * Returns a 400 Bad Request.
-     *
-     * @param string $msg
-     *
-     * @return Response
      */
-    protected function badRequest($msg = 'mautic.core.error.badrequest')
+    protected function badRequest(string $msg = 'mautic.core.error.badrequest'): Response
     {
         return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
     }
@@ -401,12 +370,10 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * Checks if user has permission to access retrieved entity.
      *
-     * @param FormEntity $entity
-     * @param string     $action view|create|edit|publish|delete
-     *
-     * @return bool|Response
+     * @param FormEntity|null $entity
+     * @param string       $action view|create|edit|publish|delete
      */
-    protected function checkEntityAccess($entity, $action = 'view')
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool|Response
     {
         $ownPerm   = "{$this->permissionBase}:{$action}own";
         $otherPerm = "{$this->permissionBase}:{$action}other";
@@ -431,14 +398,10 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * @param mixed[]                   $parameters
      * @param mixed[]                   $errors
-     * @param bool                      $prepareForSerialization
-     * @param string                    $requestIdColumn
-     * @param MauticModelInterface|null $model
-     * @param bool                      $returnWithOriginalKeys
      *
-     * @return mixed[]
+     * @return array<TEntity|null>
      */
-    protected function getBatchEntities($parameters, &$errors, $prepareForSerialization = false, $requestIdColumn = 'id', $model = null, $returnWithOriginalKeys = true): array
+    protected function getBatchEntities(array $parameters, array &$errors, bool $prepareForSerialization = false, string $requestIdColumn = 'id', ?MauticModelInterface $model = null, bool $returnWithOriginalKeys = true): array
     {
         $idHelper = new BatchIdToEntityHelper($parameters, $requestIdColumn);
 
@@ -446,8 +409,10 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
             return [];
         }
 
-        /** @var AbstractCommonModel<object> $model */
+        /** @var AbstractCommonModel<TEntity> $model */
         $model    = $model ?: $this->model;
+
+        /** @var TEntity[] $entities */
         $entities = $model->getEntities(
             [
                 'filter' => [
@@ -465,10 +430,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
         // It must be associative because the order of entities has changed
         $idHelper->setIsAssociative(true);
 
-        [$entities, $total] = $prepareForSerialization
-            ?
-            $this->prepareEntitiesForView($entities)
-            :
+        [$entities, $total] = $prepareForSerialization ?
+            $this->prepareEntitiesForView($entities) :
             $this->prepareEntityResultsToArray($entities);
 
         // Set errors
@@ -490,6 +453,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
         // Return the response with IDs as keys (default behavior)
         $return = [];
         foreach ($entities as $entity) {
+            /** @var TEntity $entity */
             $return[$entity->getId()] = $entity;
         }
 
@@ -499,7 +463,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * Get the default properties of an entity and parents.
      *
-     * @param E $entity
+     * @param TEntity $entity
      *
      * @return array<mixed>
      */
@@ -509,21 +473,17 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
         $chain         = array_reverse(class_parents($entity), true) + [$class => $class];
         $defaultValues = [];
 
-        $classMetdata = new ClassMetadata($class);
         foreach ($chain as $class) {
-            if (method_exists($class, 'loadMetadata')) {
-                $class::loadMetadata($classMetdata);
-            }
-            $defaultValues += (new \ReflectionClass($class))->getDefaultProperties();
+            $defaultValues += new \ReflectionClass($class)->getDefaultProperties();
         }
 
-        // These are the mapped columns
-        $fields = $classMetdata->getFieldNames();
+        // These are the mapped columns, whether mapped by attributes or loadMetadata()
+        $fields = $this->doctrine->getManager()->getClassMetadata($entity::class)->getFieldNames();
 
         // Merge values in with $fields
         $properties = [];
         foreach ($fields as $field) {
-            $properties[$field] = $defaultValues[$field];
+            $properties[$field] = $defaultValues[$field] ?? null;
         }
 
         return $properties;
@@ -549,10 +509,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
     /**
      * Returns a 404 Not Found.
-     *
-     * @return Response
      */
-    protected function notFound(string $msg = 'mautic.core.error.notfound')
+    protected function notFound(string $msg = 'mautic.core.error.notfound'): Response
     {
         return $this->returnError($msg, Response::HTTP_NOT_FOUND);
     }
@@ -560,7 +518,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * Gives child controllers opportunity to analyze and do whatever to an entity before going through serializer.
      *
-     * @param E $entity
+     * @param TEntity $entity
      */
     protected function preSerializeEntity(object $entity, string $action = 'view'): void
     {
@@ -569,11 +527,11 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * Prepares entities returned from repository getEntities().
      *
-     * @param array<mixed>|Paginator<E> $results
+     * @param array<mixed>|Paginator<TEntity> $results
      *
-     * @return array{0: array<mixed>|\ArrayObject<int,mixed>, 1: int}
+     * @return array{0: array<TEntity>|\ArrayObject<int, TEntity>, 1: int}
      */
-    protected function prepareEntitiesForView($results): array
+    protected function prepareEntitiesForView(iterable $results): array
     {
         return $this->prepareEntityResultsToArray(
             $results,
@@ -584,12 +542,12 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
-     * @param array<mixed>|Paginator<E> $results
-     * @param callable|null             $callback
+     * @param array<mixed>|Paginator<TEntity> $results
+     * @param callable|null                   $callback
      *
      * @return array{0: array<mixed>|\ArrayObject<int,mixed>, 1: int}
      */
-    protected function prepareEntityResultsToArray($results, $callback = null): array
+    protected function prepareEntityResultsToArray(iterable $results, $callback = null): array
     {
         if (is_array($results) && isset($results['count'])) {
             $totalCount = $results['count'];
@@ -608,7 +566,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      *
      * @return Response|array<string, array<mixed>|int|string|null>
      */
-    protected function returnError(string $msg, int $code = Response::HTTP_INTERNAL_SERVER_ERROR, array $details = [])
+    protected function returnError(string $msg, int $code = Response::HTTP_INTERNAL_SERVER_ERROR, array $details = []): Response|array
     {
         if ($this->translator->hasId($msg, 'flashes')) {
             $msg = $this->translator->trans($msg, [], 'flashes');
@@ -655,8 +613,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
     /**
      * @param array<int, array<string|int>> $errors
-     * @param E|null                        $entity
-     * @param array<int, E|null>            $entities
+     * @param TEntity|null                  $entity
+     * @param array<TEntity|null>           $entities
      */
     protected function setBatchError(int $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
     {
@@ -679,9 +637,9 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     {
         $context = $view->getContext();
 
-        if ($this->dispatcher->hasListeners(ApiEvents::API_PRE_SERIALIZATION_CONTEXT)) {
-            $apiSerializationContextEvent = new ApiSerializationContextEvent($context, $this->getCurrentRequest());
-            $this->dispatcher->dispatch($apiSerializationContextEvent, ApiEvents::API_PRE_SERIALIZATION_CONTEXT);
+        if ($this->dispatcher->hasListeners(PreSerializationContextEvent::class)) {
+            $apiSerializationContextEvent = new PreSerializationContextEvent($context, $this->getCurrentRequest());
+            $this->dispatcher->dispatch($apiSerializationContextEvent);
             $context = $apiSerializationContextEvent->getContext();
         }
 
@@ -711,9 +669,9 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
             $context->setSerializeNull(true);
         }
 
-        if ($this->dispatcher->hasListeners(ApiEvents::API_POST_SERIALIZATION_CONTEXT)) {
-            $apiSerializationContextEvent = new ApiSerializationContextEvent($context, $this->getCurrentRequest());
-            $this->dispatcher->dispatch($apiSerializationContextEvent, ApiEvents::API_POST_SERIALIZATION_CONTEXT);
+        if ($this->dispatcher->hasListeners(PostSerializationContextEvent::class)) {
+            $apiSerializationContextEvent = new PostSerializationContextEvent($context, $this->getCurrentRequest());
+            $this->dispatcher->dispatch($apiSerializationContextEvent);
             $context = $apiSerializationContextEvent->getContext();
         }
 
@@ -723,9 +681,9 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     /**
      * @param array<mixed> $parameters
      *
-     * @return array<string, array<mixed>|int|string|null>|bool|Response
+     * @return array<string, array<mixed>|int|string|null>|true|Response
      */
-    protected function validateBatchPayload(array $parameters)
+    protected function validateBatchPayload(array $parameters): Response|array|true
     {
         $batchLimit = (int) $this->coreParametersHelper->get('api_batch_max_limit', 200);
         if (count($parameters) > $batchLimit) {
@@ -736,10 +694,9 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
-     * @param mixed|null                $data
      * @param array<string, string|int> $headers
      */
-    protected function view($data = null, ?int $statusCode = null, array $headers = []): View
+    protected function view(mixed $data = null, ?int $statusCode = null, array $headers = []): View
     {
         if ($data instanceof Paginator) {
             // Get iterator out of Paginator class so that the entities are properly serialized by the serializer

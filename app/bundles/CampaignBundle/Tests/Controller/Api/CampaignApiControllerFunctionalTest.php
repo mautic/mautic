@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Controller\Api;
 
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Tests\Functional\Fixtures\FixtureHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
@@ -14,13 +16,13 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\FormBundle\Entity\Field;
-use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -33,7 +35,6 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $this->configParams['mailer_from_name']  = 'Mautic Admin';
         $this->configParams['mailer_from_email'] = 'admin@email.com';
-        $this->useCleanupRollback                = false;
 
         parent::setUp();
     }
@@ -41,11 +42,19 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * Creates and persists common test entities used across multiple tests.
      *
-     * @return array<string, mixed> Array containing the created entities
+     * @return array{
+     *     user: User|null,
+     *     segment: LeadList,
+     *     email: Email,
+     *     dwc: DynamicContent,
+     *     company: Company,
+     *     contact1: Lead,
+     *     contact2: Lead
+     * }
      */
     private function createTestEntities(): array
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $segment = new LeadList();
@@ -404,12 +413,13 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $response = $this->client->getResponse();
 
         // Assert that access is denied
-        $this->assertEquals(403, $response->getStatusCode());
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
+    #[ResetDatabase]
     public function testImportCampaignActionJson(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $this->client->request(
@@ -424,7 +434,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
 
         // Debug early exit if something fails
-        if (201 !== $clientResponse->getStatusCode()) {
+        if (Response::HTTP_CREATED !== $clientResponse->getStatusCode()) {
             $this->fail('Import failed with error: '.$clientResponse->getContent());
         }
 
@@ -435,28 +445,30 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertContains('Import successful: Imported campaigns are switched off by default.', $responseData);
     }
 
+    #[ResetDatabase]
     public function testImportCampaignActionRejectsACraftedFieldAlias(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
         $payload = FixtureHelper::getPayload();
         $payload[0][Field::ENTITY_NAME][0]['alias'] = 'review_field LONGTEXT, ADD review_extra';
-        $campaigns                                  = $this->em->getRepository(Campaign::class)->count([]);
-        $forms                                      = $this->em->getRepository(Form::class)->count([]);
+        $campaigns                                  = $this->getContainer()->get(CampaignRepository::class)->count([]);
+        $forms                                      = $this->getContainer()->get(FormRepository::class)->count([]);
 
         $this->client->request(Request::METHOD_POST, '/api/campaigns/import', [], [], [], json_encode($payload));
 
         $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
         $this->assertStringContainsString('review_field LONGTEXT, ADD review_extra', (string) json_decode($this->client->getResponse()->getContent(), true)['error']);
-        $this->assertSame($campaigns, $this->em->getRepository(Campaign::class)->count([]));
-        $this->assertSame($forms, $this->em->getRepository(Form::class)->count([]));
+        $this->assertSame($campaigns, $this->getContainer()->get(CampaignRepository::class)->count([]));
+        $this->assertSame($forms, $this->getContainer()->get(FormRepository::class)->count([]));
     }
 
+    #[ResetDatabase]
     public function testImportCampaignActionZip(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $systemTempDir = sys_get_temp_dir();
@@ -490,7 +502,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         unlink($zipPath);
         unlink($asset);
 
-        if (201 !== $response->getStatusCode()) {
+        if (Response::HTTP_CREATED !== $response->getStatusCode()) {
             $this->fail('Import failed with error: '.$response->getContent());
         }
 
@@ -527,7 +539,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignNoFileUploaded(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -542,7 +554,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditCampaignAcceptsRoundTrippedIso8601PublishUp(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -578,7 +590,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignInvalidFile(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -601,7 +613,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignUnsupportedFileType(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -622,7 +634,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignMalformedJson(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         // Create a temporary ZIP file with valid structure but malformed JSON

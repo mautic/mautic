@@ -32,7 +32,6 @@
     "mautic/core-project-message": "4.x-dev",
     "mautic/core-lib": "*",
     "mautic/grapes-js-builder-bundle": "*",
-    "mautic/plugin-clearbit": "*",
     "mautic/plugin-cloudstorage": "*",
     "mautic/plugin-crm": "*",
     "mautic/plugin-emailmarketing": "*",
@@ -40,7 +39,6 @@
     "mautic/plugin-fullcontact": "*",
     "mautic/plugin-gmail": "*",
     "mautic/plugin-outlook": "*",
-    "mautic/plugin-social": "*",
     "mautic/plugin-tagmanager": "*",
     "mautic/plugin-zapier": "*",
     "mautic/theme-aurora": "*",
@@ -101,15 +99,44 @@
   },
   "repositories": [
     {
-      "type": "git",
-      "url": "https://github.com/mautic/SymfonyBridgeBundle.git"
+      "type": "package",
+      "canonical": false,
+      "package": {
+        "name": "lightsaml2/lightsaml",
+        "version": "3.0.1.1",
+        "type": "library",
+        "source": {
+          "type": "git",
+          "url": "https://github.com/lightsaml2/lightSAML.git",
+          "reference": "b0743e4051ea9bc71d53024871526c930305a6c5"
+        },
+        "dist": {
+          "type": "zip",
+          "url": "https://api.github.com/repos/lightsaml2/lightSAML/zipball/b0743e4051ea9bc71d53024871526c930305a6c5",
+          "reference": "b0743e4051ea9bc71d53024871526c930305a6c5"
+        },
+        "require": {
+          "php": "^8.0",
+          "ext-dom": "*",
+          "ext-json": "*",
+          "psr/log": "^1 || ^2 || ^3",
+          "robrichards/xmlseclibs": "^4.0.1",
+          "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
+          "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
+        },
+        "autoload": {
+          "psr-0": {
+            "LightSaml\\": "src/"
+          }
+        }
+      }
     },
     {
         "type": "path",
         "url": "../app",
         "options": {
             "versions": {
-                "mautic/core-lib": "7.x-dev"
+                "mautic/core-lib": "8.x-dev"
             },
             "symlink": false
         }

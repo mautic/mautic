@@ -2,26 +2,27 @@
 
 namespace Mautic\PointBundle\Entity;
 
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
  * @extends CommonRepository<Point>
  */
-class PointRepository extends CommonRepository
+final class PointRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
-    public const SEARCH_COMMAND_TYPE_GAIN  = 'mautic.point.searchcommand.type_gain.filter';
-    public const SEARCH_COMMAND_TYPE_LOSS  = 'mautic.point.searchcommand.type_loss.filter';
-    public const SEARCH_COMMAND_REPEATABLE = 'mautic.point.searchcommand.isrepeatable';
+    public const string SEARCH_COMMAND_TYPE_GAIN  = 'mautic.point.searchcommand.type_gain.filter';
 
-    public function getEntities(array $args = [])
+    public const string SEARCH_COMMAND_TYPE_LOSS  = 'mautic.point.searchcommand.type_loss.filter';
+
+    public const string SEARCH_COMMAND_REPEATABLE = 'mautic.point.searchcommand.isrepeatable';
+
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->_em
-            ->createQueryBuilder()
+        $q = $this->createQueryBuilder($this->getTableAlias())
             ->select($this->getTableAlias().', cat')
-            ->from(Point::class, $this->getTableAlias())
             ->leftJoin($this->getTableAlias().'.category', 'cat')
             ->leftJoin($this->getTableAlias().'.group', 'pl');
 
@@ -37,12 +38,8 @@ class PointRepository extends CommonRepository
 
     /**
      * Get array of published actions based on type.
-     *
-     * @param string $type
-     *
-     * @return array
      */
-    public function getPublishedByType($type)
+    public function getPublishedByType(string $type): array
     {
         $q = $this->createQueryBuilder('p')
             ->select('partial p.{id, type, name, delta, repeatable, properties}')
@@ -63,7 +60,7 @@ class PointRepository extends CommonRepository
      */
     public function getCompletedLeadActions($type, $leadId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('p.*')
             ->from(MAUTIC_TABLE_PREFIX.'point_lead_action_log', 'x')
             ->innerJoin('x', MAUTIC_TABLE_PREFIX.'points', 'p', 'x.point_id = p.id');
@@ -72,7 +69,7 @@ class PointRepository extends CommonRepository
         $q->where(
             $q->expr()->and(
                 $q->expr()->eq('p.type', ':type'),
-                $q->expr()->eq('x.lead_id', (int) $leadId)
+                $q->expr()->eq('x.lead_id', (string) ((int) $leadId))
             )
         )
             ->setParameter('type', $type);
@@ -93,7 +90,7 @@ class PointRepository extends CommonRepository
      */
     public function getCompletedLeadActionsByLeadId($leadId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('p.*')
             ->from(MAUTIC_TABLE_PREFIX.'point_lead_action_log', 'x')
             ->innerJoin('x', MAUTIC_TABLE_PREFIX.'points', 'p', 'x.point_id = p.id');
@@ -101,7 +98,7 @@ class PointRepository extends CommonRepository
         // make sure the published up and down dates are good
         $q->where(
             $q->expr()->and(
-                $q->expr()->eq('x.lead_id', (int) $leadId)
+                $q->expr()->eq('x.lead_id', (string) ((int) $leadId))
             )
         );
 
@@ -116,15 +113,15 @@ class PointRepository extends CommonRepository
         return $return;
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             'p.name',
             'p.description',
         ]);
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command             = $filter->command;
         $projectCommand      = $this->translator->trans('mautic.project.searchcommand.name');
@@ -136,7 +133,7 @@ class PointRepository extends CommonRepository
 
         if ($command === $projectCommand || $command === $projectCommandEn) {
             return $this->handleProjectFilter(
-                $this->_em->getConnection()->createQueryBuilder(),
+                $this->getEntityManager()->getConnection()->createQueryBuilder(),
                 'point_id',
                 'point_projects_xref',
                 $this->getTableAlias(),
@@ -149,18 +146,18 @@ class PointRepository extends CommonRepository
         $repeatableCommandEn = $this->translator->trans(self::SEARCH_COMMAND_REPEATABLE, [], null, 'en_US');
 
         if ($command === $repeatableCommand || $command === $repeatableCommandEn) {
-            return $this->addRepeatableWhereClause($q, $filter);
+            return $this->addRepeatableWhereClause($queryBuilder, $filter);
         }
 
         if ($command === $typeGainCommand || $command === $typeGainCommandEn) {
-            return [$this->buildDeltaTypeExpression($q, true, $filter->not), []];
+            return [$this->buildDeltaTypeExpression($queryBuilder, true, $filter->not), []];
         }
 
         if ($command === $typeLossCommand || $command === $typeLossCommandEn) {
-            return [$this->buildDeltaTypeExpression($q, false, $filter->not), []];
+            return [$this->buildDeltaTypeExpression($queryBuilder, false, $filter->not), []];
         }
 
-        return $this->addStandardSearchCommandWhereClause($q, $filter);
+        return $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
     }
 
     /**
@@ -180,19 +177,16 @@ class PointRepository extends CommonRepository
     }
 
     /**
-     * @param \Doctrine\DBAL\Query\QueryBuilder|\Doctrine\ORM\QueryBuilder $q
-     * @param object                                                       $filter
-     *
      * @return array{0:mixed,1:array<string,bool>}
      */
-    private function addRepeatableWhereClause($q, $filter): array
+    private function addRepeatableWhereClause(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, \stdClass $filter): array
     {
         $column    = $this->getTableAlias().'.repeatable';
         $parameter = $this->generateRandomParameterName();
 
         $expr = $filter->not
-            ? $q->expr()->neq($column, ":$parameter")
-            : $q->expr()->eq($column, ":$parameter");
+            ? $q->expr()->neq($column, ":{$parameter}")
+            : $q->expr()->eq($column, ":{$parameter}");
 
         return [
             $expr,
@@ -200,10 +194,7 @@ class PointRepository extends CommonRepository
         ];
     }
 
-    /**
-     * @param \Doctrine\DBAL\Query\QueryBuilder|\Doctrine\ORM\QueryBuilder $q
-     */
-    private function buildDeltaTypeExpression($q, bool $isGain, bool $not): mixed
+    private function buildDeltaTypeExpression(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, bool $isGain, bool $not): mixed
     {
         $field = $this->getTableAlias().'.delta';
 

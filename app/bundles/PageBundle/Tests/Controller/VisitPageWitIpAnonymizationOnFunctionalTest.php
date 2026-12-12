@@ -39,8 +39,7 @@ final class VisitPageWitIpAnonymizationOnFunctionalTest extends MauticMysqlTestC
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('Test Html', $pageContent->text());
 
-        /** @var HitRepository $hitRepository */
-        $hitRepository = $this->em->getRepository(Hit::class);
+        $hitRepository = $this->getService(HitRepository::class);
 
         /** @var Hit[] $hits */
         $hits = $hitRepository->findBy(['page' => $pageObject->getId()]);

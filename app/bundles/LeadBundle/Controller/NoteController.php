@@ -2,16 +2,17 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\LeadBundle\Entity\LeadNote;
 use Mautic\LeadBundle\Model\NoteModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class NoteController extends FormController
+final class NoteController extends AbstractFormController
 {
     use LeadAccessTrait;
 
@@ -27,7 +28,13 @@ final class NoteController extends FormController
     /**
      * Generate's default list view.
      */
-    public function indexAction(Request $request, NoteModel $model, int $leadId = 0, int $page = 1): Response
+    #[Route(
+        path: '/s/contacts/notes/{leadId}/{page}',
+        name: 'mautic_contactnote_index',
+        requirements: ['leadId' => '\d+', 'page' => '\d+'],
+        defaults: ['leadId' => 0, 'page' => 0],
+    )]
+    public function indexAction(Request $request, NoteModel $model, int|string $leadId = 0, int $page = 1): Response
     {
         if (empty($leadId)) {
             $this->throwAccessDenied();
@@ -52,7 +59,7 @@ final class NoteController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.lead.'.$lead->getId().'.note.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.lead.'.$lead->getId().'.note.filter', '');
         $session->set('mautic.lead.'.$lead->getId().'.note.filter', $search);
 
         // do some default filtering
@@ -67,7 +74,7 @@ final class NoteController extends FormController
             ],
         ];
 
-        $tmpl     = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl     = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $noteType = InputHelper::clean($request->request->all()['noteTypes'] ?? []);
         if (empty($noteType) && 'index' === $tmpl) {
             $noteType = $session->get('mautic.lead.'.$lead->getId().'.notetype.filter', []);
@@ -165,14 +172,14 @@ final class NoteController extends FormController
     /**
      * Generate's new note and processes post data.
      */
-    public function newAction(Request $request, $leadId): Response|JsonResponse|array
+    public function newAction(Request $request, $leadId): Response|JsonResponse
     {
         $lead = $this->checkLeadAccess($leadId, 'view');
         if ($lead instanceof Response) {
             return $lead;
         }
         if (!$this->security->isGranted('lead:notes:create')) {
-            return $this->accessDenied();
+            $this->throwAccessDenied();
         }
 
         // retrieve the entity
@@ -186,7 +193,7 @@ final class NoteController extends FormController
             ]
         );
         // get the user form factory
-        $form       = $this->noteModel->createForm($note, $this->formFactory, $action);
+        $form       = $this->noteModel->createForm($note, $action);
         $closeModal = false;
         $valid      = false;
         // /Check for a submitted form and process it
@@ -203,10 +210,9 @@ final class NoteController extends FormController
             }
         }
 
-        $security    = $this->security;
         $permissions = [
-            'edit'   => $security->hasEntityAccess('lead:notes:editown', 'lead:notes:editother', $note->getCreatedBy()),
-            'delete' => $security->hasEntityAccess('lead:notes:deleteown', 'lead:notes:deleteother', $note->getCreatedBy()),
+            'edit'   => $this->security->hasEntityAccess('lead:notes:editown', 'lead:notes:editother', $note->getCreatedBy()),
+            'delete' => $this->security->hasEntityAccess('lead:notes:deleteown', 'lead:notes:deleteother', $note->getCreatedBy()),
         ];
 
         if ($closeModal) {
@@ -251,7 +257,7 @@ final class NoteController extends FormController
     /**
      * Generate's edit form and processes post data.
      */
-    public function editAction(Request $request, $leadId, $objectId): Response|JsonResponse|array
+    public function editAction(Request $request, $leadId, $objectId): Response|JsonResponse
     {
         $lead = $this->checkLeadAccess($leadId, 'view');
         if ($lead instanceof Response) {
@@ -262,7 +268,7 @@ final class NoteController extends FormController
         $valid      = false;
 
         if (null === $note || !$this->security->hasEntityAccess('lead:notes:editown', 'lead:notes:editother', $note->getCreatedBy())) {
-            return $this->accessDenied();
+            $this->throwAccessDenied();
         }
 
         $action = $this->generateUrl(
@@ -273,7 +279,7 @@ final class NoteController extends FormController
                 'leadId'       => $leadId,
             ]
         );
-        $form = $this->noteModel->createForm($note, $this->formFactory, $action);
+        $form = $this->noteModel->createForm($note, $action);
 
         // /Check for a submitted form and process it
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -288,15 +294,15 @@ final class NoteController extends FormController
             }
         }
 
-        $security    = $this->security;
         $permissions = [
-            'edit'   => $security->hasEntityAccess('lead:notes:editown', 'lead:notes:editother', $note->getCreatedBy()),
-            'delete' => $security->hasEntityAccess('lead:notes:deleteown', 'lead:notes:deleteother', $note->getCreatedBy()),
+            'edit'   => $this->security->hasEntityAccess('lead:notes:editown', 'lead:notes:editother', $note->getCreatedBy()),
+            'delete' => $this->security->hasEntityAccess('lead:notes:deleteown', 'lead:notes:deleteother', $note->getCreatedBy()),
         ];
 
         if ($closeModal) {
             // just close the modal
-            $passthroughVars['closeModal'] = 1;
+            $passthroughVars                = [];
+            $passthroughVars['closeModal']  = 1;
 
             if ($valid && !$cancelled) {
                 $passthroughVars['noteHtml'] = $this->renderView(
@@ -362,11 +368,14 @@ final class NoteController extends FormController
 
     /**
      * Executes an action defined in route.
-     *
-     * @param int $objectId
-     * @param int $leadId
      */
-    public function executeNoteAction(Request $request, $objectAction, $objectId = 0, $leadId = 0): Response
+    #[Route(
+        path: '/s/contacts/notes/{leadId}/{objectAction}/{objectId}',
+        name: 'mautic_contactnote_action',
+        requirements: ['leadId' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeNoteAction(Request $request, $objectAction, int|string $objectId = 0, int|string $leadId = 0): Response
     {
         if (method_exists($this, "{$objectAction}Action")) {
             return $this->{"{$objectAction}Action"}($request, $leadId, $objectId);

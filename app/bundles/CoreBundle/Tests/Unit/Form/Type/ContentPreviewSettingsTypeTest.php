@@ -8,8 +8,10 @@ use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\LookupType;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -18,6 +20,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ContentPreviewSettingsTypeTest extends TestCase
 {
     private ContentPreviewSettingsType $form;
@@ -38,7 +41,7 @@ final class ContentPreviewSettingsTypeTest extends TestCase
     private MockObject $userHelperMock;
 
     /**
-     * @var mixed[]
+     * @var string[]|array<string, array<string, string>>[]
      */
     private array $contactFieldDefinition = [
         'contact',
@@ -194,14 +197,12 @@ final class ContentPreviewSettingsTypeTest extends TestCase
             ->method('isAdmin')
             ->willReturn(false);
 
-        $userMock = $this->createMock(User::class);
-        $userMock->expects($this->once())
-            ->method('getId')
-            ->willReturn($userId);
+        $user = new User();
+        ReflectionHelper::setEntityId($user, $userId);
 
         $this->userHelperMock->expects($this->once())
             ->method('getUser')
-            ->willReturn($userMock);
+            ->willReturn($user);
 
         $this->security->expects($this->once())
             ->method('hasEntityAccess')
@@ -289,14 +290,12 @@ final class ContentPreviewSettingsTypeTest extends TestCase
             ->method('isAdmin')
             ->willReturn(false);
 
-        $userMock = $this->createMock(User::class);
-        $userMock->expects($this->once())
-            ->method('getId')
-            ->willReturn($userId);
+        $user = new User();
+        ReflectionHelper::setEntityId($user, $userId);
 
         $this->userHelperMock->expects($this->once())
             ->method('getUser')
-            ->willReturn($userMock);
+            ->willReturn($user);
 
         $this->security->expects($this->once())
             ->method('hasEntityAccess')

@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Event\NotifyOfUnpublishEvent;
-use Mautic\CoreBundle\Entity\Notification;
+use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
 
 final class CampaignEventSubscriberFunctionalTest extends MauticMysqlTestCase
 {
@@ -43,12 +43,11 @@ final class CampaignEventSubscriberFunctionalTest extends MauticMysqlTestCase
         $failedEvent = $events->first();
 
         $unpublishEvent = new NotifyOfUnpublishEvent($failedEvent);
-        /** @var EventDispatcherInterface $dispatcher */
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $dispatcher->dispatch($unpublishEvent, CampaignEvents::ON_CAMPAIGN_UNPUBLISH_NOTIFY);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        $dispatcher->dispatch($unpublishEvent);
 
         // Check for notifications - use a more general query
-        $notifications = $this->em->getRepository(Notification::class)
+        $notifications = $this->getService(NotificationRepository::class)
             ->findBy(
                 [
                     'type'    => 'error',
@@ -59,10 +58,10 @@ final class CampaignEventSubscriberFunctionalTest extends MauticMysqlTestCase
 
         // Let's try dispatching the event again and verify that we have a second notification
         // (verifying that notifications aren't deduplicated)
-        $dispatcher->dispatch($unpublishEvent, CampaignEvents::ON_CAMPAIGN_UNPUBLISH_NOTIFY);
+        $dispatcher->dispatch($unpublishEvent);
 
         // Query for all notifications
-        $notifications = $this->em->getRepository(Notification::class)
+        $notifications = $this->getService(NotificationRepository::class)
             ->findBy([
                 'type'    => 'error',
                 'message' => "{$campaign->getName()} / Send email to user",
@@ -86,7 +85,7 @@ final class CampaignEventSubscriberFunctionalTest extends MauticMysqlTestCase
             ];
         }
 
-        $this->client->request('POST', '/api/contacts/batch/new', $contacts);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $contacts);
         $response = json_decode($this->client->getResponse()->getContent(), true);
         $contacts = $response['contacts'];
         $this->assertCount(150, $contacts);

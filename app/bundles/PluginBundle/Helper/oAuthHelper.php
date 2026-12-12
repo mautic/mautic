@@ -2,7 +2,7 @@
 
 namespace Mautic\PluginBundle\Helper;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -20,10 +20,16 @@ final class oAuthHelper
 
     private $callback;
 
-    private array $settings;
+    /**
+     * @var array<string, mixed>
+     */
+    private readonly array $settings;
 
+    /**
+     * @param array<string, mixed> $settings
+     */
     public function __construct(
-        UnifiedIntegrationInterface $integration,
+        AbstractIntegration $integration,
         private readonly ?Request $request = null,
         array $settings = [],
     ) {
@@ -39,7 +45,10 @@ final class oAuthHelper
         $this->settings          = $settings;
     }
 
-    public function getAuthorizationHeader(string $url, $parameters, string $method): array
+    /**
+     * @return array{string, string}
+     */
+    public function getAuthorizationHeader(string $url, array $parameters, string $method): array
     {
         // Get standard OAuth headers
         $headers = $this->getOauthHeaders();
@@ -75,12 +84,10 @@ final class oAuthHelper
     private function getCompositeKey(): string
     {
         if ('' !== $this->accessTokenSecret) {
-            $composite_key = $this->encode($this->clientSecret).'&'.$this->encode($this->accessTokenSecret);
-        } else {
-            $composite_key = $this->encode($this->clientSecret).'&';
+            return $this->encode($this->clientSecret).'&'.$this->encode($this->accessTokenSecret);
         }
 
-        return $composite_key;
+        return $this->encode($this->clientSecret).'&';
     }
 
     /**
@@ -137,12 +144,11 @@ final class oAuthHelper
 
     /**
      * @param array<string, mixed> $parameters
-     * @param bool                 $encode
      * @param array<int, string>   $normalized
      *
      * @return string|array<string,string>
      */
-    private function normalizeParameters(array $parameters, $encode = false, bool $returnarray = false, array $normalized = [], int|string $key = '')
+    private function normalizeParameters(array $parameters, bool $encode = false, bool $returnarray = false, array $normalized = [], int|string $key = '')
     {
         // Sort by key
         ksort($parameters);
@@ -177,10 +183,8 @@ final class oAuthHelper
 
     /**
      * OAuth1.0 nonce generator.
-     *
-     * @param int $bits
      */
-    private function generateNonce($bits = 64): string
+    private function generateNonce(int $bits = 64): string
     {
         $result          = '';
         $accumulatedBits = 0;

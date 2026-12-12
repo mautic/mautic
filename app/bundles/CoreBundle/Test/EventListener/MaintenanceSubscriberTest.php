@@ -8,32 +8,20 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
 use Mautic\CoreBundle\EventListener\MaintenanceSubscriber;
 use Mautic\UserBundle\Entity\UserTokenRepositoryInterface;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class MaintenanceSubscriberTest extends \PHPUnit\Framework\TestCase
+final class MaintenanceSubscriberTest extends TestCase
 {
-    private MaintenanceSubscriber $subscriber;
-
-    protected function setUp(): void
-    {
-        $this->subscriber    = new MaintenanceSubscriber($this->createStub(Connection::class), $this->createStub(UserTokenRepositoryInterface::class), $this->createStub(TranslatorInterface::class));
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertSame(
-            [CoreEvents::MAINTENANCE_CLEANUP_DATA => ['onDataCleanup', -50]],
-            $this->subscriber->getSubscribedEvents()
-        );
-    }
-
     public function testOnDataCleanup(): void
     {
-        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
+        if (!defined('MAUTIC_TABLE_PREFIX')) {
+            define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
+        }
 
         $dateTime         = new \DateTimeImmutable();
         $format           = 'Y-m-d H:i:s';
@@ -93,7 +81,7 @@ final class MaintenanceSubscriberTest extends \PHPUnit\Framework\TestCase
         $qb
             ->expects($this->exactly(4))
             ->method('executeQuery')
-            ->willReturnCallback(function (): \PHPUnit\Framework\MockObject\MockObject {
+            ->willReturnCallback(function (): MockObject {
                 static $callCount = 0;
                 ++$callCount;
                 $result = $this->createMock(Result::class);
@@ -110,8 +98,8 @@ final class MaintenanceSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('executeStatement')
             ->willReturn(1);
 
-        $qb->method('setMaxResults')->with(10000)->willReturn($qb);
-        $qb->method('setFirstResult')->with(0)->willReturn($qb);
+        $qb->expects($this->once())->method('setMaxResults')->with(10000)->willReturn($qb);
+        $qb->expects($this->once())->method('setFirstResult')->with(0)->willReturn($qb);
 
         $connection = $this->createMock(Connection::class);
         $connection

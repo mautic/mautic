@@ -22,10 +22,10 @@ use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\PluginBundle\Model\PluginModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-final class SegmentImportExportSubscriber implements EventSubscriberInterface
+final class SegmentImportExportSubscriber
 {
     use ImportExportTrait;
 
@@ -37,29 +37,22 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
     private array $exporting = [];
 
     public function __construct(
-        private ListModel $leadListModel,
-        private EntityManagerInterface $entityManager,
-        private LeadListRepository $leadListRepository,
-        private AuditLogModel $auditLogModel,
-        private PluginModel $pluginModel,
-        private EventDispatcherInterface $dispatcher,
-        private FieldModel $fieldModel,
-        private IpLookupHelper $ipLookupHelper,
-        private ImportEntityDenormalizer $serializer,
-        private EventEntityReferences $eventEntityReferences,
+        private readonly ListModel $leadListModel,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly AuditLogModel $auditLogModel,
+        private readonly PluginModel $pluginModel,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly FieldModel $fieldModel,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly ImportEntityDenormalizer $serializer,
+        private readonly EventEntityReferences $eventEntityReferences,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onSegmentExport', 0],
-            EntityImportEvent::class        => ['onSegmentImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onSegmentExport(EntityExportEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName()) {
@@ -68,7 +61,7 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
 
         $leadListId = $event->getEntityId();
         $leadList   = $this->leadListModel->getEntity($leadListId);
-        if (!$leadList || isset($this->exporting[$leadListId])) {
+        if (!$leadList instanceof LeadList || isset($this->exporting[$leadListId])) {
             return;
         }
 
@@ -195,6 +188,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         return $names;
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onSegmentImport(EntityImportEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -240,6 +236,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName()) {
@@ -254,7 +253,7 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         foreach ($summary['ids'] as $id) {
             $entity = $this->leadListRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof LeadList) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => LeadList::class]);
             }
@@ -263,6 +262,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName() || empty($event->getEntityData())) {

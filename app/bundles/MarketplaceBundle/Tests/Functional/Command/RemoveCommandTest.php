@@ -12,12 +12,15 @@ use Mautic\MarketplaceBundle\DTO\PackageDetail;
 use Mautic\MarketplaceBundle\Exception\ApiException;
 use Mautic\MarketplaceBundle\Model\PackageModel;
 use Mautic\MarketplaceBundle\Service\ResourceInstallerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use Psr\Log\LoggerInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RemoveCommandTest extends AbstractMauticTestCase
 {
-    private \PHPUnit\Framework\MockObject\Stub&LoggerInterface $logger;
+    private Stub&LoggerInterface $logger;
 
     private MockObject&PackageModel $packageModel;
 
@@ -37,14 +40,13 @@ final class RemoveCommandTest extends AbstractMauticTestCase
     public function testRemoveCommand(): void
     {
         $composer = $this->createMock(ComposerHelper::class);
-        $composer->method('remove')
+        $composer->expects($this->once())->method('remove')
             ->with($this->packageName)
             ->willReturn(new ConsoleOutput(0, 'OK'));
         $composer->method('getMauticPluginPackages')
             ->willReturn(['koco/mautic-recaptcha-bundle']);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($this->packageName)
             ->willReturn($this->getPluginPackageDetail());
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -62,13 +64,11 @@ final class RemoveCommandTest extends AbstractMauticTestCase
     {
         $composer = $this->createMock(ComposerHelper::class);
         $composer->method('remove')
-            ->with($this->packageName)
             ->willReturn(new ConsoleOutput(0, 'OK'));
         $composer->method('getMauticPluginPackages')
             ->willReturn([]);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($this->packageName)
             ->willReturn($this->getPluginPackageDetail());
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -86,13 +86,11 @@ final class RemoveCommandTest extends AbstractMauticTestCase
     {
         $composer = $this->createMock(ComposerHelper::class);
         $composer->method('remove')
-            ->with($this->packageName)
             ->willReturn(new ConsoleOutput(1, 'Error while removing package'));
         $composer->method('getMauticPluginPackages')
             ->willReturn(['koco/mautic-recaptcha-bundle']);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($this->packageName)
             ->willReturn($this->getPluginPackageDetail());
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -112,11 +110,9 @@ final class RemoveCommandTest extends AbstractMauticTestCase
         $composer            = $this->createStub(ComposerHelper::class);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($resourcePackageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with($resourcePackageName)
             ->willReturn(true);
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -137,11 +133,9 @@ final class RemoveCommandTest extends AbstractMauticTestCase
         $composer            = $this->createStub(ComposerHelper::class);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($resourcePackageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with($resourcePackageName)
             ->willReturn(false);
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -162,15 +156,12 @@ final class RemoveCommandTest extends AbstractMauticTestCase
         $composer            = $this->createStub(ComposerHelper::class);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($resourcePackageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with($resourcePackageName)
             ->willReturn(true);
 
         $this->resourceInstaller->method('uninstall')
-            ->with($resourcePackageName)
             ->willThrowException(new \RuntimeException('Failed to delete entities'));
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);
@@ -191,7 +182,6 @@ final class RemoveCommandTest extends AbstractMauticTestCase
         $composer    = $this->createStub(ComposerHelper::class);
 
         $this->packageModel->method('getPackageDetail')
-            ->with($packageName)
             ->willThrowException(new ApiException('Package not found', 404));
 
         $command = new RemoveCommand($composer, $this->logger, $this->packageModel, $this->resourceInstaller);

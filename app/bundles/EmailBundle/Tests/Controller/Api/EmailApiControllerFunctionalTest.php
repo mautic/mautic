@@ -19,17 +19,17 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
 {
-    private const DYNAMIC_CONTENT = [
+    private const array DYNAMIC_CONTENT = [
         [
             'tokenName' => 'Greeting',
             'content'   => 'Hello <strong>there</strong>',
@@ -67,22 +67,13 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
 
     private function setUpMailer(): void
     {
-        /** @var MailHelper $mailHelper */
-        $mailHelper = self::getContainer()->get(MailHelper::class);
+        $mailHelper = $this->getService(MailHelper::class);
         $transport  = new SmtpTransport();
         $mailer     = new Mailer($transport);
         ReflectionHelper::setValue($mailHelper, 'mailer', $mailer);
         ReflectionHelper::setValue($mailHelper, 'transport', $transport);
 
         $this->transport  = $transport;
-    }
-
-    protected function beforeTearDown(): void
-    {
-        // Clear owners cache (to leave a clean environment for future tests):
-        /** @var MailHelper $mailHelper */
-        $mailHelper = self::getContainer()->get(MailHelper::class);
-        ReflectionHelper::setValue($mailHelper, 'leadOwners', []);
     }
 
     protected function beforeBeginTransaction(): void
@@ -265,7 +256,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/segments/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/segments/batch/new', $payload);
         $clientResponse  = $this->client->getResponse();
         $segmentResponse = json_decode($clientResponse->getContent(), true);
         $segmentAId      = $segmentResponse['lists'][0]['id'];
@@ -283,7 +274,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'customHtml' => '<h1>Email content created by an API test</h1>',
         ];
 
-        $this->client->request('POST', '/api/emails/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/emails/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $emailId        = $response['email']['id'];
@@ -306,7 +297,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'publicPreview' => true,
             'sendToDnc'     => true,
         ];
-        $this->client->request('PATCH', "/api/emails/{$emailId}/edit", $patchPayload);
+        $this->client->request(Request::METHOD_PATCH, "/api/emails/{$emailId}/edit", $patchPayload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -326,7 +317,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $payload['lists']         = [$segmentAId, $segmentBId];
         $payload['language']      = 'en'; // Must be present for PUT as all empty values are being cleared.
         $payload['publicPreview'] = false; // Must be present for PUT as all empty values are being cleared.
-        $this->client->request('PUT', "/api/emails/{$emailId}/edit", $payload);
+        $this->client->request(Request::METHOD_PUT, "/api/emails/{$emailId}/edit", $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -343,7 +334,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($response['email']['sendToDnc']);
 
         // Get:
-        $this->client->request('GET', "/api/emails/{$emailId}");
+        $this->client->request(Request::METHOD_GET, "/api/emails/{$emailId}");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -356,7 +347,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['customHtml'], $response['email']['customHtml']);
 
         // Delete:
-        $this->client->request('DELETE', "/api/emails/{$emailId}/delete");
+        $this->client->request(Request::METHOD_DELETE, "/api/emails/{$emailId}/delete");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -369,7 +360,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['customHtml'], $response['email']['customHtml']);
 
         // Get (ensure it's deleted):
-        $this->client->request('GET', "/api/emails/{$emailId}");
+        $this->client->request(Request::METHOD_GET, "/api/emails/{$emailId}");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -377,7 +368,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(404, $response['errors'][0]['code']);
 
         // Delete also testing segments:
-        $this->client->request('DELETE', "/api/segments/batch/delete?ids={$segmentAId},{$segmentBId}", []);
+        $this->client->request(Request::METHOD_DELETE, "/api/segments/batch/delete?ids={$segmentAId},{$segmentBId}", []);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -391,7 +382,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $trackingHash = 'tracking_hash_123';
 
         // Create new email reply.
-        $this->client->request('POST', "/api/emails/reply/{$trackingHash}");
+        $this->client->request(Request::METHOD_POST, "/api/emails/reply/{$trackingHash}");
         $response     = $this->client->getResponse();
         $responseData = json_decode($response->getContent(), true);
 
@@ -508,7 +499,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'expectedPublishDown' => null,
         ];
 
-        yield 'Sales user without the publish permission cannot publish admin\'s email' => [
+        yield "Sales user without the publish permission cannot publish admin's email" => [
             'creatorUsername'     => 'admin',
             'permissions'         => ['editother'],
             'expectedIsPublished' => false,
@@ -524,7 +515,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'expectedPublishDown' => null,
         ];
 
-        yield 'Sales user with the publish other permission can publish admin\'s email' => [
+        yield "Sales user with the publish other permission can publish admin's email" => [
             'creatorUsername'     => 'admin',
             'permissions'         => ['editother', 'publishother'],
             'expectedIsPublished' => true,
@@ -540,7 +531,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'expectedPublishDown' => '2024-12-21T15:45:00+00:00',
         ];
 
-        yield 'Sales user with the publish own permission cannot publish admin\'s email' => [
+        yield "Sales user with the publish own permission cannot publish admin's email" => [
             'creatorUsername'     => 'admin',
             'permissions'         => ['editother', 'publishown'],
             'expectedIsPublished' => false,
@@ -563,10 +554,13 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
             'sendToDnc'  => true,
         ];
         $this->em->clear();
-        $this->client->request('POST', '/api/emails/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/emails/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
+
+        $this->assertArrayHasKey('email', $response, print_r($response, true));
         $this->assertArrayHasKey('sendToDnc', $response['email'], print_r($response, true));
+
         $this->assertFalse($response['email']['sendToDnc']); // it will not change as sales user does not have permission to change sendToDnc
     }
 
@@ -574,8 +568,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $trackingHash = 'tracking_hash_123';
 
-        /** @var StatRepository $statRepository */
-        $statRepository = self::getContainer()->get(StatRepository::class);
+        $statRepository = $this->getService(StatRepository::class);
 
         // Create a test email stat.
         $stat = new Stat();
@@ -586,7 +579,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $statRepository->saveEntity($stat);
 
         // Create new email reply.
-        $this->client->request('POST', "/api/emails/reply/{$trackingHash}");
+        $this->client->request(Request::METHOD_POST, "/api/emails/reply/{$trackingHash}");
         $response = $this->client->getResponse();
 
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -594,23 +587,25 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
 
         // Get the email reply that was just created from the stat API.
         $statReplyQuery = ['where' => [['col' => 'stat_id', 'expr' => 'eq', 'val' => $stat->getId()]]];
-        $this->client->request('GET', '/api/stats/email_stat_replies', $statReplyQuery);
+        $this->client->request(Request::METHOD_GET, '/api/stats/email_stat_replies', $statReplyQuery);
         $this->assertResponseIsSuccessful();
         $fetchedReplyData = json_decode($this->client->getResponse()->getContent(), true);
 
         // Check that the email reply was created correctly.
         $this->assertSame('1', $fetchedReplyData['total']);
-        $this->assertSame($stat->getId(), $fetchedReplyData['stats'][0]['stat_id']);
+        // The stats API returns the id as a string, where the entity now hands back
+        // whichever of int|string the bigint arrived as.
+        $this->assertSame((string) $stat->getId(), $fetchedReplyData['stats'][0]['stat_id']);
         $this->assertMatchesRegularExpression('/api-[a-z0-9]*/', $fetchedReplyData['stats'][0]['message_id']);
 
         // Get the email stat that was just updated from the stat API.
         $statQuery = ['where' => [['col' => 'id', 'expr' => 'eq', 'val' => $stat->getId()]]];
-        $this->client->request('GET', '/api/stats/email_stats', $statQuery);
+        $this->client->request(Request::METHOD_GET, '/api/stats/email_stats', $statQuery);
         $fetchedStatData = json_decode($this->client->getResponse()->getContent(), true);
 
         // Check that the email stat was updated correctly/
         $this->assertSame('1', $fetchedStatData['total']);
-        $this->assertSame($stat->getId(), $fetchedStatData['stats'][0]['id']);
+        $this->assertSame((string) $stat->getId(), $fetchedStatData['stats'][0]['id']);
         $this->assertSame('1', $fetchedStatData['stats'][0]['is_read']);
         $this->assertMatchesRegularExpression('/\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}/', $fetchedStatData['stats'][0]['date_read']);
     }
@@ -630,8 +625,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $user->setSignature('Best regards, |FROM_NAME|');
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
 
         $user->setPassword($hasher->hash('password'));
         $this->em->persist($user);
@@ -688,22 +682,22 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $emailId = $email->getId();
 
         // Send to segment:
-        $this->client->request('POST', "/api/emails/{$emailId}/send");
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/send");
         $clientResponse = $this->client->getResponse();
         $sendResponse   = json_decode($clientResponse->getContent(), true);
 
         $this->assertResponseIsSuccessful();
-        $this->assertEquals($sendResponse, ['success' => true, 'sentCount' => 1, 'failedRecipients' => 0], $clientResponse->getContent());
+        $this->assertEquals(['success' => true, 'sentCount' => 1, 'failedRecipients' => 0], $sendResponse, $clientResponse->getContent());
 
         $testEmail = function (string $customToken): void {
             $message = $this->transport->sentMessage;
             $this->assertSame('Email created via API test', $message->getSubject());
             $bodyRegExp = '#<h1>Email content created by an API test</h1>'.$customToken.'<br>Best regards, Mautic Admin<img height="1" width="1" src="[^"]+" alt="" />#';
             $this->assertMatchesRegularExpression($bodyRegExp, $message->getHtmlBody());
-            $this->assertSame([$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()], ['jane@api.test' => 'Jane Doe']);
-            $this->assertSame([$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()], ['from@api.test' => 'API Test']);
-            $this->assertSame([$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()], ['reply@api.test' => '']);
-            $this->assertSame([$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()], ['bcc@api.test' => '']);
+            $this->assertSame(['jane@api.test' => 'Jane Doe'], [$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()]);
+            $this->assertSame(['from@api.test' => 'API Test'], [$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()]);
+            $this->assertSame(['reply@api.test' => ''], [$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()]);
+            $this->assertSame(['bcc@api.test' => ''], [$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()]);
         };
         $testEmail('{custom-token}');
 
@@ -712,7 +706,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($email);
         $this->em->flush();
         $emailId = $email->getId();
-        $this->client->request('POST', "/api/emails/{$emailId}/contact/{$contactId}/send", ['tokens' => ['{custom-token}' => 'custom <b>value</b>']]);
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/contact/{$contactId}/send", ['tokens' => ['{custom-token}' => 'custom <b>value</b>']]);
 
         $clientResponse = $this->client->getResponse();
 
@@ -720,7 +714,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $sendResponse = json_decode($clientResponse->getContent(), true);
 
-        $this->assertEquals($sendResponse, ['success' => true], $clientResponse->getContent());
+        $this->assertEquals(['success' => true], $sendResponse, $clientResponse->getContent());
         $testEmail('custom <b>value</b>');
 
         // Test use owner as mailer:
@@ -731,22 +725,22 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $emailId = $email->getId();
         // Send to segment:
-        $this->client->request('POST', "/api/emails/{$emailId}/send");
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/send");
         $clientResponse = $this->client->getResponse();
         $sendResponse   = json_decode($clientResponse->getContent(), true);
 
         $this->assertResponseIsSuccessful();
-        $this->assertEquals($sendResponse, ['success' => true, 'sentCount' => 1, 'failedRecipients' => 0], $clientResponse->getContent());
+        $this->assertEquals(['success' => true, 'sentCount' => 1, 'failedRecipients' => 0], $sendResponse, $clientResponse->getContent());
 
         $testEmailOwnerAsMailer = function (): void {
             $message = $this->transport->sentMessage;
             $this->assertSame('Email created via API test', $message->getSubject());
             $bodyRegExp = '#<h1>Email content created by an API test</h1>{custom-token}<br>Best regards, John Doe<img height="1" width="1" src="[^"]+" alt="" />#';
             $this->assertMatchesRegularExpression($bodyRegExp, $message->getHtmlBody());
-            $this->assertSame([$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()], ['jane@api.test' => 'Jane Doe']);
-            $this->assertSame([$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()], ['john@api.test' => 'John Doe']);
-            $this->assertSame([$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()], ['john@api.test' => '']);
-            $this->assertSame([$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()], ['bcc@api.test' => '']);
+            $this->assertSame(['jane@api.test' => 'Jane Doe'], [$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()]);
+            $this->assertSame(['john@api.test' => 'John Doe'], [$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()]);
+            $this->assertSame(['john@api.test' => ''], [$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()]);
+            $this->assertSame(['bcc@api.test' => ''], [$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()]);
         };
         $testEmailOwnerAsMailer();
 
@@ -757,14 +751,14 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($email);
         $this->em->flush();
         $emailId = $email->getId();
-        $this->client->request('POST', "/api/emails/{$emailId}/contact/{$contactId}/send");
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/contact/{$contactId}/send");
         $clientResponse = $this->client->getResponse();
 
         $this->assertResponseIsSuccessful();
 
         $sendResponse = json_decode($clientResponse->getContent(), true);
 
-        $this->assertEquals($sendResponse, ['success' => true], $clientResponse->getContent());
+        $this->assertEquals(['success' => true], $sendResponse, $clientResponse->getContent());
         $testEmailOwnerAsMailer();
 
         // Test Custom Reply-To Address
@@ -775,24 +769,24 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $emailId = $email->getId();
 
-        $this->client->request('POST', "/api/emails/{$emailId}/contact/{$contactId}/send");
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/contact/{$contactId}/send");
         $clientResponse = $this->client->getResponse();
 
         $this->assertResponseIsSuccessful();
 
         $sendResponse = json_decode($clientResponse->getContent(), true);
 
-        $this->assertEquals($sendResponse, ['success' => true], $clientResponse->getContent());
+        $this->assertEquals(['success' => true], $sendResponse, $clientResponse->getContent());
 
         $testCustomReplyTo = function (): void {
             $message = $this->transport->sentMessage;
             $this->assertSame('Email created via API test', $message->getSubject());
             $bodyRegExp = '#<h1>Email content created by an API test</h1>{custom-token}<br>Best regards, John Doe<img height="1" width="1" src="[^"]+" alt="" />#';
             $this->assertMatchesRegularExpression($bodyRegExp, $message->getHtmlBody());
-            $this->assertSame([$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()], ['jane@api.test' => 'Jane Doe']);
-            $this->assertSame([$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()], ['john@api.test' => 'John Doe']);
-            $this->assertSame([$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()], ['reply@email.domain' => '']);
-            $this->assertSame([$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()], ['bcc@api.test' => '']);
+            $this->assertSame(['jane@api.test' => 'Jane Doe'], [$message->getTo()[0]->getAddress() => $message->getTo()[0]->getName()]);
+            $this->assertSame(['john@api.test' => 'John Doe'], [$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()]);
+            $this->assertSame(['reply@email.domain' => ''], [$message->getReplyTo()[0]->getAddress() => $message->getReplyTo()[0]->getName()]);
+            $this->assertSame(['bcc@api.test' => ''], [$message->getBcc()[0]->getAddress() => $message->getBcc()[0]->getName()]);
         };
 
         $testCustomReplyTo();
@@ -843,7 +837,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<int, mixed> $segments
      *
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     private function createEmail(string $name, string $subject, string $emailType, string $template, string $customHtml, array $segments = []): Email
     {
@@ -864,7 +858,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
      *
      * @throws OptimisticLockException
      * @throws ORMException
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     #[DataProvider('getDataForUpdatingTranslatedEmailDoesNotRemoveParentRelation')]
     public function testUpdatingTranslatedEmailDoesNotRemoveParentRelation(array $payload): void
@@ -916,7 +910,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
 
     private function getUser(string $userName): ?User
     {
-        $repository = $this->em->getRepository(User::class);
+        $repository = $this->getService(UserRepository::class);
 
         return $repository->findOneBy(['username' => $userName]);
     }
@@ -926,8 +920,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
      */
     private function setPermission(Role $role, array $permissions): void
     {
-        /** @var RoleModel $roleModel */
-        $roleModel = $this->getContainer()->get(RoleModel::class);
+        $roleModel = $this->getService(RoleModel::class);
         $roleModel->setRolePermissions($role, $permissions);
         $this->em->persist($role);
         $this->em->flush();

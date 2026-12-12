@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Utils\PHPStan\Collector;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
@@ -17,14 +18,11 @@ use PHPStan\Collectors\Collector;
  * Collects the service aliases registered in bundle Config/services.php files,
  * e.g. $services->alias('mautic.some.helper', SomeHelper::class).
  *
- * @implements Collector<MethodCall, array{string, string, int, int}>
+ * @implements Collector<MethodCall, array{string, int, int}>
  */
 final class ServiceAliasCollector implements Collector
 {
-    /**
-     * @var string
-     */
-    private const SERVICES_FILE_NAME = 'services.php';
+    private const string SERVICES_FILE_NAME = 'services.php';
 
     public function getNodeType(): string
     {
@@ -32,8 +30,7 @@ final class ServiceAliasCollector implements Collector
     }
 
     /**
-     * @return array{string, string, int, int}|null the alias name and the service it points at,
-     *                                              with the first and the last line of the alias() call
+     * @return array{string, int, int}|null the alias name with the first and the last line of the alias() call
      */
     public function processNode(Node $node, Scope $scope): ?array
     {
@@ -45,24 +42,23 @@ final class ServiceAliasCollector implements Collector
             return null;
         }
 
-        $args = $node->getArgs();
-        if (2 !== count($args)) {
+        $firstArg = $node->getArgs()[0] ?? null;
+        if (!$firstArg instanceof Node\Arg) {
             return null;
         }
 
-        $aliasName = $this->matchAliasName($args[0]->value);
-        $aliasTarget = $this->matchAliasName($args[1]->value);
-        if (null === $aliasName || null === $aliasTarget) {
+        $aliasName = $this->matchAliasName($firstArg->value);
+        if (null === $aliasName) {
             return null;
         }
 
-        return [$aliasName, $aliasTarget, $node->getStartLine(), $node->getEndLine()];
+        return [$aliasName, $node->getStartLine(), $node->getEndLine()];
     }
 
     /**
      * An alias is named either by a service id string or by a class name, e.g. SomeHelper::class.
      */
-    private function matchAliasName(Node $aliasValue): ?string
+    private function matchAliasName(Expr $aliasValue): ?string
     {
         if ($aliasValue instanceof String_) {
             return $aliasValue->value;

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Model;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
@@ -54,11 +53,11 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
         $variantId = 7;
-        $variant   = $this->createEmailMockWithId($variantId);
+        $variant   = $this->createEmailWithId($variantId);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -102,7 +101,7 @@ final class SendWinnerServiceTest extends TestCase
 
         $this->eventDispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($event, ChannelEvents::CHANNEL_BROADCAST)
+            ->with($event)
             ->willReturnArgument(0);
 
         $this->emailModel->expects($this->once())
@@ -128,11 +127,11 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
         $variantId = 7;
-        $variant   = $this->createEmailMockWithId($variantId);
+        $variant   = $this->createEmailWithId($variantId);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -177,7 +176,7 @@ final class SendWinnerServiceTest extends TestCase
 
         $this->eventDispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($event, ChannelEvents::CHANNEL_BROADCAST)
+            ->with($event)
             ->willReturnArgument(0);
 
         $this->emailModel->expects($this->once())
@@ -203,10 +202,10 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
-        $variant = $this->createEmailMockWithId(7);
+        $variant = $this->createEmailWithId(7);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -226,6 +225,9 @@ final class SendWinnerServiceTest extends TestCase
         $this->emailModel->expects($this->never())
             ->method('isReadyToSendWinner');
 
+        $this->abTestDispatcher->expects($this->never())
+            ->method('dispatch');
+
         $this->eventDispatcher->expects($this->never())
             ->method('dispatch');
 
@@ -241,10 +243,10 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
-        $variant = $this->createEmailMockWithId(7);
+        $variant = $this->createEmailWithId(7);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -264,6 +266,9 @@ final class SendWinnerServiceTest extends TestCase
         $this->emailModel->expects($this->never())
             ->method('isReadyToSendWinner');
 
+        $this->abTestDispatcher->expects($this->never())
+            ->method('dispatch');
+
         $this->eventDispatcher->expects($this->never())
             ->method('dispatch');
 
@@ -279,7 +284,7 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
         $variantSettings = ['totalWeight' => 100, 'winnerCriteria' => $winnerCriteria, 'sendWinnerDelay' => $sendWinnerDelay];
@@ -292,6 +297,9 @@ final class SendWinnerServiceTest extends TestCase
 
         $this->emailModel->expects($this->never())
             ->method('isReadyToSendWinner');
+
+        $this->abTestDispatcher->expects($this->never())
+            ->method('dispatch');
 
         $this->eventDispatcher->expects($this->never())
             ->method('dispatch');
@@ -308,10 +316,10 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
-        $variant = $this->createEmailMockWithId(7);
+        $variant = $this->createEmailWithId(7);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -356,10 +364,10 @@ final class SendWinnerServiceTest extends TestCase
         $winnerCriteria  = 'email.openrate';
 
         $emailId = 5;
-        $email   = $this->createEmailMockWithId($emailId);
+        $email   = $this->createEmailWithId($emailId);
         $email->setIsPublished(true);
 
-        $variant = $this->createEmailMockWithId(7);
+        $variant = $this->createEmailWithId(7);
         $variant->setIsPublished(true);
 
         $email->addVariantChild($variant);
@@ -393,15 +401,10 @@ final class SendWinnerServiceTest extends TestCase
         $this->sendWinnerService->processWinnerEmails($emailId);
     }
 
-    /**
-     * @return Email&MockObject
-     */
-    private function createEmailMockWithId(int $id): Email
+    private function createEmailWithId(int $id): Email
     {
-        $email = $this->getMockBuilder(Email::class)
-            ->onlyMethods(['getId'])
-            ->getMock();
-        $email->method('getId')->willReturn($id);
+        $email = new Email();
+        $email->setId($id);
 
         return $email;
     }

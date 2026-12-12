@@ -35,7 +35,7 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
     /**
      * @var WebhookRepository|EntityRepository<Webhook>
      */
-    private \Mautic\WebhookBundle\Entity\WebhookRepository|EntityRepository $webhhokRepository;
+    private WebhookRepository|EntityRepository $webhhokRepository;
 
     protected function setUp(): void
     {
@@ -52,9 +52,9 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
 
         $this->truncateTables('leads', 'webhooks', 'webhook_queue', 'webhook_events');
 
-        $this->webhookQueueRepository       = self::getContainer()->get(WebhookQueueRepository::class);
-        $this->notificationRepository       = self::getContainer()->get(NotificationRepository::class);
-        $this->webhhokRepository            = $this->em->getRepository(Webhook::class);
+        $this->webhookQueueRepository       = $this->getService(WebhookQueueRepository::class);
+        $this->notificationRepository       = $this->getService(NotificationRepository::class);
+        $this->webhhokRepository            = $this->getService(WebhookRepository::class);
     }
 
     /**
@@ -67,8 +67,6 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
 
     public function testWebhookWorkflowWithCommandProcess(): void
     {
-        $webhookQueueRepository = $this->em->getRepository(WebhookQueue::class);
-        $this->assertInstanceOf(WebhookQueueRepository::class, $webhookQueueRepository);
         $this->mockSuccessfulWebhookResponse(2);
         $webhook = $this->createWebhook();
         // Ensure we have a clean slate. There should be no rows waiting to be processed at this point.
@@ -140,15 +138,15 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
         $webhookQueues = $this->getWebhookQueue($webhook->getId());
         foreach ($webhookQueues as $webhookQueue) {
             $webhookQueue->setRetries(2);
-            $webhookQueue->setDateModified((new \DateTimeImmutable())->modify('-3601 seconds'));
+            $webhookQueue->setDateModified(new \DateTimeImmutable()->modify('-3601 seconds'));
             $this->em->persist($webhookQueue);
             $this->em->flush();
         }
 
         $webhook->setCreatedBy($createdByUserId);
         $webhook->setModifiedBy($createdByUserId);
-        $webhook->setUnHealthySince((new \DateTimeImmutable())->modify('-3601 seconds'));
-        $webhook->setMarkedUnhealthyAt((new \DateTimeImmutable())->modify('-3601 seconds'));
+        $webhook->setUnHealthySince(new \DateTimeImmutable()->modify('-3601 seconds'));
+        $webhook->setMarkedUnhealthyAt(new \DateTimeImmutable()->modify('-3601 seconds'));
 
         $this->testSymfonyCommand(ProcessWebhookQueuesCommand::COMMAND_NAME, ['--webhook-id' => $webhook->getId()]);
 
@@ -182,7 +180,7 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
     {
         $this->mockSuccessfulWebhookResponse(2);
         $webhook = $this->createWebhook();
-        $webhook->setMarkedUnhealthyAt((new \DateTimeImmutable())->modify('-301 seconds'));
+        $webhook->setMarkedUnhealthyAt(new \DateTimeImmutable()->modify('-301 seconds'));
         $this->em->persist($webhook);
         $this->em->flush();
         $this->createContacts();
@@ -225,7 +223,7 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
      * Creating some contacts via API so all the listeners are triggered.
      * It's closer to a real world contact creation.
      *
-     * @return int[]|string[]
+     * @return array{int|string, int|string, int|string}
      */
     private function createContacts(): array
     {
@@ -307,6 +305,9 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    /**
+     * @return Paginator<WebhookQueue>
+     */
     private function getWebhookQueue(int $webhookId): Paginator
     {
         return $this->webhookQueueRepository->getEntities([

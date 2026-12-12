@@ -13,7 +13,6 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\UserModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
@@ -39,8 +38,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
                 'bundle' => 'global',
             ],
         ];
-        /** @var CategoryModel $model */
-        $model      = self::getContainer()->get(CategoryModel::class);
+        $model      = $this->getService(CategoryModel::class);
 
         foreach ($categoriesData as $categoryData) {
             $category = new Category();
@@ -50,7 +48,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
             $model->saveEntity($category);
         }
 
-        $this->translator = self::getContainer()->get(TranslatorInterface::class);
+        $this->translator = $this->getService(TranslatorInterface::class);
     }
 
     /**
@@ -58,7 +56,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenNotFiltered(): void
     {
-        $this->client->request('GET', '/s/categories?tmpl=list&bundle=category');
+        $this->client->request(Request::METHOD_GET, '/s/categories?tmpl=list&bundle=category');
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
 
@@ -72,7 +70,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenFiltered(): void
     {
-        $this->client->request('GET', '/s/categories/page?tmpl=list&bundle=page');
+        $this->client->request(Request::METHOD_GET, '/s/categories/page?tmpl=list&bundle=page');
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
 
@@ -133,14 +131,46 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
 
         $body = json_decode($this->client->getResponse()->getContent(), true);
         $this->assertSame('Category for color edit', $body['categoryName']);
+        $this->em->refresh($category);
+        $this->assertSame('4e5d9d', $category->getColor());
+    }
+
+    public function testEditCategoryRejectsNonHexColor(): void
+    {
+        $category = $this->createCategory(
+            'Category with invalid color',
+            'Category with invalid color',
+            'global',
+            'category-with-invalid-color'
+        );
+
+        $crawler        = $this->client->request(Request::METHOD_GET, 's/categories/category/edit/'.$category->getId());
+        $clientResponse = json_decode($this->client->getResponse()->getContent(), true);
+        $crawler->addHtmlContent($clientResponse['newContent']);
+
+        $form = $crawler->selectButton('category_form[buttons][save]')->form();
+        $form['category_form[title]']->setValue('Category with invalid color');
+        $form['category_form[color]']->setValue('rgb(255, 0, 0)');
+        $form['category_form[isPublished]']->setValue('1');
+        $form['category_form[inForm]']->setValue('1');
+
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+
+        $body = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertStringContainsString(
+            $this->translator->trans('mautic.category.color.invalid', [], 'validators'),
+            (string) $body['newContent']
+        );
+
+        $this->em->refresh($category);
+        $this->assertNull($category->getColor());
     }
 
     public function testEditLockCategory(): void
     {
-        /** @var CategoryModel $categoryModel */
-        $categoryModel      = self::getContainer()->get(CategoryModel::class);
-        /** @var UserModel $userModel */
-        $userModel      = self::getContainer()->get(UserModel::class);
+        $categoryModel      = $this->getService(CategoryModel::class);
+        $userModel      = $this->getService(UserModel::class);
         $user           = $userModel->getEntity(2);
 
         $category = new Category();
@@ -196,7 +226,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
             'validators'
         );
 
-        $this->client->request('POST', 's/categories/category/delete/'.$category->getId(), [], [], [
+        $this->client->request(Request::METHOD_POST, 's/categories/category/delete/'.$category->getId(), [], [], [
             'HTTP_Content-Type'     => 'application/x-www-form-urlencoded; charset=UTF-8',
             'HTTP_X-Requested-With' => 'XMLHttpRequest',
             'HTTP_X-CSRF-Token'     => $this->getCsrfToken('mautic_ajax_post'),
@@ -230,7 +260,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
         );
 
         $parameters = 'ids=["'.$category->getId().'"]';
-        $this->client->request('POST', 's/categories/category/batchDelete?'.$parameters, [], [], [
+        $this->client->request(Request::METHOD_POST, 's/categories/category/batchDelete?'.$parameters, [], [], [
             'HTTP_Content-Type'     => 'application/x-www-form-urlencoded; charset=UTF-8',
             'HTTP_X-Requested-With' => 'XMLHttpRequest',
             'HTTP_X-CSRF-Token'     => $this->getCsrfToken('mautic_ajax_post'),
@@ -295,8 +325,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
         $category->setDescription($description);
         $category->setBundle($bundle);
         $category->setAlias($alias);
-        /** @var CategoryModel $categoryModel */
-        $categoryModel      = self::getContainer()->get(CategoryModel::class);
+        $categoryModel      = $this->getService(CategoryModel::class);
         $categoryModel->saveEntity($category);
 
         return $category;
@@ -319,8 +348,7 @@ final class CategoryControllerFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername('john.doe');
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('mautic'));
         $user->setRole($role);
 

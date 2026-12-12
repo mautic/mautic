@@ -2,29 +2,21 @@
 
 namespace Mautic\SmsBundle\Entity;
 
+use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\Query;
-use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
  * @extends CommonRepository<Sms>
  */
-class SmsRepository extends CommonRepository
+final class SmsRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
-    /**
-     * Get a list of entities.
-     *
-     * @return Paginator
-     */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->_em
-            ->createQueryBuilder()
-            ->select($this->getTableAlias())
-            ->from(Sms::class, $this->getTableAlias(), $this->getTableAlias().'.id');
+        $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
 
         if (empty($args['iterable_mode'])) {
             $q->leftJoin($this->getTableAlias().'.category', 'c');
@@ -62,10 +54,7 @@ class SmsRepository extends CommonRepository
         return $qb->getQuery();
     }
 
-    /**
-     * @return \Doctrine\DBAL\Query\QueryBuilder
-     */
-    public function getSegmentsContactsQuery(int $smsId)
+    public function getSegmentsContactsQuery(int $smsId): QueryBuilder
     {
         // Main query
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
@@ -87,29 +76,21 @@ class SmsRepository extends CommonRepository
 
     /**
      * Get amounts of sent and read emails.
-     *
-     * @return array
      */
-    public function getSentCount()
+    public function getSentCount(): array
     {
-        $q = $this->_em->createQueryBuilder();
-        $q->select('SUM(e.sentCount) as sent_count')
-            ->from(Sms::class, 'e');
+        $q = $this->createQueryBuilder('e');
+        $q->select('SUM(e.sentCount) as sent_count');
         $results = $q->getQuery()->getSingleResult(Query::HYDRATE_ARRAY);
 
-        if (!isset($results['sent_count'])) {
-            $results['sent_count'] = 0;
-        }
+        $results['sent_count'] ??= 0;
 
         return $results;
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -126,16 +107,16 @@ class SmsRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr = $q->expr()->or(
-                    $q->expr()->eq('e.language', ":{$unique}"),
-                    $q->expr()->like('e.language', ":{$langUnique}")
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->eq('e.language', ":{$unique}"),
+                    $queryBuilder->expr()->like('e.language', ":{$langUnique}")
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'sms_id',
                     'sms_projects_xref',
                     $this->getTableAlias(),
@@ -145,7 +126,7 @@ class SmsRepository extends CommonRepository
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -193,17 +174,14 @@ class SmsRepository extends CommonRepository
 
     /**
      * Up the click/sent counts.
-     *
-     * @param string $type
-     * @param int    $increaseBy
      */
-    public function upCount($id, $type = 'sent', $increaseBy = 1): void
+    public function upCount($id, string $type = 'sent', int $increaseBy = 1): void
     {
         try {
-            $q = $this->_em->getConnection()->createQueryBuilder();
+            $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
             $q->update(MAUTIC_TABLE_PREFIX.'sms_messages')
-                ->set($type.'_count', $type.'_count + '.(int) $increaseBy)
+                ->set($type.'_count', $type.'_count + '.$increaseBy)
                 ->where('id = '.(int) $id);
 
             $q->executeStatement();
@@ -214,8 +192,6 @@ class SmsRepository extends CommonRepository
 
     /**
      * @param array<int> $ignoreIds
-     *
-     * @return array
      */
     public function getSmsList(
         mixed $search = '',
@@ -225,7 +201,7 @@ class SmsRepository extends CommonRepository
         ?string $smsType = null,
         ?string $topLevel = null,
         array $ignoreIds = [],
-    ) {
+    ): array {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, name, language, media}');
 

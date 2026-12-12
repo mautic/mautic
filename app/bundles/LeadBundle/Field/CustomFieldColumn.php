@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Field;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Exception\SchemaException;
@@ -16,16 +17,16 @@ use Mautic\LeadBundle\Field\Exception\CustomFieldLimitException;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class CustomFieldColumn
+final readonly class CustomFieldColumn
 {
     public function __construct(
-        private readonly ColumnSchemaHelper $columnSchemaHelper,
-        private readonly SchemaDefinition $schemaDefinition,
-        private readonly LoggerInterface $logger,
-        private readonly LeadFieldSaver $leadFieldSaver,
-        private readonly CustomFieldIndex $customFieldIndex,
-        private readonly FieldColumnDispatcher $fieldColumnDispatcher,
-        private readonly TranslatorInterface $translator,
+        private ColumnSchemaHelper $columnSchemaHelper,
+        private SchemaDefinition $schemaDefinition,
+        private LoggerInterface $logger,
+        private LeadFieldSaver $leadFieldSaver,
+        private CustomFieldIndex $customFieldIndex,
+        private FieldColumnDispatcher $fieldColumnDispatcher,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -33,7 +34,7 @@ class CustomFieldColumn
      * @throws AbortColumnCreateException
      * @throws AbortColumnUpdateException
      * @throws CustomFieldLimitException
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws \Doctrine\DBAL\Schema\SchemaException
      * @throws SchemaException
@@ -178,7 +179,7 @@ class CustomFieldColumn
     /**
      * Register a lead field to be deleted.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws \Doctrine\DBAL\Schema\SchemaException
      */

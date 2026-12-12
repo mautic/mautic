@@ -15,7 +15,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ClientControllerTest extends MauticMysqlTestCase
 {
-    private const TOTAL_COUNT = 6;
+    private const int TOTAL_COUNT = 6;
 
     #[RunInSeparateProcess]
     public function testIndexActionForPager(): void
@@ -88,7 +88,7 @@ final class ClientControllerTest extends MauticMysqlTestCase
         $content = $this->client->getResponse()->getContent();
         $this->assertResponseIsSuccessful();
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator = $this->getService(TranslatorInterface::class);
 
         // Check for total item count in pagination
         $this->assertStringContainsString(

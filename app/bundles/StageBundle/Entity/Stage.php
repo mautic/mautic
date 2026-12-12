@@ -10,19 +10,22 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: StageRepository::class)]
+#[ORM\Table(name: 'stages')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('stage:stages:viewown')"),
@@ -42,7 +45,14 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Stage extends FormEntity implements UuidInterface
+#[UniqueEntity(fields: ['weight'], message: 'mautic.stage.weight.unique')]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'stage_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'stage_projects_xref'),
+)])]
+class Stage extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
@@ -51,48 +61,57 @@ class Stage extends FormEntity implements UuidInterface
      * @var int
      */
     #[Groups(['stage:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['stage:read', 'stage:write'])]
+    #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['stage:read', 'stage:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var int
      */
     #[Groups(['stage:read', 'stage:write'])]
+    #[ORM\Column(type: 'integer')]
     private $weight = 0;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['stage:read', 'stage:write'])]
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
     private $publishUp;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['stage:read', 'stage:write'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private $publishDown;
 
     /**
      * @var ArrayCollection<int,LeadStageLog>
      */
+    #[ORM\OneToMany(targetEntity: LeadStageLog::class, mappedBy: 'stage', cascade: ['persist', 'remove'], fetch: 'EXTRA_LAZY')]
     private $log;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['stage:read', 'stage:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     public function __clone()
     {
@@ -105,39 +124,6 @@ class Stage extends FormEntity implements UuidInterface
     {
         $this->log = new ArrayCollection();
         $this->initializeProjects();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-        $builder->setTable('stages')
-            ->setCustomRepositoryClass(StageRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->createField('weight', 'integer')
-            ->build();
-
-        $builder->addPublishDates();
-
-        $builder->createOneToMany('log', 'LeadStageLog')
-            ->mappedBy('stage')
-            ->cascadePersist()
-            ->cascadeRemove()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->addCategory();
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'stage_projects_xref', 'stage_id');
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(message: 'mautic.core.name.required'));
-
-        $metadata->addConstraint(new UniqueEntity(fields: ['weight'], message: 'mautic.stage.weight.unique'));
     }
 
     /**
@@ -174,7 +160,7 @@ class Stage extends FormEntity implements UuidInterface
         return $this->id;
     }
 
-    public function setWeight($type): self
+    public function setWeight(?int $type): self
     {
         $this->weight = (int) $type;
 
@@ -194,10 +180,7 @@ class Stage extends FormEntity implements UuidInterface
         return get_object_vars($this);
     }
 
-    /**
-     * @param string $description
-     */
-    public function setDescription($description): self
+    public function setDescription(?string $description): self
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -213,10 +196,7 @@ class Stage extends FormEntity implements UuidInterface
         return $this->description;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): self
+    public function setName(?string $name): self
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -245,9 +225,9 @@ class Stage extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return \Doctrine\Common\Collections\Collection
+     * @return Collection<int, LeadStageLog>
      */
-    public function getLog()
+    public function getLog(): Collection
     {
         return $this->log;
     }
@@ -290,18 +270,12 @@ class Stage extends FormEntity implements UuidInterface
         return $this->publishDown;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param mixed $category
-     */
-    public function setCategory($category): void
+    public function setCategory(?Category $category): void
     {
         $this->category = $category;
     }

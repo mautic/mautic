@@ -15,8 +15,6 @@ use Symfony\Component\Mime\Message;
 
 final class SendEmailToContactTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private SMimeHelper $sMimeHelper;
 
     protected function setUp(): void
@@ -26,7 +24,7 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $this->sMimeHelper = self::getContainer()->get(SMimeHelper::class);
+        $this->sMimeHelper = $this->getService(SMimeHelper::class);
     }
 
     protected function beforeTearDown(): void
@@ -58,7 +56,10 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -85,9 +86,7 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
 
     public function testSMimeWithEncryptedPrivateKey(): void
     {
-        /** @var EncryptionHelper $encryptionHelper */
-        $encryptionHelper = self::getContainer()->get(EncryptionHelper::class);
-        $this->assertInstanceOf(EncryptionHelper::class, $encryptionHelper);
+        $encryptionHelper = $this->getService(EncryptionHelper::class);
 
         $certPath       = $this->sMimeHelper->getSMimeCertificatePath();
         $privateKeyPath = $certPath.'/admin@test-beta.mautibot.com.pem';
@@ -108,7 +107,11 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
+
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -145,7 +148,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -192,7 +197,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -241,7 +248,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$lead->getId());
         $this->assertResponseIsSuccessful();
 
-        $content     = json_decode($this->client->getResponse()->getContent())->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($this->client->getResponse()->getContent());
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $form        = $crawler->filter('form')->form();
 

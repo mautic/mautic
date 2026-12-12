@@ -2,6 +2,7 @@
 
 namespace Mautic\StageBundle\Model;
 
+use DateTime;
 use Doctrine\DBAL\ParameterType;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -13,13 +14,9 @@ use Mautic\StageBundle\Entity\LeadStageLogRepository;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\StageBundle\Event\StageBuilderEvent;
-use Mautic\StageBundle\Event\StageEvent;
 use Mautic\StageBundle\Form\Type\StageType;
-use Mautic\StageBundle\StageEvents;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -27,6 +24,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 class StageModel extends CommonFormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'stage.stage';
+    }
+
     protected LeadModel $leadModel;
 
     private StageRepository $stageRepository;
@@ -59,9 +61,11 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Stage|array<string, mixed> $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Stage) {
             throw new MethodNotAllowedHttpException(['Stage']);
@@ -70,7 +74,7 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(StageType::class, $entity, $options);
+        return $this->formFactory->create(StageType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?Stage
@@ -83,47 +87,7 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Stage) {
-            throw new MethodNotAllowedHttpException(['Stage']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = StageEvents::STAGE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = StageEvents::STAGE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = StageEvents::STAGE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = StageEvents::STAGE_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new StageEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
-     * Gets array of custom actions from bundles subscribed StageEvents::STAGE_ON_BUILD.
+     * Gets array of custom actions from bundles subscribed to StageBuilderEvent.
      *
      * @return mixed
      */
@@ -135,7 +99,7 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
             // build them
             $actions = [];
             $event   = new StageBuilderEvent($this->translator);
-            $this->dispatcher->dispatch($event, StageEvents::STAGE_ON_BUILD);
+            $this->dispatcher->dispatch($event);
             $actions['actions'] = $event->getActions();
             $actions['list']    = $event->getActionList();
             $actions['choices'] = $event->getActionChoices();
@@ -147,12 +111,10 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Get line chart data of stages.
      *
-     * @param ?string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param ?string $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string  $dateFormat
-     * @param array   $filter
-     * @param bool    $canViewOthers
      */
-    public function getStageLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $filter = [], $canViewOthers = true): array
+    public function getStageLineChartData($unit, DateTime $dateFrom, DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);

@@ -8,8 +8,10 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\Entity\LeadList;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Command\Command;
 
+#[Group('non-parallel')]
 final class SegmentStressTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
@@ -29,7 +31,9 @@ final class SegmentStressTest extends MauticMysqlTestCase
         $this->initialMemoryLimit = $memoryLimit;
         $currentMemoryUsage       = memory_get_usage(true);
         $currentMemoryUsageMb     = (int) ceil($currentMemoryUsage / 1024 / 1024);
-        $currentMemoryUsageMb += 30; // Should be enough.
+        // The rebuild needs about 37 MB above the starting point. Added code only moves that by a fixed amount,
+        // while a leak grows with every contact, so this margin still catches one.
+        $currentMemoryUsageMb += 40;
 
         ini_set('memory_limit', $currentMemoryUsageMb.'M');
     }
@@ -53,17 +57,25 @@ final class SegmentStressTest extends MauticMysqlTestCase
 
     private function saveContacts(): void
     {
-        for ($i = 0; $i <= 10000; ++$i) {
-            $this->createLead('fn'.$i, 'ln'.$i);
+        // bulk insert, the ORM is too slow for this amount of contacts
+        $connection = $this->em->getConnection();
+        $dateAdded  = new \DateTime()->format('Y-m-d H:i:s');
 
-            if (0 === $i % 100) {
-                $this->em->flush();
-                $this->em->clear();
+        foreach (array_chunk(range(0, 10000), 1000) as $chunk) {
+            $rows   = [];
+            $params = [];
+            foreach ($chunk as $i) {
+                $rows[] = '(?, ?, 1, 0, ?)';
+                $params[] = 'fn'.$i;
+                $params[] = 'ln'.$i;
+                $params[] = $dateAdded;
             }
-        }
 
-        $this->em->flush();
-        $this->em->clear();
+            $connection->executeStatement(
+                'INSERT INTO '.MAUTIC_TABLE_PREFIX.'leads (firstname, lastname, is_published, points, date_added) VALUES '.implode(', ', $rows),
+                $params
+            );
+        }
     }
 
     private function saveSegment(): LeadList

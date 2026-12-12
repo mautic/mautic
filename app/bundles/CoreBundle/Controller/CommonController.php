@@ -3,7 +3,6 @@
 namespace Mautic\CoreBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomTemplateEvent;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -13,12 +12,14 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\TrailingSlashHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
-use Mautic\CoreBundle\Model\MauticModelInterface;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\PageBundle\Controller\PublicController;
+use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Model\PageModel;
+use Mautic\UserBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -39,7 +40,7 @@ class CommonController extends AbstractController implements MauticController
 {
     use FormThemeTrait;
 
-    protected ?\Mautic\UserBundle\Entity\User $user;
+    protected ?User $user;
 
     private PageModel $pageModel;
 
@@ -76,8 +77,8 @@ class CommonController extends AbstractController implements MauticController
         protected CoreParametersHelper $coreParametersHelper,
         protected EventDispatcherInterface $dispatcher,
         protected Translator $translator,
-        private FlashBag $flashBag,
-        private RequestStack $requestStack,
+        private readonly FlashBag $flashBag,
+        private readonly RequestStack $requestStack,
         protected CorePermissions $security,
     ) {
         $this->user = $userHelper->getUser();
@@ -104,71 +105,15 @@ class CommonController extends AbstractController implements MauticController
     /**
      * Override this method in your controller
      * for easy access to the permissions.
+     *
+     * @return mixed[]
      */
     protected function getPermissions(): array
     {
         return [];
     }
 
-    /**
-     * Get a model instance from the service container.
-     *
-     * For long return map @see https://phpstan.org/blog/phpstan-1-6-0-with-conditional-return-types
-     *
-     * @param string $modelNameKey
-     *
-     * @return ($modelNameKey is 'asset' ? \Mautic\AssetBundle\Model\AssetModel
-     * : ($modelNameKey is 'campaign' ? \Mautic\CampaignBundle\Model\CampaignModel
-     * : ($modelNameKey is 'campaign.event' ? \Mautic\CampaignBundle\Model\EventModel
-     * : ($modelNameKey is 'campaign.event_log' ? \Mautic\CampaignBundle\Model\EventLogModel
-     * : ($modelNameKey is 'category' ? \Mautic\CategoryBundle\Model\CategoryModel
-     * : ($modelNameKey is 'channel.message' ? \Mautic\ChannelBundle\Model\MessageModel
-     * : ($modelNameKey is 'channel.queue' ? \Mautic\ChannelBundle\Model\MessageQueueModel
-     * : ($modelNameKey is 'core.auditlog' ? \Mautic\CoreBundle\Model\AuditLogModel
-     * : ($modelNameKey is 'core.notification' ? \Mautic\CoreBundle\Model\NotificationModel
-     * : ($modelNameKey is 'dashboard' ? \Mautic\DashboardBundle\Model\DashboardModel
-     * : ($modelNameKey is 'dynamicContent' ? \Mautic\DynamicContentBundle\Model\DynamicContentModel
-     * : ($modelNameKey is 'email' ? \Mautic\EmailBundle\Model\EmailModel
-     * : ($modelNameKey is 'focus' ? \MauticPlugin\MauticFocusBundle\Model\FocusModel
-     * : ($modelNameKey is 'form' ? \Mautic\FormBundle\Model\FormModel
-     * : ($modelNameKey is 'form.action' ? \Mautic\FormBundle\Model\ActionModel
-     * : ($modelNameKey is 'form.field' ? \Mautic\FormBundle\Model\FieldModel
-     * : ($modelNameKey is 'form.form' ? \Mautic\FormBundle\Model\FormModel
-     * : ($modelNameKey is 'form.submission' ? \Mautic\FormBundle\Model\SubmissionModel
-     * : ($modelNameKey is 'form.submission_result_loader' ? \Mautic\FormBundle\Model\SubmissionResultLoader
-     * : ($modelNameKey is 'lead' ? \Mautic\LeadBundle\Model\LeadModel
-     * : ($modelNameKey is 'lead.company' ? \Mautic\LeadBundle\Model\CompanyModel
-     * : ($modelNameKey is 'lead.device' ? \Mautic\LeadBundle\Model\DeviceModel
-     * : ($modelNameKey is 'lead.export_scheduler' ? \Mautic\LeadBundle\Model\ContactExportSchedulerModel
-     * : ($modelNameKey is 'lead.field' ? \Mautic\LeadBundle\Model\FieldModel
-     * : ($modelNameKey is 'lead.lead' ? \Mautic\LeadBundle\Model\LeadModel
-     * : ($modelNameKey is 'lead.list' ? \Mautic\LeadBundle\Model\ListModel
-     * : ($modelNameKey is 'lead.note' ? \Mautic\LeadBundle\Model\NoteModel
-     * : ($modelNameKey is 'lead.tag' ? \Mautic\LeadBundle\Model\TagModel
-     * : ($modelNameKey is 'notification' ? \Mautic\CoreBundle\Model\NotificationModel
-     * : ($modelNameKey is 'page' ? \Mautic\PageBundle\Model\PageModel
-     * : ($modelNameKey is 'page.page' ? \Mautic\PageBundle\Model\PageModel
-     * : ($modelNameKey is 'page.trackable' ? \Mautic\PageBundle\Model\TrackableModel
-     * : ($modelNameKey is 'plugin' ? \Mautic\PluginBundle\Model\PluginModel
-     * : ($modelNameKey is 'point' ? \Mautic\PointBundle\Model\PointModel
-     * : ($modelNameKey is 'point.insight' ? \Mautic\PointBundle\Model\InsightModel
-     * : ($modelNameKey is 'point.trigger' ? \Mautic\PointBundle\Model\TriggerModel
-     * : ($modelNameKey is 'point.triggerevent' ? \Mautic\PointBundle\Model\TriggerEventModel
-     * : ($modelNameKey is 'report' ? \Mautic\ReportBundle\Model\ReportModel
-     * : ($modelNameKey is 'sms' ? \Mautic\SmsBundle\Model\SmsModel
-     * : ($modelNameKey is 'social.monitoring' ? \MauticPlugin\MauticSocialBundle\Model\MonitoringModel
-     * : ($modelNameKey is 'social.postcount' ? \MauticPlugin\MauticSocialBundle\Model\PostCountModel
-     * : ($modelNameKey is 'social.tweet' ? \MauticPlugin\MauticSocialBundle\Model\TweetModel
-     * : ($modelNameKey is 'stage' ? \Mautic\StageBundle\Model\StageModel
-     * : ($modelNameKey is 'stage.stage' ? \Mautic\StageBundle\Model\StageModel
-     * : ($modelNameKey is 'tagmanager.tag' ? \MauticPlugin\MauticTagManagerBundle\Model\TagModel
-     * : ($modelNameKey is 'user' ? \Mautic\UserBundle\Model\UserModel
-     * : ($modelNameKey is 'user.role' ? \Mautic\UserBundle\Model\RoleModel
-     * : ($modelNameKey is 'user.user' ? \Mautic\UserBundle\Model\UserModel
-     * : ($modelNameKey is 'webhook' ? \Mautic\WebhookBundle\Model\WebhookModel
-     *     : \Mautic\CoreBundle\Model\AbstractCommonModel<object>)))))))))))))))))))))))))))))))))))))))))))))))))
-     */
-    protected function getModel($modelNameKey): MauticModelInterface
+    protected function getModel(string $modelNameKey): AbstractCommonModel
     {
         return $this->modelFactory->getModel($modelNameKey);
     }
@@ -176,14 +121,14 @@ class CommonController extends AbstractController implements MauticController
     /**
      * Forwards the request to another controller and include the POST.
      *
-     * @param string $controller The controller name (a string like BlogBundle:Post:index)
-     * @param array  $request    An array of request parameters
-     * @param array  $path       An array of path parameters
-     * @param array  $query      An array of query parameters
+     * @param string               $controller The controller name (a string like BlogBundle:Post:index)
+     * @param array<string, mixed> $request    An array of request parameters
+     * @param array<string, mixed> $path       An array of path parameters
+     * @param array                $query      An array of query parameters
      *
      * @return Response A Response instance
      */
-    public function forwardWithPost($controller, array $request = [], array $path = [], array $query = [])
+    protected function forwardWithPost(string $controller, array $request = [], array $path = [], array $query = []): Response
     {
         $path['_controller'] = $controller;
         $subRequest          = $this->requestStack->getCurrentRequest()->duplicate($query, $request, $path);
@@ -194,13 +139,10 @@ class CommonController extends AbstractController implements MauticController
     /**
      * @param array<string, string> $parameters
      */
-    public function eventAwareRenderView(string &$contentTemplate, array &$parameters, ?Request $request = null): string
+    protected function eventAwareRenderView(string &$contentTemplate, array &$parameters, ?Request $request = null): string
     {
-        if ($this->dispatcher->hasListeners(CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE)) {
-            $event = $this->dispatcher->dispatch(
-                new CustomTemplateEvent($request, $contentTemplate, $parameters),
-                CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE
-            );
+        if ($this->dispatcher->hasListeners(CustomTemplateEvent::class)) {
+            $event = $this->dispatcher->dispatch(new CustomTemplateEvent($request, $contentTemplate, $parameters));
 
             $contentTemplate   = $event->getTemplate();
             $parameters        = $event->getVars(); // @phpstan-ignore parameterByRef.type
@@ -212,32 +154,24 @@ class CommonController extends AbstractController implements MauticController
 
     /**
      * Determines if ajax content should be returned or direct content (page refresh).
-     *
-     * @param array $args
+     * @param array<string, mixed> $args
      */
-    public function delegateView($args): Response
+    protected function delegateView(array $args): Response
     {
         $request = $this->getCurrentRequest();
         $bundle  = $request->query->get('bundle');
         $bundle  = $bundle ? strtolower(InputHelper::alphanum($bundle)) : '';
 
         // Used for error handling
-        defined('MAUTIC_DELEGATE_VIEW') || define('MAUTIC_DELEGATE_VIEW', 1);
-
-        if (!is_array($args)) {
-            $args = [
-                'contentTemplate' => $args,
-                'passthroughVars' => [
-                    'mauticContent' => $bundle,
-                ],
-            ];
+        if (!defined('MAUTIC_DELEGATE_VIEW')) {
+            define('MAUTIC_DELEGATE_VIEW', 1);
         }
 
         if (!isset($args['viewParameters']['currentRoute']) && isset($args['passthroughVars']['route'])) {
             $args['viewParameters']['currentRoute'] = $args['passthroughVars']['route'];
         }
 
-        if (!isset($args['passthroughVars']['inBuilder']) && $inBuilder = $request->get('inBuilder')) {
+        if (!isset($args['passthroughVars']['inBuilder']) && $inBuilder = $request->attributes->all()['inBuilder'] ?? $request->query->all()['inBuilder'] ?? $request->request->all()['inBuilder'] ?? null) {
             $args['passthroughVars']['inBuilder'] = (bool) $inBuilder;
         }
 
@@ -250,7 +184,7 @@ class CommonController extends AbstractController implements MauticController
             $args['viewParameters']['mauticContent'] = $mauticContent;
         }
 
-        if ($request->isXmlHttpRequest() && !$request->get('ignoreAjax', false)) {
+        if ($request->isXmlHttpRequest() && !($request->attributes->all()['ignoreAjax'] ?? $request->query->all()['ignoreAjax'] ?? $request->request->all()['ignoreAjax'] ?? false)) {
             return $this->ajaxAction($request, $args);
         }
 
@@ -260,11 +194,8 @@ class CommonController extends AbstractController implements MauticController
         $code     = $args['responseCode'] ?? 200;
         $response = new Response('', $code);
 
-        if ($this->dispatcher->hasListeners(CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE)) {
-            $event = $this->dispatcher->dispatch(
-                new CustomTemplateEvent($request, $template, $parameters),
-                CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE
-            );
+        if ($this->dispatcher->hasListeners(CustomTemplateEvent::class)) {
+            $event = $this->dispatcher->dispatch(new CustomTemplateEvent($request, $template, $parameters));
 
             $template   = $event->getTemplate();
             $parameters = $event->getVars();
@@ -281,7 +212,7 @@ class CommonController extends AbstractController implements MauticController
      * Determines if a redirect response should be returned or a Json response directing the ajax call to force a page
      * refresh.
      */
-    public function delegateRedirect($url): JsonResponse|RedirectResponse
+    protected function delegateRedirect(string $url): JsonResponse|RedirectResponse
     {
         $request = $this->getCurrentRequest();
 
@@ -297,7 +228,7 @@ class CommonController extends AbstractController implements MauticController
      */
     public function removeTrailingSlashAction(Request $request, TrailingSlashHelper $trailingSlashHelper): RedirectResponse
     {
-        return $this->redirect($trailingSlashHelper->getSafeRedirectUrl($request), 301);
+        return $this->redirect($trailingSlashHelper->getSafeRedirectUrl($request), Response::HTTP_MOVED_PERMANENTLY);
     }
 
     /**
@@ -311,9 +242,9 @@ class CommonController extends AbstractController implements MauticController
     /**
      * Redirects controller if not ajax or retrieves html output for ajax request.
      *
-     * @param array $args [returnUrl, viewParameters, contentTemplate, passthroughVars, flashes, forwardController]
+     * @param array<string, mixed> $args [returnUrl, viewParameters, contentTemplate, passthroughVars, flashes, forwardController]
      */
-    public function postActionRedirect(array $args = []): RedirectResponse|Response
+    protected function postActionRedirect(array $args = []): RedirectResponse|Response
     {
         $request = $this->getCurrentRequest();
 
@@ -351,11 +282,13 @@ class CommonController extends AbstractController implements MauticController
     /**
      * Generates html for ajax request.
      *
-     * @param array $args [parameters, contentTemplate, passthroughVars, forwardController]
+     * @param array<string, mixed> $args [parameters, contentTemplate, passthroughVars, forwardController]
      */
-    public function ajaxAction(Request $request, $args = []): Response
+    public function ajaxAction(Request $request, array $args = []): Response
     {
-        defined('MAUTIC_AJAX_VIEW') || define('MAUTIC_AJAX_VIEW', 1);
+        if (!defined('MAUTIC_AJAX_VIEW')) {
+            define('MAUTIC_AJAX_VIEW', 1);
+        }
 
         $parameters      = array_key_exists('viewParameters', $args) ? $args['viewParameters'] : [];
         $contentTemplate = array_key_exists('contentTemplate', $args) ? $args['contentTemplate'] : '';
@@ -385,7 +318,8 @@ class CommonController extends AbstractController implements MauticController
                 $routeParams   = $this->router->match($routePath);
                 $ajaxRouteName = $routeParams['_route'];
 
-                $request->attributes->set('ajaxRoute',
+                $request->attributes->set(
+                    'ajaxRoute',
                     [
                         '_route'        => $ajaxRouteName,
                         '_route_params' => $routeParams,
@@ -408,7 +342,7 @@ class CommonController extends AbstractController implements MauticController
 
         // Ajax call so respond with json
         $newContent = '';
-        $ignoreAjax = $request->get('ignoreAjax', false); // get the value here as the forward can overwrite it.
+        $ignoreAjax = $request->attributes->all()['ignoreAjax'] ?? $request->query->all()['ignoreAjax'] ?? $request->request->all()['ignoreAjax'] ?? false; // get the value here as the forward can overwrite it.
         if ($contentTemplate) {
             if ($forward) {
                 // the content is from another controller action so we must retrieve the response from it instead of
@@ -447,7 +381,7 @@ class CommonController extends AbstractController implements MauticController
             $passthrough['notifications'] = $this->getNotificationContent();
         }
 
-        $tmpl = $parameters['tmpl'] ?? $request->get('tmpl', 'index');
+        $tmpl = $parameters['tmpl'] ?? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
         if ('index' == $tmpl) {
             $updatedContent = [];
             if (!empty($newContent)) {
@@ -471,10 +405,8 @@ class CommonController extends AbstractController implements MauticController
 
     /**
      * Get's the content of error page.
-     *
-     * @return Response
      */
-    public function renderException(\Exception $e)
+    protected function renderException(\Exception $e): Response
     {
         $request = $this->getCurrentRequest();
 
@@ -482,7 +414,7 @@ class CommonController extends AbstractController implements MauticController
         $query      = ['ignoreAjax' => true, 'subrequest' => true];
 
         return $this->forwardWithPost(
-            'Mautic\CoreBundle\Controller\ExceptionController::showAction',
+            ExceptionController::class.'::showAction',
             $request->request->all(),
             $parameters,
             array_merge($query, $request->query->all())
@@ -496,10 +428,8 @@ class CommonController extends AbstractController implements MauticController
      * @param int    $objectId
      * @param int    $objectSubId
      * @param string $objectModel
-     *
-     * @return Response
      */
-    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = '')
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
     {
         if (method_exists($this, $objectAction.'Action')) {
             return $this->forward(
@@ -521,7 +451,7 @@ class CommonController extends AbstractController implements MauticController
     /**
      * @throws AccessDeniedHttpException
      */
-    public function throwAccessDenied(string $msg = 'mautic.core.url.error.401'): never
+    protected function throwAccessDenied(string $msg = 'mautic.core.url.error.401'): never
     {
         throw new AccessDeniedHttpException($this->translator->trans($msg, ['%url%' => $this->getCurrentRequest()->getRequestUri()]));
     }
@@ -529,7 +459,7 @@ class CommonController extends AbstractController implements MauticController
     /**
      * @return array{type: string, msg: string}
      */
-    public function getAccessDeniedFlash(): array
+    protected function getAccessDeniedFlash(): array
     {
         return [
             'type' => 'error',
@@ -538,43 +468,18 @@ class CommonController extends AbstractController implements MauticController
     }
 
     /**
-     * Generates access denied message.
-     *
-     * @deprecated Use getAccessDeniedFlash or throwAccessDenied
-     *
-     * @param bool   $batch Flag if a batch action is being performed
-     * @param string $msg   Message that is logged
-     *
-     * @return array{type: string, msg: string}
-     *
-     * @throws AccessDeniedHttpException
-     */
-    public function accessDenied($batch = false, $msg = 'mautic.core.url.error.401'): array
-    {
-        if ($this->security->isAnonymous() || !$batch) {
-            $this->throwAccessDenied($msg);
-        }
-
-        return $this->getAccessDeniedFlash();
-    }
-
-    /**
      * Generate 404 not found message.
-     *
-     * @param string $msg
-     *
-     * @return Response
      */
-    public function notFound($msg = 'mautic.core.url.error.404')
+    protected function notFound(string $msg = 'mautic.core.url.error.404'): Response
     {
         $request = $this->getCurrentRequest();
         $page404 = $this->coreParametersHelper->get('404_page');
         if (!empty($page404)) {
             $page = $this->pageModel->getEntity($page404);
-            if ($page instanceof \Mautic\PageBundle\Entity\Page && $page->getIsPublished() && !empty($page->getCustomHtml())) {
+            if ($page instanceof Page && $page->getIsPublished() && !empty($page->getCustomHtml())) {
                 $slug     = $this->pageModel->generateSlug($page);
                 $response = $this->forward(
-                    'Mautic\PageBundle\Controller\PublicController::indexAction',
+                    PublicController::class.'::indexAction',
                     [
                         'slug'            => $slug,
                         'ignore_mismatch' => true,
@@ -587,7 +492,8 @@ class CommonController extends AbstractController implements MauticController
 
         return $this->renderException(
             new NotFoundHttpException(
-                $this->translator->trans($msg,
+                $this->translator->trans(
+                    $msg,
                     [
                         '%url%' => $request->getRequestUri(),
                     ]
@@ -598,10 +504,8 @@ class CommonController extends AbstractController implements MauticController
 
     /**
      * Returns a json encoded access denied error for modal windows.
-     *
-     * @param string $msg
      */
-    public function modalAccessDenied($msg = 'mautic.core.error.accessdenied'): JsonResponse
+    protected function modalAccessDenied(string $msg = 'mautic.core.error.accessdenied'): JsonResponse
     {
         return new JsonResponse([
             'error' => $this->translator->trans($msg, [], 'flashes'),
@@ -673,14 +577,14 @@ class CommonController extends AbstractController implements MauticController
 
     /**
      * Renders notification info for ajax.
+     *
+     * @return array<string, mixed>
      */
     protected function getNotificationContent(?Request $request = null): array
     {
-        if (null === $request) {
-            $request = $this->getCurrentRequest();
-        }
+        $request ??= $this->getCurrentRequest();
 
-        $afterId = $request->get('mauticLastNotificationId');
+        $afterId = $request->attributes->all()['mauticLastNotificationId'] ?? $request->query->all()['mauticLastNotificationId'] ?? $request->request->all()['mauticLastNotificationId'] ?? null;
 
         [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent($afterId, false, 200);
 
@@ -700,19 +604,13 @@ class CommonController extends AbstractController implements MauticController
     /**
      * @param string       $message
      * @param array<mixed> $messageVars
-     * @param string|null  $level
-     * @param string|null  $domain
-     * @param bool|null    $addNotification
      */
-    public function addFlashMessage($message, $messageVars = [], $level = FlashBag::LEVEL_NOTICE, $domain = 'flashes', $addNotification = false): void
+    protected function addFlashMessage($message, array $messageVars = [], string $level = FlashBag::LEVEL_NOTICE, string|false|null $domain = 'flashes', ?bool $addNotification = false): void
     {
         $this->flashBag->add($message, $messageVars, $level, $domain, $addNotification);
     }
 
-    /**
-     * @param array|\Iterator $toExport
-     */
-    public function exportResultsAs($toExport, $type, $filename, ExportHelper $exportHelper): StreamedResponse
+    protected function exportResultsAs(array|\Iterator $toExport, $type, $filename, ExportHelper $exportHelper): StreamedResponse
     {
         if (!in_array($type, $exportHelper->getSupportedExportTypes())) {
             throw new BadRequestHttpException($this->translator->trans('mautic.error.invalid.export.type', ['%type%' => $type]));
@@ -720,7 +618,7 @@ class CommonController extends AbstractController implements MauticController
 
         $dateFormat = $this->coreParametersHelper->get('date_format_dateonly');
         $dateFormat = str_replace('--', '-', preg_replace('/[^a-zA-Z]/', '-', $dateFormat));
-        $filename   = strtolower($filename.'_'.(new \DateTime())->format($dateFormat).'.'.$type);
+        $filename   = strtolower($filename.'_'.new \DateTime()->format($dateFormat).'.'.$type);
         if (empty($toExport)) {
             $toExport[] = [$this->translator->trans('mautic.core.noresults.header')];
         }
@@ -734,20 +632,15 @@ class CommonController extends AbstractController implements MauticController
      * Overwrite in your controller if required.
      *
      * @param AbstractCommonModel<object> $model
-     *
-     * @return array
      */
-    protected function getDataForExport(AbstractCommonModel $model, array $args, ?callable $resultsCallback = null, ?int $start = 0)
+    protected function getDataForExport(AbstractCommonModel $model, array $args, ?callable $resultsCallback = null, int $start = 0): ?array
     {
         $data = new DataExporterHelper();
 
         return $data->getDataForExport($start, $model, $args, $resultsCallback);
     }
 
-    /**
-     * @return string
-     */
-    protected function getDefaultOrderDirection()
+    protected function getDefaultOrderDirection(): string
     {
         return 'ASC';
     }

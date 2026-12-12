@@ -32,9 +32,11 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 trait EntityFieldsBuildFormTrait
 {
     /**
+     * @param array<string, mixed> $options
+     *
      * @return array<string, 'html'|'raw'>
      */
-    private function getFormFields(FormBuilderInterface $builder, array $options, $object = 'lead'): array
+    private function getFormFields(FormBuilderInterface $builder, array $options, string $object = 'lead'): array
     {
         $cleaningRules = [];
         $fieldValues   = [];
@@ -82,7 +84,7 @@ trait EntityFieldsBuildFormTrait
             }
 
             if ($field['charLengthLimit'] > 0) {
-                $constraints[] = new Length(['max' => $field['charLengthLimit']]);
+                $constraints[] = new Length(max: $field['charLengthLimit']);
             }
 
             switch ($type) {
@@ -194,7 +196,7 @@ trait EntityFieldsBuildFormTrait
                 case MultiselectType::class:
                 case BooleanType::class:
                     if (MultiselectType::class === $type) {
-                        $constraints[] = new Length(['max' => 65535]);
+                        $constraints[] = new Length(max: 65535);
                     }
 
                     $typeProperties = [
@@ -256,7 +258,7 @@ trait EntityFieldsBuildFormTrait
                     switch ($type) {
                         case LookupType::class:
                             $attr['data-target'] = $alias;
-                            $constraints[]       = new Length(['max' => 191]);
+                            $constraints[]       = new Length(max: 191);
                             if (!empty($properties['list'])) {
                                 $attr['data-options'] = FormFieldHelper::formatList(FormFieldHelper::FORMAT_BAR, array_keys(FormFieldHelper::parseList($properties['list'])));
                             }
@@ -267,11 +269,11 @@ trait EntityFieldsBuildFormTrait
                             $constraints[]         = new EmailAddress();
                             break;
                         case TextType::class:
-                            $constraints[] = new Length(['max' => 191]);
+                            $constraints[] = new Length(max: 191);
                             break;
 
                         case MultiselectType::class:
-                            $constraints[] = new Length(['max' => 65535]);
+                            $constraints[] = new Length(max: 65535);
                             break;
                         case HtmlType::class:
                             $cleaningRules[$field['alias']] = 'html';
@@ -280,19 +282,21 @@ trait EntityFieldsBuildFormTrait
                             $constraints[] = new SafeUrl();
                     }
 
-                    $builder->add(
-                        $alias,
-                        $type,
-                        [
-                            'required'    => $field['isRequired'],
-                            'label'       => $field['label'],
-                            'label_attr'  => ['class' => 'form-label'],
-                            'attr'        => $attr,
-                            'data'        => $value,
-                            'mapped'      => $mapped,
-                            'constraints' => $constraints,
-                        ]
-                    );
+                    $typeOptions = [
+                        'required'    => $field['isRequired'],
+                        'label'       => $field['label'],
+                        'label_attr'  => ['class' => 'form-label'],
+                        'attr'        => $attr,
+                        'data'        => $value,
+                        'mapped'      => $mapped,
+                        'constraints' => $constraints,
+                    ];
+
+                    if (UrlType::class === $type) {
+                        $typeOptions['default_protocol'] = 'http';
+                    }
+
+                    $builder->add($alias, $type, $typeOptions);
                     break;
             }
         }

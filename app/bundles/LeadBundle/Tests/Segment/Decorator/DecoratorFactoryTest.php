@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Segment\Decorator;
 
 use Mautic\LeadBundle\Event\LeadListFiltersDecoratorDelegateEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\Decorator\BaseDecorator;
 use Mautic\LeadBundle\Segment\Decorator\CompanyDecorator;
@@ -14,15 +13,17 @@ use Mautic\LeadBundle\Segment\Decorator\Date\DateOptionFactory;
 use Mautic\LeadBundle\Segment\Decorator\DecoratorFactory;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Services\ContactSegmentFilterDictionary;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DecoratorFactoryTest extends TestCase
 {
     private EventDispatcherInterface&MockObject $eventDispatcherMock;
 
-    private CompanyDecorator&\PHPUnit\Framework\MockObject\Stub $companyDecorator;
+    private CompanyDecorator $companyDecorator;
 
     private DateOptionFactory&MockObject $dateOptionFactory;
 
@@ -42,7 +43,8 @@ final class DecoratorFactoryTest extends TestCase
             $this->createStub(CustomMappedDecorator::class),
             $this->dateOptionFactory,
             $this->companyDecorator,
-            $this->eventDispatcherMock);
+            $this->eventDispatcherMock
+        );
     }
 
     public function testBaseDecorator(): void
@@ -119,8 +121,7 @@ final class DecoratorFactoryTest extends TestCase
 
                         return true;
                     }
-                ),
-                LeadEvents::SEGMENT_ON_DECORATOR_DELEGATE
+                )
             );
 
         $this->assertSame(
@@ -149,8 +150,7 @@ final class DecoratorFactoryTest extends TestCase
 
                         return true;
                     }
-                ),
-                LeadEvents::SEGMENT_ON_DECORATOR_DELEGATE
+                )
             );
 
         $this->assertSame(

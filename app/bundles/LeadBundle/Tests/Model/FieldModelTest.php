@@ -4,41 +4,48 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Model;
 
-use Doctrine\DBAL\Logging\SQLLogger;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Field\CustomFieldColumn;
-use Mautic\LeadBundle\Field\Dispatcher\FieldSaveDispatcher;
-use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\LeadFieldDeleter;
 use Mautic\LeadBundle\Field\LeadFieldSaver;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\ListModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class FieldModelTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
+    protected function setUp(): void
+    {
+        // Debug wires up DBAL's query logging, which the index assertions read.
+        if ('testUniqueIdentifierIndexToggleForContacts' === $this->name()) {
+            $this->clientOptions = ['debug' => true];
+        }
+
+        parent::setUp();
+    }
 
     /**
      * @param array<string, mixed[]> $filters
      */
     #[DataProvider('dataForGetFieldsProperties')]
+    #[ResetDatabase]
     public function testGetFieldsProperties(array $filters, int $expectedCount): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         // Create an unpublished lead field.
         $field = new LeadField();
@@ -97,10 +104,10 @@ final class FieldModelTest extends MauticMysqlTestCase
         ];
     }
 
+    #[ResetDatabase]
     public function testSingleContactFieldIsCreatedAndDeleted(): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $field = new LeadField();
         $field->setName('Test Field')
@@ -114,10 +121,10 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getColumns('leads', $field->getAlias()));
     }
 
+    #[ResetDatabase]
     public function testSingleCompanyFieldIsCreatedAndDeleted(): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $field = new LeadField();
         $field->setName('Test Field')
@@ -131,10 +138,10 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getColumns('companies', $field->getAlias()));
     }
 
+    #[ResetDatabase]
     public function testMultipleFieldsAreCreatedAndDeleted(): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $leadField = new LeadField();
         $leadField->setName('Test Field')
@@ -182,7 +189,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         ->onlyMethods(['__call']) // only __call can intercept dynamic methods
         ->getMock();
 
-        $repoMock->method('__call')
+        $repoMock->expects($this->exactly(3))->method('__call')
             ->with('findOneByAlias', $this->anything())
             ->willReturnCallback(function ($method, $args): ?LeadField {
                 $alias = $args[0];
@@ -200,9 +207,7 @@ final class FieldModelTest extends MauticMysqlTestCase
             $this->createStub(ColumnSchemaHelper::class),
             $this->createStub(ListModel::class),
             $this->createStub(CustomFieldColumn::class),
-            $this->createStub(FieldSaveDispatcher::class),
             $repoMock,
-            $this->createStub(FieldList::class),
             $this->createStub(LeadFieldSaver::class),
             $this->createStub(LeadFieldDeleter::class),
             $this->createStub(EntityManagerInterface::class),
@@ -227,9 +232,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         $columnSchemaHelper         = $this->createStub(ColumnSchemaHelper::class);
         $leadListModel              = $this->createMock(ListModel::class);
         $customFieldColumn          = $this->createStub(CustomFieldColumn::class);
-        $fieldSaveDispatcher        = $this->createStub(FieldSaveDispatcher::class);
         $leadFieldRepository        = $this->createStub(LeadFieldRepository::class);
-        $fieldList                  = $this->createStub(FieldList::class);
         $leadFieldSaver             = $this->createStub(LeadFieldSaver::class);
         $leadFieldDeleter           = $this->createStub(LeadFieldDeleter::class);
         $leadListModel->expects($this->once())
@@ -241,9 +244,7 @@ final class FieldModelTest extends MauticMysqlTestCase
             $columnSchemaHelper,
             $leadListModel,
             $customFieldColumn,
-            $fieldSaveDispatcher,
             $leadFieldRepository,
-            $fieldList,
             $leadFieldSaver,
             $leadFieldDeleter,
             $this->createStub(EntityManagerInterface::class),
@@ -259,48 +260,14 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertTrue($model->isUsedField($leadField));
     }
 
+    #[ResetDatabase]
     public function testUniqueIdentifierIndexToggleForContacts(): void
     {
-        // Log queries so we can detect if alter queries were executed
-        $stack = new class() implements SQLLogger {
-            /**
-             * @var array<mixed>
-             */
-            private array $indexQueries = [];
+        // DBAL 4 dropped the SQL logger, so the queries are read off doctrine-bundle's
+        // debug middleware instead
+        $debugDataHolder = $this->getService('doctrine.debug_data_holder');
 
-            public function startQuery($sql, ?array $params = null, ?array $types = null): void
-            {
-                if (false !== stripos($sql, 'create index')) {
-                    $this->indexQueries[] = $sql;
-                }
-
-                if (false !== stripos($sql, 'drop index')) {
-                    $this->indexQueries[] = $sql;
-                }
-            }
-
-            public function stopQuery(): void
-            {
-                // not used
-            }
-
-            /**
-             * @return array<mixed>
-             */
-            public function getIndexQueries(): array
-            {
-                return $this->indexQueries;
-            }
-
-            public function resetQueries(): void
-            {
-                $this->indexQueries = [];
-            }
-        };
-
-        $this->connection->getConfiguration()->setSQLLogger($stack); /** @phpstan-ignore-line SQLLogger is deprecated */
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         // Ensure the index exists
         $emailField = $fieldModel->getEntityByAlias('email');
@@ -308,7 +275,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         $columns = $this->getUniqueIdentifierIndexColumns('leads');
         $this->assertCount(1, $columns);
         $this->assertEquals('email', $columns[0]['COLUMN_NAME']);
-        $stack->resetQueries();
+        $debugDataHolder->reset();
 
         // Test updating the index
         $ui1Field = new LeadField();
@@ -322,12 +289,12 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertCount(2, $columns);
         $this->assertEquals('email', $columns[0]['COLUMN_NAME']);
         $this->assertEquals('ui1', $columns[1]['COLUMN_NAME']);
-        $alteredIndexes = $stack->getIndexQueries();
+        $alteredIndexes = $this->getIndexQueries($debugDataHolder);
         $this->assertCount(3, $alteredIndexes);
         $this->assertEquals(sprintf('DROP INDEX %1$sunique_identifier_search ON %1$sleads', MAUTIC_TABLE_PREFIX), $alteredIndexes[0]);
         $this->assertEquals(sprintf('CREATE INDEX %1$sunique_identifier_search ON %1$sleads (email, ui1)', MAUTIC_TABLE_PREFIX), $alteredIndexes[1]);
         $this->assertEquals(sprintf('CREATE INDEX %1$sui1_search ON %1$sleads (ui1)', MAUTIC_TABLE_PREFIX), $alteredIndexes[2]);
-        $stack->resetQueries();
+        $debugDataHolder->reset();
 
         // Test only the first 3 columns are used for the index
         $ui2Field = new LeadField();
@@ -348,20 +315,20 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertEquals('email', $columns[0]['COLUMN_NAME']);
         $this->assertEquals('ui1', $columns[1]['COLUMN_NAME']);
         $this->assertEquals('ui2', $columns[2]['COLUMN_NAME']);
-        $alteredIndexes = $stack->getIndexQueries();
+        $alteredIndexes = $this->getIndexQueries($debugDataHolder);
         $this->assertCount(4, $alteredIndexes);
         $this->assertEquals(sprintf('DROP INDEX %1$sunique_identifier_search ON %1$sleads', MAUTIC_TABLE_PREFIX), $alteredIndexes[0]);
         $this->assertEquals(sprintf('CREATE INDEX %1$sunique_identifier_search ON %1$sleads (email, ui1, ui2)', MAUTIC_TABLE_PREFIX), $alteredIndexes[1]);
         $this->assertEquals(sprintf('CREATE INDEX %1$sui2_search ON %1$sleads (ui2)', MAUTIC_TABLE_PREFIX), $alteredIndexes[2]);
         $this->assertEquals(sprintf('CREATE INDEX %1$sui3_search ON %1$sleads (ui3)', MAUTIC_TABLE_PREFIX), $alteredIndexes[3]);
-        $stack->resetQueries();
+        $debugDataHolder->reset();
 
         // Test that the index was not touched if only the label was updated
         $ui1Field->setLabel('UI1 Patched Again');
         $fieldModel->saveEntity($ui1Field);
         $columns = $this->getUniqueIdentifierIndexColumns('leads');
         $this->assertCount(3, $columns);
-        $this->assertCount(0, $stack->getIndexQueries());
+        $this->assertCount(0, $this->getIndexQueries($debugDataHolder));
 
         // Cleanup
         $fieldModel->deleteEntities([$ui1Field->getId(), $ui2Field->getId(), $ui3Field->getId()]);
@@ -379,6 +346,24 @@ final class FieldModelTest extends MauticMysqlTestCase
         );
 
         return $stmt->fetchAllAssociative();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getIndexQueries(DebugDataHolder $debugDataHolder): array
+    {
+        $indexQueries = [];
+
+        foreach ($debugDataHolder->getData() as $queries) {
+            foreach ($queries as $query) {
+                if (false !== stripos($query['sql'], 'create index') || false !== stripos($query['sql'], 'drop index')) {
+                    $indexQueries[] = $query['sql'];
+                }
+            }
+        }
+
+        return $indexQueries;
     }
 
     /**

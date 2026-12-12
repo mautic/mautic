@@ -14,6 +14,7 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\AbstractMauticTestCase;
 use Mautic\MarketplaceBundle\Api\Connection;
 use Mautic\MarketplaceBundle\Service\ResourceInstaller;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Http\Message\ResponseInterface;
@@ -21,9 +22,10 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ResourceInstallerTest extends AbstractMauticTestCase
 {
-    private const PACKAGE = 'vendor/pkg';
+    private const string PACKAGE = 'vendor/pkg';
 
     private MockObject&Connection $marketplaceConnection;
 
@@ -35,14 +37,14 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
 
     private ResourceInstaller $installer;
 
-    public function setUp(): void
+    protected function setUp(): void
     {
         parent::setUp();
 
         $this->tmpRoot   = sys_get_temp_dir().'/mautic_resource_installer_'.bin2hex(random_bytes(4));
         $importDir       = $this->tmpRoot.'/import';
 
-        (new Filesystem())->mkdir([$this->tmpRoot, $this->tmpRoot.'/var']);
+        new Filesystem()->mkdir([$this->tmpRoot, $this->tmpRoot.'/var']);
 
         $this->marketplaceConnection  = $this->createMock(Connection::class);
         $this->httpClient             = $this->createMock(ClientInterface::class);
@@ -50,7 +52,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         $this->dispatcher             = $this->createMock(EventDispatcherInterface::class);
 
         $pathsHelper->method('getImportCampaignsPath')->willReturn($importDir);
-        $pathsHelper->method('getSystemPath')->with('root')->willReturn($this->tmpRoot);
+        $pathsHelper->method('getSystemPath')->willReturn($this->tmpRoot);
         $pathsHelper->method('getTemporaryPath')->willReturn($this->tmpRoot.'/tmp');
         $pathsHelper->method('getMediaPath')->willReturn($this->tmpRoot.'/media');
 
@@ -67,9 +69,9 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         );
     }
 
-    public function tearDown(): void
+    protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->tmpRoot);
+        new Filesystem()->remove($this->tmpRoot);
         parent::tearDown();
     }
 

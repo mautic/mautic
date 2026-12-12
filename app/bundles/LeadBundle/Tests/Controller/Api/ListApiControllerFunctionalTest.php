@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller\Api;
 
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\Entity\Company;
@@ -14,6 +15,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\ListModel;
@@ -31,15 +33,13 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
 
     private TranslatorInterface $translator;
 
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->listModel  = self::getContainer()->get(ListModel::class);
+        $this->listModel  = $this->getService(ListModel::class);
         $this->prefix     = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $this->translator = self::getContainer()->get(TranslatorInterface::class);
+        $this->translator = $this->getService(TranslatorInterface::class);
     }
 
     protected function beforeBeginTransaction(): void
@@ -161,7 +161,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Create:
-        $this->client->request('POST', '/api/segments/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/segments/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -175,7 +175,8 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertGreaterThan(0, $segmentId);
         $this->assertEquals($payload['name'], $response['list']['name']);
         $this->assertEquals($payload['description'], $response['list']['description']);
-        $this->assertEquals([
+        $this->assertEquals(
+            [
             [
                 'object'     => 'lead',
                 'glue'       => 'and',
@@ -229,7 +230,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         );
 
         // Edit:
-        $this->client->request('PATCH', "/api/segments/{$segmentId}/edit", ['name' => 'API segment renamed']);
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$segmentId}/edit", ['name' => 'API segment renamed']);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -239,7 +240,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['description'], $response['list']['description']);
 
         // Get:
-        $this->client->request('GET', "/api/segments/{$segmentId}");
+        $this->client->request(Request::METHOD_GET, "/api/segments/{$segmentId}");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -249,7 +250,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['description'], $response['list']['description']);
 
         // Delete:
-        $this->client->request('DELETE', "/api/segments/{$segmentId}/delete");
+        $this->client->request(Request::METHOD_DELETE, "/api/segments/{$segmentId}/delete");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -259,7 +260,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['description'], $response['list']['description']);
 
         // Get (ensure it's deleted):
-        $this->client->request('GET', "/api/segments/{$segmentId}");
+        $this->client->request(Request::METHOD_GET, "/api/segments/{$segmentId}");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -301,7 +302,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/segments/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/segments/batch/new', $payload);
         $clientResponse  = $this->client->getResponse();
         $response1       = json_decode($clientResponse->getContent(), true);
 
@@ -327,7 +328,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         }
 
         // Lets try to create the same segment to see that the values are not re-setted
-        $this->client->request('PATCH', '/api/segments/batch/edit', $response1['lists']);
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/batch/edit', $response1['lists']);
         $clientResponse  = $this->client->getResponse();
         $response2       = json_decode($clientResponse->getContent(), true);
 
@@ -400,7 +401,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             'leadlist_id'   => $segment->getId(),
         ]);
 
-        $this->client->request('PATCH', "/api/segments/{$segment->getId()}/edit", ['isPublished' => 0]);
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$segment->getId()}/edit", ['isPublished' => 0]);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -433,7 +434,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($campaign);
         $this->em->flush();
 
-        $this->client->request('PATCH', "/api/segments/{$segment->getId()}/edit", ['isPublished' => 0]);
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$segment->getId()}/edit", ['isPublished' => 0]);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         self::assertResponseIsSuccessful();
@@ -465,7 +466,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $list2 = $this->saveSegment('s2', 's2', $filter);
         $this->em->clear();
 
-        $this->client->request('PATCH', "/api/segments/{$list1->getId()}/edit", ['name' => 'API segment renamed', 'isPublished' => false]);
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$list1->getId()}/edit", ['name' => 'API segment renamed', 'isPublished' => false]);
         $expectedErrorMessage = sprintf('isPublished: The segment %s is used in %s, please go back and check segments before unpublishing', 'API segment renamed', $list2->getName());
 
         $clientResponse = $this->client->getResponse();
@@ -505,7 +506,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             ['id' => $list2->getId(), 'isPublished' => false],
         ];
 
-        $this->client->request('PATCH', '/api/segments/batch/edit', $segments);
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/batch/edit', $segments);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -540,7 +541,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $list2 = $this->saveSegment('s2', 's2', $filter);
         $this->em->clear();
 
-        $this->client->request('PATCH', "/api/segments/{$list1->getId()}/edit", ['isPublished' => false]);
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$list1->getId()}/edit", ['isPublished' => false]);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -562,7 +563,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             'alias'  => 'kitty',
             'bundle' => 'segment',
         ];
-        $this->client->request('POST', '/api/categories/new', $categoryPayload);
+        $this->client->request(Request::METHOD_POST, '/api/categories/new', $categoryPayload);
         $clientResponse     = $this->client->getResponse();
         $response           = json_decode($clientResponse->getContent(), true);
         $categoryId         = $response['category']['id'];
@@ -574,7 +575,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Create:
-        $this->client->request('POST', '/api/segments/new', $segmentPayload);
+        $this->client->request(Request::METHOD_POST, '/api/segments/new', $segmentPayload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         if (!empty($response['errors'][0])) {
@@ -584,7 +585,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $segmentId = $response['list']['id'];
 
         // Get segment with category by id:
-        $this->client->request('GET', "/api/segments/{$segmentId}");
+        $this->client->request(Request::METHOD_GET, "/api/segments/{$segmentId}");
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -592,7 +593,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($segmentPayload['category'], $response['list']['category']['id']);
 
         // Search segments by category:
-        $this->client->request('GET', '/api/segments?search=category:kitty');
+        $this->client->request(Request::METHOD_GET, '/api/segments?search=category:kitty');
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -641,8 +642,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        /** @var SegmentCountCacheHelper $segmentCountCacheHelper */
-        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $segmentCountCacheHelper = $this->getService(SegmentCountCacheHelper::class);
         $segmentCountCacheHelper->setSegmentContactCount($segment->getId(), 2);
 
         $this->client->request(Request::METHOD_GET, '/api/segments');
@@ -700,7 +700,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             'leadlist_id' => $segment->getId(),
         ]);
 
-        $this->client->request('DELETE', "/api/segments/{$segment->getId()}/delete");
+        $this->client->request(Request::METHOD_DELETE, "/api/segments/{$segment->getId()}/delete");
 
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
@@ -753,7 +753,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         ]);
 
         $ids = $segment1->getId().','.$segment2->getId();
-        $this->client->request('DELETE', "/api/segments/batch/delete?ids={$ids}");
+        $this->client->request(Request::METHOD_DELETE, "/api/segments/batch/delete?ids={$ids}");
 
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
@@ -807,6 +807,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('operatorProvider')]
+    #[ResetDatabase]
     public function testInTheLastAndInTheNextFilter(string $operator, int $expected): void
     {
         $filters = [
@@ -855,7 +856,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(0, $commandTester->getStatusCode());
 
-        $members = $this->em->getRepository(ListLead::class)->findBy(['list' => $segment->getId()]);
+        $members = $this->getService(ListLeadRepository::class)->findBy(['list' => $segment->getId()]);
 
         $this->assertCount($expected, $members);
 
@@ -866,13 +867,14 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $expectedMembers = $expectedMembersForOperator[$operator];
 
-        $actualMembers   = array_map(fn (ListLead $segment) => $segment->getLead()->getId(), $members);
+        $actualMembers   = array_map(fn (ListLead $segment): int => $segment->getLead()->getId(), $members);
         sort($expectedMembers);
         sort($actualMembers);
         $this->assertSame($expectedMembers, $actualMembers);
     }
 
     #[DataProvider('operatorProvider')]
+    #[ResetDatabase]
     public function testInLastAndInNextFilterForCompanyCustomField(string $operator, int $expectedCount): void
     {
         $company = $this->createCompanyWithDateCustomField('CompanyABC', $operator);
@@ -898,10 +900,10 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $contactA->setDateModified(new \DateTime('-1 hour'));
 
         $contactB = new Lead();
-        $contactB->setDateModified((new \DateTime())->modify('+1 day'));
+        $contactB->setDateModified(new \DateTime()->modify('+1 day'));
 
         $contactC = new Lead();
-        $contactC->setDateModified((new \DateTime())->modify('-1 day'));
+        $contactC->setDateModified(new \DateTime()->modify('-1 day'));
 
         $this->em->persist($contactA);
         $this->em->persist($contactB);
@@ -916,13 +918,13 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(0, $commandTester->getStatusCode());
 
-        $members = $this->em->getRepository(ListLead::class)->findBy(['list' => $segment->getId()]);
+        $members = $this->getService(ListLeadRepository::class)->findBy(['list' => $segment->getId()]);
 
         $this->assertCount($expectedCount, $members);
 
         $expectedMembers = [$contactB->getId(), $contactC->getId()];
 
-        $actualMembers   = array_map(fn (ListLead $segment) => $segment->getLead()->getId(), $members);
+        $actualMembers   = array_map(fn (ListLead $segment): int => $segment->getLead()->getId(), $members);
         sort($expectedMembers);
         sort($actualMembers);
         $this->assertSame($expectedMembers, $actualMembers);
@@ -956,8 +958,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $field->setLabel('Company Created At');
         $field->setAlias('company_created_at');
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
 
         $timeStamp = new \DateTime();
@@ -967,8 +968,7 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
             $timeStamp->modify('+23 hours');
         }
 
-        /** @var CompanyRepository $companyRepo */
-        $companyRepo = $this->em->getRepository(Company::class);
+        $companyRepo = $this->getService(CompanyRepository::class);
         $company     = new Company();
         $company->setName($name);
         $company->addUpdatedField('company_created_at', $timeStamp->format('Y-m-d H:i:s'));

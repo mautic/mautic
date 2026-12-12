@@ -16,9 +16,9 @@ use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Model\FieldModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class CustomFieldImportExportSubscriber implements EventSubscriberInterface
+final readonly class CustomFieldImportExportSubscriber
 {
     use ImportExportTrait;
 
@@ -32,16 +32,9 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onLeadFieldExport', 0],
-            EntityImportEvent::class        => ['onLeadFieldImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onLeadFieldExport(EntityExportEvent $event): void
     {
         if (LeadField::ENTITY_NAME !== $event->getEntityName()) {
@@ -51,7 +44,7 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         $leadFieldId = $event->getEntityId();
         $leadField   = $this->fieldModel->getEntity($leadFieldId);
 
-        if (!$leadField) {
+        if (!$leadField instanceof LeadField) {
             return;
         }
 
@@ -83,6 +76,9 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         $this->logAction('export', $leadField->getId(), $leadFieldData);
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onLeadFieldImport(EntityImportEvent $event): void
     {
         if (LeadField::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -138,6 +134,9 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (LeadField::ENTITY_NAME !== $event->getEntityName()) {
@@ -152,7 +151,7 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         foreach ($summary['ids'] as $id) {
             $entity = $this->leadFieldRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof LeadField) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => LeadField::class]);
             }
@@ -161,6 +160,9 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(

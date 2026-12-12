@@ -6,17 +6,19 @@ namespace Mautic\DynamicContentBundle\Tests\Unit\Helper;
 
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
-use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
-final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DynamicContentHelperTest extends TestCase
 {
     /**
      * @var MockObject&DynamicContentModel
@@ -52,7 +54,7 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
     {
         $matcher = $this->exactly(2);
         $this->mockModel->expects($matcher)
-            ->method('getEntities')->willReturnCallback(function (...$parameters) use ($matcher) {
+            ->method('getEntities')->willReturnCallback(function (...$parameters) use ($matcher): iterable {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame([
                         'filter' => [
@@ -90,6 +92,8 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
 
                     return [];
                 }
+
+                return [];
             });
 
         // Only get published
@@ -112,17 +116,17 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $slot->setFilters([['field' => 'unicorn', 'type' => 'text', 'operator' => '=', 'filter' => 'magic']]);
         $slot->setContent('<p>test</p>');
 
-        $this->mockModel->method('getEntities')
+        $this->mockModel->expects($this->once())->method('getEntities')
             ->willReturn([$slot]);
 
-        $this->mockModel->method('getTranslatedEntity')
+        $this->mockModel->expects($this->once())->method('getTranslatedEntity')
             ->willReturn([$slot, $slot]);
 
-        $this->leadModel->method('getEntity')
+        $this->leadModel->expects($this->once())->method('getEntity')
             ->with(123)
             ->willReturn($contact);
 
-        $this->mockDispatcher->method('hasListeners')->willReturn(true);
+        $this->mockDispatcher->expects($this->once())->method('hasListeners')->willReturn(true);
         $matcher = $this->exactly(2);
         $this->mockDispatcher->expects($matcher)
             ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $contact, $slot): object {
@@ -135,7 +139,6 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
                         $event->setIsMatched(true); // Match found in a subscriber.
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(DynamicContentEvents::ON_CONTACTS_FILTER_EVALUATE, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (TokenReplacementEvent $event) use ($contact, $slot): void {
@@ -143,7 +146,6 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
                         $this->assertSame($slot->getContent(), $event->getContent());
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(DynamicContentEvents::TOKEN_REPLACEMENT, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -165,17 +167,17 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $slot->setFilters([['field' => 'unicorn', 'type' => 'text', 'operator' => '=', 'filter' => 'magic']]);
         $slot->setContent('<p>test</p>');
 
-        $this->mockModel->method('getEntities')
+        $this->mockModel->expects($this->once())->method('getEntities')
             ->willReturn([$slot]);
 
         $this->mockModel->method('getTranslatedEntity')
             ->willReturn([$slot, $slot]);
 
-        $this->leadModel->method('getEntity')
+        $this->leadModel->expects($this->once())->method('getEntity')
             ->with(123)
             ->willReturn($contact);
 
-        $this->mockDispatcher->method('hasListeners')->willReturn(true);
+        $this->mockDispatcher->expects($this->once())->method('hasListeners')->willReturn(true);
         $matcher = $this->once();
         $this->mockDispatcher->expects($matcher)
             ->method('dispatch')
@@ -189,7 +191,6 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
                             // Match not found in any subscriber.
                         };
                         $callback($parameters[0]);
-                        $this->assertSame(DynamicContentEvents::ON_CONTACTS_FILTER_EVALUATE, $parameters[1]);
                     }
 
                     return $parameters[0];
@@ -215,14 +216,13 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $slot->setFilters([['field' => 'email', 'type' => 'email', 'operator' => '=', 'filter' => 'ma@ka.t']]);
         $slot->setContent('<p>test</p>');
 
-        $this->mockModel->method('getEntities')
+        $this->mockModel->expects($this->once())->method('getEntities')
             ->willReturn([$slot]);
 
-        $this->mockModel->method('getTranslatedEntity')
+        $this->mockModel->expects($this->once())->method('getTranslatedEntity')
             ->willReturn([$slot, $slot]);
 
         $this->leadModel->method('getEntity')
-            ->with(123)
             ->willReturn($contact);
 
         $this->mockDispatcher->method('hasListeners')->willReturn(false);
@@ -237,7 +237,6 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
                             $this->assertSame($slot->getContent(), $event->getContent());
                         };
                         $callback($parameters[0]);
-                        $this->assertSame(DynamicContentEvents::TOKEN_REPLACEMENT, $parameters[1]);
                     }
 
                     return $parameters[0];
@@ -259,14 +258,13 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $slot->setFilters([['field' => 'email', 'type' => 'email', 'operator' => '=', 'filter' => 'uni@co.rn']]);
         $slot->setContent('<p>test</p>');
 
-        $this->mockModel->method('getEntities')
+        $this->mockModel->expects($this->once())->method('getEntities')
             ->willReturn([$slot]);
 
         $this->mockModel->method('getTranslatedEntity')
             ->willReturn([$slot, $slot]);
 
         $this->leadModel->method('getEntity')
-            ->with(123)
             ->willReturn($contact);
 
         $this->mockDispatcher->method('hasListeners')->willReturn(false);

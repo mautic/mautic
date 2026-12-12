@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Mautic\WebhookBundle\Tests\Entity;
+namespace Mautic\WebhookBundle\Tests\Functional\Entity;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
+use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 
 final class WebhookQueueFunctionalTest extends MauticMysqlTestCase
 {
@@ -26,7 +27,7 @@ final class WebhookQueueFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($payload, gzuncompress($payloadDbValues['payload_compressed']));
 
         $this->em->clear();
-        $webhookQueue = $this->em->getRepository(WebhookQueue::class)
+        $webhookQueue = $this->getService(WebhookQueueRepository::class)
             ->find($webhookQueue->getId());
         $this->assertInstanceOf(WebhookQueue::class, $webhookQueue);
 

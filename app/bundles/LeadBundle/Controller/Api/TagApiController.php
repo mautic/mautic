@@ -49,18 +49,14 @@ final class TagApiController extends CommonApiController
     /**
      * Creates new entity from provided params.
      *
-     * @return object
-     *
      * @throws \InvalidArgumentException
      */
-    public function getNewEntity(array $params)
+    protected function getNewEntity(array $params): Tag
     {
         if (empty($params[$this->entityNameOne])) {
             throw new \InvalidArgumentException($this->translator->trans('mautic.lead.api.tag.required', [], 'validators'));
         }
-
-        $tagModel = $this->model;
-        \assert($tagModel instanceof TagModel);
+        \assert($this->model instanceof TagModel);
 
         return $this->tagRepository->getTagByNameOrCreateNewOne($params[$this->entityNameOne]);
     }

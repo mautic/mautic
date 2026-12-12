@@ -59,7 +59,7 @@ final class FieldApiController extends CommonApiController
         \assert(null !== $request);
 
         $this->model           = $fieldModel;
-        $this->fieldObject     = $request->get('object');
+        $this->fieldObject     = $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null;
         $this->entityClass     = LeadField::class;
         $this->entityNameOne   = 'field';
         $this->entityNameMulti = 'fields';
@@ -79,7 +79,7 @@ final class FieldApiController extends CommonApiController
         parent::__construct($security, $translator, $entityResultHelper, $router, $formFactory, $appVersion, $requestStack, $doctrine, $modelFactory, $dispatcher, $coreParametersHelper);
     }
 
-    protected function saveEntity($entity, int $statusCode): int
+    protected function saveEntity(object $entity, int $statusCode): int
     {
         try {
             return parent::saveEntity($entity, $statusCode);
@@ -94,10 +94,8 @@ final class FieldApiController extends CommonApiController
 
     /**
      * Sanitizes and returns an array of where statements from the request.
-     *
-     * @return array
      */
-    protected function getWhereFromRequest(Request $request)
+    protected function getWhereFromRequest(Request $request): array
     {
         $where = parent::getWhereFromRequest($request);
 
@@ -111,9 +109,9 @@ final class FieldApiController extends CommonApiController
     }
 
     /**
-     * @return mixed|void
+     * @return mixed[]
      */
-    protected function prepareParametersForBinding(Request $request, $parameters, $entity, $action)
+    protected function prepareParametersForBinding(Request $request, array $parameters, object $entity, string $action): array
     {
         $parameters['object'] = $this->fieldObject;
         // Workaround for mispelled isUniqueIdentifer.
@@ -128,9 +126,8 @@ final class FieldApiController extends CommonApiController
      * @param LeadField            $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         if (isset($parameters['properties'])) {
             $result = $this->model->setFieldProperties($entity, $parameters['properties']);
@@ -139,5 +136,7 @@ final class FieldApiController extends CommonApiController
                 return $this->returnError($this->translator->trans($result, [], 'validators'), Response::HTTP_BAD_REQUEST);
             }
         }
+
+        return null;
     }
 }

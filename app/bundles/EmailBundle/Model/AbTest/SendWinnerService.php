@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Model\AbTest;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\CoreBundle\Exception\RecordNotFoundException;
 use Mautic\CoreBundle\Model\AbTest\AbTestResultService;
@@ -12,7 +11,7 @@ use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Exception\NotReadyToSendWinnerException;
 use Mautic\EmailBundle\Model\EmailModel;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Service for sending a winner variant email to remaining contacts.
@@ -170,6 +169,6 @@ final class SendWinnerService
     {
         $event = new ChannelBroadcastEvent('email', $emailId);
         $event->setAbTestWinner(true);
-        $this->eventDispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST);
+        $this->eventDispatcher->dispatch($event);
     }
 }

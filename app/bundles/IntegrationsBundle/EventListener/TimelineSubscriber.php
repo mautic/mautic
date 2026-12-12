@@ -6,11 +6,10 @@ namespace Mautic\IntegrationsBundle\EventListener;
 
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class TimelineSubscriber implements EventSubscriberInterface
+final readonly class TimelineSubscriber
 {
     public function __construct(
         private LeadEventLogRepository $eventLogRepository,
@@ -18,13 +17,9 @@ final readonly class TimelineSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::TIMELINE_ON_GENERATE => ['onTimelineGenerate', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         $eventType     = 'integration_sync_issues';
@@ -53,9 +48,9 @@ final readonly class TimelineSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param mixed[] $log
+     * @param array<string, mixed> $log
      *
-     * @return mixed[]
+     * @return array<string, mixed>
      */
     private function getEventEntry(array $log, string $eventType, string $eventTypeName): array
     {

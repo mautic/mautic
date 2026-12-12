@@ -36,28 +36,28 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class InstallService
+final readonly class InstallService
 {
-    public const CHECK_STEP = 0;
+    public const int CHECK_STEP = 0;
 
-    public const DOCTRINE_STEP = 1;
+    public const int DOCTRINE_STEP = 1;
 
-    public const USER_STEP = 2;
+    public const int USER_STEP = 2;
 
-    public const FINAL_STEP = 3;
+    public const int FINAL_STEP = 3;
 
     public function __construct(
-        private readonly Configurator $configurator,
-        private readonly CacheHelper $cacheHelper,
-        protected PathsHelper $pathsHelper,
-        private readonly EntityManagerInterface $entityManager,
-        private readonly TranslatorInterface $translator,
-        private readonly KernelInterface $kernel,
-        private readonly ValidatorInterface $validator,
-        private readonly UserPasswordHasherInterface $hasher,
-        private readonly FixturesLoaderInterface $fixturesLoader,
-        private readonly UserRepository $userRepository,
-        private readonly Filesystem $filesystem,
+        private Configurator $configurator,
+        private CacheHelper $cacheHelper,
+        private PathsHelper $pathsHelper,
+        private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
+        private KernelInterface $kernel,
+        private ValidatorInterface $validator,
+        private UserPasswordHasherInterface $hasher,
+        private FixturesLoaderInterface $fixturesLoader,
+        private UserRepository $userRepository,
+        private Filesystem $filesystem,
     ) {
     }
 
@@ -111,12 +111,11 @@ class InstallService
 
             // Load local config to override parameters
             include $localConfigFile;
-            $localParameters = $parameters;
-        } else {
-            $localParameters = [];
+
+            return $parameters;
         }
 
-        return $localParameters;
+        return [];
     }
 
     /**
@@ -214,7 +213,7 @@ class InstallService
         }
     }
 
-    public function saveConfiguration($params, ?StepInterface $step = null, $clearCache = false): array
+    public function saveConfiguration($params, ?StepInterface $step = null, bool $clearCache = false): array
     {
         if ($step instanceof StepInterface) {
             $params = $step->update($step);
@@ -243,6 +242,8 @@ class InstallService
     }
 
     /**
+     * @param array<string, mixed> $dbParams
+     *
      * @return array Validation errors
      */
     public function validateDatabaseParams(array $dbParams): array
@@ -286,6 +287,8 @@ class InstallService
 
     /**
      * Create the database.
+     *
+     * @param array<string, mixed> $dbParams
      */
     public function createDatabaseStep(StepInterface $step, array $dbParams): array
     {
@@ -296,7 +299,7 @@ class InstallService
         }
 
         // Check if connection works and/or create database if applicable
-        $schemaHelper = new SchemaHelper($dbParams);
+        $schemaHelper = new SchemaHelper($dbParams, $this->entityManager);
 
         try {
             $schemaHelper->testConnection();
@@ -342,8 +345,7 @@ class InstallService
      */
     public function createSchemaStep(array $dbParams): array
     {
-        $schemaHelper = new SchemaHelper($dbParams);
-        $schemaHelper->setEntityManager($this->entityManager);
+        $schemaHelper = new SchemaHelper($dbParams, $this->entityManager);
 
         $messages = [];
         try {
@@ -392,6 +394,11 @@ class InstallService
      */
     public function installDatabaseFixtures(): void
     {
+        // The schema was just created, so whatever the manager still holds refers to rows
+        // that are gone. ORM 3 refuses to register a second object for an id already in the
+        // identity map, which the fixtures would hit as soon as they insert the first row.
+        $this->entityManager->clear();
+
         $fixtures = $this->fixturesLoader->getFixtures(['group_install']);
 
         if ([] === $fixtures) {
@@ -412,6 +419,8 @@ class InstallService
 
     /**
      * Create the administrator user.
+     *
+     * @param array<string, mixed> $data
      */
     public function createAdminUserStep(array $data): array
     {

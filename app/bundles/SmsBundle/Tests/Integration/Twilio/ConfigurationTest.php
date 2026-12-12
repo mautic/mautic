@@ -8,10 +8,13 @@ use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\SmsBundle\Integration\Twilio\Configuration;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Twilio\Exceptions\ConfigurationException;
 
-final class ConfigurationTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ConfigurationTest extends TestCase
 {
     private MockObject&IntegrationHelper $integrationHelper;
 
@@ -29,7 +32,7 @@ final class ConfigurationTest extends \PHPUnit\Framework\TestCase
         $this->integrationObject->method('getIntegrationSettings')
             ->willReturn($integrationSettings);
 
-        $this->integrationHelper->method('getIntegrationObject')
+        $this->integrationHelper->expects($this->once())->method('getIntegrationObject')
             ->with('Twilio')
             ->willReturn($this->integrationObject);
     }

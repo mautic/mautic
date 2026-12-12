@@ -8,15 +8,9 @@ use Psr\Http\Client\ClientExceptionInterface;
 
 abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLookupFormInterface
 {
-    /**
-     * @var string
-     */
-    public const TAR_CACHE_FOLDER = 'unpack';
+    public const string TAR_CACHE_FOLDER = 'unpack';
 
-    /**
-     * @var string
-     */
-    public const TAR_TEMP_FILE = 'temp.tar.gz';
+    public const string TAR_TEMP_FILE = 'temp.tar.gz';
 
     /**
      * Path to the local data store.
@@ -30,28 +24,20 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
      */
     abstract public function getRemoteDateStoreDownloadUrl(): string;
 
-    /**
-     * @return string
-     */
-    public function getConfigFormService()
+    public function getConfigFormService(): string
     {
         return IpLookupDownloadDataStoreButtonType::class;
     }
 
-    /**
-     * @return array
-     */
-    public function getConfigFormThemes()
+    public function getConfigFormThemes(): array
     {
         return [];
     }
 
     /**
      * Used by the mautic:iplookup:update_data command and form fetch button (if applicable) to update local IP data stores.
-     *
-     * @return bool
      */
-    public function downloadRemoteDataStore()
+    public function downloadRemoteDataStore(): bool
     {
         $package   = $this->getRemoteDateStoreDownloadUrl();
 
@@ -149,7 +135,7 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
         } catch (\Throwable $exception) {
             $this->logger->error('Failed to fetch remote IP data: '.$exception->getMessage());
 
-            $success = false;
+            return false;
         }
 
         return $success;

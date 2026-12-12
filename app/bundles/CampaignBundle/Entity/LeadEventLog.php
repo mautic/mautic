@@ -5,185 +5,117 @@ namespace Mautic\CampaignBundle\Entity;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\Lead as LeadEntity;
 
+#[ORM\Entity(repositoryClass: LeadEventLogRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'campaign_event_upcoming_search', columns: ['is_scheduled', 'lead_id'])]
+#[ORM\Index(name: 'campaign_event_schedule_counts', columns: ['campaign_id', 'is_scheduled', 'trigger_date'])]
+#[ORM\Index(name: 'campaign_date_triggered', columns: ['date_triggered'])]
+#[ORM\Index(name: 'campaign_leads', columns: ['campaign_id', 'lead_id', 'rotation'])]
+#[ORM\Index(name: 'campaign_log_channel', columns: ['channel', 'channel_id', 'lead_id'])]
+#[ORM\Index(name: 'campaign_actions', columns: ['campaign_id', 'event_id', 'date_triggered'])]
+#[ORM\Index(name: 'campaign_stats', columns: ['campaign_id', 'date_triggered', 'event_id', 'non_action_path_taken'])]
+#[ORM\Index(name: 'campaign_trigger_date_order', columns: ['trigger_date'])]
+#[ORM\Index(name: 'idx_scheduled_events', columns: ['is_scheduled', 'event_id', 'trigger_date'])]
+#[ORM\UniqueConstraint(name: 'campaign_rotation', columns: ['event_id', 'lead_id', 'rotation'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class LeadEventLog implements ChannelInterface, OptimisticLockInterface
 {
     use OptimisticLockTrait;
 
-    public const TABLE_NAME = 'campaign_lead_event_log';
+    public const string TABLE_NAME = 'campaign_lead_event_log';
 
     /**
-     * @var string|null
+     * @var int|string|null
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var Event
      */
+    #[ORM\ManyToOne(targetEntity: Event::class, inversedBy: 'log')]
+    #[ORM\JoinColumn(name: 'event_id', nullable: false)]
     private $event;
 
-    /**
-     * @var LeadEntity
-     */
-    private $lead;
+    #[ORM\ManyToOne(targetEntity: LeadEntity::class)]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
+    private ?LeadEntity $lead = null;
 
-    /**
-     * @var Campaign|null
-     */
-    private $campaign;
+    #[ORM\ManyToOne(targetEntity: Campaign::class)]
+    #[ORM\JoinColumn(name: 'campaign_id')]
+    private ?Campaign $campaign = null;
 
-    /**
-     * @var IpAddress|null
-     */
-    private $ipAddress;
+    #[ORM\ManyToOne(targetEntity: IpAddress::class, cascade: ['persist', 'detach'])]
+    #[ORM\JoinColumn(name: 'ip_id', onDelete: 'SET NULL')]
+    private ?IpAddress $ipAddress = null;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
-    private $dateTriggered;
+    #[ORM\Column(name: 'date_triggered', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $dateTriggered = null;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'is_scheduled', type: 'boolean')]
     private $isScheduled = false;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
-    private $triggerDate;
+    #[ORM\Column(name: 'trigger_date', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $triggerDate = null;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'system_triggered', type: 'boolean')]
     private $systemTriggered = false;
 
     /**
      * @var array<string, mixed>
      */
+    #[ORM\Column(type: 'array', nullable: true)]
     private $metadata = [];
 
-    /**
-     * @var bool|null
-     */
-    private $nonActionPathTaken = false;
+    #[ORM\Column(name: 'non_action_path_taken', type: 'boolean', nullable: true)]
+    private ?bool $nonActionPathTaken = false;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $channel;
 
     /**
      * @var int|null
      */
+    #[ORM\Column(name: 'channel_id', type: 'integer', nullable: true)]
     private $channelId;
 
-    /**
-     * @var bool|null
-     */
-    private $previousScheduledState;
+    private ?bool $previousScheduledState = null;
 
     /**
      * @var int
      */
+    #[ORM\Column(type: 'integer')]
     private $rotation = 1;
 
-    /**
-     * @var FailedLeadEventLog|null
-     */
-    private $failedLog;
+    #[ORM\OneToOne(targetEntity: FailedLeadEventLog::class, mappedBy: 'log', cascade: ['all'], fetch: 'EXTRA_LAZY')]
+    private ?FailedLeadEventLog $failedLog = null;
 
     /**
      * Subscribers can fail log with custom reschedule interval.
      */
     private ?\DateInterval $rescheduleInterval = null;
 
+    #[ORM\Column(name: 'date_queued', type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTime $dateQueued = null;
 
     private bool $isExecuted = false;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(LeadEventLogRepository::class)
-            ->addIndex(['is_scheduled', 'lead_id'], 'campaign_event_upcoming_search')
-            ->addIndex(['campaign_id', 'is_scheduled', 'trigger_date'], 'campaign_event_schedule_counts')
-            ->addIndex(['date_triggered'], 'campaign_date_triggered')
-            ->addIndex(['campaign_id', 'lead_id', 'rotation'], 'campaign_leads')
-            ->addIndex(['channel', 'channel_id', 'lead_id'], 'campaign_log_channel')
-            ->addIndex(['campaign_id', 'event_id', 'date_triggered'], 'campaign_actions')
-            ->addIndex(['campaign_id', 'date_triggered', 'event_id', 'non_action_path_taken'], 'campaign_stats')
-            ->addIndex(['trigger_date'], 'campaign_trigger_date_order')
-            ->addIndex(['is_scheduled', 'event_id', 'trigger_date'], 'idx_scheduled_events')
-            ->addUniqueConstraint(['event_id', 'lead_id', 'rotation'], 'campaign_rotation');
-
-        $builder->addBigIntIdField();
-
-        $builder->createManyToOne('event', 'Event')
-            ->inversedBy('log')
-            ->addJoinColumn('event_id', 'id', false, false)
-            ->build();
-
-        $builder->addLead(false, 'CASCADE');
-
-        $builder->addField('rotation', 'integer');
-
-        $builder->createManyToOne('campaign', 'Campaign')
-            ->addJoinColumn('campaign_id', 'id')
-            ->build();
-
-        $builder->addIpAddress(true);
-
-        $builder->createField('dateTriggered', 'datetime')
-            ->columnName('date_triggered')
-            ->nullable()
-            ->build();
-
-        $builder->createField('isScheduled', 'boolean')
-            ->columnName('is_scheduled')
-            ->build();
-
-        $builder->createField('triggerDate', 'datetime')
-            ->columnName('trigger_date')
-            ->nullable()
-            ->build();
-
-        $builder->createField('systemTriggered', 'boolean')
-            ->columnName('system_triggered')
-            ->build();
-
-        $builder->createField('metadata', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->createField('channel', 'string')
-                ->nullable()
-                ->build();
-
-        $builder->addNamedField('channelId', 'integer', 'channel_id', true);
-
-        $builder->addNullableField('nonActionPathTaken', 'boolean', 'non_action_path_taken');
-
-        $builder->createOneToOne('failedLog', 'FailedLeadEventLog')
-            ->mappedBy('log')
-            ->fetchExtraLazy()
-            ->cascadeAll()
-            ->build();
-
-        $builder->createField('dateQueued', Types::DATETIME_MUTABLE)
-            ->columnName('date_queued')
-            ->nullable()
-            ->build();
-
-        self::addVersionField($builder);
-    }
 
     /**
      * Prepares the metadata for API usage.
@@ -231,10 +163,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return (int) $this->id;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getDateTriggered()
+    public function getDateTriggered(): ?\DateTimeInterface
     {
         return $this->dateTriggered;
     }
@@ -249,10 +178,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this;
     }
 
-    /**
-     * @return IpAddress|null
-     */
-    public function getIpAddress()
+    public function getIpAddress(): ?IpAddress
     {
         return $this->ipAddress;
     }
@@ -264,10 +190,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this;
     }
 
-    /**
-     * @return LeadEntity|null
-     */
-    public function getLead()
+    public function getLead(): LeadEntity|null
     {
         return $this->lead;
     }
@@ -306,14 +229,9 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this->isScheduled;
     }
 
-    /**
-     * @param bool $isScheduled
-     */
-    public function setIsScheduled($isScheduled): static
+    public function setIsScheduled(bool $isScheduled): static
     {
-        if (null === $this->previousScheduledState) {
-            $this->previousScheduledState = $this->isScheduled;
-        }
+        $this->previousScheduledState ??= $this->isScheduled;
 
         $this->isScheduled = $isScheduled;
 
@@ -322,18 +240,13 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
 
     /**
      * If isScheduled was changed, this will have the previous state.
-     *
-     * @return bool|null
      */
-    public function getPreviousScheduledState()
+    public function getPreviousScheduledState(): ?bool
     {
         return $this->previousScheduledState;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getTriggerDate()
+    public function getTriggerDate(): ?\DateTimeInterface
     {
         return $this->triggerDate;
     }
@@ -351,16 +264,13 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
     {
         $this->metadata['triggerDateLog'] ??= [];
         $this->metadata['triggerDateLog'][] = [
-            'date'      => (new \DateTime())->format(DateTimeHelper::FORMAT_DB),
+            'date'      => new \DateTime()->format(DateTimeHelper::FORMAT_DB),
             'changedTo' => $newTriggerDate ? $newTriggerDate->format(DateTimeHelper::FORMAT_DB) : null,
             'note'      => $note,
         ];
     }
 
-    /**
-     * @return Campaign|null
-     */
-    public function getCampaign()
+    public function getCampaign(): ?Campaign
     {
         return $this->campaign;
     }
@@ -405,13 +315,13 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
     /**
      * @return mixed[]
      */
-    public function getMetadata()
+    public function getMetadata(): array
     {
         return $this->metadata;
     }
 
     /**
-     * @param mixed[] $metadata
+     * @param mixed[]|string $metadata
      */
     public function appendToMetadata($metadata): void
     {
@@ -424,7 +334,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
     }
 
     /**
-     * @param mixed[] $metadata
+     * @param mixed[]|string $metadata
      */
     public function setMetadata($metadata): static
     {
@@ -446,10 +356,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this->channel;
     }
 
-    /**
-     * @param string $channel
-     */
-    public function setChannel($channel): void
+    public function setChannel(?string $channel): void
     {
         $this->channel = $channel;
     }
@@ -478,20 +385,14 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this->rotation;
     }
 
-    /**
-     * @param int $rotation
-     */
-    public function setRotation($rotation): static
+    public function setRotation(int $rotation): static
     {
-        $this->rotation = (int) $rotation;
+        $this->rotation = $rotation;
 
         return $this;
     }
 
-    /**
-     * @return FailedLeadEventLog|null
-     */
-    public function getFailedLog()
+    public function getFailedLog(): ?FailedLeadEventLog
     {
         return $this->failedLog;
     }
@@ -505,9 +406,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
 
     public function isFailed(): bool
     {
-        $log = $this->failedLog;
-
-        return !empty($log);
+        return $this->failedLog instanceof FailedLeadEventLog;
     }
 
     public function isSuccess(): bool

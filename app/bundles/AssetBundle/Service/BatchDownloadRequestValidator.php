@@ -12,9 +12,9 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final readonly class BatchDownloadRequestValidator
 {
-    public const MAX_ASSETS_PER_REQUEST = 100;
+    public const int MAX_ASSETS_PER_REQUEST = 100;
 
-    public const CSRF_TOKEN_ID = 'mautic_asset_batch_download';
+    public const string CSRF_TOKEN_ID = 'mautic_asset_batch_download';
 
     public function __construct(
         private CorePermissions $security,

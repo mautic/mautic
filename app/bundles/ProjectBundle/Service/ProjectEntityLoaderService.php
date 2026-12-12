@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\ProjectBundle\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Mapping\ClassMetadataInfo;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
@@ -119,7 +119,8 @@ final class ProjectEntityLoaderService
         // Exclude entities already assigned to the specific project if projectId is provided
         if ($projectId) {
             // Use subQuery to handle many to many join scenario to find entities that are NOT in the specific project
-            $qb->andWhere($qb->expr()->notIn('e.id',
+            $qb->andWhere($qb->expr()->notIn(
+                'e.id',
                 $this->em->createQueryBuilder()
                     ->select('e2.id')
                     ->from($entityConfig->entityClass, 'e2')
@@ -195,7 +196,7 @@ final class ProjectEntityLoaderService
 
             foreach ($metadata->getAssociationMappings() as $association) {
                 if (
-                    ClassMetadataInfo::MANY_TO_MANY === $association['type']
+                    ClassMetadata::MANY_TO_MANY === $association['type']
                     && Project::class === $association['targetEntity']
                 ) {
                     $shortName  = $metadata->getReflectionClass()->getShortName();

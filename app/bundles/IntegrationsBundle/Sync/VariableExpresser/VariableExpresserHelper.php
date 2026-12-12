@@ -10,9 +10,9 @@ use Mautic\IntegrationsBundle\Sync\ValueNormalizer\ValueNormalizer;
 
 final readonly class VariableExpresserHelper implements VariableExpresserHelperInterface
 {
-    public const TRUE_BOOLEAN_VALUE  = 'true';
+    public const string TRUE_BOOLEAN_VALUE  = 'true';
 
-    public const FALSE_BOOLEAN_VALUE = 'false';
+    public const string FALSE_BOOLEAN_VALUE = 'false';
 
     private ValueNormalizer $valueNormalizer;
 
@@ -28,10 +28,7 @@ final readonly class VariableExpresserHelper implements VariableExpresserHelperI
         return $this->valueNormalizer->normalizeForMautic($encodedValueDAO->getType(), $value);
     }
 
-    /**
-     * @param mixed $var
-     */
-    public function encodeVariable($var): EncodedValueDAO
+    public function encodeVariable(\DateTime|string|int|float|bool|null $var): EncodedValueDAO
     {
         if (null === $var) {
             return new EncodedValueDAO(EncodedValueDAO::STRING_TYPE, '');

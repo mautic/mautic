@@ -31,7 +31,8 @@ abstract class AbstractNotificationApi
     /**
      * Convert a non-tracked url to a tracked url.
      *
-     * @param string $url
+     * @param string               $url
+     * @param array<string, mixed> $clickthrough
      *
      * @return string
      */
@@ -39,6 +40,6 @@ abstract class AbstractNotificationApi
     {
         $trackable = $this->trackableModel->getTrackableByUrl($url, 'notification', $clickthrough['notification']);
 
-        return $this->trackableModel->generateTrackableUrl($trackable, $clickthrough, [], $notification->getUtmTags());
+        return $this->trackableModel->generateTrackableUrl($trackable, $clickthrough, false, $notification->getUtmTags());
     }
 }

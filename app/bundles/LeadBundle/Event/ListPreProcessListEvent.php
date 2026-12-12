@@ -8,14 +8,11 @@ use Mautic\CoreBundle\Event\CommonEvent;
 
 final class ListPreProcessListEvent extends CommonEvent
 {
-    private $result;
+    private ?bool $result = null;
 
-    /**
-     * @param bool $isNew
-     */
     public function __construct(
         private array $list,
-        $isNew = false,
+        bool $isNew = false,
     ) {
         $this->isNew = $isNew;
     }
@@ -36,15 +33,12 @@ final class ListPreProcessListEvent extends CommonEvent
         $this->list = $list;
     }
 
-    /**
-     * @return bool
-     */
-    public function getResult()
+    public function getResult(): ?bool
     {
         return $this->result;
     }
 
-    public function setResult($result): static
+    public function setResult(bool $result): static
     {
         $this->result = $result;
 

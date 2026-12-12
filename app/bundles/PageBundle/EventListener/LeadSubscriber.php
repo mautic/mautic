@@ -4,18 +4,20 @@ namespace Mautic\PageBundle\EventListener;
 
 use Mautic\CoreBundle\EventListener\ChannelTrait;
 use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Model\AbstractCommonModel;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ChannelTimelineInterface;
+use Mautic\PageBundle\Entity\HitRepository;
+use Mautic\PageBundle\Entity\VideoHitRepository;
 use Mautic\PageBundle\Model\PageModel;
-use Mautic\PageBundle\Model\VideoModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class LeadSubscriber implements EventSubscriberInterface
+final class LeadSubscriber
 {
     use ChannelTrait;
 
@@ -23,30 +25,22 @@ final class LeadSubscriber implements EventSubscriberInterface
      * @param ModelFactory<object> $modelFactory
      */
     public function __construct(
-        private PageModel $pageModel,
-        private VideoModel $pageVideoModel,
-        private TranslatorInterface $translator,
-        private RouterInterface $router,
+        private readonly PageModel $pageModel,
+        private readonly HitRepository $hitRepository,
+        private readonly VideoHitRepository $videoHitRepository,
+        private readonly TranslatorInterface $translator,
+        private readonly RouterInterface $router,
         ModelFactory $modelFactory,
     ) {
         $this->setModelFactory($modelFactory);
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::TIMELINE_ON_GENERATE => [
-                ['onTimelineGenerate', 0],
-                ['onTimelineGenerateVideo', 0],
-            ],
-            LeadEvents::CURRENT_LEAD_CHANGED => ['onLeadChange', 0],
-            LeadEvents::LEAD_POST_MERGE      => ['onLeadMerge', 0],
-        ];
-    }
-
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         // Set available event types
@@ -59,7 +53,7 @@ final class LeadSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $hits = $this->pageModel->getHitRepository()->getLeadHits(
+        $hits = $this->hitRepository->getLeadHits(
             $event->getLeadId(),
             $event->getQueryOptions()
         );
@@ -74,7 +68,7 @@ final class LeadSubscriber implements EventSubscriberInterface
                 $icon     = 'ri-link';
 
                 if (!empty($hit['source'])) {
-                    if ($channelModel = $this->getChannelModel($hit['source'])) {
+                    if (($channelModel = $this->getChannelModel($hit['source'])) instanceof AbstractCommonModel) {
                         if ($channelModel instanceof ChannelTimelineInterface) {
                             if ($overrideTemplate = $channelModel->getChannelTimelineTemplate($eventTypeKey, $hit)) {
                                 $template = $overrideTemplate;
@@ -137,6 +131,9 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerateVideo(LeadTimelineEvent $event): void
     {
         // Set available event types
@@ -149,7 +146,7 @@ final class LeadSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $hits = $this->pageVideoModel->getHitRepository()->getTimelineStats(
+        $hits = $this->videoHitRepository->getTimelineStats(
             $event->getLeadId(),
             $event->getQueryOptions()
         );
@@ -180,23 +177,29 @@ final class LeadSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadChangeEvent::class,
+    )]
     public function onLeadChange(LeadChangeEvent $event): void
     {
-        $this->pageModel->getHitRepository()->updateLeadByTrackingId(
+        $this->hitRepository->updateLeadByTrackingId(
             $event->getNewLead()->getId(),
             $event->getNewTrackingId(),
             $event->getOldTrackingId()
         );
     }
 
+    #[AsEventListener(
+        event: LeadPostMergeEvent::class,
+    )]
     public function onLeadMerge(LeadMergeEvent $event): void
     {
-        $this->pageModel->getHitRepository()->updateLead(
+        $this->hitRepository->updateLead(
             $event->getLoser()->getId(),
             $event->getVictor()->getId()
         );
 
-        $this->pageVideoModel->getHitRepository()->updateLead(
+        $this->videoHitRepository->updateLead(
             $event->getLoser()->getId(),
             $event->getVictor()->getId()
         );

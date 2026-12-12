@@ -4,10 +4,9 @@ namespace Mautic\DashboardBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\DashboardBundle\DashboardEvents;
+use Mautic\DashboardBundle\Entity\Widget;
 use Mautic\DashboardBundle\Event\WidgetFormEvent;
 use Mautic\DashboardBundle\Event\WidgetTypeListEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -15,6 +14,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * @extends AbstractType<mixed>
@@ -42,7 +42,7 @@ final class WidgetType extends AbstractType
 
         $event = new WidgetTypeListEvent();
         $event->setSecurity($this->security);
-        $this->dispatcher->dispatch($event, DashboardEvents::DASHBOARD_ON_MODULE_LIST_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         $types = array_map(array_flip(...), $event->getTypes());
 
@@ -100,6 +100,7 @@ final class WidgetType extends AbstractType
 
         // function to add a form for specific widget type dynamically
         $func = function (FormEvent $e): void {
+            /** @var Widget|array<string, mixed> $data */
             $data   = $e->getData();
             $form   = $e->getForm();
             $event  = new WidgetFormEvent();
@@ -120,7 +121,7 @@ final class WidgetType extends AbstractType
             }
 
             $event->setType($type);
-            $this->dispatcher->dispatch($event, DashboardEvents::DASHBOARD_ON_MODULE_FORM_GENERATE);
+            $this->dispatcher->dispatch($event);
             $widgetForm = $event->getForm();
             $form->setData($params);
 

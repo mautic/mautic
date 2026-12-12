@@ -16,13 +16,14 @@ final class DynamicsApi extends CrmApi
     }
 
     /**
-     * @param string $moduleobject
+     * @param array<string, mixed>                                 $parameters
+     * @param array<string, string|array<string|int, string|bool>> $settings
      *
      * @return array|ResponseInterface
      *
      * @throws ApiErrorException
      */
-    private function request(string $operation, array $parameters = [], string $method = 'GET', $moduleobject = 'contacts', array $settings = [])
+    private function request(string $operation, array $parameters = [], string $method = 'GET', string $moduleobject = 'contacts', array $settings = [])
     {
         if ('company' === $moduleobject) {
             $moduleobject = 'accounts';
@@ -66,7 +67,7 @@ final class DynamicsApi extends CrmApi
      *
      * @return mixed
      */
-    public function getLeadFields($object = 'contacts')
+    public function getLeadFields(string $object = 'contacts')
     {
         if ('company' === $object) {
             $object = 'accounts'; // Dynamics object name
@@ -74,10 +75,12 @@ final class DynamicsApi extends CrmApi
 
         $logicalName = rtrim($object, 's'); // singularize object name
 
-        $operation  = sprintf('EntityDefinitions(LogicalName=\'%s\')/Attributes', $logicalName);
+        $operation  = sprintf("EntityDefinitions(LogicalName='%s')/Attributes", $logicalName);
         $parameters = [
-            '$filter' => 'Microsoft.Dynamics.CRM.NotIn(PropertyName=\'AttributeTypeName\',PropertyValues=["Virtual", "Uniqueidentifier", "Picklist", "Lookup", "Owner", "Customer"]) and IsValidForUpdate eq true and AttributeOf eq null and LogicalName ne \'parentcustomerid\'', // ignore system fields
-            '$select' => 'RequiredLevel,LogicalName,DisplayName,AttributeTypeName', // select only miningful columns
+            // ignore system fields
+            '$filter' => 'Microsoft.Dynamics.CRM.NotIn(PropertyName=\'AttributeTypeName\',PropertyValues=["Virtual", "Uniqueidentifier", "Picklist", "Lookup", "Owner", "Customer"]) and IsValidForUpdate eq true and AttributeOf eq null and LogicalName ne \'parentcustomerid\'',
+            // select only miningful columns
+            '$select' => 'RequiredLevel,LogicalName,DisplayName,AttributeTypeName',
         ];
 
         return $this->request($operation, $parameters, 'GET', $object);
@@ -85,9 +88,8 @@ final class DynamicsApi extends CrmApi
 
     /**
      * @param mixed[] $data
-     * @param Lead    $lead
      */
-    public function createLead(array $data, $lead, $object = 'contacts'): ResponseInterface
+    public function createLead(array $data, Lead $lead, string $object = 'contacts'): ResponseInterface
     {
         return $this->request('', $data, 'POST', $object);
     }
@@ -118,22 +120,17 @@ final class DynamicsApi extends CrmApi
     {
         if ($id) {
             $operation = sprintf('accounts(%s)', $id);
-            $data      = $this->request($operation, $params, 'GET');
-        } else {
-            $data = $this->request('', $params, 'GET', 'accounts');
+
+            return $this->request($operation, $params, 'GET');
         }
 
-        return $data;
+        return $this->request('', $params, 'GET', 'accounts');
     }
 
     /**
      * Batch create leads.
-     *
-     * @param array  $data
-     * @param string $object
-     * @param bool   $isUpdate
      */
-    public function createLeads($data, $object = 'contacts', $isUpdate = false): array
+    public function createLeads(array $data, string $object = 'contacts', bool $isUpdate = false): array
     {
         if (0 === count($data)) {
             return [];
@@ -189,10 +186,7 @@ final class DynamicsApi extends CrmApi
         return $this->parseRawHttpResponse($response);
     }
 
-    /**
-     * @param array $data
-     */
-    public function updateLeads($data, $object = 'contacts'): array
+    public function updateLeads(array $data, string $object = 'contacts'): array
     {
         return $this->createLeads($data, $object, true);
     }

@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\EventCollector\Accessor;
 
 use Mautic\CampaignBundle\Entity\Event;
-use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\ConditionAccessor;
-use Mautic\CampaignBundle\EventCollector\Accessor\Event\DecisionAccessor;
 use Mautic\CampaignBundle\EventCollector\Accessor\EventAccessor;
 use Mautic\EmailBundle\Form\Type\EmailClickDecisionType;
 use Mautic\LeadBundle\Form\Type\CampaignEventLeadCampaignsType;
 use Mautic\LeadBundle\Form\Type\CompanyChangeScoreActionType;
+use PHPUnit\Framework\TestCase;
 
-final class EventAccessorTest extends \PHPUnit\Framework\TestCase
+final class EventAccessorTest extends TestCase
 {
     /**
      * @var array<string, array<string, array<string, mixed>>>
@@ -21,8 +20,8 @@ final class EventAccessorTest extends \PHPUnit\Framework\TestCase
     private array $events = [
         Event::TYPE_ACTION    => [
             'lead.scorecontactscompanies' => [
-                'label'          => 'Add to company\'s score',
-                'description'    => 'This action will add the specified value to the company\'s existing score',
+                'label'          => "Add to company's score",
+                'description'    => "This action will add the specified value to the company's existing score",
                 'formType'       => CompanyChangeScoreActionType::class,
                 'batchEventName' => 'mautic.lead.on_campaign_trigger_action',
             ],
@@ -60,7 +59,6 @@ final class EventAccessorTest extends \PHPUnit\Framework\TestCase
         // Actions
         $this->assertCount(1, $eventAccessor->getActions());
         $accessor = $eventAccessor->getAction('lead.scorecontactscompanies');
-        $this->assertInstanceOf(ActionAccessor::class, $accessor);
         $this->assertEquals(
             $this->events[Event::TYPE_ACTION]['lead.scorecontactscompanies']['batchEventName'],
             $accessor->getBatchEventName()
@@ -78,7 +76,6 @@ final class EventAccessorTest extends \PHPUnit\Framework\TestCase
         // Decisions
         $this->assertCount(1, $eventAccessor->getDecisions());
         $accessor = $eventAccessor->getDecision('email.click');
-        $this->assertInstanceOf(DecisionAccessor::class, $accessor);
         $this->assertEquals(
             $this->events[Event::TYPE_DECISION]['email.click']['eventName'],
             $accessor->getEventName()

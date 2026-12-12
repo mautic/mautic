@@ -15,6 +15,7 @@ use Symfony\Component\Security\Core\Exception\SessionUnavailableException;
 final class OpenIDConnectBridge extends OpenIDConnectClient implements ClientBridgeInterface
 {
     private ?SessionInterface $session = null;
+
     private ?string $authRedirectURL   = null;
 
     public function setSession(SessionInterface $session): void
@@ -71,10 +72,7 @@ final class OpenIDConnectBridge extends OpenIDConnectClient implements ClientBri
         }
     }
 
-    /**
-     * @param mixed $value
-     */
-    protected function setSessionKey(string $key, $value): void
+    protected function setSessionKey(string $key, mixed $value): void
     {
         $this->requireSession();
         $this->session->set($key, $value);

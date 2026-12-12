@@ -15,15 +15,13 @@ final class EmailReplyRepository extends CommonRepository implements EmailReplyR
 
     /**
      * @param int|Lead|null $leadId
-     *
-     * @return array
      */
-    public function getByLeadIdForTimeline($leadId, $options)
+    public function getByLeadIdForTimeline($leadId, array $options): array
     {
         if ($leadId instanceof Lead) {
             $leadId = $leadId->getId();
         }
-        $qb = $this->_em->getConnection()->createQueryBuilder();
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->from(MAUTIC_TABLE_PREFIX.'email_stat_replies', 'reply')
             ->innerJoin('reply', MAUTIC_TABLE_PREFIX.'email_stats', 'stat', 'reply.stat_id = stat.id')
             ->leftJoin('stat', MAUTIC_TABLE_PREFIX.'emails', 'email', 'stat.email_id = email.id')

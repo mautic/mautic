@@ -2,17 +2,16 @@
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\BuildJsEvent;
 use Mautic\CoreBundle\Event\BuildJsScope;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class BuildJsSubscriber implements EventSubscriberInterface
+final readonly class BuildJsSubscriber
 {
     public function __construct(
         private AssetsHelper $assetsHelper,
@@ -22,20 +21,18 @@ final readonly class BuildJsSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::BUILD_MAUTIC_JS => ['onBuildJs', 200],
-        ];
-    }
-
     /**
      * Adds DWC helpers after page-event setup and before page-event delivery.
      */
+    #[AsEventListener(
+        event: BuildJsEvent::class,
+        priority: 200
+    )]
     public function onBuildJs(BuildJsEvent $event): void
     {
-        $dwcUrl = $this->router->generate('mautic_api_dynamicContent_action', ['objectAlias' => 'slotNamePlaceholder'], UrlGeneratorInterface::ABSOLUTE_URL);
-
+        $request       = $this->requestStack->getCurrentRequest();
+        $dwcUrl        = $this->router->generate('mautic_api_dynamicContent_action', ['objectAlias' => 'slotNamePlaceholder'], UrlGeneratorInterface::ABSOLUTE_URL);
+        $mauticBaseUrl = json_encode($request->getSchemeAndHttpHost().$request->getBaseUrl(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $js = <<<JS
         
            // register the current instance origin for form message allowlisting
@@ -86,14 +83,26 @@ MauticJS.enhanceDynamicContent = function(dwcContent) {
     // form load library
     MauticJS.initializeForms(dwcContent);
 
-    var m;
-    var regEx = /<script[^>]+src="?([^"\s]+)"?\s/g;
+    var container = document.createElement('template');
+    var mauticBaseUrl = new URL({$mauticBaseUrl});
+    var focusBasePath = mauticBaseUrl.pathname.replace(/\/$/, '') + '/focus/';
+    container.innerHTML = dwcContent;
+    var focusScripts = container.content.querySelectorAll('script[src]');
 
-    while (m = regEx.exec(dwcContent)) {
-        if ((m[1]).search("/focus/") > 0) {
-            MauticJS.insertScript(m[1]);
+    MauticJS.iterateCollection(focusScripts)(function(script) {
+        try {
+            var focusUrl = new URL(script.getAttribute('src'), mauticBaseUrl.href.replace(/\/$/, '') + '/');
+            var focusPath = focusUrl.pathname.substring(focusBasePath.length);
+            var isFocusScript = focusUrl.pathname.indexOf(focusBasePath) === 0 && /^[1-9]\d*\.js$/.test(focusPath);
+
+            // The Focus script loads its tracking only once Mautic tracking is enabled
+            if (focusUrl.origin === mauticBaseUrl.origin && isFocusScript) {
+                MauticJS.insertScript(focusUrl.href);
+            }
+        } catch (error) {
+            // Ignore invalid script URLs.
         }
-    }
+    });
 };
 
 MauticJS.initializeForms = function(content) {

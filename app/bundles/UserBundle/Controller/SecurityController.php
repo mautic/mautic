@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Controller\CommonController;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
+use Mautic\UserBundle\Exception\OidcAuthorizationException;
 use Mautic\UserBundle\Exception\WeakPasswordException;
 use Mautic\UserBundle\Security\OIDC\ClientCredentials;
 use Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface;
@@ -21,8 +22,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Security\Core\Exception;
+use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Security\Core\Exception\BadCredentialsException;
+use Symfony\Component\Security\Core\Exception\DisabledException;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -67,6 +71,10 @@ final class SecurityController extends CommonController implements EventSubscrib
     /**
      * Generates login form and processes login.
      */
+    #[Route(
+        path: '/s/login',
+        name: 'login',
+    )]
     public function loginAction(Request $request, AuthenticationUtils $authenticationUtils, IntegrationHelper $integrationHelper, TranslatorInterface $translator): Response
     {
         $error = $authenticationUtils->getLastAuthenticationError();
@@ -75,19 +83,19 @@ final class SecurityController extends CommonController implements EventSubscrib
             if ($error instanceof WeakPasswordException) {
                 $this->addFlash(FlashBag::LEVEL_ERROR, $translator->trans('mautic.user.auth.error.weakpassword', [], 'flashes'));
 
-                return $this->forward('Mautic\UserBundle\Controller\PublicController::passwordResetAction');
+                return $this->forward(PublicController::class.'::passwordResetAction');
             }
-            if ($error instanceof Exception\BadCredentialsException) {
+            if ($error instanceof BadCredentialsException) {
                 $msg = 'mautic.user.auth.error.invalidlogin';
-            } elseif ($error instanceof Exception\DisabledException) {
+            } elseif ($error instanceof DisabledException) {
                 $msg = 'mautic.user.auth.error.disabledaccount';
-            } elseif ($error instanceof Exception\AuthenticationException) {
+            } elseif ($error instanceof AuthenticationException) {
                 $msg = $error->getMessageKey();
             } else {
                 $msg = $error->getMessage();
             }
 
-            $messageVars = $error instanceof Exception\AuthenticationException ? $error->getMessageData() : [];
+            $messageVars = $error instanceof AuthenticationException ? $error->getMessageData() : [];
             $this->addFlashMessage($msg, $messageVars, FlashBag::LEVEL_ERROR, null);
         }
         $request->query->set('tmpl', 'login');
@@ -112,7 +120,11 @@ final class SecurityController extends CommonController implements EventSubscrib
     /**
      * The plugin should be handling this in it's listener.
      */
-    public function ssoLoginAction($integration): RedirectResponse
+    #[Route(
+        path: '/s/sso_login/{integration}',
+        name: 'mautic_sso_login',
+    )]
+    public function ssoLoginAction(): RedirectResponse
     {
         return new RedirectResponse($this->generateUrl('login'));
     }
@@ -120,14 +132,22 @@ final class SecurityController extends CommonController implements EventSubscrib
     /**
      * The plugin should be handling this in it's listener.
      */
-    public function ssoLoginCheckAction($integration): RedirectResponse
+    #[Route(
+        path: '/s/sso_login_check/{integration}',
+        name: 'mautic_sso_login_check',
+    )]
+    public function ssoLoginCheckAction(): RedirectResponse
     {
         // The plugin should be handling this in it's listener
 
         return new RedirectResponse($this->generateUrl('login'));
     }
 
-    public function samlLoginRetryAction(Request $request, SAMLHelper $samlHelper, SessionInterface $session): Response
+    #[Route(
+        path: '/saml/login_retry',
+        name: 'mautic_saml_login_retry',
+    )]
+    public function samlLoginRetryAction(SAMLHelper $samlHelper, SessionInterface $session): Response
     {
         if (!$samlHelper->isSamlEnabled()) {
             return new RedirectResponse($this->generateUrl('login'));
@@ -150,6 +170,10 @@ final class SecurityController extends CommonController implements EventSubscrib
         ]);
     }
 
+    #[Route(
+        path: '/s/open_id/login',
+        name: 'mautic_oidc_login',
+    )]
     public function oidcLoginAction(
         Settings $oidcSettings,
         ClientFactoryInterface $clientFactory,
@@ -174,7 +198,7 @@ final class SecurityController extends CommonController implements EventSubscrib
             if ($authenticatedRedirect) {
                 return $authenticatedRedirect;
             }
-        } catch (\Mautic\UserBundle\Exception\OidcAuthorizationException $e) {
+        } catch (OidcAuthorizationException $e) {
             $logger->error('OpenID Connect: Login action failed', ['exception' => $e, 'message' => $e->getMessage()]);
         }
 
@@ -188,6 +212,10 @@ final class SecurityController extends CommonController implements EventSubscrib
      * This endpoint should only be reached when the authenticator processes the OIDC callback.
      * Direct GET requests should return 404.
      */
+    #[Route(
+        path: '/s/open_id/login_check',
+        name: 'mautic_oidc_check',
+    )]
     public function oidcCheckAction(): Response
     {
         // This method should be intercepted by the authenticator
@@ -198,6 +226,10 @@ final class SecurityController extends CommonController implements EventSubscrib
     /**
      * OIDC required action - prompts user to link their OIDC account.
      */
+    #[Route(
+        path: '/s/open_id/required',
+        name: 'mautic_oidc_required',
+    )]
     public function oidcRequiredAction(
         Settings $oidcSettings,
         OidcSubjectIdRepository $repository,

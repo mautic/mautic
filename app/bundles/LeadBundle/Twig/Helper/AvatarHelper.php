@@ -25,11 +25,9 @@ final class AvatarHelper
     }
 
     /**
-     * @param string $filePath
-     *
      * @throws FileNotFoundException
      */
-    public function createAvatarFromFile(Lead $lead, $filePath): void
+    public function createAvatarFromFile(Lead $lead, string $filePath): void
     {
         if (!file_exists($filePath)) {
             throw new FileNotFoundException();
@@ -87,10 +85,7 @@ final class AvatarHelper
         return $img;
     }
 
-    /**
-     * @param bool $absolute
-     */
-    public function getAvatarPath($absolute = false): string
+    public function getAvatarPath(bool $absolute = false): string
     {
         $imageDir = $this->pathsHelper->getSystemPath('images', $absolute);
 

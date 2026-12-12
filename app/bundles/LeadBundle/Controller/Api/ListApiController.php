@@ -21,6 +21,8 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -47,8 +49,8 @@ final class ListApiController extends CommonApiController
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
-        private ListModel $listModel,
-        private LeadModel $leadModel,
+        private readonly ListModel $listModel,
+        private readonly LeadModel $leadModel,
     ) {
         $this->model            = $listModel;
         $this->entityClass      = LeadList::class;
@@ -72,7 +74,7 @@ final class ListApiController extends CommonApiController
      * Those fields were moved to 'properties' subarray. We have to ensure BC and remove them
      * from filter root array so Symfony forms would not fail with unknown field error.
      */
-    protected function prepareParametersForBinding(Request $request, $parameters, $entity, $action)
+    protected function prepareParametersForBinding(Request $request, array $parameters, object $entity, string $action): array
     {
         if (empty($parameters['filters']) || !is_array($parameters['filters'])) {
             return $parameters;
@@ -101,7 +103,7 @@ final class ListApiController extends CommonApiController
         $withCounts = $request->query->has('withCounts');
         $response   = parent::getEntitiesAction($request, $userHelper);
 
-        if ($withCounts && $response instanceof Response && 200 === $response->getStatusCode()) {
+        if ($withCounts && $response instanceof Response && Response::HTTP_OK === $response->getStatusCode()) {
             $content = json_decode($response->getContent(), true);
 
             if (isset($content['lists']) && is_array($content['lists'])) {
@@ -130,6 +132,12 @@ final class ListApiController extends CommonApiController
     /**
      * Obtains a list of smart lists for the user.
      */
+    #[Route(
+        path: '/api/contacts/list/segments',
+        name: 'mautic_api_getcontactsegments',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getListsAction(): Response
     {
         $lists   = $this->listModel->getUserLists();
@@ -144,11 +152,17 @@ final class ListApiController extends CommonApiController
      * Adds a lead to a list.
      *
      * @param int $id     List ID
-     * @param int $leadId Lead ID
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function addLeadAction($id, $leadId): Response
+    #[Route(
+        path: '/api/segments/{id}/contact/{leadId}/add',
+        name: 'mautic_api_segmentaddcontact',
+        requirements: ['id' => '\d+', 'leadId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addLeadAction(int $id, int|string $leadId): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -179,9 +193,16 @@ final class ListApiController extends CommonApiController
      *
      * @param int $id segement ID
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function addLeadsAction(Request $request, $id): Response
+    #[Route(
+        path: '/api/segments/{id}/contacts/add',
+        name: 'mautic_api_segmentaddcontacts',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addLeadsAction(Request $request, int $id): Response
     {
         $contactIds = $request->request->all()['ids'] ?? null;
         if (null === $contactIds) {
@@ -220,11 +241,17 @@ final class ListApiController extends CommonApiController
      * Removes given contact from a list.
      *
      * @param int $id     List ID
-     * @param int $leadId Lead ID
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function removeLeadAction($id, $leadId): Response
+    #[Route(
+        path: '/api/segments/{id}/contact/{leadId}/remove',
+        name: 'mautic_api_segmentremovecontact',
+        requirements: ['id' => '\d+', 'leadId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function removeLeadAction(int $id, int|string $leadId): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -253,19 +280,18 @@ final class ListApiController extends CommonApiController
     /**
      * Checks if user has permission to access retrieved entity.
      *
-     * @param mixed  $entity
      * @param string $action view|create|edit|publish|delete
-     *
-     * @return bool
      */
-    protected function checkEntityAccess($entity, $action = 'view')
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool
     {
-        if ('create' == $action || 'edit' == $action || 'view' == $action) {
+        if ('create' === $action || 'edit' === $action || 'view' === $action) {
             return $this->security->isGranted(LeadPermissions::LISTS_VIEW_OWN);
         }
-        if ('delete' == $action) {
+        if ('delete' === $action) {
             return $this->security->hasEntityAccess(
-                true, LeadPermissions::LISTS_DELETE_OTHER, $entity->getCreatedBy()
+                true,
+                LeadPermissions::LISTS_DELETE_OTHER,
+                $entity->getCreatedBy()
             );
         }
 

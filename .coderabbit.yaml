@@ -161,6 +161,17 @@ reviews:
         the database and unit tests for isolated logic. Flag tests that only
         assert mocks were called without checking an outcome, and tests that
         depend on execution order or wall-clock time.
+        Review the value of each test added by the PR, not only whether it fails
+        before the implementation change. Flag and suggest removing tests that
+        duplicate existing coverage or only lock in static data or low-impact
+        presentation details, when they do not protect meaningful domain
+        behavior, data integrity or an important user workflow and their CI and
+        maintenance cost outweighs the regression risk. A test being described
+        as a regression test, or failing without the implementation change, is
+        not by itself a reason to keep it. Explain the specific low-value
+        coverage and suggest removing the test. Do not apply this rule broadly
+        to UI tests: retain tests that protect important workflows,
+        accessibility, business rules, security, persistence or API behavior.
     - path: "tests/{acceptance,_support}/**"
       instructions: |
         Codeception E2E tests must not use fixed delays: `$I->wait()`, PHP
@@ -185,6 +196,16 @@ reviews:
           the visibility checks a real user is subject to.
         - Prefer selectors defined in the page objects in
           `tests/_support/Page/Acceptance/` over inline selector strings.
+        Review the value of each acceptance test added by the PR, not only
+        whether it fails before the implementation change. Flag and suggest
+        removing tests that duplicate existing coverage or only lock in
+        low-impact presentation details, when they do not protect an important
+        user workflow and their CI and maintenance cost outweighs the regression
+        risk. A test being described as a regression test, or failing without
+        the implementation change, is not by itself a reason to keep it.
+        Explain the specific low-value coverage. Do not apply this rule broadly
+        to UI tests: retain tests that protect important workflows,
+        accessibility, business rules, security, persistence or API behavior.
     - path: "app/migrations/*.php"
       instructions: |
         New migrations should follow app/migrations/Migration.template: extend

@@ -113,7 +113,7 @@ There are lots of good conversations and resources in our Forums. If you're stru
 - [Developer documentation](https://devdocs.mautic.org), including API reference docs
 
 ## 🙋 Contribution
-![Alt](https://repobeats.axiom.co/api/embed/b1bd91074fcb68f71b056079b889798446a5577e.svg "Repobeats analytics image")
+![Image showing Mautic 8.x branch activity](https://repobeats.axiom.co/api/embed/aea7a0cc2cb5b87eb960c3209025a9c3b40c8dd4.svg "Repobeats analytics image")
 
 Thank you for your desire to develop Mautic together!
 
@@ -396,6 +396,8 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://mahmoudalawad.netlify.app"><img src="https://avatars.githubusercontent.com/u/76591349?v=4&size=100" width="100px" height="100px" alt="Mahmoud Alawad"/><br /><sub><b>Mahmoud Alawad</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=mahmoud-alawad" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="http://victormoni.vercel.app"><img src="https://avatars.githubusercontent.com/u/123900844?v=4&size=100" width="100px" height="100px" alt="Victor Moni"/><br /><sub><b>Victor Moni</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=VictorMoni" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/farisbasha"><img src="https://avatars.githubusercontent.com/u/72191505?v=4&size=100" width="100px" height="100px" alt="Faris Basha TM"/><br /><sub><b>Faris Basha TM</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=farisbasha" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/ghanishftw"><img src="https://avatars.githubusercontent.com/u/305554642?v=4&size=100" width="100px" height="100px" alt="ghanishftw"/><br /><sub><b>ghanishftw</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=ghanishftw" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

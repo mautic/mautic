@@ -6,10 +6,12 @@ namespace Mautic\CoreBundle\Tests\Unit\Update\Step;
 
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Update\Step\RemoveDeletedFilesStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RemoveDeletedFilesStepTest extends AbstractStepTestCase
 {
     /**
@@ -38,7 +40,7 @@ final class RemoveDeletedFilesStepTest extends AbstractStepTestCase
 
     public function testNothingDoneIfDeletedFileListDoesNotExist(): void
     {
-        $this->pathsHelper->method('getRootPath')
+        $this->pathsHelper->expects($this->once())->method('getRootPath')
             ->willReturn(__DIR__);
 
         $step = $this->getStep();
@@ -56,12 +58,12 @@ final class RemoveDeletedFilesStepTest extends AbstractStepTestCase
 
         $this->assertFileExists($resourcePath.'/delete_me.txt');
 
-        $this->pathsHelper->method('getRootPath')
+        $this->pathsHelper->expects($this->once())->method('getRootPath')
             ->willReturn($resourcePath);
 
         $step = $this->getStep();
 
-        $this->translator
+        $this->translator->expects($this->once())
             ->method('trans')
             ->willReturn('');
 
@@ -78,12 +80,12 @@ final class RemoveDeletedFilesStepTest extends AbstractStepTestCase
 
         $this->assertFileDoesNotExist($resourcePath.'/delete_me.txt');
 
-        $this->pathsHelper->method('getRootPath')
+        $this->pathsHelper->expects($this->once())->method('getRootPath')
             ->willReturn($resourcePath);
 
         $step = $this->getStep();
 
-        $this->translator
+        $this->translator->expects($this->once())
             ->method('trans')
             ->willReturn('');
 

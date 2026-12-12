@@ -13,8 +13,10 @@ use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadListData;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLead;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Exception\TableNotFoundException;
@@ -27,6 +29,7 @@ use Mautic\PageBundle\DataFixtures\ORM\LoadPageCategoryData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadRoleData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadUserData;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 /**
@@ -69,7 +72,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
         $this->loginAdminUser();
 
-        $this->contactSegmentService = self::getContainer()->get(ContactSegmentService::class);
+        $this->contactSegmentService = $this->getService(ContactSegmentService::class);
     }
 
     protected function beforeBeginTransaction(): void
@@ -89,9 +92,8 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
     private function findLeadByReference(string $reference): Lead
     {
-        /** @var Lead $lead */
-        $lead = $this->getReference($reference);
-        $lead = $this->em->getRepository(Lead::class)->find($lead->getId());
+        $lead = $this->fixtures->getReference($reference, Lead::class);
+        $lead = $this->getService(LeadRepository::class)->find($lead->getId());
         $this->assertInstanceOf(Lead::class, $lead);
 
         return $lead;
@@ -99,8 +101,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
     private function clearLoggedInUser(): void
     {
-        $tokenStorage = self::getContainer()->get(TokenStorageInterface::class);
-        $this->assertInstanceOf(TokenStorageInterface::class, $tokenStorage);
+        $tokenStorage = $this->getService(TokenStorageInterface::class);
 
         $tokenStorage->setToken(null);
         $this->client->getCookieJar()->clear();
@@ -108,7 +109,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
     private function loginAdminUser(): void
     {
-        $admin = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $admin = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $admin);
 
         $this->loginUser($admin);
@@ -212,7 +213,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
         $companyLead->setCompany($company);
         $companyLead->setDateAdded(new \DateTime());
         $companyLead->setPrimary(false);
-        $this->em->getRepository(CompanyLead::class)->saveEntity($companyLead);
+        $this->getService(CompanyLeadRepository::class)->saveEntity($companyLead);
 
         $segment = $this->createSegment([
             [
@@ -352,11 +353,13 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
         );
 
         // Change the url from page_hits with the right tracking_id, rebuild the list, and check that list is updated
-        $this->em->getConnection()->executeQuery(sprintf(
-            "UPDATE %spage_hits SET url = '%s' WHERE tracking_id = '%s';",
-            MAUTIC_TABLE_PREFIX,
-            'https://test/regex-segment-other.com',
-            'abcdr')
+        $this->em->getConnection()->executeQuery(
+            sprintf(
+                "UPDATE %spage_hits SET url = '%s' WHERE tracking_id = '%s';",
+                MAUTIC_TABLE_PREFIX,
+                'https://test/regex-segment-other.com',
+                'abcdr'
+            )
         );
 
         $this->testSymfonyCommand(
@@ -378,13 +381,15 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
     private function getReference(string $name): object
     {
-        return $this->fixtures->getReference($name);
+        /** @var LeadList $reference */
+        $reference = $this->fixtures->getReference($name, LeadList::class);
+
+        return $reference;
     }
 
     public function testSegmentRebuildCommandFailsOnMissingTable(): void
     {
-        $segment = $this->fixtures->getReference('table-name-missing-in-filter');
-        $this->assertInstanceOf(LeadList::class, $segment);
+        $segment = $this->fixtures->getReference('table-name-missing-in-filter', LeadList::class);
 
         $this->expectException(TableNotFoundException::class);
         $this->contactSegmentService->getTotalLeadListLeadsCount($segment);
@@ -392,8 +397,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
     public function testGetNewLeadListLeadsWithLeadIdsLimiter(): void
     {
-        $segment = $this->fixtures->getReference('segment-having-company');
-        $this->assertInstanceOf(LeadList::class, $segment);
+        $segment = $this->fixtures->getReference('segment-having-company', LeadList::class);
 
         $this->connection->delete(MAUTIC_TABLE_PREFIX.'lead_lists_leads', ['leadlist_id' => $segment->getId()]);
 

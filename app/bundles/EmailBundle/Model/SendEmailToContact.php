@@ -7,13 +7,12 @@ use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
 use Mautic\EmailBundle\Stat\Exception\StatNotFoundException;
-use Mautic\EmailBundle\Stat\Reference;
 use Mautic\EmailBundle\Stat\StatHelper;
 use Mautic\LeadBundle\Entity\DoNotContact as DNC;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class SendEmailToContact
+final class SendEmailToContact
 {
     private array $failedContacts = [];
 
@@ -23,10 +22,7 @@ class SendEmailToContact
 
     private array $emailSentCounts = [];
 
-    /**
-     * @var array|null
-     */
-    private $emailEntityErrors;
+    private ?array $emailEntityErrors = null;
 
     /**
      * @var int|null
@@ -47,10 +43,7 @@ class SendEmailToContact
     ) {
     }
 
-    /**
-     * @param bool $resetMailer
-     */
-    public function flush($resetMailer = true): static
+    public function flush(bool $resetMailer = true): static
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
@@ -125,6 +118,8 @@ class SendEmailToContact
     }
 
     /**
+     * @param array<string, mixed> $contact
+     *
      * @throws FailedToSendToContactException
      */
     public function setContact(array $contact, array $tokens = []): static
@@ -208,16 +203,13 @@ class SendEmailToContact
     }
 
     /**
-     * @param bool  $hasBadEmail
-     * @param array $errorMessages
-     *
      * @throws FailedToSendToContactException
      */
-    protected function failContact($hasBadEmail = true, $errorMessages = null)
+    private function failContact(bool $hasBadEmail = true, array|null|string $errorMessages = null): never
     {
         if (null === $errorMessages) {
             // Clear the errors so it doesn't stop the next send
-            $errorMessages = implode('; ', (array) $this->mailer->getErrors());
+            $errorMessages = implode('; ', $this->mailer->getErrors());
         } elseif (is_array($errorMessages)) {
             $errorMessages = implode('; ', $errorMessages);
         }
@@ -225,11 +217,13 @@ class SendEmailToContact
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
 
-        try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
-        } catch (StatNotFoundException) {
+        if (is_string($this->contact['email'])) {
+            try {
+                $stat = $this->statHelper->getStat($this->contact['email']);
+                $this->downEmailSentCount($stat->getEmailId());
+                $this->statHelper->markForDeletion($stat);
+            } catch (StatNotFoundException) {
+            }
         }
 
         if ($hasBadEmail) {
@@ -239,7 +233,10 @@ class SendEmailToContact
         throw new FailedToSendToContactException($errorMessages);
     }
 
-    protected function processSendFailures(array $sendFailures): void
+    /**
+     * @param array<string, mixed> $sendFailures
+     */
+    private function processSendFailures(array $sendFailures): void
     {
         $failedEmailAddresses = $sendFailures['failures'];
         unset($sendFailures['failures']);
@@ -248,7 +245,6 @@ class SendEmailToContact
         // Delete the stat
         foreach ($failedEmailAddresses as $failedEmail) {
             try {
-                /** @var Reference $stat */
                 $stat = $this->statHelper->getStat($failedEmail);
             } catch (StatNotFoundException) {
                 continue;
@@ -268,7 +264,7 @@ class SendEmailToContact
     /**
      * Add DNC entries for bad emails to get them out of the queue permanently.
      */
-    protected function processBadEmails(): void
+    private function processBadEmails(): void
     {
         // Update bad emails as bounces
         if (count($this->badEmails)) {
@@ -285,7 +281,7 @@ class SendEmailToContact
         }
     }
 
-    protected function createContactStatEntry($email): void
+    private function createContactStatEntry($email): void
     {
         ++$this->statBatchCounter;
 
@@ -301,12 +297,10 @@ class SendEmailToContact
     /**
      * Up sent counter for the given email ID.
      */
-    protected function upEmailSentCount($emailId): void
+    private function upEmailSentCount($emailId): void
     {
         // Up sent counts
-        if (!isset($this->emailSentCounts[$emailId])) {
-            $this->emailSentCounts[$emailId] = 0;
-        }
+        $this->emailSentCounts[$emailId] ??= 0;
 
         ++$this->emailSentCounts[$emailId];
     }
@@ -314,12 +308,15 @@ class SendEmailToContact
     /**
      * Down sent counter for the given email ID.
      */
-    protected function downEmailSentCount($emailId): void
+    private function downEmailSentCount(?int $emailId): void
     {
         --$this->emailSentCounts[$emailId];
     }
 
-    protected function queueTokenizedEmail(): array
+    /**
+     * @return array{bool, array<mixed>}
+     */
+    private function queueTokenizedEmail(): array
     {
         [$queued, $queueErrors] = $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
 
@@ -331,10 +328,7 @@ class SendEmailToContact
         return [$queued, $queueErrors];
     }
 
-    /**
-     * @return array
-     */
-    protected function sendStandardEmail()
+    private function sendStandardEmail(): array
     {
         // Dispatch the event to generate the tokens
         $this->mailer->dispatchSendEvent();

@@ -7,18 +7,18 @@ namespace Mautic\PluginBundle\EventListener;
 use Mautic\PluginBundle\Form\Type\IntegrationsListType;
 use Mautic\PluginBundle\Helper\EventHelper;
 use Mautic\PointBundle\Event\TriggerBuilderEvent;
-use Mautic\PointBundle\PointEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class PointSubscriber implements EventSubscriberInterface
+final readonly class PointSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PointEvents::TRIGGER_ON_BUILD => ['onTriggerBuild', 0],
-        ];
+    public function __construct(
+        private EventHelper $eventHelper,
+    ) {
     }
 
+    #[AsEventListener(
+        event: TriggerBuilderEvent::class,
+    )]
     public function onTriggerBuild(TriggerBuilderEvent $event): void
     {
         $action = [
@@ -26,7 +26,7 @@ final class PointSubscriber implements EventSubscriberInterface
             'label'     => 'mautic.plugin.actions.push_lead',
             'formType'  => IntegrationsListType::class,
             // 'formTheme' => 'MauticPluginBundle:FormTheme:Integration',
-            'callback'  => [EventHelper::class, 'pushLead'],
+            'callback'  => $this->eventHelper->pushLead(...),
         ];
 
         $event->addEvent('plugin.leadpush', $action);

@@ -8,21 +8,18 @@ use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Model\UserModel;
 
-class FieldsBuilder
+final readonly class FieldsBuilder
 {
     public function __construct(
-        private readonly FieldModel $fieldModel,
-        private readonly ListModel $listModel,
-        private readonly UserModel $userModel,
-        private readonly LeadModel $leadModel,
-        private readonly DncReportService $dncReportService,
+        private FieldModel $fieldModel,
+        private ListModel $listModel,
+        private UserModel $userModel,
+        private LeadModel $leadModel,
+        private DncReportService $dncReportService,
     ) {
     }
 
-    /**
-     * @param string $prefix
-     */
-    public function getLeadFieldsColumns($prefix): array
+    public function getLeadFieldsColumns(string $prefix): array
     {
         $baseColumns  = $this->getBaseLeadColumns();
         $leadFields   = $this->fieldModel->getLeadFields();
@@ -31,11 +28,7 @@ class FieldsBuilder
         return array_merge($baseColumns, $fieldColumns);
     }
 
-    /**
-     * @param string $prefix
-     * @param string $segmentPrefix
-     */
-    public function getLeadFilter($prefix, $segmentPrefix): array
+    public function getLeadFilter(string $prefix, string $segmentPrefix): array
     {
         $filters = $this->getLeadFieldsColumns($prefix);
 
@@ -97,10 +90,7 @@ class FieldsBuilder
         return $filters;
     }
 
-    /**
-     * @param string $prefix
-     */
-    public function getCompanyFieldsColumns($prefix): array
+    public function getCompanyFieldsColumns(string $prefix): array
     {
         $baseColumns   = $this->getBaseCompanyColumns();
         $companyFields = $this->fieldModel->getCompanyFields();
@@ -109,6 +99,9 @@ class FieldsBuilder
         return array_merge($baseColumns, $fieldColumns);
     }
 
+    /**
+     * @return array<string, array<string, string>>
+     */
     private function getBaseLeadColumns(): array
     {
         return [
@@ -154,6 +147,9 @@ class FieldsBuilder
         ];
     }
 
+    /**
+     * @return array<string, array<string, string>>
+     */
     private function getBaseCompanyColumns(): array
     {
         return [
@@ -192,9 +188,8 @@ class FieldsBuilder
 
     /**
      * @param LeadField[] $fields
-     * @param string      $prefix
      */
-    private function getFieldColumns($fields, $prefix): array
+    private function getFieldColumns(iterable $fields, string $prefix): array
     {
         $prefix = $this->sanitizePrefix($prefix);
 
@@ -219,10 +214,7 @@ class FieldsBuilder
         return $columns;
     }
 
-    /**
-     * @param string $prefix
-     */
-    private function sanitizePrefix($prefix): string
+    private function sanitizePrefix(string $prefix): string
     {
         if (!str_contains($prefix, '.')) {
             $prefix .= '.';

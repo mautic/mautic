@@ -5,20 +5,22 @@ declare(strict_types=1);
 namespace Mautic\AssetBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManager;
-use Mautic\AssetBundle\AssetEvents;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\AssetRepository;
 use Mautic\AssetBundle\Entity\Download;
 use Mautic\AssetBundle\Entity\DownloadRepository;
+use Mautic\AssetBundle\Event\AssetLoadEvent;
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CacheBundle\Cache\CacheProvider;
 use Mautic\CategoryBundle\Entity\CategoryRepository;
-use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
@@ -29,26 +31,26 @@ use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactor
 use Mautic\LeadBundle\Tracker\Service\DeviceCreatorService\DeviceCreatorService;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final class AssetModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class AssetModelTest extends TestCase
 {
     private AssetModel $assetModel;
 
     private CoreParametersHelper&MockObject $coreParametersHelper;
 
-    private LeadModel&\PHPUnit\Framework\MockObject\Stub $leadModel;
-
-    private CategoryModel&\PHPUnit\Framework\MockObject\Stub $categoryModel;
+    private LeadModel&Stub $leadModel;
 
     private RequestStack&MockObject $requestStack;
 
@@ -68,13 +70,13 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
     private EventDispatcherInterface&MockObject $eventDispatcher;
 
-    private \PHPUnit\Framework\MockObject\Stub&UrlGeneratorInterface $urlGenerator;
+    private Stub&UrlGeneratorInterface $urlGenerator;
 
-    private Translator&\PHPUnit\Framework\MockObject\Stub $translator;
+    private Translator&Stub $translator;
 
-    private UserHelper&\PHPUnit\Framework\MockObject\Stub $userHelper;
+    private UserHelper&Stub $userHelper;
 
-    private LoggerInterface&\PHPUnit\Framework\MockObject\Stub $logger;
+    private LoggerInterface&Stub $logger;
 
     private AssetRepository&MockObject $assetRepository;
 
@@ -83,7 +85,8 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
         parent::setUp();
 
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $this->coreParametersHelper->method('get')
+        $this->coreParametersHelper->expects($this->atLeastOnce())
+            ->method('get')
             ->willReturnMap([
                 ['max_size', null, '2MB'],
                 ['track_asset_downloads', true, true],
@@ -91,7 +94,6 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
             ]);
         $cacheProvider               = new CacheProvider($this->coreParametersHelper, $this->createStub(ContainerInterface::class));
         $this->leadModel             = $this->createStub(LeadModel::class);
-        $this->categoryModel         = $this->createStub(CategoryModel::class);
         $this->requestStack          = $this->createMock(RequestStack::class);
         $this->ipLookupHelper        = $this->createMock(IpLookupHelper::class);
         $this->deviceDetectorFactory = new DeviceDetectorFactory($cacheProvider);
@@ -109,7 +111,6 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
         $this->assetModel = new AssetModel(
             $this->leadModel,
-            $this->categoryModel,
             $this->requestStack,
             $this->ipLookupHelper,
             $this->deviceCreatorService,
@@ -130,6 +131,33 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(CategoryRepository::class),
         );
         $this->assetModel->autowireAssetModel(new AggregateAnalyticsHelper($this->coreParametersHelper));
+    }
+
+    public function testPostSaveEventKeepsChangesReadInPreSaveEvent(): void
+    {
+        $asset = new Asset();
+        $asset->setTitle('New title');
+
+        $postSaveChanges = null;
+        $this->eventDispatcher->method('hasListeners')->willReturn(true);
+        $this->eventDispatcher->expects($this->exactly(2))
+            ->method('dispatch')
+            ->willReturnCallback(static function (object $event) use (&$postSaveChanges): object {
+                if ($event instanceof EntityPreSave) {
+                    $event->getChanges();
+                }
+
+                if ($event instanceof EntityPostSave) {
+                    $postSaveChanges = $event->getChanges();
+                }
+
+                return $event;
+            });
+
+        $this->assetModel->saveEntity($asset);
+
+        $this->assertIsArray($postSaveChanges);
+        $this->assertSame([null, 'New title'], $postSaveChanges['title']);
     }
 
     /**
@@ -165,6 +193,8 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
     public function testTrackDownload(): void
     {
         $asset = new Asset();
+        ReflectionHelper::setEntityId($asset, 1);
+
         $lead  = new Lead();
 
         $this->corePermissions->expects($this->once())
@@ -173,53 +203,15 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
 
-        $request = $this->createMock(Request::class);
+        $request = new Request([
+            'utm_campaign' => 'test_utm_campaign',
+            'utm_content'  => 'test_utm_content',
+            'utm_medium'   => 'test_utm_medium',
+            'utm_source'   => 'test_utm_source',
+            'utm_term'     => 'test_utm_term',
+        ]);
 
-        $serverBag = $this->createMock(ServerBag::class);
-
-        $serverBag->expects($this->once())
-            ->method('get')
-            ->with('HTTP_REFERER')
-            ->willReturn('http://localhost');
-
-        $request->server = $serverBag;
-        $matcher         = $this->exactly(6);
-
-        $request->expects($matcher)
-            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher): string|false {
-                if (1 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('utm_campaign', $parameters[0]);
-
-                    return 'test_utm_campaign';
-                }
-                if (2 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('utm_content', $parameters[0]);
-
-                    return 'test_utm_content';
-                }
-                if (3 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('utm_medium', $parameters[0]);
-
-                    return 'test_utm_medium';
-                }
-                if (4 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('utm_source', $parameters[0]);
-
-                    return 'test_utm_source';
-                }
-                if (5 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('utm_term', $parameters[0]);
-
-                    return 'test_utm_term';
-                }
-                if (6 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('ct', $parameters[0]);
-
-                    return false;
-                }
-
-                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
-            });
+        $request->server->set('HTTP_REFERER', 'http://localhost');
 
         $this->requestStack->expects($this->once())
             ->method('getCurrentRequest')
@@ -233,8 +225,8 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
             ->method('getContact')
             ->willReturn($lead);
 
-        $trackedDevice = $this->createMock(LeadDevice::class);
-        $trackedDevice->method('getTrackingId')->willReturn('test-tracking-id');
+        $trackedDevice = new LeadDevice();
+        $trackedDevice->setTrackingId('test-tracking-id');
         $this->deviceTrackingService->expects($this->once())
             ->method('getTrackedDevice')
             ->willReturn($trackedDevice);
@@ -255,7 +247,7 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
         $this->eventDispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(AssetEvents::ASSET_ON_LOAD)
+            ->with(AssetLoadEvent::class)
             ->willReturn(false);
 
         /** @var ?Download $download */
@@ -263,23 +255,19 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
         $this->entityManager->expects($this->once())
             ->method('persist')
-            ->with($this->callback(function ($downloadPersist) use (&$download): bool {
+            ->willReturnCallback(function (object $downloadPersist) use (&$download): void {
                 $download = $downloadPersist;
                 $this->assertInstanceOf(Download::class, $download);
-
-                return true;
-            }));
+            });
 
         $this->entityManager->expects($this->once())
             ->method('flush');
 
         $this->entityManager->expects($this->once())
             ->method('detach')
-            ->with($this->callback(function ($downloadDetach) use (&$download): true {
+            ->willReturnCallback(function (object $downloadDetach) use (&$download): void {
                 $this->assertSame($downloadDetach, $download);
-
-                return true;
-            }));
+            });
 
         $this->assetModel->trackDownload($asset);
 
@@ -298,6 +286,7 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
     public function testDownloadWithoutATrackingIdIsCountedButNotAsUnique(): void
     {
         $asset = new Asset();
+        ReflectionHelper::setEntityId($asset, 1);
 
         $this->corePermissions->method('isAnonymous')->willReturn(true);
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
@@ -359,7 +348,6 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
         $model = $this->getMockBuilder(AssetModel::class)
             ->setConstructorArgs([
                 $this->leadModel,
-                $this->categoryModel,
                 $this->requestStack,
                 $this->ipLookupHelper,
                 $this->deviceCreatorService,
@@ -396,7 +384,7 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
         if ($shouldResolve) {
             $this->assertSame($asset, $result);
         } else {
-            $this->assertFalse($result);
+            $this->assertNotInstanceOf(Asset::class, $result);
         }
     }
 

@@ -10,36 +10,31 @@ use Mautic\IntegrationsBundle\Sync\DAO\Sync\RelationsDAO;
 use Mautic\IntegrationsBundle\Sync\Exception\FieldNotFoundException;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 
-class ReportDAO
+final class ReportDAO
 {
     private array $objects = [];
 
+    /**
+     * @var RemappedObjectDAO[]
+     */
     private array $remappedObjects = [];
 
     private readonly RelationsDAO $relationsDAO;
 
-    /**
-     * @param string $integration
-     */
     public function __construct(
-        private $integration,
+        private readonly string $integration,
     ) {
         $this->relationsDAO    = new RelationsDAO();
     }
 
-    /**
-     * @return string
-     */
-    public function getIntegration()
+    public function getIntegration(): string
     {
         return $this->integration;
     }
 
     public function addObject(ObjectDAO $objectDAO): static
     {
-        if (!isset($this->objects[$objectDAO->getObject()])) {
-            $this->objects[$objectDAO->getObject()] = [];
-        }
+        $this->objects[$objectDAO->getObject()] ??= [];
 
         $this->objects[$objectDAO->getObject()][$objectDAO->getObjectId()] = $objectDAO;
 
@@ -47,16 +42,12 @@ class ReportDAO
     }
 
     /**
-     * @param mixed  $oldObjectId
      * @param string $oldObjectName
      * @param string $newObjectName
-     * @param mixed  $newObjectId
      */
-    public function remapObject($oldObjectName, $oldObjectId, $newObjectName, $newObjectId = null): void
+    public function remapObject($oldObjectName, int|string $oldObjectId, $newObjectName, int|string|null $newObjectId = null): void
     {
-        if (null === $newObjectId) {
-            $newObjectId = $oldObjectId;
-        }
+        $newObjectId ??= $oldObjectId;
 
         $this->remappedObjects[$oldObjectId] = new RemappedObjectDAO($this->integration, $oldObjectName, $oldObjectId, $newObjectName, $newObjectId);
     }
@@ -91,7 +82,7 @@ class ReportDAO
     /**
      * @return ObjectDAO[]
      */
-    public function getObjects(?string $objectName)
+    public function getObjects(?string $objectName): array
     {
         $returnedObjects = [];
         if (null === $objectName) {

@@ -20,7 +20,7 @@
         'targetLabel': 'mautic.sms.smses'|trans
     }
 ) -}}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': sms.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': sms.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig', {'item': sms}) }}
 {% endblock %}
 
@@ -102,13 +102,13 @@
             <!-- sms detail collapseable toggler -->
             <div class="collapse pe-16 ps-16" id="sms-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                                 {{- include('@MauticCore/Helper/details.html.twig', {'entity' : sms}) -}}
                                 {% if sms.getSmsType() == 'list' %}
                                     <tr>
-                                        <td width="20%"><span class="fw-b textTitle">{{ 'mautic.lead.lead.lists'|trans }}</span></td>
+                                        <td width="20%"><span class="fw-bold textTitle">{{ 'mautic.lead.lead.lists'|trans }}</span></td>
                                         <td>
                                             {% set segments = sms.getLists %}
                                             {% set segmentNames = segments.toArray|map(segment => segment.getName) %}
@@ -132,7 +132,7 @@
                 </span>
             </div>
             <!-- some stats -->
-            <div class="pa-16">
+            <div class="p-16">
                 <div class="row">
                     <div class="col-sm-12">
                         {% if security.isGranted('lead:leads:viewown') %}
@@ -150,7 +150,7 @@
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="col-md-3 align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="ri-line-chart-fill"></span>
                                         {{ 'mautic.core.stats'|trans }}
                                     </h5>
@@ -195,8 +195,8 @@
         </div>
 
         <!-- start: tab-content -->
-        <div class="tab-content pa-16">
-            <div class="tab-pane active bdr-w-0" id="clicks-container">
+        <div class="tab-content p-16">
+            <div class="tab-pane active border-0" id="clicks-container">
                 {{- include('@MauticPage/Trackable/click_counts.html.twig', {
                     'trackables' : trackables,
                     'entity'     : sms,
@@ -204,12 +204,12 @@
                 }) -}}
             </div>
 
-            <div class="tab-pane fade in bdr-w-0 page-list" id="contacts-container">
+            <div class="tab-pane fade in border-0 page-list" id="contacts-container">
                 {{ contacts|raw }}
             </div>
 
             {% if showTranslations %}
-                <div class="tab-pane bdr-w-0" id="translation-container">
+                <div class="tab-pane border-0" id="translation-container">
                     {{ translationContent|raw }}
                 </div>
             {% endif %}

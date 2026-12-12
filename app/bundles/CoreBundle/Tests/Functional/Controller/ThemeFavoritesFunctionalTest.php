@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\ThemeFavoritesHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,7 +18,7 @@ final class ThemeFavoritesFunctionalTest extends MauticMysqlTestCase
 {
     use UserEntityTrait;
 
-    private const THEME = 'blank';
+    private const string THEME = 'blank';
 
     #[DataProvider('dataForThemeTypes')]
     public function testThemeMovesBetweenTheSections(string $type, string $formUrl): void
@@ -105,7 +106,7 @@ final class ThemeFavoritesFunctionalTest extends MauticMysqlTestCase
             ['theme' => self::THEME, 'type' => 'email', 'favorite' => 1]
         );
 
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame([], $this->getStoredFavorites());
     }
 
@@ -156,7 +157,7 @@ final class ThemeFavoritesFunctionalTest extends MauticMysqlTestCase
     private function getStoredFavorites(): array
     {
         $this->em->clear();
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
 
         return $user->getPreferences()[ThemeFavoritesHelper::PREFERENCE_KEY] ?? [];

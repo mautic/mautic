@@ -2,12 +2,19 @@
 
 namespace Mautic\PageBundle\EventListener;
 
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Connection;
+use DOMDocument;
+use DOMElement;
+use DOMNode;
+use DOMXPath;
+use InvalidArgumentException;
 use Mautic\CoreBundle\DTO\TokenFormatOptions;
+use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Helper\BuilderTokenHelperFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event as Events;
@@ -15,45 +22,46 @@ use Mautic\PageBundle\Helper\TokenHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\PageEvents;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use RuntimeException;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
-final class BuilderSubscriber implements EventSubscriberInterface
+final class BuilderSubscriber
 {
-    private const pageTokenRegex         = '{pagelink=(.*?)}';
+    private const string pageTokenRegex         = '{pagelink=(.*?)}';
 
-    private const dwcTokenRegex          = '{dwc=(.*?)}';
+    private const string dwcTokenRegex          = '{dwc=(.*?)}';
 
-    private const langBarRegex           = '{langbar}';
+    private const string langBarRegex           = '{langbar}';
 
-    private const shareButtonsRegex      = '{sharebuttons}';
+    private const string shareButtonsRegex      = '{sharebuttons}';
 
-    private const titleRegex             = '{pagetitle}';
+    private const string titleRegex             = '{pagetitle}';
 
-    private const descriptionRegex       = '{pagemetadescription}';
+    private const string descriptionRegex       = '{pagemetadescription}';
 
-    public const brandName                = '{brand=name}';
+    public const string brandName                = '{brand=name}';
 
-    public const segmentListRegex         = '{segmentlist}';
+    public const string segmentListRegex         = '{segmentlist}';
 
-    public const categoryListRegex        = '{categorylist}';
+    public const string categoryListRegex        = '{categorylist}';
 
-    public const channelfrequency         = '{channelfrequency}';
+    public const string channelfrequency         = '{channelfrequency}';
 
-    public const preferredchannel         = '{preferredchannel}';
+    public const string preferredchannel         = '{preferredchannel}';
 
-    public const trackingPreference       = '{trackingpreference}';
+    public const string trackingPreference       = '{trackingpreference}';
 
-    public const saveprefsRegex           = '{saveprefsbutton}';
+    public const string saveprefsRegex           = '{saveprefsbutton}';
 
-    public const successmessage           = '{successmessage}';
+    public const string successmessage           = '{successmessage}';
 
-    public const identifierToken          = '{leadidentifier}';
+    public const string identifierToken          = '{leadidentifier}';
 
-    public const saveButtonContainerClass = 'prefs-saveprefs';
+    public const string saveButtonContainerClass = 'prefs-saveprefs';
 
-    public const firstSlotAttribute       = ' data-prefs-center-first="1"';
+    public const string firstSlotAttribute       = ' data-prefs-center-first="1"';
 
     /**
      * @var array<string,string>
@@ -72,18 +80,10 @@ final class BuilderSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PageEvents::PAGE_ON_DISPLAY   => ['onPageDisplay', 0],
-            PageEvents::PAGE_ON_BUILD     => ['onPageBuild', 0],
-            EmailEvents::EMAIL_ON_BUILD   => ['onEmailBuild', 0],
-            EmailEvents::EMAIL_ON_SEND    => ['onEmailGenerate', 0],
-            EmailEvents::EMAIL_ON_DISPLAY => ['onEmailGenerate', 0],
-        ];
-    }
-
-    public function onEmailBuild(EmailBuilderEvent $event): void
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    public function onEmailBuild(EmailOnBuildEvent $event): void
     {
         if ($event->tokensRequested([self::pageTokenRegex])) {
             $tokenHelper = $this->builderTokenHelperFactory->getBuilderTokenHelper('page');
@@ -101,6 +101,12 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function onEmailGenerate(EmailSendEvent $event): void
     {
         $content      = $event->getContent();
@@ -114,6 +120,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
     /**
      * Add forms to available page tokens.
      */
+    #[AsEventListener(
+        event: Events\PageBuilderEvent::class,
+    )]
     public function onPageBuild(Events\PageBuilderEvent $event): void
     {
         $tokenHelper = $this->builderTokenHelperFactory->getBuilderTokenHelper('page');
@@ -186,6 +195,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: Events\PageDisplayEvent::class,
+    )]
     public function onPageDisplay(Events\PageDisplayEvent $event): void
     {
         if (empty($content = $event->getContent())) {
@@ -271,7 +283,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param mixed[] $templateParams
+     * @param array<string, mixed>|array<string, array<int, mixed[]>> $templateParams
      */
     private function renderTemplate(string $templateName, array $templateParams, string $wrapperTemplate = '', string ...$wrapperTemplateValues): string
     {
@@ -284,7 +296,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
         if ($wrapperTemplate) {
             // If the content is not empty, ensure that the $wrapperTemplate contains a place to put it.
             if (!empty($content) && !str_contains($wrapperTemplate, '{templateContent}')) {
-                throw new \InvalidArgumentException('Your $wrapperTemplate must contain the string {templateContent} where you want to insert the rendered template content.');
+                throw new InvalidArgumentException('Your $wrapperTemplate must contain the string {templateContent} where you want to insert the rendered template content.');
             }
 
             $content = str_replace('{templateContent}', $content, sprintf($wrapperTemplate, ...$wrapperTemplateValues));
@@ -303,6 +315,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         );
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     private function renderSegmentList(array $params): string
     {
         return $this->renderTemplate(
@@ -313,6 +328,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         );
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     private function renderCategoryList(array $params): string
     {
         return $this->renderTemplate(
@@ -323,6 +341,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         );
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     private function renderPreferredChannel(array $params): string
     {
         return $this->renderTemplate(
@@ -332,6 +353,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         );
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     private function renderChannelFrequency(array $params): string
     {
         return $this->renderTemplate(
@@ -343,7 +367,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param array<string,mixed> $params
+     * @param array<string, mixed> $params
      */
     private function renderTrackingPreference(array $params): string
     {
@@ -355,6 +379,9 @@ final class BuilderSubscriber implements EventSubscriberInterface
         );
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     private function renderSavePrefs(array $params): string
     {
         return $this->renderTemplate(
@@ -392,21 +419,23 @@ final class BuilderSubscriber implements EventSubscriberInterface
     {
         $related  = [];
         $parent   = $page->getTranslationParent();
+
+        /** @var Collection<int, Page>|null $children */
         $children = $page->getTranslationChildren();
 
-        if (!$parent instanceof \Mautic\CoreBundle\Entity\TranslationEntityInterface && !$children instanceof \Doctrine\Common\Collections\Collection) {
+        if (!$parent instanceof TranslationEntityInterface && !$children instanceof Collection) {
             return $related;
         }
 
         // If this page has a parent, then fetch the children from the parent
-        if ($parent instanceof \Mautic\CoreBundle\Entity\TranslationEntityInterface) {
+        if ($parent instanceof TranslationEntityInterface) {
             $children = $parent->getTranslationChildren();
         } else {
             // Otherwise this is the parent page.
             $parent = $page;
         }
 
-        if (!$children instanceof \Doctrine\Common\Collections\Collection) {
+        if (!$children instanceof Collection) {
             return $related;
         }
 
@@ -415,6 +444,10 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
 
         foreach ($children as $child) {
+            if (!$child instanceof Page) {
+                continue;
+            }
+
             $related[$child->getId()] = $this->buildRelatedArrayForPage($child);
         }
 
@@ -424,7 +457,7 @@ final class BuilderSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @return array<string,string>
+     * @return array{lang: string, url: string}
      */
     private function buildRelatedArrayForPage(Page $page): array
     {
@@ -442,16 +475,16 @@ final class BuilderSubscriber implements EventSubscriberInterface
         ];
     }
 
-    private function createDOMXPathForContent(string $content): \DOMXPath
+    private function createDOMXPathForContent(string $content): DOMXPath
     {
-        $domDocument = new \DOMDocument('1.0', 'utf-8');
+        $domDocument = new DOMDocument('1.0', 'utf-8');
         $domDocument->loadHTML(mb_encode_numericentity($content, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
 
-        return new \DOMXPath($domDocument);
+        return new DOMXPath($domDocument);
     }
 
     /**
-     * @param mixed[] $params
+     * @param array<string, mixed> $params
      */
     private function wrapPreferenceCenterInFormTag(string $content, array $params): string
     {
@@ -462,19 +495,19 @@ final class BuilderSubscriber implements EventSubscriberInterface
         $xpath = $this->createDOMXPathForContent($content);
         $node  = $this->getFirstNodeThatContainsAPreferenceCenterToken($xpath);
 
-        if (null === $node) {
+        if (!$node instanceof DOMNode) {
             return $content;
         }
 
         $parentNode = $this->getFirstParentNodeThatContainsAllFormInputs($node);
 
-        $parentNode->insertBefore(new \DOMElement('startform'), $parentNode->firstChild);
-        $parentNode->appendChild(new \DOMElement('endform'));
+        $parentNode->insertBefore(new DOMElement('startform'), $parentNode->firstChild);
+        $parentNode->appendChild(new DOMElement('endform'));
 
         return str_replace(['<startform></startform>', '<endform></endform>'], [$params['startform'], '</form>'], $xpath->document->saveHTML());
     }
 
-    private function getFirstNodeThatContainsAPreferenceCenterToken(\DOMXPath $xpath): ?\DOMNode
+    private function getFirstNodeThatContainsAPreferenceCenterToken(DOMXPath $xpath): ?DOMNode
     {
         $nodeList = $xpath->query('//*[@data-prefs-center-first="1"]');
 
@@ -485,14 +518,14 @@ final class BuilderSubscriber implements EventSubscriberInterface
         return null;
     }
 
-    private function getFirstParentNodeThatContainsAllFormInputs(\DOMNode $node): \DOMNode
+    private function getFirstParentNodeThatContainsAllFormInputs(DOMNode $node): DOMNode
     {
-        $content = implode('', array_map([$node->ownerDocument, 'saveHTML'], iterator_to_array($node->childNodes)));
+        $content = implode('', array_map($node->ownerDocument->saveHTML(...), iterator_to_array($node->childNodes)));
 
         // Check if the save button exists in the content. If not, try again with the parentNode.
         if (!str_contains($content, self::saveButtonContainerClass)) {
-            if (null === $node->parentNode) {
-                throw new \RuntimeException("Can't get parent node of #document. Did you forget to insert a save button in your preference center form?");
+            if (!$node->parentNode instanceof DOMNode) {
+                throw new RuntimeException("Can't get parent node of #document. Did you forget to insert a save button in your preference center form?");
             }
 
             return $this->getFirstParentNodeThatContainsAllFormInputs($node->parentNode);

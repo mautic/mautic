@@ -3,7 +3,7 @@
 namespace Mautic\NotificationBundle\Entity;
 
 use Doctrine\ORM\Query;
-use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
@@ -11,17 +11,9 @@ use Mautic\CoreBundle\Entity\CommonRepository;
  */
 final class NotificationRepository extends CommonRepository
 {
-    /**
-     * Get a list of entities.
-     *
-     * @return Paginator
-     */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->_em
-            ->createQueryBuilder()
-            ->select('e')
-            ->from(Notification::class, 'e', 'e.id');
+        $q = $this->createQueryBuilder('e', 'e.id');
         if (empty($args['iterable_mode'])) {
             $q->leftJoin('e.category', 'c');
         }
@@ -33,32 +25,22 @@ final class NotificationRepository extends CommonRepository
 
     /**
      * Get amounts of sent and read notifications.
-     *
-     * @return array
      */
-    public function getSentReadCount()
+    public function getSentReadCount(): array
     {
-        $q = $this->_em->createQueryBuilder();
-        $q->select('SUM(e.sentCount) as sent_count, SUM(e.readCount) as read_count')
-            ->from(Notification::class, 'e');
+        $q = $this->createQueryBuilder('e');
+        $q->select('SUM(e.sentCount) as sent_count, SUM(e.readCount) as read_count');
         $results = $q->getQuery()->getSingleResult(Query::HYDRATE_ARRAY);
 
-        if (!isset($results['sent_count'])) {
-            $results['sent_count'] = 0;
-        }
-        if (!isset($results['read_count'])) {
-            $results['read_count'] = 0;
-        }
+        $results['sent_count'] ??= 0;
+        $results['read_count'] ??= 0;
 
         return $results;
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -76,16 +58,16 @@ final class NotificationRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr = $q->expr()->or(
-                    $q->expr()->eq('e.language', ":{$unique}"),
-                    $q->expr()->like('e.language', ":{$langUnique}")
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->eq('e.language', ":{$unique}"),
+                    $queryBuilder->expr()->like('e.language', ":{$langUnique}")
                 );
                 $returnParameter = true;
                 break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -132,17 +114,14 @@ final class NotificationRepository extends CommonRepository
 
     /**
      * Up the click/sent counts.
-     *
-     * @param string $type
-     * @param int    $increaseBy
      */
-    public function upCount($id, $type = 'sent', $increaseBy = 1): void
+    public function upCount($id, string $type = 'sent', int $increaseBy = 1): void
     {
         try {
-            $q = $this->_em->getConnection()->createQueryBuilder();
+            $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
             $q->update(MAUTIC_TABLE_PREFIX.'push_notifications')
-                ->set($type.'_count', $type.'_count + '.(int) $increaseBy)
+                ->set($type.'_count', $type.'_count + '.$increaseBy)
                 ->where('id = '.(int) $id);
 
             $q->executeStatement();
@@ -152,15 +131,9 @@ final class NotificationRepository extends CommonRepository
     }
 
     /**
-     * @param string $search
-     * @param int    $limit
-     * @param int    $start
-     * @param bool   $viewOther
-     * @param string $notificationType
-     *
-     * @return array
+     * @param string|array<int|string> $search
      */
-    public function getNotificationList($search = '', $limit = 10, $start = 0, $viewOther = false, $notificationType = null)
+    public function getNotificationList(string|array $search = '', int $limit = 10, int $start = 0, bool $viewOther = false, ?string $notificationType = null): array
     {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, name, language}');

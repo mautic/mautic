@@ -11,9 +11,10 @@ use Mautic\LeadBundle\Segment\Decorator\Date\TimezoneResolver;
 use Mautic\LeadBundle\Segment\Decorator\Date\Year\DateYearLast;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(DateYearLast::class)]
-final class DateYearLastTest extends \PHPUnit\Framework\TestCase
+final class DateYearLastTest extends TestCase
 {
     public function testGetOperatorBetween(): void
     {
@@ -36,7 +37,7 @@ final class DateYearLastTest extends \PHPUnit\Framework\TestCase
         $dateDecorator    = $this->createMock(DateDecorator::class);
         $timezoneResolver = $this->createStub(TimezoneResolver::class);
 
-        $dateDecorator->method('getOperator')
+        $dateDecorator->expects($this->once())->method('getOperator')
             ->with()
             ->willReturn('==<<');
 
@@ -58,7 +59,7 @@ final class DateYearLastTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -82,7 +83,7 @@ final class DateYearLastTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 

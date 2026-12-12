@@ -9,8 +9,10 @@ use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
 use Mautic\IntegrationsBundle\Entity\FieldChange;
 use Mautic\IntegrationsBundle\Entity\FieldChangeRepository;
 use Mautic\LeadBundle\Entity\Company;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FieldChangeRepositoryTest extends TestCase
 {
     use RepositoryConfiguratorTrait;
@@ -22,7 +24,7 @@ final class FieldChangeRepositoryTest extends TestCase
         parent::setUp();
 
         $this->repository = $this->configureRepository(FieldChange::class);
-        $this->connection->method('createQueryBuilder')->willReturnCallback(fn (): QueryBuilder => new QueryBuilder($this->connection));
+        $this->connection->expects($this->once())->method('createQueryBuilder')->willReturnCallback(fn (): QueryBuilder => new QueryBuilder($this->connection));
     }
 
     public function testWhereQueryPartForFindingChangesForSingleObject(): void

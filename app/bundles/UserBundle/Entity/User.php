@@ -11,9 +11,9 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\UserBundle\ApiPlatform\UserProcessor;
 use Mautic\UserBundle\Form\Validator\Constraints\NotWeak;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
@@ -23,8 +23,10 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: UserRepository::class)]
+#[ORM\Table(name: 'users')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     shortName: 'User',
     operations: [
@@ -44,108 +46,134 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class User extends FormEntity implements UserInterface, EquatableInterface, PasswordAuthenticatedUserInterface, CacheInvalidateInterface
+#[Assert\GroupSequence(groups: ['User', 'SecondPass', 'CheckPassword'])]
+#[UniqueEntity(fields: ['username'], message: 'mautic.user.user.username.unique', repositoryMethod: 'checkUniqueUsernameEmail')]
+#[UniqueEntity(fields: ['email'], message: 'mautic.user.user.email.unique', repositoryMethod: 'checkUniqueUsernameEmail', groups: ['User', 'SecondPass'])]
+class User extends FormEntity implements UserInterface, EquatableInterface, PasswordAuthenticatedUserInterface, CacheInvalidateInterface, IdentifierInterface
 {
-    public const CACHE_NAMESPACE = 'User';
+    public const string CACHE_NAMESPACE = 'User';
 
     /**
      * @var ?int
      */
     #[Groups(['user:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     protected $id;
 
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\NotBlank(message: 'mautic.user.user.username.notblank')]
+    #[ORM\Column(type: 'string', length: 191, unique: true)]
     protected ?string $username = null;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 64)]
     protected $password;
 
     /**
      * Used for when updating the password.
-     *
-     * @var ?string
      */
     #[Groups(['user:write'])]
-    private $plainPassword;
+    #[Assert\NotBlank(message: 'mautic.user.user.password.notblank', groups: ['CheckPasswordNotBlank'])]
+    #[Assert\Length(min: 6, minMessage: 'mautic.user.user.password.minlength', groups: ['CheckPassword'])]
+    #[NotWeak(message: 'mautic.user.user.password.weak', groups: ['CheckPassword'])]
+    private ?string $plainPassword = null;
 
     /**
      * Used for updating account.
-     *
-     * @var ?string
      */
-    private $currentPassword;
+    private ?string $currentPassword = null;
 
     /**
      * @var string
      */
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\NotBlank(message: 'mautic.user.user.firstname.notblank')]
+    #[ORM\Column(name: 'first_name', type: 'string', length: 191)]
     private $firstName;
 
     /**
      * @var string
      */
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\NotBlank(message: 'mautic.user.user.lastname.notblank')]
+    #[ORM\Column(name: 'last_name', type: 'string', length: 191)]
     private $lastName;
 
     /**
      * @var string
      */
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\NotBlank(message: 'mautic.user.user.email.valid')]
+    #[Assert\Email(message: 'mautic.user.user.email.valid', groups: ['SecondPass'])]
+    #[ORM\Column(type: 'string', length: 191, unique: true)]
     private $email;
 
     /**
      * @var string|null
      */
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\Length(max: 191, maxMessage: 'mautic.user.user.position.toolong')]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $position;
 
     /**
      * @var Role
      */
     #[Groups(['user:read', 'user:write'])]
+    #[Assert\NotBlank(message: 'mautic.user.user.role.notblank')]
+    #[ORM\ManyToOne(targetEntity: Role::class, inversedBy: 'users')]
+    #[ORM\JoinColumn(name: 'role_id', nullable: false)]
     private $role;
 
     /**
      * @var string|null
      */
     #[Groups(['user:read', 'user:write'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $timezone = '';
 
     /**
      * @var string|null
      */
     #[Groups(['user:read', 'user:write'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $locale = '';
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['user:read'])]
+    #[ORM\Column(name: 'last_login', type: 'datetime', nullable: true)]
     private $lastLogin;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['user:read'])]
+    #[ORM\Column(name: 'last_active', type: 'datetime', nullable: true)]
     private $lastActive;
 
     /**
      * Stores active role permissions.
      */
-    private $activePermissions;
+    private ?array $activePermissions = null;
 
     /**
      * @var mixed[]
      */
     #[Groups(['user:read', 'user:write'])]
+    #[ORM\Column(type: 'array', nullable: true)]
     private array $preferences = [];
 
     /**
      * @var string|null
      */
     #[Groups(['user:read', 'user:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $signature;
 
     /**
@@ -154,116 +182,6 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
     public function __construct(
         private $guest = false,
     ) {
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('users')
-            ->setCustomRepositoryClass(UserRepository::class);
-
-        $builder->addId();
-
-        $builder->createField('username', 'string')
-            ->length(191)
-            ->unique()
-            ->build();
-
-        $builder->createField('password', 'string')
-            ->length(64)
-            ->build();
-
-        $builder->createField('firstName', 'string')
-            ->columnName('first_name')
-            ->length(191)
-            ->build();
-
-        $builder->createField('lastName', 'string')
-            ->columnName('last_name')
-            ->length(191)
-            ->build();
-
-        $builder->createField('email', 'string')
-            ->length(191)
-            ->unique()
-            ->build();
-
-        $builder->createField('position', 'string')
-            ->length(191)
-            ->nullable()
-            ->build();
-
-        $builder->createManyToOne('role', 'Role')
-            ->inversedBy('users')
-            ->cascadeMerge()
-            ->addJoinColumn('role_id', 'id', false)
-            ->build();
-
-        $builder->createField('timezone', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('locale', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('lastLogin', 'datetime')
-            ->columnName('last_login')
-            ->nullable()
-            ->build();
-
-        $builder->createField('lastActive', 'datetime')
-            ->columnName('last_active')
-            ->nullable()
-            ->build();
-
-        $builder->createField('preferences', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->createField('signature', 'text')
-            ->nullable()
-            ->build();
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('username', new Assert\NotBlank(
-            message: 'mautic.user.user.username.notblank'
-        ));
-
-        $metadata->addConstraint(new UniqueEntity(fields: ['username'], message: 'mautic.user.user.username.unique', repositoryMethod: 'checkUniqueUsernameEmail'));
-
-        $metadata->addPropertyConstraint('firstName', new Assert\NotBlank(
-            message: 'mautic.user.user.firstname.notblank'
-        ));
-
-        $metadata->addPropertyConstraint('lastName', new Assert\NotBlank(
-            message: 'mautic.user.user.lastname.notblank'
-        ));
-
-        $metadata->addPropertyConstraint('email', new Assert\NotBlank(
-            message: 'mautic.user.user.email.valid'
-        ));
-
-        $metadata->addPropertyConstraint('email', new Assert\Email(message: 'mautic.user.user.email.valid', groups: ['SecondPass']));
-
-        $metadata->addConstraint(new UniqueEntity(fields: ['email'], message: 'mautic.user.user.email.unique', repositoryMethod: 'checkUniqueUsernameEmail', groups: ['User', 'SecondPass']));
-
-        $metadata->addPropertyConstraint('position', new Assert\Length(max: 191, maxMessage: 'mautic.user.user.position.toolong'));
-
-        $metadata->addPropertyConstraint('role', new Assert\NotBlank(
-            message: 'mautic.user.user.role.notblank'
-        ));
-
-        $metadata->addPropertyConstraint('plainPassword', new Assert\NotBlank(message: 'mautic.user.user.password.notblank', groups: ['CheckPasswordNotBlank']));
-
-        $metadata->addPropertyConstraint('plainPassword', new Assert\Length(min: 6, minMessage: 'mautic.user.user.password.minlength', groups: ['CheckPassword']));
-
-        $metadata->addPropertyConstraint('plainPassword', new NotWeak(message: 'mautic.user.user.password.weak', groups: ['CheckPassword']));
-
-        $metadata->setGroupSequence(['User', 'SecondPass', 'CheckPassword']);
     }
 
     public static function determineValidationGroups(Form $form): array
@@ -313,11 +231,13 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
             ->build();
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
         if ('role' == $prop) {
+            /** @var Role|null $current */
+            /** @var Role|null $val */
             if ($current && !$val) {
                 $this->changes['role'] = [$current->getName().' ('.$current->getId().')', $val];
             } elseif (!$this->role && $val) {
@@ -354,24 +274,22 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this->password;
     }
 
-    /**
-     * @return ?string
-     */
-    public function getPlainPassword()
+    public function getPlainPassword(): ?string
     {
         return $this->plainPassword;
     }
 
     /**
      * Get current password (that a user has typed into a form).
-     *
-     * @return ?string
      */
-    public function getCurrentPassword()
+    public function getCurrentPassword(): ?string
     {
         return $this->currentPassword;
     }
 
+    /**
+     * @return string[]
+     */
     public function getRoles(): array
     {
         $roles = [];
@@ -387,11 +305,6 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         }
 
         return $roles;
-    }
-
-    #[\Deprecated]
-    public function eraseCredentials(): void
-    {
     }
 
     /**
@@ -440,34 +353,28 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this;
     }
 
-    /**
-     * @param string $password
-     */
-    public function setPassword($password): static
+    public function setPassword(string $password): static
     {
         $this->password = $password;
 
         return $this;
     }
 
-    public function setPlainPassword($plainPassword): static
+    public function setPlainPassword(?string $plainPassword): static
     {
         $this->plainPassword = $plainPassword;
 
         return $this;
     }
 
-    public function setCurrentPassword($currentPassword): static
+    public function setCurrentPassword(?string $currentPassword): static
     {
         $this->currentPassword = $currentPassword;
 
         return $this;
     }
 
-    /**
-     * @param string $firstName
-     */
-    public function setFirstName($firstName): static
+    public function setFirstName(?string $firstName): static
     {
         $this->isChanged('firstName', $firstName);
         $this->firstName = $firstName;
@@ -483,10 +390,7 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this->firstName;
     }
 
-    /**
-     * @param string $lastName
-     */
-    public function setLastName($lastName): static
+    public function setLastName(?string $lastName): static
     {
         $this->isChanged('lastName', $lastName);
         $this->lastName = $lastName;
@@ -504,18 +408,13 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
 
     /**
      * Get full name.
-     *
-     * @param bool $lastFirst
      */
-    public function getName($lastFirst = false): string
+    public function getName(bool $lastFirst = false): string
     {
         return ($lastFirst) ? $this->lastName.', '.$this->firstName : $this->firstName.' '.$this->lastName;
     }
 
-    /**
-     * @param string $email
-     */
-    public function setEmail($email): static
+    public function setEmail(?string $email): static
     {
         $this->isChanged('email', $email);
         $this->email = $email;
@@ -554,18 +453,12 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getActivePermissions()
+    public function getActivePermissions(): ?array
     {
         return $this->activePermissions;
     }
 
-    /**
-     * @param string $position
-     */
-    public function setPosition($position): static
+    public function setPosition(?string $position): static
     {
         $this->isChanged('position', $position);
         $this->position = $position;
@@ -581,10 +474,7 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this->position;
     }
 
-    /**
-     * @param string $timezone
-     */
-    public function setTimezone($timezone): static
+    public function setTimezone(?string $timezone): static
     {
         $this->isChanged('timezone', $timezone);
         $this->timezone = $timezone;
@@ -638,15 +528,9 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this->lastLogin;
     }
 
-    /**
-     * @param mixed $lastLogin
-     */
-    public function setLastLogin($lastLogin = null): void
+    public function setLastLogin(?\DateTimeInterface $lastLogin = null): void
     {
-        if (empty($lastLogin)) {
-            $lastLogin = new \DateTime();
-        }
-        $this->lastLogin = $lastLogin;
+        $this->lastLogin = $lastLogin ?? new \DateTime();
     }
 
     /**
@@ -657,15 +541,9 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         return $this->lastActive;
     }
 
-    /**
-     * @param mixed $lastActive
-     */
-    public function setLastActive($lastActive = null): void
+    public function setLastActive(?\DateTimeInterface $lastActive = null): void
     {
-        if (empty($lastActive)) {
-            $lastActive = new \DateTime();
-        }
-        $this->lastActive = $lastActive;
+        $this->lastActive = $lastActive ?? new \DateTime();
     }
 
     /**
@@ -684,10 +562,7 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
         $this->preferences = $preferences;
     }
 
-    /**
-     * @param string $signature
-     */
-    public function setSignature($signature): static
+    public function setSignature(?string $signature): static
     {
         $this->isChanged('signature', $signature);
         $this->signature = $signature;

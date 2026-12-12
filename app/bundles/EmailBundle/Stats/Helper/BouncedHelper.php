@@ -8,7 +8,7 @@ use Mautic\StatsBundle\Aggregate\Collection\StatCollection;
 
 final class BouncedHelper extends AbstractHelper
 {
-    public const NAME = 'email-bounced';
+    public const string NAME = 'email-bounced';
 
     public function getName(): string
     {
@@ -30,7 +30,7 @@ final class BouncedHelper extends AbstractHelper
 
         $this->limitQueryToEmailIds($q, $options->getEmailIds(), 'channel_id', 't');
 
-        $q->join('t', MAUTIC_TABLE_PREFIX.'email_stats', 'es', 't.channel_id = es.email_id AND t.channel = \'email\' AND t.lead_id = es.lead_id');
+        $q->join('t', MAUTIC_TABLE_PREFIX.'email_stats', 'es', "t.channel_id = es.email_id AND t.channel = 'email' AND t.lead_id = es.lead_id");
 
         if (!$options->canViewOthers()) {
             $this->limitQueryToCreator($q, 'es.email_id');

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\Helper\Language;
 
 use Mautic\CoreBundle\Helper\Language\Installer;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
-final class InstallerTest extends \PHPUnit\Framework\TestCase
+final class InstallerTest extends TestCase
 {
     public function testInstaller(): void
     {
@@ -56,6 +57,6 @@ final class InstallerTest extends \PHPUnit\Framework\TestCase
         $this->assertFileDoesNotExist($translationsDirectory.'/tmp/es');
 
         // cleanup the test
-        (new Filesystem())->remove($languagePath);
+        new Filesystem()->remove($languagePath);
     }
 }

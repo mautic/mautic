@@ -6,9 +6,11 @@ namespace Mautic\AssetBundle\Tests\Controller;
 
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\Download;
+use Mautic\AssetBundle\Entity\DownloadRepository;
 use Mautic\AssetBundle\Tests\Asset\AbstractAssetTestCase;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PublicControllerFunctionalTest extends AbstractAssetTestCase
@@ -19,7 +21,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
     public function testDownloadActionStreamByDefault(): void
     {
         $this->setOriginalFileName('Product brochure.png');
-        $this->client->request('GET', '/asset/'.$this->asset->getSlug());
+        $this->client->request(Request::METHOD_GET, '/asset/'.$this->asset->getSlug());
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -38,7 +40,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
     public function testDownloadActionStreamIsZero(): void
     {
         $this->setOriginalFileName('Product brochure.png');
-        $this->client->request('GET', '/asset/'.$this->asset->getSlug().'?stream=0');
+        $this->client->request(Request::METHOD_GET, '/asset/'.$this->asset->getSlug().'?stream=0');
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -58,7 +60,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $this->setOriginalFileName('Product brochure.png');
         $assetSlug = $this->asset->getId().':';
 
-        $this->client->request('GET', '/asset/'.$assetSlug.'?stream=0');
+        $this->client->request(Request::METHOD_GET, '/asset/'.$assetSlug.'?stream=0');
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -79,7 +81,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $this->logoutUser();
         $assetSlug = $this->asset->getSlug().'?utm_source=test2&utm_medium=test3&utm_campaign=test6&utm_term=test4&utm_content=test5';
 
-        $this->client->request('GET', '/asset/'.$assetSlug);
+        $this->client->request(Request::METHOD_GET, '/asset/'.$assetSlug);
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -91,7 +93,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $this->assertSame('inline; filename="Product brochure.png"', $response->headers->get('Content-Disposition'));
         $this->assertSame($this->expectedPngContent, $content);
 
-        $downloadRepo = $this->em->getRepository(Download::class);
+        $downloadRepo = $this->getService(DownloadRepository::class);
 
         $download = $downloadRepo->findOneBy(['asset' => $this->asset]);
         $this->assertInstanceOf(Download::class, $download);
@@ -121,10 +123,10 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
     {
         $filenames = [
             'quotes'          => ['Product "Pro".png', 'filename="Product \\"Pro\\".png"'],
-            'unicode'         => ['Broschüre.png', 'filename=Broschure.png; filename*=utf-8\'\'Brosch%C3%BCre.png'],
-            'repeated'        => ['Broschüüre.png', 'filename=Broschuure.png; filename*=utf-8\'\'Brosch%C3%BC%C3%BCre.png'],
-            'non-latin'       => ['ąęźżýřšї.png', 'filename=aezzyrsi.png; filename*=utf-8\'\'%C4%85%C4%99%C5%BA%C5%BC%C3%BD%C5%99%C5%A1%D1%97.png'],
-            'percent'         => ['100%.png', 'filename=100_.png; filename*=utf-8\'\'100%25.png'],
+            'unicode'         => ['Broschüre.png', "filename=Broschure.png; filename*=utf-8''Brosch%C3%BCre.png"],
+            'repeated'        => ['Broschüüre.png', "filename=Broschuure.png; filename*=utf-8''Brosch%C3%BC%C3%BCre.png"],
+            'non-latin'       => ['ąęźżýřšї.png', "filename=aezzyrsi.png; filename*=utf-8''%C4%85%C4%99%C5%BA%C5%BC%C3%BD%C5%99%C5%A1%D1%97.png"],
+            'percent'         => ['100%.png', "filename=100_.png; filename*=utf-8''100%25.png"],
             'path separators' => ['Product\\Pro/image.png', 'filename=Product_Pro_image.png'],
             'combined'        => ['Product "ü\\/%here.png', 'filename="Product \\"u___here.png"; filename*=utf-8\'\'Product%20%22%C3%BC__%25here.png'],
         ];
@@ -146,7 +148,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
 
     public function testDownloadActionWithInvalidSlug(): void
     {
-        $this->client->request('GET', '/asset/1:invalid-slug-with-special-chars!');
+        $this->client->request(Request::METHOD_GET, '/asset/1:invalid-slug-with-special-chars!');
         $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
@@ -156,7 +158,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $asset = $this->createAsset(['title' => 'Unpublished Asset', 'isPublished' => false]);
         $this->em->flush();
 
-        $this->client->request('GET', '/asset/'.$asset->getSlug());
+        $this->client->request(Request::METHOD_GET, '/asset/'.$asset->getSlug());
         $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 
@@ -175,7 +177,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
 
         // Don't follow redirects automatically
         $this->client->followRedirects(false);
-        $this->client->request('GET', '/asset/'.$asset->getSlug());
+        $this->client->request(Request::METHOD_GET, '/asset/'.$asset->getSlug());
         $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
         $this->assertResponseRedirects($remotePath);
     }
@@ -184,8 +186,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
     {
         $this->logoutUser();
         $asset                = $this->createAsset(['title' => 'Missing Local File Asset']);
-        /** @var CoreParametersHelper $coreParametersHelper */
-        $coreParametersHelper = self::getContainer()->get(CoreParametersHelper::class);
+        $coreParametersHelper = $this->getService(CoreParametersHelper::class);
         $asset->setUploadDir($coreParametersHelper->get('upload_dir'));
         $this->em->flush();
 
@@ -195,7 +196,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $this->assertFileExists($assetPath, 'Expected asset file to exist before deletion');
         unlink($assetPath);
 
-        $this->client->request('GET', '/asset/'.$this->asset->getSlug());
+        $this->client->request(Request::METHOD_GET, '/asset/'.$this->asset->getSlug());
 
         $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
@@ -224,7 +225,7 @@ final class PublicControllerFunctionalTest extends AbstractAssetTestCase
         $asset->setDisallow(true);
         $this->em->flush();
 
-        $this->client->request('GET', '/asset/'.$this->asset->getSlug());
+        $this->client->request(Request::METHOD_GET, '/asset/'.$this->asset->getSlug());
 
         $this->assertResponseIsSuccessful();
         $this->assertSame('noindex, nofollow, noarchive', $this->client->getResponse()->headers->get('X-Robots-Tag'));

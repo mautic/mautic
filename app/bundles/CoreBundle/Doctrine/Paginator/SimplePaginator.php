@@ -13,7 +13,7 @@ use Doctrine\ORM\Tools\Pagination\CountWalker;
  *
  * @template T
  *
- * @implements \IteratorAggregate<mixed>
+ * @implements \IteratorAggregate<array-key, T>
  */
 final class SimplePaginator implements \IteratorAggregate, \Countable
 {
@@ -28,18 +28,19 @@ final class SimplePaginator implements \IteratorAggregate, \Countable
     }
 
     /**
-     * @return \Traversable<mixed>
+     * @return \ArrayIterator<array-key, T>
      */
-    public function getIterator(): \Traversable
+    public function getIterator(): \ArrayIterator
     {
-        return new \ArrayIterator($this->query->getResult());
+        /** @var T[] $results */
+        $results = $this->query->getResult();
+
+        return new \ArrayIterator($results);
     }
 
     public function count(): int
     {
-        if (null === $this->count) {
-            $this->count = $this->fetchCount();
-        }
+        $this->count ??= $this->fetchCount();
 
         return $this->count;
     }
@@ -47,7 +48,7 @@ final class SimplePaginator implements \IteratorAggregate, \Countable
     private function fetchCount(): int
     {
         $query = clone $this->query;
-        $query->setFirstResult(null);
+        $query->setFirstResult(0);
         $query->setMaxResults(null);
         $query->setParameters($this->query->getParameters());
         $query->setHint(Query::HINT_CUSTOM_TREE_WALKERS, [CountWalker::class]);

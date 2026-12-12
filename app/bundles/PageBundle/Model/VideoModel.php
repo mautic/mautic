@@ -2,6 +2,7 @@
 
 namespace Mautic\PageBundle\Model;
 
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\Lead;
@@ -9,7 +10,6 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\PageBundle\Entity\VideoHit;
 use Mautic\PageBundle\Entity\VideoHitRepository;
 use Mautic\PageBundle\Event\VideoHitEvent;
-use Mautic\PageBundle\PageEvents;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -18,6 +18,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 final class VideoModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'page.video';
+    }
+
     private IpLookupHelper $ipLookupHelper;
 
     private ContactTracker $contactTracker;
@@ -35,11 +40,6 @@ final class VideoModel extends FormModel
         $this->videoHitRepository = $videoHitRepository;
     }
 
-    public function getHitRepository(): VideoHitRepository
-    {
-        return $this->videoHitRepository;
-    }
-
     public function getPermissionBase(): string
     {
         return 'page:pages';
@@ -50,24 +50,16 @@ final class VideoModel extends FormModel
         return 'getTitle';
     }
 
-    /**
-     * @param string $guid
-     *
-     * @return VideoHit
-     */
-    public function getHitForLeadByGuid(Lead $lead, $guid)
+    public function getHitForLeadByGuid(Lead $lead, string $guid): VideoHit
     {
         return $this->videoHitRepository->getHitForLeadByGuid($lead, $guid);
     }
 
     /**
-     * @param Request $request
-     * @param string  $code
-     *
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      * @throws \Exception
      */
-    public function hitVideo($request, $code = '200'): void
+    public function hitVideo(Request $request, string $code = '200'): void
     {
         // don't skew results with in-house hits
         if (!$this->security->isAnonymous()) {
@@ -75,16 +67,16 @@ final class VideoModel extends FormModel
         }
 
         $lead = $this->contactTracker->getContact();
-        $guid = $request->get('guid');
+        $guid = $request->attributes->all()['guid'] ?? $request->query->all()['guid'] ?? $request->request->all()['guid'] ?? null;
 
         $hit = ($lead) ? $this->getHitForLeadByGuid($lead, $guid) : new VideoHit();
 
         $hit->setGuid($guid);
         $hit->setDateHit(new \DateTime());
 
-        $hit->setDuration($request->get('duration'));
-        $hit->setUrl($request->get('url'));
-        $hit->setTimeWatched($request->get('total_watched'));
+        $hit->setDuration($request->attributes->all()['duration'] ?? $request->query->all()['duration'] ?? $request->request->all()['duration'] ?? null);
+        $hit->setUrl($request->attributes->all()['url'] ?? $request->query->all()['url'] ?? $request->request->all()['url'] ?? null);
+        $hit->setTimeWatched($request->attributes->all()['total_watched'] ?? $request->query->all()['total_watched'] ?? $request->request->all()['total_watched'] ?? null);
 
         // check for existing IP
         $ipAddress = $this->ipLookupHelper->getIpAddress();
@@ -143,9 +135,9 @@ final class VideoModel extends FormModel
             );
         }
 
-        if ($this->dispatcher->hasListeners(PageEvents::VIDEO_ON_HIT)) {
+        if ($this->dispatcher->hasListeners(VideoHitEvent::class)) {
             $event = new VideoHitEvent($hit, $request, $code);
-            $this->dispatcher->dispatch($event, PageEvents::VIDEO_ON_HIT);
+            $this->dispatcher->dispatch($event);
         }
     }
 }

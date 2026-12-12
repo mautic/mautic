@@ -7,11 +7,15 @@ use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 trait SortableListTrait
 {
+    /**
+     * @param array<string, mixed> $options
+     */
     public function addSortableList(FormBuilderInterface $builder, array $options, $listName = 'list', $listData = null, $formName = 'formfield'): void
     {
         $listOptions = [
@@ -22,7 +26,9 @@ trait SortableListTrait
             'option_required'     => false,
             'constraint_callback' => new Callback(
                 function ($validateMe, ExecutionContextInterface $context) use ($listName): void {
-                    $data = $context->getRoot()->getData();
+                    /** @var FormInterface $root */
+                    $root = $context->getRoot();
+                    $data = $root->getData();
                     if ((empty($data['properties']['syncList']) || empty($data['mappedField'])) && !count($data['properties'][$listName]['list'])) {
                         $context->buildViolation('mautic.form.lists.count')->addViolation();
                     }

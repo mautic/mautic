@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\ApiBundle\Controller\ClientController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\UserModel;
@@ -13,10 +14,11 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class ProfileController extends FormController
+final class ProfileController extends AbstractFormController
 {
     private UserModel $userModel;
 
@@ -30,8 +32,16 @@ final class ProfileController extends FormController
     /**
      * Generate's account profile.
      */
-    public function indexAction(Request $request, LanguageHelper $languageHelper,
-        TokenStorageInterface $tokenStorage, SAMLHelper $samlHelper): Response|RedirectResponse
+    #[Route(
+        path: '/s/account',
+        name: 'mautic_user_account',
+    )]
+    public function indexAction(
+        Request $request,
+        LanguageHelper $languageHelper,
+        TokenStorageInterface $tokenStorage,
+        SAMLHelper $samlHelper
+    ): Response|RedirectResponse
     {
         // get current user
         $me = $tokenStorage->getToken()->getUser();
@@ -49,7 +59,7 @@ final class ProfileController extends FormController
         ];
 
         $action = $this->generateUrl('mautic_user_account');
-        $form   = $this->userModel->createForm($me, $this->formFactory, $action, ['in_profile' => true]);
+        $form   = $this->userModel->createForm($me, $action, ['in_profile' => true]);
 
         $overrides = [];
 
@@ -213,7 +223,7 @@ final class ProfileController extends FormController
                     return $this->postActionRedirect(
                         [
                             'returnUrl'       => $returnUrl,
-                            'contentTemplate' => 'Mautic\UserBundle\Controller\ProfileController::indexAction',
+                            'contentTemplate' => self::class.'::indexAction',
                             'passthroughVars' => [
                                 'mauticContent' => 'user',
                             ],
@@ -242,7 +252,7 @@ final class ProfileController extends FormController
             'me'                => $me,
             'userForm'          => $form->createView(),
             'isSamlUser'        => $isSamlUser,
-            'authorizedClients' => $this->forward('Mautic\ApiBundle\Controller\ClientController::authorizedClientsAction')->getContent(),
+            'authorizedClients' => $this->forward(ClientController::class.'::authorizedClientsAction')->getContent(),
         ];
 
         return $this->delegateView(

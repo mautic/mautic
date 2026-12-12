@@ -5,13 +5,16 @@ namespace Mautic\InstallBundle\Helper;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
-use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\DBAL\Schema\ForeignKeyConstraint;
 use Doctrine\DBAL\Schema\Index;
+use Doctrine\DBAL\Schema\Index\IndexedColumn;
+use Doctrine\DBAL\Schema\Index\IndexType;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMException;
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\Tools\SchemaTool;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Mautic\CoreBundle\Release\ThisRelease;
 use Mautic\InstallBundle\Exception\DatabaseVersionTooOldException;
 
@@ -19,12 +22,7 @@ final class SchemaHelper
 {
     private Connection $db;
 
-    private ?EntityManagerInterface $em = null;
-
-    /**
-     * @var AbstractPlatform
-     */
-    private $platform;
+    private AbstractPlatform $platform;
 
     private array $dbParams;
 
@@ -34,10 +32,14 @@ final class SchemaHelper
     private ?AbstractSchemaManager $schemaManager = null;
 
     /**
+     * @param array<string, mixed> $dbParams
+     *
      * @throws \Doctrine\DBAL\Exception
      */
-    public function __construct(array $dbParams)
-    {
+    public function __construct(
+        array $dbParams,
+        private readonly EntityManagerInterface $entityManager,
+    ) {
         // suppress display of errors as we know its going to happen while testing the connection
         ini_set('display_errors', '0');
 
@@ -59,11 +61,6 @@ final class SchemaHelper
         $this->dbParams = $dbParams;
     }
 
-    public function setEntityManager(EntityManagerInterface $em): void
-    {
-        $this->em = $em;
-    }
-
     /**
      * Test db connection.
      */
@@ -75,10 +72,10 @@ final class SchemaHelper
             unset($dbParams['dbname']);
             $db = DriverManager::getConnection($dbParams);
 
-            $db->connect();
+            $db->getNativeConnection();
             $db->close();
         } else {
-            $this->db->connect();
+            $this->db->getNativeConnection();
             $this->db->close();
         }
     }
@@ -86,7 +83,7 @@ final class SchemaHelper
     public function createDatabase(): bool
     {
         try {
-            $this->db->connect();
+            $this->db->getNativeConnection();
         } catch (\Exception) {
             // it failed to connect so remove the dbname and try to create it
             $dbName                   = $this->dbParams['dbname'];
@@ -121,8 +118,10 @@ final class SchemaHelper
         $sm = $this->getSchemaManager();
 
         try {
-            // check to see if the table already exist
-            $tables = $sm->listTableNames();
+            // check to see if the table already exist; introspectTableNames() returns name
+            // objects rather than the strings listTableNames() gave, and the schema helpers
+            // below work on strings
+            $tables = array_map(AssetName::fromName(...), $sm->introspectTableNames());
         } catch (\Exception $e) {
             $this->db->close();
 
@@ -132,23 +131,23 @@ final class SchemaHelper
         $this->platform = $this->db->getDatabasePlatform();
         $backupPrefix   = (!empty($this->dbParams['backup_prefix'])) ? $this->dbParams['backup_prefix'] : 'bak_';
 
-        $metadatas = $this->em->getMetadataFactory()->getAllMetadata();
-        if (empty($metadatas)) {
+        $metadatas = $this->entityManager->getMetadataFactory()->getAllMetadata();
+        if ([] === $metadatas) {
             $this->db->close();
 
             return false;
         }
 
-        $schemaTool    = new SchemaTool($this->em);
+        $schemaTool    = new SchemaTool($this->entityManager);
         $installSchema = $schemaTool->getSchemaFromMetadata($metadatas);
         $mauticTables  = [];
 
         foreach ($installSchema->getTables() as $m) {
-            $tableName                = $m->getName();
+            $tableName                = AssetName::of($m);
             $mauticTables[$tableName] = $this->generateBackupName($this->dbParams['table_prefix'], $backupPrefix, $tableName);
         }
 
-        $isSqlite = $this->em->getConnection()->getDatabasePlatform() instanceof SqlitePlatform;
+        $isSqlite = $this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform;
         $sql      = $isSqlite ? [] : ['SET foreign_key_checks = 0;'];
         if ($this->dbParams['backup_tables']) {
             $sql = array_merge($sql, $this->backupExistingSchema($tables, $mauticTables, $backupPrefix));
@@ -201,9 +200,12 @@ final class SchemaHelper
     }
 
     /**
+     * @param string[]              $tables
+     * @param array<string, string> $mauticTables
+     *
      * @throws \Doctrine\DBAL\Exception
      */
-    private function backupExistingSchema($tables, array $mauticTables, $backupPrefix): array
+    private function backupExistingSchema(array $tables, array $mauticTables, string $backupPrefix): array
     {
         $sql = [];
         $sm  = $this->getSchemaManager();
@@ -218,20 +220,20 @@ final class SchemaHelper
                 continue;
             }
 
-            $restraints = $sm->listTableForeignKeys($t);
+            $restraints = $sm->introspectTableForeignKeyConstraintsByUnquotedName($t);
 
             if (isset($mauticTables[$t])) {
                 // to be backed up
                 $backupRestraints[$mauticTables[$t]] = $restraints;
                 $backupTables[$t]                    = $mauticTables[$t];
-                $backupIndexes[$t]                   = $sm->listTableIndexes($t);
+                $backupIndexes[$t]                   = $sm->introspectTableIndexesByUnquotedName($t);
             } else {
                 // existing backup to be dropped
                 $dropTables[] = $t;
             }
 
             foreach ($restraints as $restraint) {
-                $sql[] = $this->platform->getDropForeignKeySQL($restraint, $t);
+                $sql[] = $this->platform->getDropForeignKeySQL($this->constraintName($restraint), $t);
             }
         }
 
@@ -249,25 +251,26 @@ final class SchemaHelper
                     continue;
                 }
 
-                $oldName = $oldIndex->getName();
+                $oldName = AssetName::of($oldIndex);
                 $newName = $this->generateBackupName($this->dbParams['table_prefix'], $backupPrefix, $oldName);
 
                 $newIndex = new Index(
                     $newName,
-                    $oldIndex->getColumns(),
-                    $oldIndex->isUnique(),
-                    $oldIndex->isPrimary(),
-                    $oldIndex->getFlags(),
-                    $oldIndex->getOptions()
+                    $this->indexColumnNames($oldIndex),
+                    IndexType::UNIQUE === $oldIndex->getType(),
+                    // primary keys are skipped above, and are a PrimaryKeyConstraint in DBAL 4 rather than an index type
+                    false,
+                    $oldIndex->isClustered() ? ['clustered'] : [],
+                    $this->indexOptions($oldIndex)
                 );
 
                 $newIndexes[] = $newIndex;
-                $sql[]        = $this->platform->getDropIndexSQL($oldIndex, $t);
+                $sql[]        = $this->platform->getDropIndexSQL(AssetName::of($oldIndex), $t);
             }
 
             // rename table
-            $queries = $this->platform->getRenameTableSQL($t, $backup);
-            $sql     = array_merge($sql, $queries);
+            // DBAL 4 returns a single statement here rather than a list of them
+            $sql[] = $this->platform->getRenameTableSQL($t, $backup);
 
             // create new index
             if (!empty($newIndexes)) {
@@ -281,15 +284,16 @@ final class SchemaHelper
         // apply foreign keys to backup tables
         foreach ($backupRestraints as $table => $oldRestraints) {
             foreach ($oldRestraints as $or) {
-                $foreignTable     = $or->getForeignTableName();
+                $foreignTable     = AssetName::fromName($or->getReferencedTableName());
                 $foreignTableName = $this->generateBackupName($this->dbParams['table_prefix'], $backupPrefix, $foreignTable);
-                $r                = new ForeignKeyConstraint(
-                    $or->getLocalColumns(),
-                    $foreignTableName,
-                    $or->getForeignColumns(),
-                    $backupPrefix.$or->getName(),
-                    $or->getOptions()
-                );
+
+                // Editing the constraint carries over everything the backup copy has to keep -
+                // the match type and the ON DELETE / ON UPDATE actions among them - so only the
+                // name and the table it points at are changed here.
+                $r = $or->edit()
+                    ->setUnquotedName($backupPrefix.$this->constraintName($or))
+                    ->setUnquotedReferencedTableName($foreignTableName)
+                    ->create();
                 $sql[] = $this->platform->getCreateForeignKeySQL($r, $table);
             }
         }
@@ -297,7 +301,11 @@ final class SchemaHelper
         return $sql;
     }
 
-    private function dropExistingSchema($tables, array $mauticTables): array
+    /**
+     * @param string[]              $tables
+     * @param array<string, string> $mauticTables
+     */
+    private function dropExistingSchema(array $tables, array $mauticTables): array
     {
         $sql = [];
 
@@ -311,10 +319,7 @@ final class SchemaHelper
         return $sql;
     }
 
-    /**
-     * @return mixed[]|string
-     */
-    private function generateBackupName($prefix, $backupPrefix, $name): string|array
+    private function generateBackupName(?string $prefix, string $backupPrefix, string $name): string
     {
         if (empty($prefix) || !str_contains($name, $prefix)) {
             return $backupPrefix.$name;
@@ -333,5 +338,53 @@ final class SchemaHelper
         }
 
         return $this->schemaManager = $this->db->createSchemaManager();
+    }
+
+    /**
+     * A foreign key's name is optional in DBAL 4, so it is read through the nullable
+     * getObjectName() rather than AssetName::of(), which expects an always-named object.
+     */
+    private function constraintName(ForeignKeyConstraint $constraint): string
+    {
+        $name = $constraint->getObjectName();
+
+        return null === $name ? '' : AssetName::fromName($name);
+    }
+
+    /**
+     * The lengths an index covers part of a column with. They have to be carried over to
+     * the backup index: MySQL rejects an index on a BLOB or TEXT column without one.
+     *
+     * @return array<string, mixed>
+     */
+    private function indexOptions(Index $index): array
+    {
+        $options = [];
+
+        if (null !== $index->getPredicate()) {
+            $options['where'] = $index->getPredicate();
+        }
+
+        $lengths = array_map(
+            static fn (IndexedColumn $indexedColumn): ?int => $indexedColumn->getLength(),
+            $index->getIndexedColumns()
+        );
+
+        if ([] !== array_filter($lengths, static fn (?int $length): bool => null !== $length)) {
+            $options['lengths'] = $lengths;
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function indexColumnNames(Index $index): array
+    {
+        return array_map(
+            static fn (IndexedColumn $indexedColumn): string => AssetName::fromName($indexedColumn->getColumnName()),
+            $index->getIndexedColumns()
+        );
     }
 }

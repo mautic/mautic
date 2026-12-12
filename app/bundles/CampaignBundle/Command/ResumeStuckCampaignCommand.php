@@ -37,19 +37,19 @@ final class ResumeStuckCampaignCommand extends Command
 {
     use WriteCountTrait;
 
-    public const COMMAND_NAME                      = 'mautic:campaigns:resume-stuck';
+    public const string COMMAND_NAME                      = 'mautic:campaigns:resume-stuck';
 
-    private const MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
+    private const int MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private EventModel $eventModel,
-        private CampaignRepository $campaignRepository,
-        private LeadModel $leadModel,
-        private EventExecutioner $eventExecutioner,
-        private ProcessSignalService $processSignalService,
-        private EventDispatcherInterface $eventDispatcher,
-        private CoreParametersHelper $coreParametersHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly EventModel $eventModel,
+        private readonly CampaignRepository $campaignRepository,
+        private readonly LeadModel $leadModel,
+        private readonly EventExecutioner $eventExecutioner,
+        private readonly ProcessSignalService $processSignalService,
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly CoreParametersHelper $coreParametersHelper,
     ) {
         parent::__construct();
     }
@@ -210,12 +210,10 @@ final class ResumeStuckCampaignCommand extends Command
             $contactId          = $event['contact_id'];
             $parentExecutedDate = $event['last_executed_date'];
 
-            if (!isset($eventMap[$eventId][$parentExecutedDate])) {
-                $eventMap[$eventId][$parentExecutedDate] = [
-                    'event_id'    => $eventId,
-                    'contact_ids' => [],
-                ];
-            }
+            $eventMap[$eventId][$parentExecutedDate] ??= [
+                'event_id'    => $eventId,
+                'contact_ids' => [],
+            ];
 
             $eventMap[$eventId][$parentExecutedDate]['contact_ids'][] = $contactId;
         }
@@ -226,13 +224,23 @@ final class ResumeStuckCampaignCommand extends Command
     /**
      * Process campaign events in batches.
      */
-    private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
-        bool $isDryRun, OutputInterface $output): int
+    private function processEvents(
+        int $campaignId,
+        int $batchLimit,
+        ContactLimiter $contactLimiter,
+        bool $isDryRun,
+        OutputInterface $output
+    ): int
     {
         $recordsProcessed   = 0;
         $recordsAfter       = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
-        while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
-            $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
+        while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute(
+            $campaignId,
+            $batchLimit,
+            $contactLimiter->getMinContactId(),
+            $contactLimiter->getMaxContactId(),
+            $recordsAfter
+        )) {
             if ($isDryRun) {
                 $this->displayNextEvents($nextEvents, $output);
                 $output->writeln('<comment>Dry run only. No events were executed.</comment>');

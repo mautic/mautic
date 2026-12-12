@@ -18,8 +18,7 @@ final class DownloadRepositoryFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        /** @var DownloadRepository $repository */
-        $repository               = $this->em->getRepository(Download::class);
+        $repository               = $this->getService(DownloadRepository::class);
         $this->downloadRepository = $repository;
     }
 

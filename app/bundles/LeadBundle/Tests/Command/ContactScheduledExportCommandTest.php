@@ -13,12 +13,14 @@ use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 use Mautic\LeadBundle\Command\ContactScheduledExportCommand;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
 use Mautic\LeadBundle\Entity\ContactExportSchedulerRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ContactScheduledExportCommandTest extends TestCase
 {
     public function testForSignalCaughtException(): void
@@ -57,9 +59,9 @@ final class ContactScheduledExportCommandTest extends TestCase
         $inputInterfaceMock  = $this->createMock(InputInterface::class);
         $outputInterfaceMock = $this->createStub(OutputInterface::class);
 
-        $inputInterfaceMock->method('getOption')
+        $inputInterfaceMock->expects($this->once())->method('getOption')
             ->with('ids')
-            ->willReturn(1);
+            ->willReturn('1');
 
         $this->assertSame(ExitCode::TERMINATED, $command->getExecute($inputInterfaceMock, $outputInterfaceMock));
     }

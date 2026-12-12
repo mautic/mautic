@@ -17,10 +17,10 @@ trait StageTestSeederTrait
      */
     private function seedStagesWithLeads(): array
     {
-        $stageA = (new Stage())
+        $stageA = new Stage()
             ->setName('Stage A')
             ->setIsPublished(true);
-        $stageB = (new Stage())
+        $stageB = new Stage()
             ->setName('Stage B')
             ->setIsPublished(true);
 
@@ -28,12 +28,12 @@ trait StageTestSeederTrait
         $this->em->persist($stageB);
         $this->em->flush();
 
-        $lead1 = (new Lead())
+        $lead1 = new Lead()
             ->setFirstname('John')
             ->setLastname('Doe')
             ->setEmail('john@example.com')
             ->setStage($stageA);
-        $lead2 = (new Lead())
+        $lead2 = new Lead()
             ->setFirstname('Jane')
             ->setLastname('Roe')
             ->setEmail('jane@example.com')

@@ -12,7 +12,8 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Type\ArrayType;
+use Mautic\CoreBundle\Entity\Attribute\OwnershipParent;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -20,6 +21,10 @@ use Mautic\FormBundle\ProgressiveProfiling\DisplayManager;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\Serializer\Attribute\Groups;
 
+#[ORM\Entity(repositoryClass: FieldRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'form_field_type_search', columns: ['type'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('form:forms:viewown')"),
@@ -38,196 +43,194 @@ use Symfony\Component\Serializer\Attribute\Groups;
         'swagger_definition_name' => 'Write',
     ]
 )]
+#[OwnershipParent(association: 'form')]
 class Field implements UuidInterface
 {
     use UuidTrait;
 
-    public const TABLE_NAME  = 'form_fields';
+    public const string TABLE_NAME  = 'form_fields';
 
-    public const ENTITY_NAME = 'form_field';
+    public const string ENTITY_NAME = 'form_field';
 
     /**
      * @var int
      */
     #[Groups(['field:read', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: Types::TEXT)]
     private $label;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $showLabel = true;
+    #[ORM\Column(name: 'show_label', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $showLabel = true;
 
     /**
      * @var string
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: Types::STRING, length: 191)]
     private $alias;
 
     /**
      * @var string
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: Types::STRING, length: 191)]
     private $type;
 
     /**
      * @var bool
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'is_custom', type: Types::BOOLEAN)]
     private $isCustom = false;
 
     /**
      * @var array
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'custom_parameters', type: ArrayType::ARRAY, nullable: true)]
     private $customParameters = [];
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'default_value', type: Types::TEXT, nullable: true)]
     private $defaultValue;
 
     /**
      * @var bool
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'is_required', type: Types::BOOLEAN)]
     private $isRequired = false;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'validation_message', type: Types::TEXT, nullable: true)]
     private $validationMessage;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'help_message', type: Types::TEXT, nullable: true)]
     private $helpMessage;
 
     /**
      * @var int|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'field_order', type: Types::INTEGER, nullable: true)]
     private $order = 0;
 
     /**
      * @var array
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $properties = [];
 
     /**
-     * @var array|null
+     * @var array<string, mixed>|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: Types::JSON, nullable: true)]
     private $validation = [];
 
     /**
      * @var array<string,mixed>|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: 'json', nullable: true)]
     private $conditions = [];
 
-    /**
-     * @var Form|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $form;
+    #[ORM\ManyToOne(targetEntity: Form::class, inversedBy: 'fields')]
+    #[ORM\JoinColumn(name: 'form_id', nullable: false, onDelete: 'CASCADE')]
+    private ?Form $form = null;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'label_attr', type: Types::STRING, length: 191, nullable: true)]
     private $labelAttributes;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'input_attr', type: Types::STRING, length: 191, nullable: true)]
     private $inputAttributes;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'container_attr', type: Types::STRING, length: 191, nullable: true)]
     private $containerAttributes;
 
-    /**
-     * @var string|null
-     *
-     * @deprecated, to be removed in Mautic 4. Use mappedObject and mappedField instead.
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $leadField;
-
-    /**
-     * @var bool|null
-     */
-    #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $saveResult = true;
-
-    /**
-     * @var bool|null
-     */
-    #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $isAutoFill = false;
+    #[ORM\Column(name: 'save_result', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $saveResult = true;
 
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'is_auto_fill', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $isAutoFill = false;
+
+    #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'is_read_only', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $isReadOnly = false;
 
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'field_width', type: Types::STRING, length: 50, options: ['default' => '100%'])]
     private string $fieldWidth = '100%';
 
-    /**
-     * @var array
-     */
-    private $changes;
+    private ?array $changes = null;
 
-    private $sessionId;
+    private int|string|null $sessionId = null;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $showWhenValueExists;
+    #[ORM\Column(name: 'show_when_value_exists', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $showWhenValueExists = null;
 
     /**
      * @var int|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'show_after_x_submissions', type: Types::INTEGER, nullable: true)]
     private $showAfterXSubmissions;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $alwaysDisplay;
+    #[ORM\Column(name: 'always_display', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $alwaysDisplay = null;
 
     /**
      * @var string|null
      */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'parent_id', type: 'string', length: 191, nullable: true)]
     private $parent;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $mappedObject;
+    #[ORM\Column(name: 'mapped_object', type: Types::STRING, length: 191, nullable: true)]
+    private ?string $mappedObject = null;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['field:read', 'field:write', 'form:read', 'campaign:read', 'email:read'])]
-    private $mappedField;
+    #[ORM\Column(name: 'mapped_field', type: Types::STRING, length: 191, nullable: true)]
+    private ?string $mappedField = null;
 
     public ?int $deletedId = null;
 
@@ -235,63 +238,6 @@ class Field implements UuidInterface
     {
         $this->id   = null;
         $this->form = null;
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(FieldRepository::class)
-            ->addIndex(['type'], 'form_field_type_search');
-
-        $builder->addId();
-        $builder->addField('label', Types::TEXT);
-        $builder->addNullableField('showLabel', Types::BOOLEAN, 'show_label');
-        $builder->addField('alias', Types::STRING);
-        $builder->addField('type', Types::STRING);
-        $builder->addNamedField('isCustom', Types::BOOLEAN, 'is_custom');
-        $builder->addNullableField('customParameters', Types::ARRAY, 'custom_parameters');
-        $builder->addNullableField('defaultValue', Types::TEXT, 'default_value');
-        $builder->addNamedField('isRequired', Types::BOOLEAN, 'is_required');
-        $builder->addNullableField('validationMessage', Types::TEXT, 'validation_message');
-        $builder->addNullableField('helpMessage', Types::TEXT, 'help_message');
-        $builder->addNullableField('order', Types::INTEGER, 'field_order');
-        $builder->addNullableField('properties', Types::ARRAY);
-        $builder->addNullableField('validation', Types::JSON);
-
-        $builder->addNullableField('parent', 'string', 'parent_id');
-        $builder->addNullableField('conditions', 'json');
-
-        $builder->createManyToOne('form', 'Form')
-            ->inversedBy('fields')
-            ->addJoinColumn('form_id', 'id', false, false, 'CASCADE')
-            ->isOwnershipParent()
-            ->build();
-
-        $builder->addNullableField('labelAttributes', Types::STRING, 'label_attr');
-        $builder->addNullableField('inputAttributes', Types::STRING, 'input_attr');
-        $builder->addNullableField('containerAttributes', Types::STRING, 'container_attr');
-        $builder->addNullableField('leadField', Types::STRING, 'lead_field');
-        $builder->addNullableField('saveResult', Types::BOOLEAN, 'save_result');
-        $builder->addNullableField('isAutoFill', Types::BOOLEAN, 'is_auto_fill');
-
-        $builder->createField('isReadOnly', Types::BOOLEAN)
-            ->columnName('is_read_only')
-            ->option('default', false)
-            ->build();
-
-        $builder->addNullableField('showWhenValueExists', Types::BOOLEAN, 'show_when_value_exists');
-        $builder->addNullableField('showAfterXSubmissions', Types::INTEGER, 'show_after_x_submissions');
-        $builder->addNullableField('alwaysDisplay', Types::BOOLEAN, 'always_display');
-        $builder->addNullableField('mappedObject', Types::STRING, 'mapped_object');
-        $builder->addNullableField('mappedField', Types::STRING, 'mapped_field');
-        $builder->createField('fieldWidth', Types::STRING)
-            ->columnName('field_width')
-            ->length(50)
-            ->option('default', '100%')
-            ->build();
-        static::addUuidField($builder);
     }
 
     /**
@@ -319,7 +265,6 @@ class Field implements UuidInterface
                     'labelAttributes',
                     'inputAttributes',
                     'containerAttributes',
-                    'leadField', // @deprecated, to be removed in Mautic 4. Use mappedObject and mappedField instead.
                     'saveResult',
                     'isAutoFill',
                     'isReadOnly',
@@ -331,20 +276,14 @@ class Field implements UuidInterface
             ->build();
     }
 
-    /**
-     * @param mixed $val
-     */
-    private function isChanged(string $prop, $val): void
+    private function isChanged(string $prop, array|string|int|bool|null $val): void
     {
         if ($this->{$prop} != $val) {
             $this->changes[$prop] = [$this->{$prop}, $val];
         }
     }
 
-    /**
-     * @return array
-     */
-    public function getChanges()
+    public function getChanges(): ?array
     {
         return $this->changes;
     }
@@ -357,10 +296,7 @@ class Field implements UuidInterface
         return $this->id;
     }
 
-    /**
-     * @param string $label
-     */
-    public function setLabel($label): static
+    public function setLabel(string $label): static
     {
         $this->isChanged('label', $label);
         $this->label = $label;
@@ -376,10 +312,7 @@ class Field implements UuidInterface
         return $this->label;
     }
 
-    /**
-     * @param string $alias
-     */
-    public function setAlias($alias): static
+    public function setAlias(string $alias): static
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -395,10 +328,7 @@ class Field implements UuidInterface
         return $this->alias;
     }
 
-    /**
-     * @param string $type
-     */
-    public function setType($type): static
+    public function setType(string $type): static
     {
         $this->isChanged('type', $type);
         $this->type = $type;
@@ -433,10 +363,7 @@ class Field implements UuidInterface
         return $this->defaultValue;
     }
 
-    /**
-     * @param bool $isRequired
-     */
-    public function setIsRequired($isRequired): static
+    public function setIsRequired(bool $isRequired): static
     {
         $this->isChanged('isRequired', $isRequired);
         $this->isRequired = $isRequired;
@@ -462,10 +389,7 @@ class Field implements UuidInterface
         return $this->isRequired;
     }
 
-    /**
-     * @param int $order
-     */
-    public function setOrder($order): static
+    public function setOrder(int $order): static
     {
         $this->isChanged('order', $order);
         $this->order = $order;
@@ -481,10 +405,7 @@ class Field implements UuidInterface
         return $this->order;
     }
 
-    /**
-     * @param array $properties
-     */
-    public function setProperties($properties): static
+    public function setProperties(array $properties): static
     {
         $this->isChanged('properties', $properties);
         $this->properties = $properties;
@@ -492,18 +413,12 @@ class Field implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getProperties()
+    public function getProperties(): array
     {
         return $this->properties;
     }
 
-    /**
-     * @param array|null $validation
-     */
-    public function setValidation($validation): static
+    public function setValidation(array $validation): static
     {
         $this->isChanged('validation', $validation);
         $this->validation = $validation;
@@ -511,10 +426,7 @@ class Field implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return array|null
-     */
-    public function getValidation()
+    public function getValidation(): array
     {
         return $this->validation;
     }
@@ -545,10 +457,7 @@ class Field implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return Form|null
-     */
-    public function getForm()
+    public function getForm(): ?Form
     {
         return $this->form;
     }
@@ -614,10 +523,7 @@ class Field implements UuidInterface
         return get_object_vars($this);
     }
 
-    /**
-     * @param bool $showLabel
-     */
-    public function setShowLabel($showLabel): static
+    public function setShowLabel(?bool $showLabel): static
     {
         $this->isChanged('showLabel', $showLabel);
         $this->showLabel = $showLabel;
@@ -625,20 +531,15 @@ class Field implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return bool
-     */
-    public function getShowLabel()
+    public function getShowLabel(): ?bool
     {
         return $this->showLabel;
     }
 
     /**
      * Proxy function to getShowLabel().
-     *
-     * @return bool
      */
-    public function showLabel()
+    public function showLabel(): ?bool
     {
         return $this->showLabel;
     }
@@ -690,104 +591,54 @@ class Field implements UuidInterface
         return $this->isCustom;
     }
 
-    /**
-     * @param array $customParameters
-     */
-    public function setCustomParameters($customParameters): static
+    public function setCustomParameters(array $customParameters): static
     {
         $this->customParameters = $customParameters;
 
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getCustomParameters()
+    public function getCustomParameters(): array
     {
         return $this->customParameters;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getSessionId()
+    public function getSessionId(): int|string|null
     {
         return $this->sessionId;
     }
 
-    /**
-     * @param mixed $sessionId
-     */
-    public function setSessionId($sessionId): void
+    public function setSessionId(int|string|null $sessionId): void
     {
         $this->sessionId = $sessionId;
     }
 
-    /**
-     * @deprecated, to be removed in Mautic 4. Use mappedObject and mappedField instead.
-     *
-     * @return string|null
-     */
-    public function getLeadField()
-    {
-        return $this->leadField;
-    }
-
-    /**
-     * @deprecated, to be removed in Mautic 4. Use mappedObject and mappedField instead.
-     *
-     * @param mixed $leadField
-     */
-    public function setLeadField($leadField): void
-    {
-        $this->leadField = $leadField;
-    }
-
-    /**
-     * @return bool|null
-     */
-    public function getSaveResult()
+    public function getSaveResult(): ?bool
     {
         return $this->saveResult;
     }
 
-    /**
-     * @param mixed $saveResult
-     */
-    public function setSaveResult($saveResult): void
+    public function setSaveResult(?bool $saveResult): void
     {
         $this->saveResult = $saveResult;
     }
 
-    /**
-     * @return bool
-     */
-    public function getIsAutoFill()
+    public function getIsAutoFill(): ?bool
     {
         return $this->isAutoFill;
     }
 
-    /**
-     * @param mixed $isAutoFill
-     */
-    public function setIsAutoFill($isAutoFill): void
+    public function setIsAutoFill(?bool $isAutoFill): void
     {
         $this->isAutoFill = $isAutoFill;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getShowWhenValueExists()
+    public function getShowWhenValueExists(): ?bool
     {
         return $this->showWhenValueExists;
     }
 
-    /**
-     * @param bool $showWhenValueExists
-     */
-    public function setShowWhenValueExists($showWhenValueExists): void
+    public function setShowWhenValueExists(?bool $showWhenValueExists): void
     {
         $this->showWhenValueExists = $showWhenValueExists;
     }
@@ -810,10 +661,8 @@ class Field implements UuidInterface
 
     /**
      * Decide if the field should be displayed based on thr progressive profiling conditions.
-     *
-     * @param array|null $submissions
      */
-    public function showForContact($submissions = null, ?Lead $lead = null, ?Form $form = null, ?DisplayManager $displayManager = null): bool
+    public function showForContact(?array $submissions = null, ?Lead $lead = null, ?Form $form = null, ?DisplayManager $displayManager = null): bool
     {
         // Always show in the kiosk mode
         if (null !== $form && true === $form->getInKioskMode()) {
@@ -858,7 +707,7 @@ class Field implements UuidInterface
     /**
      * Was field displayed.
      *
-     * @param mixed[] $data
+     * @param array<string, mixed> $data
      */
     public function showForConditionalField(array $data): bool
     {
@@ -906,24 +755,16 @@ class Field implements UuidInterface
 
     public function hasChoices(): bool
     {
-        $properties = $this->properties;
-
         return 'checkboxgrp' === $this->type
-            || (array_key_exists('multiple', $properties) && 1 === $properties['multiple']);
+            || (array_key_exists('multiple', $this->properties) && 1 === $this->properties['multiple']);
     }
 
-    /**
-     * @return bool|null
-     */
-    public function isAlwaysDisplay()
+    public function isAlwaysDisplay(): ?bool
     {
         return $this->alwaysDisplay;
     }
 
-    /**
-     * @param bool $alwaysDisplay
-     */
-    public function setAlwaysDisplay($alwaysDisplay): void
+    public function setAlwaysDisplay(?bool $alwaysDisplay): void
     {
         $this->alwaysDisplay = $alwaysDisplay;
     }
@@ -931,7 +772,7 @@ class Field implements UuidInterface
     /**
      * @return array<string, mixed>
      */
-    public function getConditions()
+    public function getConditions(): array
     {
         return $this->conditions;
     }
@@ -939,7 +780,7 @@ class Field implements UuidInterface
     /**
      * @param array<string, mixed> $conditions
      */
-    public function setConditions($conditions): static
+    public function setConditions(array $conditions): static
     {
         $this->isChanged('conditions', $conditions);
         $this->conditions = $conditions;
@@ -990,7 +831,6 @@ class Field implements UuidInterface
     public function setMappedObject(?string $mappedObject): void
     {
         $this->mappedObject = $mappedObject;
-        $this->resetLeadFieldIfValueIsEmpty($mappedObject);
     }
 
     public function getMappedField(): ?string
@@ -1001,22 +841,6 @@ class Field implements UuidInterface
     public function setMappedField(?string $mappedField): void
     {
         $this->mappedField = $mappedField;
-        $this->resetLeadFieldIfValueIsEmpty($mappedField);
-    }
-
-    private function resetLeadFieldIfValueIsEmpty(?string $value): void
-    {
-        if ($value) {
-            return;
-        }
-
-        /**
-         * Ignoring this line because the leadField is deprecated and will be removed in Mautic 4.
-         * Todo: Use mappedObject or mappedField instead.
-         *
-         * @phpstan-ignore-next-line
-         */
-        $this->leadField = null;
     }
 
     public function isAutoFillReadOnly(): bool

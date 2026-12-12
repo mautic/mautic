@@ -11,6 +11,7 @@ use Mautic\MarketplaceBundle\Service\Config;
 use Mautic\MarketplaceBundle\Service\PluginCollector;
 use Mautic\MarketplaceBundle\Service\RouteProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class ListController extends CommonController
@@ -32,6 +33,13 @@ final class ListController extends CommonController
         $this->config          = $config;
     }
 
+    #[Route(
+        path: '/s/marketplace/{page}',
+        name: 'mautic_marketplace_list',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 1],
+        methods: ['GET', 'POST'],
+    )]
     public function listAction(int $page = 1): Response
     {
         if (!$this->config->marketplaceIsEnabled()) {
@@ -46,7 +54,7 @@ final class ListController extends CommonController
 
         $request = $this->getCurrentRequest();
         $session = $request->getSession();
-        $rawSearch = $request->get('search', $session->get('mautic.marketplace.package.filter', ''));
+        $rawSearch = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.marketplace.package.filter', '');
         $search    = is_string($rawSearch) ? trim($rawSearch) : '';
         $session->set('mautic.marketplace.package.filter', $search);
 
@@ -74,7 +82,7 @@ final class ListController extends CommonController
                     'count'             => $this->pluginCollector->getTotal(),
                     'page'              => $page,
                     'limit'             => $limit,
-                    'tmpl'              => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'              => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'isComposerEnabled' => $this->config->isComposerEnabled(),
                 ],
                 'contentTemplate' => '@Marketplace/Package/list.html.twig',

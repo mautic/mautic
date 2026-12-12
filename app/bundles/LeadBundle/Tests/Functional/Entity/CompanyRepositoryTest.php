@@ -11,9 +11,11 @@ use Mautic\EmailBundle\Tests\Helper\Transport\SmtpTransport;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mailer\Mailer;
 
@@ -25,14 +27,6 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
     {
         parent::setUp();
         $this->setUpMailer();
-    }
-
-    protected function beforeTearDown(): void
-    {
-        // Clear owners cache (to leave a clean environment for future tests):
-        /** @var MailHelper $mailHelper */
-        $mailHelper = self::getContainer()->get(MailHelper::class);
-        ReflectionHelper::setValue($mailHelper, 'leadOwners', []);
     }
 
     public function testEmailSendWithCompanyTokens(): void
@@ -63,7 +57,7 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
     {
         $unowned = $this->createCompany('Unowned company');
         $owned   = $this->createCompany('Owned company');
-        $owner   = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $owner   = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $owner);
         $owned->setOwner($owner);
         $this->em->persist($owned);
@@ -89,8 +83,7 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
 
     private function createCompany(string $name, string $address1 = ''): Company
     {
-        /** @var CompanyModel $model */
-        $model   = self::getContainer()->get(CompanyModel::class);
+        $model   = $this->getService(CompanyModel::class);
         $company = new Company();
         $company->setIsPublished(true)->setName($name)->setAddress1($address1);
         $model->saveEntity($company);
@@ -114,7 +107,7 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
         );
         $this->client->submit($form);
 
-        return $this->em->getRepository(Lead::class)->findOneBy(
+        return $this->getService(LeadRepository::class)->findOneBy(
             [
                 'firstname' => $firstName,
                 'email'     => $email,
@@ -178,7 +171,7 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
             $payload['lists'] = [$segmentId];
         }
 
-        $this->client->request('POST', '/api/emails/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/emails/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -187,8 +180,7 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
 
     private function setUpMailer(): void
     {
-        /** @var MailHelper $mailHelper */
-        $mailHelper = self::getContainer()->get(MailHelper::class);
+        $mailHelper = $this->getService(MailHelper::class);
         $transport  = new SmtpTransport();
         $mailer     = new Mailer($transport);
         ReflectionHelper::setValue($mailHelper, 'mailer', $mailer);
@@ -198,13 +190,13 @@ final class CompanyRepositoryTest extends MauticMysqlTestCase
 
     private function sendEmailViaApi(int $emailId): void
     {
-        $this->client->request('POST', "/api/emails/{$emailId}/send");
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$emailId}/send");
         $clientResponse = $this->client->getResponse();
         self::assertResponseIsSuccessful();
-        $this->assertSame(json_decode($clientResponse->getContent(), true, 512, JSON_THROW_ON_ERROR), [
+        $this->assertSame([
             'success'          => 1,
             'sentCount'        => 1,
             'failedRecipients' => 0,
-        ], $clientResponse->getContent());
+        ], json_decode($clientResponse->getContent(), true, 512, JSON_THROW_ON_ERROR), (string) $clientResponse->getContent());
     }
 }

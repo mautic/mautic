@@ -2,26 +2,17 @@
 
 namespace Mautic\CoreBundle\Event;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class CommonEvent extends Event
+abstract class CommonEvent extends Event
 {
     /**
-     * @var EntityManagerInterface
-     */
-    protected $em;
-
-    /**
-     * @var object
+     * @var object|null
      */
     protected $entity;
 
-    /**
-     * @var bool
-     */
-    protected $isNew = true;
+    protected bool $isNew = true;
 
     /**
      * @var bool|array
@@ -34,21 +25,9 @@ class CommonEvent extends Event
     protected $failed;
 
     /**
-     * Sets the entity manager for the event to use.
-     *
-     * @param EntityManagerInterface $em
-     */
-    public function setEntityManager($em): void
-    {
-        $this->em = $em;
-    }
-
-    /**
      * Returns if a saved lead is new or not.
-     *
-     * @return bool
      */
-    public function isNew()
+    public function isNew(): bool
     {
         return $this->isNew;
     }
@@ -56,6 +35,15 @@ class CommonEvent extends Event
     public function setFailed(string $reason): void
     {
         $this->failed = $reason;
+    }
+
+    /**
+     * Carries state collected by the pre-* event over to the post-* event.
+     */
+    public function inheritStateFrom(self $previousEvent): void
+    {
+        $this->changes = $previousEvent->changes;
+        $this->failed  = $previousEvent->failed;
     }
 
     /**

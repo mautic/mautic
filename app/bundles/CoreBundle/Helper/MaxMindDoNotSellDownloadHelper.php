@@ -8,23 +8,23 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class MaxMindDoNotSellDownloadHelper
 {
-    /**
-     * @var string
-     */
-    public const REMOTE_DATA = 'https://api.maxmind.com/privacy/exclusions';
+    public const string REMOTE_DATA = 'https://api.maxmind.com/privacy/exclusions';
 
     /**
      * @var array<string>
      */
-    private array $auth;
+    private readonly array $auth;
 
     /**
      * @var string
      */
     private $listPath;
 
+    /**
+     * @param 'id'|'id:license'|null $auth
+     */
     public function __construct(
-        $auth,
+        ?string $auth,
         private readonly LoggerInterface $logger,
         private readonly HttpClientInterface $httpClient,
         CoreParametersHelper $coreParametersHelper,
@@ -52,9 +52,11 @@ final class MaxMindDoNotSellDownloadHelper
         ];
 
         try {
-            $response = $this->httpClient->request('GET',
+            $response = $this->httpClient->request(
+                'GET',
                 $this->getRemoteDataStoreDownloadUrl(),
-                $httpClientOptions);
+                $httpClientOptions
+            );
         } catch (TransportExceptionInterface $e) {
             $this->logger->error('Failed to fetch remote Do Not Sell data: '.$e->getMessage());
 

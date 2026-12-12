@@ -2,118 +2,18 @@
 
 declare(strict_types=1);
 
+use Mautic\EmailBundle\Controller\Api\EmailApiController;
+use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Form\Type\ConfigType;
+
 return [
     'routes' => [
-        'main' => [
-            'mautic_email_batch_categories_view' => [
-                'path'       => '/emails/batch/categories/view',
-                'controller' => 'Mautic\EmailBundle\Controller\BatchEmailController::indexAction',
-            ],
-            'mautic_email_batch_categories_set' => [
-                'path'       => '/emails/batch/categories/set',
-                'controller' => 'Mautic\EmailBundle\Controller\BatchEmailController::execAction',
-            ],
-            'mautic_email_index' => [
-                'path'       => '/emails/{page}',
-                'controller' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
-            ],
-            'mautic_email_graph_stats' => [
-                'path'       => '/emails-graph-stats/{objectId}/{isVariant}/{dateFrom}/{dateTo}',
-                'controller' => 'Mautic\EmailBundle\Controller\EmailGraphStatsController::viewAction',
-            ],
-            'mautic_email_map_stats' => [
-                'path'       => '/emails-map-stats/{objectId}/{isVariant}/{dateFrom}/{dateTo}',
-                'controller' => 'Mautic\EmailBundle\Controller\EmailMapStatsController::viewAction',
-            ],
-            'mautic_email_action' => [
-                'path'       => '/emails/{objectAction}/{objectId}',
-                'controller' => 'Mautic\EmailBundle\Controller\EmailController::executeAction',
-            ],
-            'mautic_email_contacts' => [
-                'path'       => '/emails/view/{objectId}/contact/{page}',
-                'controller' => 'Mautic\EmailBundle\Controller\EmailController::contactsAction',
-            ],
-            'mautic_abtest_generate' => [
-                'path'       => '/email/abtest/generate/{objectId}',
-                'controller' => 'Mautic\EmailBundle\Controller\ABTestController::generateABTestAction',
-            ],
-        ],
         'api' => [
             'mautic_api_emailstandard' => [
                 'standard_entity' => true,
                 'name'            => 'emails',
                 'path'            => '/emails',
-                'controller'      => Mautic\EmailBundle\Controller\Api\EmailApiController::class,
-            ],
-            'mautic_api_sendemail' => [
-                'path'       => '/emails/{id}/send',
-                'controller' => 'Mautic\EmailBundle\Controller\Api\EmailApiController::sendAction',
-                'method'     => 'POST',
-            ],
-            'mautic_api_sendcontactemail' => [
-                'path'       => '/emails/{id}/contact/{leadId}/send',
-                'controller' => 'Mautic\EmailBundle\Controller\Api\EmailApiController::sendLeadAction',
-                'method'     => 'POST',
-            ],
-            'mautic_api_reply' => [
-                'path'       => '/emails/reply/{trackingHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\Api\EmailApiController::replyAction',
-                'method'     => 'POST',
-            ],
-        ],
-        'public' => [
-            'mautic_plugin_tracker' => [
-                'path'         => '/plugin/{integration}/tracking.gif',
-                'controller'   => 'Mautic\EmailBundle\Controller\PublicController::pluginTrackingGifAction',
-                'requirements' => [
-                    'integration' => '.+',
-                ],
-            ],
-            'mautic_email_tracker' => [
-                'path'       => '/email/{idHash}.gif',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::trackingImageAction',
-            ],
-            'mautic_email_webview' => [
-                'path'       => '/email/view/{idHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::indexAction',
-            ],
-            'mautic_email_unsubscribe' => [
-                'path'       => '/email/unsubscribe/{idHash}/{urlEmail}/{secretHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::unsubscribeAction',
-            ],
-            'mautic_email_unsubscribe_all' => [
-                'path'       => '/email/dnc/{idHash}/{urlEmail}/{secretHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::unsubscribeAllAction',
-                'defaults'   => ['urlEmail' => null, 'secretHash' => null],
-            ],
-            'mautic_email_resubscribe' => [
-                'path'       => '/email/resubscribe/{idHash}/{urlEmail}/{secretHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::resubscribeAction',
-                'defaults'   => ['urlEmail' => null, 'secretHash' => null], // @todo make the secretHash required after a few years.
-            ],
-            'mautic_email_validate_email_form' => [
-                'path'       => '/email/validate/{action}/{secretHash}/{idHash}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::validateEmailAction',
-                'defaults'   => ['idHash' => null],
-            ],
-            'mautic_mailer_transport_callback' => [
-                'path'       => '/mailer/callback',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::mailerCallbackAction',
-            ],
-            'mautic_email_preview' => [
-                'path'       => '/email/preview/{objectId}/{objectType}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::previewAction',
-                'defaults'   => [
-                    'objectType'    => null,
-                ],
-            ],
-            'mautic_email_preview_download' => [
-                'path'       => '/email/download/preview/{objectId}/{objectType}/{downloadType}',
-                'controller' => 'Mautic\EmailBundle\Controller\PublicController::downloadAction',
-                'defaults'   => [
-                    'downloadType'    => null,
-                    'objectType'      => 'real',
-                ],
+                'controller'      => EmailApiController::class,
             ],
         ],
     ],
@@ -131,7 +31,7 @@ return [
     ],
     'categories' => [
         'email' => [
-            'class' => Mautic\EmailBundle\Entity\Email::class,
+            'class' => Email::class,
         ],
     ],
     'parameters' => [
@@ -210,7 +110,7 @@ return [
         'email_draft_enabled'                                               => false,
         'theme_email_default'                                               => 'blank',
         'mailer_memory_msg_limit'                                           => 100,
-        Mautic\EmailBundle\Form\Type\ConfigType::MINIFY_EMAIL_HTML          => false,
+        ConfigType::MINIFY_EMAIL_HTML          => false,
         'bot_helper_bot_ratio_threshold'                                    => 0.6,
         'bot_helper_time_email_threshold'                                   => 2, // seconds
         'bot_helper_blocked_user_agents'                                    => [

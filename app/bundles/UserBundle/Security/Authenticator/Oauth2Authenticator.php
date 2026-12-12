@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Security\Authenticator;
 
 use FOS\OAuthServerBundle\Model\AccessToken;
+use FOS\OAuthServerBundle\Model\Client;
 use FOS\OAuthServerBundle\Security\Authenticator\Passport\Badge\AccessTokenBadge;
 use OAuth2\OAuth2;
 use OAuth2\OAuth2AuthenticateException;
@@ -14,12 +15,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Exception\AccountStatusException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
-use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 
-class Oauth2Authenticator extends \FOS\OAuthServerBundle\Security\Authenticator\Oauth2Authenticator
+final class Oauth2Authenticator extends \FOS\OAuthServerBundle\Security\Authenticator\Oauth2Authenticator
 {
-    public function supports(Request $request): ?bool
+    public function supports(Request $request): bool
     {
         // needed until the oAuth2 library will not be updated to 4.0.5
         return null !== $this->serverService->getBearerToken($request);
@@ -30,7 +30,7 @@ class Oauth2Authenticator extends \FOS\OAuthServerBundle\Security\Authenticator\
      * token user's identifier when one is available instead of always using the
      * OAuth client identifier.
      */
-    public function authenticate(Request $request): Passport
+    public function authenticate(Request $request): SelfValidatingPassport
     {
         try {
             $tokenString = $this->serverService->getBearerToken($request);
@@ -41,7 +41,8 @@ class Oauth2Authenticator extends \FOS\OAuthServerBundle\Security\Authenticator\
             /** @var AccessToken $accessToken */
             $accessToken = $this->serverService->verifyAccessToken($tokenString);
 
-            $user   = $accessToken->getUser();
+            $user = $accessToken->getUser();
+            /** @var Client $client */
             $client = $accessToken->getClient();
 
             if (null !== $user) {
@@ -55,7 +56,7 @@ class Oauth2Authenticator extends \FOS\OAuthServerBundle\Security\Authenticator\
             // For user-bound tokens, use the user's roles.
             // For client-only tokens (client_credentials), use a placeholder role to mark the badge
             // as resolved. The actual roles will be set by ApiUserSubscriber from the client's Role.
-            $roles = (null !== $user) ? $user->getRoles() : ['ROLE_API'];
+            $roles = $user?->getRoles() ?? ['ROLE_API'];
             $scope = $accessToken->getScope();
 
             if (!empty($scope)) {

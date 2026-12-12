@@ -27,6 +27,7 @@
     <div id="page-list-wrapper" class="panel panel-default">
         {{ include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
+            'searchPlaceholder': 'mautic.lead.field.search.placeholder',
             'searchScopes': searchScopes|default([]),
             'searchScopeHint': searchScopeHint|default(null),
             'action': currentRoute,
@@ -150,7 +151,7 @@
                           }) }}
                       </td>
                       <td>
-                      <span class="ellipsis">
+                      <span class="text-truncate d-block">
                           {{ include('@MauticCore/Helper/publishstatus_icon.html.twig', {
                                       'item': item,
                                       'model': 'lead.field',

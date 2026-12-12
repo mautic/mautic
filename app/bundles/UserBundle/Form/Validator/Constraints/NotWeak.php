@@ -8,12 +8,12 @@ use Mautic\UserBundle\Model\PasswordStrengthEstimatorModel;
 use Symfony\Component\Validator\Attribute\HasNamedArguments;
 use Symfony\Component\Validator\Constraint;
 
-#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE)]
+#[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class NotWeak extends Constraint
 {
-    public const TOO_WEAK = 'f61e730a-284e-11eb-adc1-0242ac120002';
+    public const string TOO_WEAK = 'f61e730a-284e-11eb-adc1-0242ac120002';
 
-    protected const ERROR_NAMES = [
+    protected const array ERROR_NAMES = [
         self::TOO_WEAK => 'PASSWORD_TOO_WEAK_ERROR',
     ];
 

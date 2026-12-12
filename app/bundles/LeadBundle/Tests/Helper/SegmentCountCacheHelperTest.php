@@ -8,11 +8,12 @@ use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\CacheItem;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SegmentCountCacheHelperTest extends TestCase
 {
     private MockObject&CacheProviderInterface $cacheProviderMock;
@@ -36,7 +37,7 @@ final class SegmentCountCacheHelperTest extends TestCase
      */
     private function createCacheItem(string $key, mixed $value = null, bool $isHit = false): CacheItem
     {
-        $item = (new \ReflectionClass(CacheItem::class))->newInstanceWithoutConstructor();
+        $item = new \ReflectionClass(CacheItem::class)->newInstanceWithoutConstructor();
 
         ReflectionHelper::setValue($item, 'key', $key);
         ReflectionHelper::setValue($item, 'value', $value);
@@ -51,6 +52,7 @@ final class SegmentCountCacheHelperTest extends TestCase
         $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead', 1, true);
 
         $this->cacheProviderMock
+            ->expects($this->once())
             ->method('getItem')
             ->with('segment.'.$segmentId.'.lead')
             ->willReturn($cacheItem);
@@ -66,16 +68,19 @@ final class SegmentCountCacheHelperTest extends TestCase
         $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead');
 
         $this->cacheProviderMock
+            ->expects($this->once())
             ->method('getItem')
             ->with('segment.'.$segmentId.'.lead')
             ->willReturn($cacheItem);
 
         $this->coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('segment_api_count_cache_ttl', 43200)
             ->willReturn(43200);
 
         $this->cacheProviderMock
+            ->expects($this->once())
             ->method('hasItem')
             ->with('segment.'.$segmentId.'.lead.recount')
             ->willReturn(false);
@@ -95,11 +100,13 @@ final class SegmentCountCacheHelperTest extends TestCase
         $cacheItem = $this->createCacheItem('segment.'.$segmentId.'.lead');
 
         $this->cacheProviderMock
+            ->expects($this->once())
             ->method('getItem')
             ->with('segment.'.$segmentId.'.lead')
             ->willReturn($cacheItem);
 
         $this->coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('segment_api_count_cache_ttl', 43200)
             ->willReturn(43200);
@@ -189,7 +196,7 @@ final class SegmentCountCacheHelperTest extends TestCase
 
         $this->cacheProviderMock
             ->method('getItem')
-            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?\Symfony\Component\Cache\CacheItem {
+            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?CacheItem {
                 if ($key === 'segment.'.$segmentId.'.lead') {
                     return $cacheItem;
                 }
@@ -219,7 +226,7 @@ final class SegmentCountCacheHelperTest extends TestCase
             ->willReturnCallback(fn (string $key): bool => $key === 'segment.'.$segmentId.'.lead');
         $this->cacheProviderMock
             ->method('getItem')
-            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?\Symfony\Component\Cache\CacheItem {
+            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?CacheItem {
                 if (in_array($key, ['segment.'.$segmentId.'.lead', 'segment.'.$segmentId.'.lead.recount'])) {
                     return $cacheItem;
                 }

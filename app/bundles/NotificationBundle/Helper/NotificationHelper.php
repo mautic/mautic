@@ -3,44 +3,18 @@
 namespace Mautic\NotificationBundle\Helper;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
-use Mautic\LeadBundle\Entity\DoNotContact;
-use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 
-class NotificationHelper
+final readonly class NotificationHelper
 {
     public function __construct(
-        protected LeadRepository $leadRepository,
-        protected AssetsHelper $assetsHelper,
-        protected CoreParametersHelper $coreParametersHelper,
-        protected IntegrationHelper $integrationHelper,
-        protected RouterInterface $router,
-        protected RequestStack $requestStack,
-        private readonly DoNotContactModel $doNotContact,
+        private CoreParametersHelper $coreParametersHelper,
+        private OneSignalIntegrationHelper $oneSignalIntegrationHelper,
+        private RouterInterface $router,
+        private RequestStack $requestStack,
     ) {
-    }
-
-    /**
-     * @param string $notification
-     *
-     * @return bool|DoNotContact
-     *
-     * @deprecated as unused. To be removed in 8.0
-     */
-    public function unsubscribe($notification)
-    {
-        $lead = $this->leadRepository->getLeadByEmail($notification);
-
-        if (!is_array($lead) || !isset($lead['id'])) {
-            return false;
-        }
-
-        return $this->doNotContact->addDncForContact((int) $lead['id'], 'notification', DoNotContact::UNSUBSCRIBED);
     }
 
     public function getHeaderScript(): ?string
@@ -56,21 +30,21 @@ class NotificationHelper
     public function getScript(): ?string
     {
         if ($this->hasScript()) {
-            $integration = $this->integrationHelper->getIntegrationObject('OneSignal');
+            $integration = $this->oneSignalIntegrationHelper->getPublishedIntegration();
 
-            if (!$integration || false === $integration->getIntegrationSettings()->getIsPublished()) {
+            if (!$integration) {
                 return null;
             }
 
-            $settings        = $integration->getIntegrationSettings();
-            $keys            = $integration->getDecryptedApiKeys();
+            $settings        = $integration->getIntegrationConfiguration();
+            $keys            = $settings->getApiKeys();
             $supported       = $settings->getSupportedFeatures();
-            $featureSettings = $settings->getFeatureSettings();
+            $featureSettings = $integration->getIntegrationFeatureSettings();
 
             $appId                      = $keys['app_id'];
             $safariWebId                = $keys['safari_web_id'];
             $welcomenotificationEnabled = in_array('welcome_notification_enabled', $supported);
-            $notificationSubdomainName  = $featureSettings['subdomain_name'];
+            $notificationSubdomainName  = $featureSettings['subdomain_name'] ?? null;
             $leadAssociationUrl         = $this->router->generate(
                 'mautic_subscribe_notification',
                 [],
@@ -178,13 +152,13 @@ JS;
             $landingPage = false;
         }
 
-        $integration = $this->integrationHelper->getIntegrationObject('OneSignal');
+        $integration = $this->oneSignalIntegrationHelper->getPublishedIntegration();
 
-        if (!$integration || false === $integration->getIntegrationSettings()->getIsPublished()) {
+        if (!$integration) {
             return false;
         }
 
-        $supportedFeatures = $integration->getIntegrationSettings()->getSupportedFeatures();
+        $supportedFeatures = $integration->getIntegrationConfiguration()->getSupportedFeatures();
 
         // disable on Landing pages
         if ($landingPage && !in_array('landing_page_enabled', $supportedFeatures)) {

@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class ListControllerTest extends MauticMysqlTestCase
@@ -23,7 +24,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list.json'))  // Getting the package list from Packagist API.
         );
 
-        $crawler = $this->client->request('GET', '/s/marketplace');
+        $crawler = $this->client->request(Request::METHOD_GET, 's/marketplace');
 
         self::assertResponseIsSuccessful($this->client->getResponse()->getContent());
 
@@ -258,7 +259,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json'))
         );
 
-        $crawler = $this->client->request('GET', '/s/marketplace');
+        $crawler = $this->client->request(Request::METHOD_GET, 's/marketplace');
 
         self::assertResponseIsSuccessful();
 

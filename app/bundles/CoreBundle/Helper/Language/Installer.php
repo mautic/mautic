@@ -4,6 +4,7 @@ namespace Mautic\CoreBundle\Helper\Language;
 
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 
 final class Installer
 {
@@ -13,20 +14,16 @@ final class Installer
 
     private readonly Filesystem $filesystem;
 
-    /**
-     * @param string $translationsDirectory
-     */
     public function __construct(
-        private $translationsDirectory,
+        private readonly string $translationsDirectory,
     ) {
         $this->filesystem            = new Filesystem();
     }
 
     /**
      * @param string $sourceDirectory
-     * @param string $languageCode
      */
-    public function install($sourceDirectory, $languageCode): static
+    public function install($sourceDirectory, string $languageCode): static
     {
         $this->sourceDirectory  = $sourceDirectory.'/'.$languageCode;
         $this->installDirectory = $this->translationsDirectory.'/'.$languageCode;
@@ -75,7 +72,7 @@ final class Installer
         }
     }
 
-    private function copyBundle(\SplFileInfo $bundle): void
+    private function copyBundle(SplFileInfo $bundle): void
     {
         $name            = $bundle->getFilename();
         $targetDirectory = $this->installDirectory.'/'.$name;

@@ -7,14 +7,17 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
 
-class PointActionHelper
+final readonly class PointActionHelper
 {
     public function __construct(
-        private readonly HitRepository $hitRepository,
+        private HitRepository $hitRepository,
     ) {
     }
 
-    public static function validatePageHit($eventDetails, array $action): bool
+    /**
+     * @param array<string, mixed> $action
+     */
+    public static function validatePageHit(Hit $eventDetails, array $action): bool
     {
         $pageHit = $eventDetails->getPage();
 
@@ -35,7 +38,10 @@ class PointActionHelper
         return empty($limitToPages) || in_array($pageHitId, $limitToPages);
     }
 
-    public function validateUrlHit($eventDetails, array $action): bool
+    /**
+     * @param array<string, mixed> $action
+     */
+    public function validateUrlHit(Hit $eventDetails, array $action): bool
     {
         $changePoints = [];
         $url          = $eventDetails->getUrl();
@@ -67,9 +73,7 @@ class PointActionHelper
         }
 
         if ($action['properties']['accumulative_time']) {
-            if (!isset($hitStats)) {
-                $hitStats = $this->hitRepository->getDwellTimesForUrl($urlWithSqlWC, ['leadId' => $lead->getId()]);
-            }
+            $hitStats ??= $this->hitRepository->getDwellTimesForUrl($urlWithSqlWC, ['leadId' => $lead->getId()]);
 
             if (isset($hitStats['sum'])) {
                 if ($action['properties']['accumulative_time'] <= $hitStats['sum']) {
@@ -82,9 +86,7 @@ class PointActionHelper
             }
         }
         if ($action['properties']['page_hits']) {
-            if (!isset($hitStats)) {
-                $hitStats = $this->hitRepository->getDwellTimesForUrl($urlWithSqlWC, ['leadId' => $lead->getId()]);
-            }
+            $hitStats ??= $this->hitRepository->getDwellTimesForUrl($urlWithSqlWC, ['leadId' => $lead->getId()]);
             if (isset($hitStats['count']) && $hitStats['count'] >= $action['properties']['page_hits']) {
                 $changePoints['page_hits'] = true;
             } else {

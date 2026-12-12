@@ -4,9 +4,10 @@ namespace Mautic\EmailBundle\Controller;
 
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CategoryBundle\Model\CategoryModel;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Controller\QuickFilterSearchTrait;
+use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -16,7 +17,6 @@ use Mautic\CoreBundle\Model\AbTest\AbTestResultService;
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailEditSubmitEvent;
 use Mautic\EmailBundle\Event\ManualWinnerEvent;
@@ -29,17 +29,18 @@ use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Helper\FakeContactHelper;
-use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\PageBundle\Exception\InvalidRenderedHtmlException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class EmailController extends FormController
+final class EmailController extends AbstractStandardFormController
 {
     use FormErrorMessagesTrait;
     use EntityContactsTrait;
@@ -66,20 +67,34 @@ final class EmailController extends FormController
         $this->leadRepository = $leadRepository;
     }
 
-    public const EXAMPLE_EMAIL_SUBJECT_PREFIX = '[TEST]';
+    public const string EXAMPLE_EMAIL_SUBJECT_PREFIX = '[TEST]';
 
-    private const FILTER_TYPE_CATEGORY = 'category';
+    private const string FILTER_TYPE_CATEGORY = 'category';
 
-    private const FILTER_TYPE_LIST     = 'list';
+    private const string FILTER_TYPE_LIST     = 'list';
 
-    private const FILTER_TYPE_THEME    = 'theme';
+    private const string FILTER_TYPE_THEME    = 'theme';
 
     private bool $invalidHtmlError = false;
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, EmailModel $model, EmailConfig $emailConfig, ThemeHelper $themeHelper, CategoryModel $categoryModel, EmailSearchScopeProvider $emailSearchScopeProvider, $page = 1): Response
+    #[Route(
+        path: '/s/emails/{objectAction}/{objectId}',
+        name: 'mautic_email_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/emails/{page}',
+        name: 'mautic_email_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, EmailModel $model, EmailConfig $emailConfig, ThemeHelper $themeHelper, CategoryModel $categoryModel, EmailSearchScopeProvider $emailSearchScopeProvider, int $page = 1): Response
     {
         $isDraftEnabled = $emailConfig->isDraftEnabled();
         // set some permissions
@@ -123,7 +138,7 @@ final class EmailController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.email.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.email.filter', '');
         $session->set('mautic.email.filter', $search);
 
         $filter = [
@@ -156,7 +171,7 @@ final class EmailController extends FormController
         ];
 
         $currentFilters = $session->get('mautic.email.list_filters', []);
-        $updatedFilters = $request->get('filters', false);
+        $updatedFilters = $request->attributes->all()['filters'] ?? $request->query->all()['filters'] ?? $request->request->all()['filters'] ?? false;
         $ignoreListJoin = true;
 
         if ($updatedFilters) {
@@ -266,7 +281,7 @@ final class EmailController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_email_index',
                         'mauticContent' => 'email',
@@ -285,7 +300,7 @@ final class EmailController extends FormController
                     'totalItems'     => $count,
                     'page'           => $page,
                     'limit'          => $limit,
-                    'tmpl'           => $request->get('tmpl', 'index'),
+                    'tmpl'           => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                     'permissions'    => $permissions,
                     'model'          => $model,
                     'isDraftEnabled' => $isDraftEnabled,
@@ -306,8 +321,6 @@ final class EmailController extends FormController
      */
     public function viewAction(Request $request, EmailModel $model, EmailConfig $emailConfig, AbTestSettingsService $abTestSettingsService, AbTestResultService $abTestResultService, $objectId): Response
     {
-        $security = $this->security;
-
         /** @var Email $email */
         $email   = $model->getEntity($objectId);
         $session = $request->getSession();
@@ -327,7 +340,7 @@ final class EmailController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_email_index',
                         'mauticContent' => 'email',
@@ -395,7 +408,7 @@ final class EmailController extends FormController
             $session->get('mautic.email.clicks.orderbydir', 'DESC')
         );
 
-        if ('click_counts' === $request->get('tmpl')) {
+        if ('click_counts' === ($request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? null)) {
             $view = [
                 'viewParameters' => [
                     'trackables'          => $trackableLinks,
@@ -432,10 +445,10 @@ final class EmailController extends FormController
                 'criteria'                   => $criteria['criteria'],
                 'winnerCriteria'             => $abTestSettings ? $abTestSettings['winnerCriteria'] : null,
                 'configurationError'         => $abTestSettings ? $abTestSettings['configurationError'] : null,
-                'hoursLeftToDetermineWinner' => $parent ? $model->timeLeftToDetermineWinner(
+                'hoursLeftToDetermineWinner' => $model->timeLeftToDetermineWinner(
                     $parent->getId(),
                     $abTestSettings['sendWinnerDelay'] ?? null
-                ) : null,
+                ),
                 'abTestSettings'             => $abTestSettings ?? [],
             ];
 
@@ -456,11 +469,11 @@ final class EmailController extends FormController
                     'email'              => $email,
                     'trackables'         => $trackableLinks,
                     'logs'               => $logs,
-                    'isEmbedded'         => $request->get('isEmbedded') ?: false,
+                    'isEmbedded'         => $request->attributes->all()['isEmbedded'] ?? $request->query->all()['isEmbedded'] ?? $request->request->all()['isEmbedded'] ?? null ?: false,
                     'clickCountsSorting' => $clickCountsSorting,
                     'variants'           => $variants,
                     'translations'       => $translations,
-                    'permissions'        => $security->isGranted(
+                    'permissions'        => $this->security->isGranted(
                         [
                             'email:emails:viewown',
                             'email:emails:viewother',
@@ -477,7 +490,7 @@ final class EmailController extends FormController
                         'RETURN_ARRAY'
                     ),
                     'abTestResults'   => $abTestResults,
-                    'security'        => $security,
+                    'security'        => $this->security,
                     'draftPreviewUrl' => $draftPreviewUrl,
                     'finalPreviewUrl' => $this->generateUrl(
                         'mautic_email_preview',
@@ -490,7 +503,7 @@ final class EmailController extends FormController
                         UrlGeneratorInterface::ABSOLUTE_URL
                     ),
                     'contacts' => $this->forward(
-                        'Mautic\EmailBundle\Controller\EmailController::contactsAction',
+                        self::class.'::contactsAction',
                         [
                             'objectId'   => $email->getId(),
                             'page'       => $request->getSession()->get('mautic.email.contact.page', 1),
@@ -532,7 +545,7 @@ final class EmailController extends FormController
         EmailConfig $emailConfig,
         EmailModel $model,
         ThemeHelper $themeHelper,
-        $entity = null,
+        ?object $entity = null,
     ): Response {
         if (!$entity instanceof Email) {
             $entity = $model->getEntity();
@@ -551,7 +564,7 @@ final class EmailController extends FormController
         $emailForm    = $request->request->all()['emailform'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($emailForm['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             // Force type to template
@@ -559,7 +572,7 @@ final class EmailController extends FormController
         }
 
         // create the form
-        $form = $model->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $model->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -598,7 +611,7 @@ final class EmailController extends FormController
                                 'objectId'     => $entity->getId(),
                             ];
                             $returnUrl = $this->generateUrl('mautic_email_action', $viewParameters);
-                            $template  = 'Mautic\EmailBundle\Controller\EmailController::viewAction';
+                            $template  = self::class.'::viewAction';
                         } else {
                             // return edit view so that all the session stuff is loaded
                             return $this->editAction($request, $assetModel, $corePermissions, $emailConfig, $model, $themeHelper, $entity->getId(), true);
@@ -612,7 +625,7 @@ final class EmailController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_email_index', $viewParameters);
-                $template       = 'Mautic\EmailBundle\Controller\EmailController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.emailbuilder.'.$entity->getSessionId().'.content');
             }
@@ -689,10 +702,6 @@ final class EmailController extends FormController
         );
     }
 
-    /**
-     * @param bool $ignorePost
-     * @param bool $forceTypeSelection
-     */
     public function editAction(
         Request $request,
         AssetModel $assetModel,
@@ -701,8 +710,8 @@ final class EmailController extends FormController
         EmailModel $model,
         ThemeHelper $themeHelper,
         $objectId,
-        $ignorePost = false,
-        $forceTypeSelection = false,
+        bool $ignorePost = false,
+        bool $forceTypeSelection = false,
     ): Response {
         $method  = $request->getMethod();
         $entity  = $model->getEntity($objectId);
@@ -715,7 +724,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -756,13 +765,13 @@ final class EmailController extends FormController
         $emailform    = $request->request->all()['emailform'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($emailform['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             // Force type to template
             $entity->setEmailType('template');
         }
-        $form = $model->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $model->createForm($entity, $action, ['update_select' => $updateSelect]);
         $this->setOptimisticLockVersion($entity, $form);
 
         // /Check for a submitted form and process it
@@ -790,7 +799,7 @@ final class EmailController extends FormController
                                 $form->get('buttons')->has('save_draft') && $this->getFormButton($form, ['buttons', 'save_draft'])->isClicked(),
                                 $form->get('buttons')->has('apply_draft') && $this->getFormButton($form, ['buttons', 'apply_draft'])->isClicked(),
                                 $form->get('buttons')->has('discard_draft') && $this->getFormButton($form, ['buttons', 'discard_draft'])->isClicked()
-                            ), EmailEvents::ON_EMAIL_EDIT_SUBMIT);
+                            ));
                         }
 
                         $this->addFlashMessage(
@@ -820,7 +829,7 @@ final class EmailController extends FormController
                 $model->unlockEntity($entity);
             }
 
-            $template    = 'Mautic\EmailBundle\Controller\EmailController::viewAction';
+            $template    = self::class.'::viewAction';
             $passthrough = [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -866,7 +875,7 @@ final class EmailController extends FormController
             }
             if ($valid) {
                 // Rebuild the form in the case apply is clicked so that DEC content is properly populated if all were removed
-                $form = $model->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+                $form = $model->createForm($entity, $action, ['update_select' => $updateSelect]);
                 $this->setOptimisticLockVersion($entity, $form);
             }
         } else {
@@ -972,7 +981,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::viewAction',
+            'contentTemplate' => self::class.'::viewAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -1011,7 +1020,7 @@ final class EmailController extends FormController
 
         // Create the form
         $action = $this->generateUrl('mautic_email_action', ['objectAction' => 'clone', 'objectId' => $objectId]);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $model->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -1046,7 +1055,7 @@ final class EmailController extends FormController
                                 'objectId'     => $entity->getId(),
                             ];
                             $returnUrl = $this->generateUrl('mautic_email_action', $viewParameters);
-                            $template  = 'Mautic\EmailBundle\Controller\EmailController::viewAction';
+                            $template  = self::class.'::viewAction';
                         } else {
                             $entity->setIsClone(false);
 
@@ -1064,7 +1073,7 @@ final class EmailController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_email_index', $viewParameters);
-                $template       = 'Mautic\EmailBundle\Controller\EmailController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.emailbuilder.'.$entity->getSessionId().'.content');
             }
@@ -1119,7 +1128,7 @@ final class EmailController extends FormController
     /**
      * Clone an email and its translation/variant family.
      */
-    public function cloneWithTranslationsAction(Request $request, EmailModel $model, int $objectId): JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+    public function cloneWithTranslationsAction(Request $request, EmailModel $model, int $objectId): JsonResponse|RedirectResponse|Response
     {
         $page = $request->getSession()->get('mautic.email.page', 1);
 
@@ -1128,7 +1137,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -1197,7 +1206,7 @@ final class EmailController extends FormController
                 'mautic_email_action',
                 $postActionVars['viewParameters']
             );
-            $postActionVars['contentTemplate'] = 'Mautic\EmailBundle\Controller\EmailController::viewAction';
+            $postActionVars['contentTemplate'] = self::class.'::viewAction';
         } catch (InvalidRenderedHtmlException $e) {
             $postActionVars['flashes'] = [
                 [
@@ -1222,7 +1231,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -1275,7 +1284,7 @@ final class EmailController extends FormController
      * Activate the builder.
      *
      * @throws \Exception
-     * @throws \Mautic\CoreBundle\Exception\FileNotFoundException
+     * @throws FileNotFoundException
      */
     public function builderAction(Request $request, ThemeHelper $themeHelper, $objectId): Response
     {
@@ -1360,7 +1369,7 @@ final class EmailController extends FormController
     /**
      * Make the variant the main.
      */
-    public function winnerAction(Request $request, $objectId): Response
+    public function winnerAction(Request $request, int|string $objectId): Response
     {
         // todo - add confirmation to button click
         $page      = $request->getSession()->get('mautic.email', 1);
@@ -1370,7 +1379,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'page',
@@ -1398,8 +1407,10 @@ final class EmailController extends FormController
             }
 
             // setting parent here, as the parent will be removed by the code below.
-            $parent = $entity->getVariantParent() ?? $entity;
-            \assert($parent instanceof Email);
+            $parent = $entity->getVariantParent();
+            if (!$parent instanceof Email) {
+                $parent = $entity;
+            }
 
             $this->emailModel->convertWinnerVariant($entity);
 
@@ -1419,7 +1430,7 @@ final class EmailController extends FormController
                 'objectId'     => $objectId,
             ];
             $postActionVars['returnUrl']       = $this->generateUrl('mautic_email_action', $postActionVars['viewParameters']);
-            $postActionVars['contentTemplate'] = 'Mautic\EmailBundle\Controller\EmailController::viewAction';
+            $postActionVars['contentTemplate'] = self::class.'::viewAction';
         } // else don't do anything
 
         return $this->postActionRedirect(
@@ -1435,7 +1446,7 @@ final class EmailController extends FormController
     /**
      * Manually sends emails.
      */
-    public function sendAction(Request $request, $objectId): Response|\Symfony\Component\HttpFoundation\RedirectResponse
+    public function sendAction(Request $request, int|string $objectId): Response|RedirectResponse
     {
         $entity  = $this->emailModel->getEntity($objectId);
         $session = $request->getSession();
@@ -1447,7 +1458,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_email_index',
                 'mauticContent' => 'email',
@@ -1584,7 +1595,7 @@ final class EmailController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_email_index',
                 'mauticContent' => 'email',
@@ -1795,7 +1806,7 @@ final class EmailController extends FormController
                     [
                         'returnUrl'       => $this->generateUrl('mautic_email_action', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::viewAction',
+                        'contentTemplate' => self::class.'::viewAction',
                         'passthroughVars' => [
                             'mauticContent' => 'email',
                             'closeModal'    => 1,
@@ -1819,7 +1830,7 @@ final class EmailController extends FormController
      * Generating the modal box content for
      * the send multiple example email option.
      */
-    public function sendExampleAction(Request $request, $objectId, CorePermissions $security, EmailModel $model, LeadModel $leadModel, FakeContactHelper $fakeLeadHelper): Response
+    public function sendExampleAction(Request $request, int|string $objectId, CorePermissions $security, EmailModel $model, FakeContactHelper $fakeLeadHelper): Response
     {
         $entity = $model->getEntity($objectId);
 
@@ -1864,7 +1875,8 @@ final class EmailController extends FormController
                 }
 
                 if ($previewForContactId
-                    && (!$security->isAdmin()
+                    && (
+                        !$security->isAdmin()
                         || !$security->hasEntityAccess('lead:leads:viewown', 'lead:leads:viewother', $user->getId())
                     )
                 ) {
@@ -1878,10 +1890,7 @@ final class EmailController extends FormController
                     $fields = $model->enrichedContactWithCompanies($fields);
                 }
 
-                if (!isset($fields)) {
-                    // Prepare a fake contact
-                    $fields = $fakeLeadHelper->prepareFakeContactWithPrimaryCompany();
-                }
+                $fields ??= $fakeLeadHelper->prepareFakeContactWithPrimaryCompany();
 
                 $errors = [];
                 foreach ($emails as $email) {
@@ -1933,14 +1942,17 @@ final class EmailController extends FormController
         );
     }
 
-    /**
-     * @param int $page
-     */
+    #[Route(
+        path: '/s/emails/view/{objectId}/contact/{page}',
+        name: 'mautic_email_contacts',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+', 'page' => '\d+'],
+        defaults: ['objectId' => 0, 'page' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
-        $page = 1,
+        int $page = 1,
     ): Response {
         $permissions = [
             'lead:leads:viewown',
@@ -1962,7 +1974,7 @@ final class EmailController extends FormController
         );
     }
 
-    public function getModelName(): string
+    protected function getModelName(): string
     {
         return 'email';
     }

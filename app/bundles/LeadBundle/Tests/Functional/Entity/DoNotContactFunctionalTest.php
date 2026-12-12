@@ -33,8 +33,7 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        /** @var DoNotContactRepository $dncRepo */
-        $dncRepo = $this->em->getRepository(DoNotContact::class);
+        $dncRepo = $this->getService(DoNotContactRepository::class);
 
         $this->assertSame(3, $dncRepo->getCount());
         $this->assertSame(1, $dncRepo->getCount('email'));
@@ -64,7 +63,7 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         /** @var DoNotContactRepository $dncRepo */
-        $dncRepo = $this->em->getRepository(DoNotContact::class);
+        $dncRepo = $this->getContainer()->get(DoNotContactRepository::class);
 
         $this->assertSame(1, $dncRepo->getCount('email', null, null, $segment->getId()));
     }

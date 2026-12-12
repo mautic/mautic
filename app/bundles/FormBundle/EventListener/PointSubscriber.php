@@ -7,14 +7,12 @@ namespace Mautic\FormBundle\EventListener;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Form\Type\PointActionFormSubmitType;
-use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\PointActionHelper;
 use Mautic\PointBundle\Event\PointBuilderEvent;
 use Mautic\PointBundle\Model\PointModel;
-use Mautic\PointBundle\PointEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class PointSubscriber implements EventSubscriberInterface
+final readonly class PointSubscriber
 {
     public function __construct(
         private PointModel $pointModel,
@@ -22,14 +20,9 @@ final readonly class PointSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PointEvents::POINT_ON_BUILD => ['onPointBuild', 0],
-            FormEvents::FORM_ON_SUBMIT  => ['onFormSubmit', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: PointBuilderEvent::class,
+    )]
     public function onPointBuild(PointBuilderEvent $event): void
     {
         $action = [
@@ -46,6 +39,9 @@ final readonly class PointSubscriber implements EventSubscriberInterface
     /**
      * Trigger point actions for form submit.
      */
+    #[AsEventListener(
+        event: SubmissionEvent::class,
+    )]
     public function onFormSubmit(SubmissionEvent $event): void
     {
         if (null === $event->getLead()) {

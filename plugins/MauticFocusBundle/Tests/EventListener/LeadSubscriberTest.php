@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticFocusBundle\Tests\EventListener;
 
-use Mautic\CoreBundle\Tests\CommonMocks;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
 use MauticPlugin\MauticFocusBundle\Entity\Stat;
 use MauticPlugin\MauticFocusBundle\Entity\StatRepository;
 use MauticPlugin\MauticFocusBundle\EventListener\LeadSubscriber;
 use MauticPlugin\MauticFocusBundle\FocusEventTypes;
-use MauticPlugin\MauticFocusBundle\Model\FocusModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Rule\AnyInvokedCount;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Routing\RouterInterface;
 
-final class LeadSubscriberTest extends CommonMocks
+#[AllowMockObjectsWithoutExpectations]
+final class LeadSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&Translator
@@ -27,36 +29,22 @@ final class LeadSubscriberTest extends CommonMocks
     private MockObject $translator;
 
     /**
-     * @var MockObject&FocusModel
-     */
-    private MockObject $focusModel;
-
-    /**
      * @var MockObject&StatRepository
      */
     private MockObject $statRepository;
 
-    /**
-     * @var string
-     */
-    private const EVENT_TYPE_VIEW_NAME = 'Focus view';
+    private const string EVENT_TYPE_VIEW_NAME = 'Focus view';
 
-    /**
-     * @var string
-     */
-    private const EVENT_TYPE_CLICK_NAME = 'Focus click';
+    private const string EVENT_TYPE_CLICK_NAME = 'Focus click';
 
-    /**
-     * @var string
-     */
-    private const FOCUS_NAME = 'test Focus Item';
+    private const string FOCUS_NAME = 'test Focus Item';
 
     protected function setUp(): void
     {
         $this->translator     = $this->createMock(Translator::class);
-        $this->focusModel     = $this->createMock(FocusModel::class);
         $this->statRepository = $this->createMock(StatRepository::class);
-        $matcher              = $this->any();
+
+        $matcher              =  new AnyInvokedCount();
 
         $this->translator->expects($matcher)
             ->method('trans')->willReturnCallback(function (...$parameters) use ($matcher): string {
@@ -87,19 +75,22 @@ final class LeadSubscriberTest extends CommonMocks
         $this->mockFocusModelGetStatsByLead(Stat::TYPE_NOTIFICATION, self::FOCUS_NAME, 'getStatsViewByLead', $date);
 
         $timelineEvent = $this->getTimelineEvent(
-            FocusEventTypes::FOCUS_ON_VIEW, self::EVENT_TYPE_VIEW_NAME, self::FOCUS_NAME, $date
+            FocusEventTypes::FOCUS_ON_VIEW,
+            self::EVENT_TYPE_VIEW_NAME,
+            self::FOCUS_NAME,
+            $date
         );
 
         $leadEvent  = new LeadTimelineEvent($lead);
         $subscriber = new LeadSubscriber(
             $this->translator,
             $this->createStub(RouterInterface::class),
-            $this->focusModel
+            $this->statRepository
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -111,19 +102,22 @@ final class LeadSubscriberTest extends CommonMocks
         $this->mockFocusModelGetStatsByLead(Stat::TYPE_NOTIFICATION, self::FOCUS_NAME, 'getStatsViewByLead', $date);
 
         $timelineEvent = $this->getTimelineEvent(
-            FocusEventTypes::FOCUS_ON_VIEW, self::EVENT_TYPE_VIEW_NAME, self::FOCUS_NAME, $date
+            FocusEventTypes::FOCUS_ON_VIEW,
+            self::EVENT_TYPE_VIEW_NAME,
+            self::FOCUS_NAME,
+            $date
         );
 
         $leadEvent  = new LeadTimelineEvent();
         $subscriber = new LeadSubscriber(
             $this->translator,
             $this->createStub(RouterInterface::class),
-            $this->focusModel
+            $this->statRepository
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -140,19 +134,22 @@ final class LeadSubscriberTest extends CommonMocks
         $this->mockFocusModelGetStatsByLead(Stat::TYPE_CLICK, self::FOCUS_NAME, 'getStatsClickByLead', $date);
 
         $timelineEvent = $this->getTimelineEvent(
-            FocusEventTypes::FOCUS_ON_CLICK, self::EVENT_TYPE_CLICK_NAME, self::FOCUS_NAME, $date
+            FocusEventTypes::FOCUS_ON_CLICK,
+            self::EVENT_TYPE_CLICK_NAME,
+            self::FOCUS_NAME,
+            $date
         );
 
         $leadEvent  = new LeadTimelineEvent($lead);
         $subscriber = new LeadSubscriber(
             $this->translator,
             $this->createStub(RouterInterface::class),
-            $this->focusModel
+            $this->statRepository
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -164,19 +161,22 @@ final class LeadSubscriberTest extends CommonMocks
         $this->mockFocusModelGetStatsByLead(Stat::TYPE_CLICK, self::FOCUS_NAME, 'getStatsClickByLead', $date);
 
         $timelineEvent = $this->getTimelineEvent(
-            FocusEventTypes::FOCUS_ON_CLICK, self::EVENT_TYPE_CLICK_NAME, self::FOCUS_NAME, $date
+            FocusEventTypes::FOCUS_ON_CLICK,
+            self::EVENT_TYPE_CLICK_NAME,
+            self::FOCUS_NAME,
+            $date
         );
 
         $leadEvent  = new LeadTimelineEvent();
         $subscriber = new LeadSubscriber(
             $this->translator,
             $this->createStub(RouterInterface::class),
-            $this->focusModel
+            $this->statRepository
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -198,7 +198,6 @@ final class LeadSubscriberTest extends CommonMocks
         ];
 
         $this->statRepository->method($method)->willReturn($stats);
-        $this->focusModel->method('getStatRepository')->willReturn($this->statRepository);
     }
 
     private function getLead(): Lead

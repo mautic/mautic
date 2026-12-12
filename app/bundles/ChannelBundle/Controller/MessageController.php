@@ -3,6 +3,7 @@
 namespace Mautic\ChannelBundle\Controller;
 
 use Mautic\ChannelBundle\Entity\Channel;
+use Mautic\ChannelBundle\Entity\Message;
 use Mautic\ChannelBundle\Helper\MessageSearchScopeProvider;
 use Mautic\ChannelBundle\Model\MessageModel;
 use Mautic\CoreBundle\Controller\AbstractStandardFormController;
@@ -14,6 +15,7 @@ use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class MessageController extends AbstractStandardFormController
@@ -38,6 +40,17 @@ final class MessageController extends AbstractStandardFormController
         $this->messageModel = $messageModel;
     }
 
+    #[Route(
+        path: '/s/messages/{objectAction}/{objectId}',
+        name: 'mautic_message_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     public function batchDeleteAction(Request $request): Response
     {
         return $this->batchDeleteStandard($request);
@@ -48,18 +61,18 @@ final class MessageController extends AbstractStandardFormController
         return $this->cloneStandard($request, $objectId);
     }
 
-    /**
-     * @param bool $ignorePost
-     */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         return $this->editStandard($request, $objectId, $ignorePost);
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, MessageSearchScopeProvider $messageSearchScopeProvider, $page = 1): Response
+    #[Route(
+        path: '/s/messages/{page}',
+        name: 'mautic_message_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, MessageSearchScopeProvider $messageSearchScopeProvider, int $page = 1): Response
     {
         $this->indexSearchScopes = $messageSearchScopeProvider->getScopes();
 
@@ -79,7 +92,7 @@ final class MessageController extends AbstractStandardFormController
     /**
      * @return mixed[]
      */
-    protected function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         $viewParameters = [];
         switch ($action) {
@@ -103,6 +116,7 @@ final class MessageController extends AbstractStandardFormController
 
                 break;
             case 'view':
+                /** @var Message $message */
                 $message = $args['viewParameters']['item'];
 
                 // Init the date range filter form
@@ -117,9 +131,11 @@ final class MessageController extends AbstractStandardFormController
                 [$dateFrom, $dateTo]     = $this->getViewDateRange($this->requestStack->getCurrentRequest(), $message->getId(), $returnUrl, 'local', $dateRangeForm);
                 $chart                   = new LineChart(null, $dateFrom, $dateTo);
 
-                /** @var Channel[] $channels */
                 $channels        = $this->messageModel->getChannels();
+
+                /** @var Channel[] $messageChannels */
                 $messageChannels = $message->getChannels();
+
                 $chart->setDataset(
                     $this->translator->trans('mautic.core.all'),
                     $this->messageModel->getLeadStatsPost($message->getId(), $dateFrom, $dateTo)
@@ -127,7 +143,7 @@ final class MessageController extends AbstractStandardFormController
 
                 $messagedLeads = [
                     'all' => $this->forward(
-                        'Mautic\ChannelBundle\Controller\MessageController::contactsAction',
+                        self::class.'::contactsAction',
                         [
                             'objectId'   => $message->getId(),
                             'page'       => $this->requestStack->getCurrentRequest()->getSession()->get('mautic.'.$this->getSessionBase('all').'.contact.page', 1),
@@ -137,23 +153,23 @@ final class MessageController extends AbstractStandardFormController
                     )->getContent(),
                 ];
 
-                foreach ($messageChannels as $channel) {
-                    if ($channel->isEnabled() && isset($channels[$channel->getChannel()])) {
+                foreach ($messageChannels as $messageChannel) {
+                    if ($messageChannel->isEnabled() && isset($channels[$messageChannel->getChannel()])) {
                         $chart->setDataset(
-                            $channels[$channel->getChannel()]['label'],
-                            $this->messageModel->getLeadStatsPost($message->getId(), $dateFrom, $dateTo, $channel->getChannel())
+                            $channels[$messageChannel->getChannel()]['label'],
+                            $this->messageModel->getLeadStatsPost($message->getId(), $dateFrom, $dateTo, $messageChannel->getChannel())
                         );
 
-                        $messagedLeads[$channel->getChannel()] = $this->forward(
-                            'Mautic\ChannelBundle\Controller\MessageController::contactsAction',
+                        $messagedLeads[$messageChannel->getChannel()] = $this->forward(
+                            self::class.'::contactsAction',
                             [
                                 'objectId' => $message->getId(),
                                 'page'     => $this->requestStack->getCurrentRequest()->getSession()->get(
-                                    'mautic.'.$this->getSessionBase($channel->getChannel()).'.contact.page',
+                                    'mautic.'.$this->getSessionBase($messageChannel->getChannel()).'.contact.page',
                                     1
                                 ),
                                 'ignoreAjax' => true,
-                                'channel'    => $channel->getChannel(),
+                                'channel'    => $messageChannel->getChannel(),
                             ]
                         )->getContent();
                     }
@@ -191,7 +207,7 @@ final class MessageController extends AbstractStandardFormController
         return '@MauticChannel/Message';
     }
 
-    protected function getFormView(FormInterface $form, $view): FormView
+    protected function getFormView(FormInterface $form, string $view): FormView
     {
         return $form->createView();
     }
@@ -221,15 +237,18 @@ final class MessageController extends AbstractStandardFormController
         return 'mautic.channel.message';
     }
 
-    /**
-     * @param int $page
-     */
+    #[Route(
+        path: '/s/messages/contacts/{objectId}/{channel}/{page}',
+        name: 'mautic_message_contacts',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
         $channel,
-        $page = 1,
+        int $page = 1,
     ): Response {
         $filter = [];
         if ('all' !== $channel) {

@@ -11,14 +11,15 @@ use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectOwnerEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectRouteEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
+use Mautic\IntegrationsBundle\Sync\DAO\DateRange;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\ContactObjectHelper;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Exception\ImportFailedException;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 
-final readonly class ContactObjectSubscriber implements EventSubscriberInterface
+final readonly class ContactObjectSubscriber
 {
     public function __construct(
         private ContactObjectHelper $contactObjectHelper,
@@ -26,28 +27,17 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            IntegrationEvents::INTEGRATION_COLLECT_INTERNAL_OBJECTS    => ['collectInternalObjects', 0],
-            IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS     => ['updateContacts', 0],
-            IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS     => ['createContacts', 0],
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS       => [
-                ['findContactsByIds', 0],
-                ['findContactsByDateRange', 0],
-                ['findContactsByFieldValues', 0],
-            ],
-            IntegrationEvents::INTEGRATION_FIND_OWNER_IDS              => ['findOwnerIdsForContacts', 0],
-            IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE => ['buildContactRoute', 0],
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD        => ['findContactById', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: InternalObjectEvent::class,
+    )]
     public function collectInternalObjects(InternalObjectEvent $event): void
     {
         $event->addObject(new Contact());
     }
 
+    #[AsEventListener(
+        event: InternalObjectUpdateEvent::class,
+    )]
     public function updateContacts(InternalObjectUpdateEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName()) {
@@ -63,6 +53,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectCreateEvent::class,
+    )]
     public function createContacts(InternalObjectCreateEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName()) {
@@ -73,6 +66,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findContactsByIds(InternalObjectFindEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName() || empty($event->getIds())) {
@@ -83,9 +79,12 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findContactsByDateRange(InternalObjectFindEvent $event): void
     {
-        if (Contact::NAME !== $event->getObject()->getName() || !$event->getDateRange() instanceof \Mautic\IntegrationsBundle\Sync\DAO\DateRange) {
+        if (Contact::NAME !== $event->getObject()->getName() || !$event->getDateRange() instanceof DateRange) {
             return;
         }
 
@@ -100,6 +99,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findContactsByFieldValues(InternalObjectFindEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName() || empty($event->getFieldValues())) {
@@ -114,6 +116,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectOwnerEvent::class,
+    )]
     public function findOwnerIdsForContacts(InternalObjectOwnerEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName()) {
@@ -128,6 +133,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectRouteEvent::class,
+    )]
     public function buildContactRoute(InternalObjectRouteEvent $event): void
     {
         if (Contact::NAME !== $event->getObject()->getName()) {
@@ -149,6 +157,9 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
     /**
      * @throws ImportFailedException
      */
+    #[AsEventListener(
+        event: InternalObjectFindByIdEvent::class,
+    )]
     public function findContactById(InternalObjectFindByIdEvent $event): void
     {
         if (null === $event->getId() || Contact::NAME !== $event->getObject()->getName()) {
@@ -157,7 +168,7 @@ final readonly class ContactObjectSubscriber implements EventSubscriberInterface
 
         $contact = $this->contactObjectHelper->findObjectById($event->getId());
 
-        if (null === $contact) {
+        if (!$contact instanceof Lead) {
             return;
         }
 

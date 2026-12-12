@@ -9,9 +9,11 @@ use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckError;
 use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckResult;
 use Mautic\CoreBundle\Helper\UpdateHelper;
 use Mautic\CoreBundle\Update\Step\PreUpdateChecksStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PreUpdateChecksStepTest extends AbstractStepTestCase
 {
     /**
@@ -46,7 +48,7 @@ final class PreUpdateChecksStepTest extends AbstractStepTestCase
                 ]
             );
 
-        $this->translator
+        $this->translator->expects($this->exactly(3))
             ->method('trans')
             ->willReturn('Dummy');
 
@@ -65,7 +67,7 @@ final class PreUpdateChecksStepTest extends AbstractStepTestCase
                 ]
             );
 
-        $this->translator
+        $this->translator->expects($this->once())
             ->method('trans')
             ->willReturn('Dummy');
 

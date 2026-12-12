@@ -7,6 +7,8 @@ namespace Mautic\LeadBundle\Tests\Controller\Api;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadNote;
+use Mautic\LeadBundle\Entity\LeadNoteRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class NoteApiControllerFunctionalTest extends MauticMysqlTestCase
@@ -33,7 +35,7 @@ final class NoteApiControllerFunctionalTest extends MauticMysqlTestCase
         ], 'Note API Role');
         $this->authenticateApiUser($apiUser);
 
-        $this->client->request('GET', '/api/notes/'.$note->getId());
+        $this->client->request(Request::METHOD_GET, '/api/notes/'.$note->getId());
         $getResponse = $this->client->getResponse();
 
         $this->assertResponseIsSuccessful($getResponse->getContent());
@@ -41,7 +43,7 @@ final class NoteApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($note->getId(), $getPayload['note']['id']);
         $this->assertSame('Existing API note', $getPayload['note']['text']);
 
-        $this->client->request('POST', '/api/notes/new', [
+        $this->client->request(Request::METHOD_POST, '/api/notes/new', [
             'lead' => $contact->getId(),
             'text' => 'Created from API',
         ]);
@@ -51,7 +53,7 @@ final class NoteApiControllerFunctionalTest extends MauticMysqlTestCase
         $createPayload = json_decode($createResponse->getContent(), true);
         $this->assertSame('Created from API', $createPayload['note']['text']);
 
-        $createdNote = $this->em->getRepository(LeadNote::class)->find($createPayload['note']['id']);
+        $createdNote = $this->getService(LeadNoteRepository::class)->find($createPayload['note']['id']);
         $this->assertInstanceOf(LeadNote::class, $createdNote);
         $this->assertSame($contact->getId(), $createdNote->getLead()->getId());
     }
@@ -71,7 +73,7 @@ final class NoteApiControllerFunctionalTest extends MauticMysqlTestCase
         ], 'Note API Role');
         $this->authenticateApiUser($apiUser);
 
-        $this->client->request('POST', '/api/notes/new', [
+        $this->client->request(Request::METHOD_POST, '/api/notes/new', [
             'lead' => $contact->getId(),
             'text' => 'Forbidden note creation',
         ]);

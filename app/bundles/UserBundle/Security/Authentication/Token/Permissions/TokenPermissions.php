@@ -15,12 +15,12 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-class TokenPermissions
+final readonly class TokenPermissions
 {
     public function __construct(
-        private readonly TokenStorageInterface $tokenStorage,
-        private readonly PermissionRepository $permissionRepository,
-        private readonly AccessTokenRepository $accessTokenRepository,
+        private TokenStorageInterface $tokenStorage,
+        private PermissionRepository $permissionRepository,
+        private AccessTokenRepository $accessTokenRepository,
     ) {
     }
 
@@ -29,9 +29,7 @@ class TokenPermissions
      */
     public function setActivePermissionsOnAuthToken(TokenInterface|OAuthTokenInterface|null $token = null): ?UserInterface
     {
-        if (null === $token) {
-            $token = $this->tokenStorage->getToken();
-        }
+        $token ??= $this->tokenStorage->getToken();
 
         if (null === $token) {
             return null;
@@ -89,7 +87,9 @@ class TokenPermissions
         $user->setFirstName($client->getName());
         $user->setLastName(sprintf('[%s]', $client->getId()));
         $user->setUsername($user->getName());
-        defined('MAUTIC_AUDITLOG_USER') || define('MAUTIC_AUDITLOG_USER', $user->getName());
+        if (!defined('MAUTIC_AUDITLOG_USER')) {
+            define('MAUTIC_AUDITLOG_USER', $user->getName());
+        }
 
         return $user;
     }

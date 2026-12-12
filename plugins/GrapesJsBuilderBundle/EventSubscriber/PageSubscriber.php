@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\EventSubscriber;
 
-use Mautic\PageBundle\Event\PageEvent;
-use Mautic\PageBundle\PageEvents;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\PageBundle\Entity\Page;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class PageSubscriber implements EventSubscriberInterface
+final readonly class PageSubscriber
 {
     public function __construct(
         private Config $config,
@@ -18,19 +18,20 @@ final readonly class PageSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onPagePostSave(EntityPostSave $event): void
     {
-        return [
-            PageEvents::PAGE_POST_SAVE => ['onPagePostSave', 0],
-        ];
-    }
+        $page = $event->getEntity();
+        if (!$page instanceof Page) {
+            return;
+        }
 
-    public function onPagePostSave(PageEvent $event): void
-    {
         if (!$this->config->isPublished()) {
             return;
         }
 
-        $this->grapesJsBuilderModel->addOrEditPageEntity($event->getPage());
+        $this->grapesJsBuilderModel->addOrEditPageEntity($page);
     }
 }

@@ -4,7 +4,6 @@ namespace Mautic\CoreBundle\Model;
 
 use Mautic\CoreBundle\Entity\Notification;
 use Mautic\CoreBundle\Entity\NotificationRepository;
-use Mautic\CoreBundle\Helper\EmojiHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UpdateHelper;
@@ -18,6 +17,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 class NotificationModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'core.notification';
+    }
+
     /**
      * @var bool
      */
@@ -49,10 +53,7 @@ class NotificationModel extends FormModel
         return $this->requestStack->getSession();
     }
 
-    /**
-     * @param bool $disableUpdates
-     */
-    public function setDisableUpdates($disableUpdates): void
+    public function setDisableUpdates(bool $disableUpdates): void
     {
         $this->disableUpdates = $disableUpdates;
     }
@@ -79,7 +80,7 @@ class NotificationModel extends FormModel
     public function addNotification(
         $message,
         $type = null,
-        $isRead = false,
+        bool $isRead = false,
         $header = null,
         $iconClass = null,
         ?\DateTime $datetime = null,
@@ -87,9 +88,7 @@ class NotificationModel extends FormModel
         ?string $deduplicateValue = null,
         ?\DateTime $deduplicateDateTimeFrom = null,
     ): void {
-        if (null === $user) {
-            $user = $this->userHelper->getUser();
-        }
+        $user ??= $this->userHelper->getUser();
 
         if (null === $user || !$user->getId()) {
             // ensure notifications aren't written for non users
@@ -107,8 +106,8 @@ class NotificationModel extends FormModel
         $notification = new Notification();
         $notification->setType($type);
         $notification->setIsRead($isRead);
-        $notification->setHeader(EmojiHelper::toHtml(InputHelper::strict_html($header)));
-        $notification->setMessage(EmojiHelper::toHtml(InputHelper::strict_html($message)));
+        $notification->setHeader(InputHelper::strict_html($header));
+        $notification->setMessage(InputHelper::strict_html($message));
         $notification->setIconClass($iconClass);
         $notification->setUser($user);
         if (null == $datetime) {
@@ -133,7 +132,7 @@ class NotificationModel extends FormModel
      * @param int  $id    Notification to clear; will clear all if empty
      * @param ?int $limit Maximum number of notifications to clear if $id is empty
      */
-    public function clearNotification($id, $limit = null): void
+    public function clearNotification($id, ?int $limit = null): void
     {
         $this->notificationRepository->clearNotificationsForUser($this->userHelper->getUser()->getId(), $id, $limit);
     }
@@ -141,10 +140,9 @@ class NotificationModel extends FormModel
     /**
      * Get content for notifications.
      *
-     * @param bool $includeRead
-     * @param int  $limit
+     * @return array{array<mixed>, bool, ''|array{isNew: bool, message: string}}
      */
-    public function getNotificationContent($afterId = null, $includeRead = false, $limit = null): array
+    public function getNotificationContent($afterId = null, bool $includeRead = false, ?int $limit = null): array
     {
         if ($this->userHelper->getUser()->isGuest()) {
             return [[], false, ''];

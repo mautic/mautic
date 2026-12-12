@@ -5,27 +5,27 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\Notification\Helper;
 
 use Mautic\IntegrationsBundle\Event\InternalObjectRouteEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotSupportedException;
 use Mautic\IntegrationsBundle\Sync\Notification\Helper\RouteHelper;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Company;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class RouteHelperTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&ObjectProvider
+     * @var MockObject&ObjectProvider
      */
-    private \PHPUnit\Framework\MockObject\MockObject $objectProvider;
+    private MockObject $objectProvider;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&EventDispatcherInterface
+     * @var MockObject&EventDispatcherInterface
      */
-    private \PHPUnit\Framework\MockObject\MockObject $dispatcher;
+    private MockObject $dispatcher;
 
     private RouteHelper $routeHelper;
 
@@ -55,8 +55,7 @@ final class RouteHelperTest extends TestCase
                     $event->setRoute('route/for/id/1');
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE
+                })
             );
 
         $this->routeHelper->getRoute(Contact::NAME, 1);
@@ -81,8 +80,7 @@ final class RouteHelperTest extends TestCase
                     $event->setRoute('route/for/id/1');
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE
+                })
             );
 
         $this->routeHelper->getRoute(Company::NAME, 1);
@@ -121,8 +119,7 @@ final class RouteHelperTest extends TestCase
                     $event->setRoute('route/for/id/1');
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE
+                })
             );
 
         $link = $this->routeHelper->getLink(Contact::NAME, 1, 'Hello');
@@ -149,7 +146,6 @@ final class RouteHelperTest extends TestCase
                         $event->setRoute('route/for/id/1');
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (InternalObjectRouteEvent $event) use ($internalObject): void {
@@ -160,7 +156,6 @@ final class RouteHelperTest extends TestCase
                         $event->setRoute('route/for/id/2');
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE, $parameters[1]);
                 }
 
                 return $parameters[0];

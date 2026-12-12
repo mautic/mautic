@@ -5,32 +5,28 @@ declare(strict_types=1);
 namespace Mautic\DashboardBundle\Factory;
 
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\PathsHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\DashboardBundle\Entity\Widget;
-use Mautic\DashboardBundle\Event\WidgetDetailEvent;
+use Mautic\DashboardBundle\Event\GenerateWidgetDetailEvent;
+use Mautic\DashboardBundle\Event\PreLoadWidgetDetailEvent;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class WidgetDetailEventFactory
+final readonly class WidgetDetailEventFactory
 {
     public function __construct(
-        private readonly TranslatorInterface $translator,
-        private readonly CacheProviderTagAwareInterface $cacheProvider,
-        private readonly CorePermissions $corePermissions,
-        private readonly UserHelper $userHelper,
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly PathsHelper $pathsHelper,
+        private TranslatorInterface $translator,
+        private CacheProviderTagAwareInterface $cacheProvider,
+        private CorePermissions $corePermissions,
     ) {
     }
 
-    public function create(Widget $widget): WidgetDetailEvent
+    public function createPreLoad(Widget $widget): PreLoadWidgetDetailEvent
     {
-        $cacheDir = $this->coreParametersHelper->get('cached_data_dir', $this->pathsHelper->getSystemPath('cache', true));
-        $event    = new WidgetDetailEvent($this->translator, $this->corePermissions, $widget, $this->cacheProvider);
-        $event->setCacheDir($cacheDir, $this->userHelper->getUser()->getId());
+        return new PreLoadWidgetDetailEvent($this->translator, $this->corePermissions, $widget, $this->cacheProvider);
+    }
 
-        return $event;
+    public function createGenerate(Widget $widget): GenerateWidgetDetailEvent
+    {
+        return new GenerateWidgetDetailEvent($this->translator, $this->corePermissions, $widget, $this->cacheProvider);
     }
 }

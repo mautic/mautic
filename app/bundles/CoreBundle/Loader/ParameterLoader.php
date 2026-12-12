@@ -2,6 +2,14 @@
 
 namespace Mautic\CoreBundle\Loader;
 
+use Mautic\CoreBundle\Loader\EnvVars\ApiEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\ConfigEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\ElFinderEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\MigrationsEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\SAMLEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\SessionEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\SiteUrlEnvVars;
+use Mautic\CoreBundle\Loader\EnvVars\TwigEnvVars;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Finder\Finder;
@@ -70,16 +78,16 @@ final class ParameterLoader
         $defaultParameters = new ParameterBag(self::$defaultParameters);
 
         // Load from local configuration file first
-        EnvVars\ConfigEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        ConfigEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
 
         // Load special values used in Mautic configuration files in app/config
-        EnvVars\ApiEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\ElFinderEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\MigrationsEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\SAMLEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\SessionEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\SiteUrlEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
-        EnvVars\TwigEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        ApiEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        ElFinderEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        MigrationsEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        SAMLEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        SessionEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        SiteUrlEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
+        TwigEnvVars::load($this->parameterBag, $defaultParameters, $envVariables);
 
         // Load the values into the environment for cache use
         $dotenv = new Dotenv(MAUTIC_ENV);
@@ -117,6 +125,16 @@ final class ParameterLoader
         /** @var array<string> $paths */
         $paths = [];
         include $root.'/config/paths.php';
+
+        // Parallel test runs (paratest) give each worker its own local config file so the
+        // per-test backup/restore of config/local.php does not race between processes.
+        // Only honored when TEST_TOKEN is set, so a regular install is never redirected.
+        if (
+            false !== ($testToken = getenv('TEST_TOKEN')) && '' !== $testToken
+            && false !== ($workerConfigFile = getenv('MAUTIC_LOCAL_CONFIG_FILE')) && '' !== $workerConfigFile
+        ) {
+            $paths['local_config'] = $workerConfigFile;
+        }
 
         if (!isset($paths['local_config'])) {
             if ($updateDefaultParameters) {
@@ -166,7 +184,7 @@ final class ParameterLoader
             return;
         }
 
-        $finder = (new Finder())
+        $finder = new Finder()
             ->files()
             ->followLinks()
             ->depth('== 0')
@@ -290,9 +308,7 @@ final class ParameterLoader
         $webRoot = $composerJson['extra']['mautic-scaffold']['locations']['web-root'] ?? null;
 
         // Fallback to Symfony's public-dir
-        if (null === $webRoot) {
-            $webRoot = $composerJson['extra']['public-dir'] ?? '.';
-        }
+        $webRoot ??= $composerJson['extra']['public-dir'] ?? '.';
 
         $webRoot = rtrim($webRoot, '/');
         if ('.' === $webRoot || '' === $webRoot) {

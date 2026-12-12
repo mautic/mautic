@@ -2,43 +2,35 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Event\CampaignBatchLeadChangeEvent;
 use Mautic\CampaignBundle\Event\CampaignLeadChangeEvent;
+use Mautic\CampaignBundle\Event\CampaignSingleLeadChangeEvent;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class TimelineEventLogCampaignSubscriber implements EventSubscriberInterface
+final class TimelineEventLogCampaignSubscriber
 {
     use TimelineEventLogTrait;
 
     public function __construct(
         LeadEventLogRepository $eventLogRepository,
-        private UserHelper $userHelper,
+        private readonly UserHelper $userHelper,
         Translator $translator,
     ) {
         $this->eventLogRepository = $eventLogRepository;
         $this->translator         = $translator;
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_LEADCHANGE     => 'onChange',
-            CampaignEvents::LEAD_CAMPAIGN_BATCH_CHANGE => 'onBatchChange',
-            LeadEvents::TIMELINE_ON_GENERATE           => 'onTimelineGenerate',
-        ];
-    }
-
+    #[AsEventListener(event: CampaignSingleLeadChangeEvent::class)]
     public function onChange(CampaignLeadChangeEvent $event): void
     {
-        if (!$contact = $event->getLead()) {
+        if (!($contact = $event->getLead()) instanceof Lead) {
             return;
         }
 
@@ -49,6 +41,7 @@ final class TimelineEventLogCampaignSubscriber implements EventSubscriberInterfa
         );
     }
 
+    #[AsEventListener(event: CampaignBatchLeadChangeEvent::class)]
     public function onBatchChange(CampaignLeadChangeEvent $event): void
     {
         if (!$contacts = $event->getLeads()) {
@@ -62,6 +55,7 @@ final class TimelineEventLogCampaignSubscriber implements EventSubscriberInterfa
         );
     }
 
+    #[AsEventListener(event: LeadTimelineEvent::class)]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         $this->addEvents(

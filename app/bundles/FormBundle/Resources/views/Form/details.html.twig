@@ -28,7 +28,7 @@
     'langVar': 'form',
     'targetLabel': 'mautic.form.forms'|trans
 }) }}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': activeForm.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': activeForm.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig', {'item': activeForm}) }}
 {% endblock %}
 
@@ -134,7 +134,7 @@
             <!-- form detail collapseable -->
             <div class="collapse pe-16 ps-16" id="form-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                             {{ include('@MauticCore/Helper/details.html.twig', {'entity': activeForm}) }}
@@ -158,7 +158,7 @@
             <!--/ form detail collapseable toggler -->
 
             <!-- stats -->
-            <div class="pa-16">
+            <div class="p-16">
                 <div class="row">
                     <div class="col-sm-12">
                         {{ include('@MauticCore/Modules/stat--icon.html.twig', {'stats': [
@@ -185,7 +185,7 @@
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="col-xs-6 align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="ri-download-line"></span>
                                         {{ 'mautic.form.graph.line.submissions'|trans }}
                                     </h5>
@@ -220,12 +220,12 @@
         </div>
 
         <!-- start: tab-content -->
-        <div class="tab-content pa-16">
+        <div class="tab-content p-16">
             {% if showActions %}
                 <!-- #actions-container -->
-                <div class="tab-pane active fade in bdr-w-0" id="actions-container">
+                <div class="tab-pane active fade in border-0" id="actions-container">
                     {% for group, groupActions in activeFormActions %}
-                        <h5 class="fw-sb mb-5">{{ group|title }}</h5>
+                        <h5 class="fw-semibold mb-5">{{ group|title }}</h5>
                         <ul class="list-group">
                             {# @var \Mautic\FormBundle\Entity\Action $action #}
                             {% for action in groupActions %}
@@ -239,15 +239,15 @@
                                         {% endif %}
                                         {% if icon is not empty %}
                                             <div class="col-md-1 align-middle">
-                                                <h3><span class="fa {{ icon }} text-white dark-xs"></span></h3>
+                                                <h3><span class="fa {{ icon }} text-secondary"></span></h3>
                                             </div>
                                         {% endif %}
                                         <div class="col-md-7 align-middle">
-                                            <h5 class="fw-sb text-interactive mb-5">{{ action.name }}</h5>
-                                            <h6 class="text-white dark-sm">{{ action.description|purify }}</h6>
+                                            <h5 class="fw-semibold text-interactive mb-5">{{ action.name }}</h5>
+                                            <h6 class="text-secondary">{{ action.description|purify }}</h6>
                                         </div>
                                         <div class="col-md-4 align-middle text-end">
-                                            <em class="text-white dark-sm">{% if availableActions[action.type] is defined %}{{ availableActions[action.type]['label']|trans }}{% else %}{{ action.type }}{% endif %}</em>
+                                            <em class="text-secondary">{% if availableActions[action.type] is defined %}{{ availableActions[action.type]['label']|trans }}{% else %}{{ action.type }}{% endif %}</em>
                                         </div>
                                     </div>
                                 </li>
@@ -259,8 +259,8 @@
             {% endif %}
 
             <!-- #fields-container -->
-            <div class="tab-pane fade {% if not showActions %}active in{% endif %} bdr-w-0" id="fields-container">
-                <h5 class="fw-sb mb-5">{{ 'mautic.form.field'|trans }}</h5>
+            <div class="tab-pane fade {% if not showActions %}active in{% endif %} border-0" id="fields-container">
+                <h5 class="fw-semibold mb-5">{{ 'mautic.form.field'|trans }}</h5>
                 <ul class="list-group mb-5">
                     {# @var \Mautic\FormBundle\Entity\Field $field #}
                     {% for field in activeFormFields %}
@@ -287,11 +287,11 @@
     <!--/ left section -->
 
     <!-- right section -->
-    <div class="col-md-3 bdr-l height-auto">
+    <div class="col-md-3 border-start height-auto">
         <!-- form HTML -->
-        <div class="pa-16">
+        <div class="p-16">
             {% set aboveFoldContent %}
-                <h4 class="fw-b mb-24">{{ 'mautic.form.form.header.copy'|trans }}</h4>
+                <h4 class="fw-bold mb-24">{{ 'mautic.form.form.header.copy'|trans }}</h4>
                 {% include '@MauticCore/Components/pictogram.html.twig' with {
                     pictogram: 'embed',
                     size: 64,
@@ -300,9 +300,9 @@
             {% endset %}
 
             {% set belowFoldContent %}
-                <h5 class="mt-24 fw-b">{{ 'mautic.form.form.header.landingpages'|trans }}</h5>
+                <h5 class="mt-24 fw-bold">{{ 'mautic.form.form.header.landingpages'|trans }}</h5>
                 <p class="mt-5 mb-24">{{ 'mautic.form.form.help.landingpages'|trans }}</p>
-                <h5 class="mt-24 mb-12 fw-b">{{ 'mautic.form.form.header.external_cms'|trans }}</h5>
+                <h5 class="mt-24 mb-12 fw-bold">{{ 'mautic.form.form.header.external_cms'|trans }}</h5>
                 {% include '@MauticCore/Helper/button.html.twig' with {
                     buttons: [
                         {
@@ -339,7 +339,7 @@
         <!--/ form HTML -->
 
         <!-- preview URL -->
-        <div class="panel shd-none rounded-0 bdr-w-0 mt-12 mb-0">
+        <div class="panel shadow-none rounded-0 border-0 mt-12 mb-0">
             <div class="panel-heading">
                 <div class="panel-title">{{ 'mautic.form.form.preview'|trans }}</div>
             </div>
@@ -379,7 +379,7 @@
         <hr class="hr-w-2" style="width:50%">
 
         {# we can leverage data from audit_log table and build activity feed from it #}
-        <div class="panel shd-none rounded-0 bdr-w-0 mb-0">
+        <div class="panel shadow-none rounded-0 border-0 mb-0">
             <!-- recent activity -->
             {{ include('@MauticCore/Helper/recentactivity.html.twig', {'logs': logs}) }}
         </div>

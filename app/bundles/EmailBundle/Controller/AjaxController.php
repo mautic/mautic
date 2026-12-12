@@ -16,7 +16,6 @@ use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Stats\EmailDependencies;
 use Mautic\PageBundle\Form\Type\AbTestPropertiesType;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -40,12 +39,12 @@ final class AjaxController extends CommonAjaxController
         $this->emailModel = $emailModel;
     }
 
-    public function getAbTestFormAction(Request $request, FormFactoryInterface $formFactory, EmailModel $emailModel, Environment $twig): JsonResponse
+    public function getAbTestFormAction(Request $request, EmailModel $emailModel, Environment $twig): JsonResponse
     {
         return $this->sendJsonResponse($this->getAbTestForm(
             $request,
             $emailModel,
-            fn ($formType, $formOptions): FormInterface => $formFactory->create(AbTestPropertiesType::class, [], ['formType' => $formType, 'formTypeOptions' => $formOptions]),
+            fn ($formType, $formOptions): FormInterface => $this->createForm(AbTestPropertiesType::class, [], ['formType' => $formType, 'formTypeOptions' => $formOptions]),
             fn (FormInterface $form): string => $this->renderView('@MauticEmail/AbTest/form.html.twig', ['form' => $this->setFormTheme($form, $twig, ['@MauticEmail/AbTest/form.html.twig', '@MauticEmail/FormTheme/Email/layout.html.twig'])]),
             'email_abtest_settings',
             'emailform'
@@ -93,10 +92,8 @@ final class AjaxController extends CommonAjaxController
 
     /**
      * Called by parent::getBuilderTokensAction().
-     *
-     * @return array
      */
-    protected function getBuilderTokens($query)
+    protected function getBuilderTokens($query): array
     {
         return $this->emailModel->getBuilderComponents(null, ['tokens'], (string) $query);
     }
@@ -149,7 +146,7 @@ final class AjaxController extends CommonAjaxController
             try {
                 $mailbox->setMailboxSettings($settings);
                 $folders = $mailbox->getListingFolders();
-                if (!empty($folders)) {
+                if ($folders !== []) {
                     $dataArray['folders'] = '';
                     foreach ($folders as $folder) {
                         $dataArray['folders'] .= "<option value=\"{$folder}\">{$folder}</option>\n";
@@ -168,7 +165,7 @@ final class AjaxController extends CommonAjaxController
     public function sendTestEmailAction(TransportInterface $transport, UserHelper $userHelper, CoreParametersHelper $parametersHelper): JsonResponse
     {
         $user  = $userHelper->getUser();
-        $email = (new MauticMessage())
+        $email = new MauticMessage()
             ->subject($this->translator->trans('mautic.email.config.mailer.transport.test_send.subject'))
             ->text($this->translator->trans('mautic.email.config.mailer.transport.test_send.body'))
             ->from(new Address($parametersHelper->get('mailer_from_email'), $parametersHelper->get('mailer_from_name') ?: ''))
@@ -218,7 +215,7 @@ final class AjaxController extends CommonAjaxController
         }
 
         // Support for legacy calls
-        if ($request->get('id') && !empty($data[0])) {
+        if (($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null) && !empty($data[0])) {
             $data = $data[0];
         } else {
             $data = [

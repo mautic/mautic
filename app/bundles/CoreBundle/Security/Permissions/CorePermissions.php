@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Security\Exception\PermissionBadFormatException;
 use Mautic\CoreBundle\Security\Exception\PermissionNotFoundException;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -18,6 +19,9 @@ class CorePermissions implements ResetInterface
 
     private array $permissionObjectsByClass = [];
 
+    /**
+     * @var array<string, AbstractPermissions>
+     */
     private array $permissionObjectsByName = [];
 
     private array $grantedPermissions = [];
@@ -26,14 +30,23 @@ class CorePermissions implements ResetInterface
 
     private bool $permissionObjectsGenerated = false;
 
+    /**
+     * @param iterable<AbstractPermissions> $permissionObjects services tagged 'mautic.permissions'
+     */
     public function __construct(
         protected UserHelper $userHelper,
         private readonly TranslatorInterface $translator,
         private readonly CoreParametersHelper $coreParametersHelper,
         private readonly array $bundles,
         private readonly array $pluginBundles,
+        #[AutowireIterator(tag: 'mautic.permissions')]
+        iterable $permissionObjects = [],
     ) {
         $this->registerPermissionClasses();
+
+        foreach ($permissionObjects as $permissionObject) {
+            $this->setPermissionObject($permissionObject);
+        }
     }
 
     public function reset(): void
@@ -49,6 +62,8 @@ class CorePermissions implements ResetInterface
 
     /**
      * Retrieves all permission objects.
+     *
+     * @return array<string, AbstractPermissions>
      */
     public function getPermissionObjects(): array
     {
@@ -71,12 +86,11 @@ class CorePermissions implements ResetInterface
     /**
      * Returns the permission class object and sets it to global array.
      *
-     * @param string $bundle         can be either short bundle name or full path to the permissions class
-     * @param bool   $throwException
+     * @param string $bundle can be either short bundle name or full path to the permissions class
      *
      * @throws \InvalidArgumentException
      */
-    public function getPermissionObject($bundle, $throwException = true): false|AbstractPermissions
+    public function getPermissionObject(string $bundle, bool $throwException = true): false|AbstractPermissions
     {
         if (empty($bundle)) {
             throw new \InvalidArgumentException("Bundle and permission type must be specified. {$bundle} given.");
@@ -95,10 +109,6 @@ class CorePermissions implements ResetInterface
 
                 return false;
             }
-        }
-
-        if ($permissionObject->isEnabled()) {
-            $permissionObject->definePermissions();
         }
 
         return $permissionObject;
@@ -126,9 +136,7 @@ class CorePermissions implements ResetInterface
         $bundles = array_keys($objects);
 
         foreach ($bundles as $bundle) {
-            if (!isset($bundlePermissions[$bundle])) {
-                $bundlePermissions[$bundle] = [];
-            }
+            $bundlePermissions[$bundle] ??= [];
         }
 
         // do a first round to give bundles a chance to update everything and give an opportunity to require a second round
@@ -192,14 +200,12 @@ class CorePermissions implements ResetInterface
      *
      * @throws \InvalidArgumentException
      */
-    public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, $allowUnknown = false): bool|array
+    public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, bool $allowUnknown = false): bool|array
     {
         // Initialize all permission classes if
         $this->getPermissionObjects();
 
-        if (null === $userEntity) {
-            $userEntity = $this->userHelper->getUser();
-        }
+        $userEntity ??= $this->userHelper->getUser();
 
         if (!is_array($requestedPermission)) {
             $requestedPermission = [$requestedPermission];
@@ -327,12 +333,8 @@ class CorePermissions implements ResetInterface
 
     /**
      * Checks if the user has access to the requested entity.
-     *
-     * @param string|bool $ownPermission
-     * @param string|bool $otherPermission
-     * @param User|int    $ownerId
      */
-    public function hasEntityAccess($ownPermission, $otherPermission, $ownerId = 0): bool
+    public function hasEntityAccess(bool|string $ownPermission, bool|string $otherPermission, User|int|null $ownerId = 0): bool
     {
         $user = $this->userHelper->getUser();
         if (!is_object($user)) {
@@ -371,19 +373,17 @@ class CorePermissions implements ResetInterface
         if (0 === $ownerId) {
             return (bool) $other;
         }
-        if ($own && (int) $this->userHelper->getUser()->getId() === (int) $ownerId) {
+        if ($own && (int) $this->userHelper->getUser()->getId() === $ownerId) {
             return true;
         }
 
-        return $other && (int) $this->userHelper->getUser()->getId() !== (int) $ownerId;
+        return $other && (int) $this->userHelper->getUser()->getId() !== $ownerId;
     }
 
     /**
      * Retrieves all permissions.
-     *
-     * @param bool $forJs
      */
-    public function getAllPermissions($forJs = false): array
+    public function getAllPermissions(bool $forJs = false): array
     {
         $permissionObjects = $this->getPermissionObjects();
         $permissions       = [];
@@ -407,7 +407,7 @@ class CorePermissions implements ResetInterface
     {
         $userEntity = $this->userHelper->getUser();
 
-        return ($userEntity instanceof User && !$userEntity->isGuest()) ? false : true;
+        return !$userEntity instanceof User || $userEntity->isGuest();
     }
 
     protected function getTranslator(): TranslatorInterface
@@ -458,7 +458,10 @@ class CorePermissions implements ResetInterface
 
         $permissionClass = $this->getPermissionClasses()[$class];
 
-        return new $permissionClass($this->getParams());
+        $permissionObject = new $permissionClass($this->getParams());
+        $permissionObject->autowireAbstractPermissions($this->coreParametersHelper);
+
+        return $permissionObject;
     }
 
     /**

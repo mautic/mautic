@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -14,21 +15,17 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class PreviewFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
-    private const PREHEADER_TEXT = 'Preheader text';
-
-    protected $useCleanupRollback = false;
+    private const string PREHEADER_TEXT = 'Preheader text';
 
     public function testPreviewPage(): void
     {
@@ -215,11 +212,12 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->assertPageContent($url, 'Default content - not in segment or wrong country', self::PREHEADER_TEXT);
     }
 
+    #[ResetDatabase]
     public function testPreviewEmailForDynamicContentVariantsWithCustomField(): void
     {
         // Create custom field
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/fields/contact/new',
             [
                 'label'      => 'bool',
@@ -235,7 +233,7 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
 
         // Create some contacts
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/contacts/batch/new',
             [
                 [
@@ -376,7 +374,7 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -410,12 +408,12 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
 
         // Anonymous visitor
         $response = $this->getUrlResponse($url);
-        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testPreviewDownloadForHtml(): void
     {
-        $lead  = $this->createLead('O\'Neill');
+        $lead  = $this->createLead("O'Neill");
         $email = $this->createEmail();
         $email->setName('Email name!');
         $this->em->flush();
@@ -466,8 +464,6 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString(sprintf('Contact emails is %s', $lead->getEmail()), $this->getIframeContent($crawler));
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function testPreviewEmailForCompanyHidesCompanyFromAnonymousVisitor(): void
     {
         $company = $this->createPreviewCompany('Secret Company');
@@ -495,11 +491,9 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('Secret Company', (string) $response->getContent());
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function testPreviewEmailForUnauthorizedCompany(): void
     {
-        $admin = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $admin = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $admin);
 
         $user           = $this->createNonAdminUser(['viewown', 'create'], 34);
@@ -551,11 +545,9 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('Other Company', (string) $response->getContent());
     }
 
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function testPreviewEmailForCompanyOfOtherUserWithViewOtherPermission(): void
     {
-        $admin = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $admin = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $admin);
 
         $user    = $this->createNonAdminUser(['viewother'], 4);
@@ -657,8 +649,7 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername('john.doe');
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
 
         $user->setRole($role);

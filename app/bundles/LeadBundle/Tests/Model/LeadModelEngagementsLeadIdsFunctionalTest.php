@@ -16,7 +16,7 @@ use Mautic\PageBundle\Entity\VideoHit;
 
 final class LeadModelEngagementsLeadIdsFunctionalTest extends MauticMysqlTestCase
 {
-    private const TYPES = ['page.hit', 'page.videohit', 'email.replied', 'lead.ipadded', 'lead.create', 'lead.identified'];
+    private const array TYPES = ['page.hit', 'page.videohit', 'email.replied', 'lead.ipadded', 'lead.create', 'lead.identified'];
 
     public function testEngagementsAreRestrictedToLeadIds(): void
     {

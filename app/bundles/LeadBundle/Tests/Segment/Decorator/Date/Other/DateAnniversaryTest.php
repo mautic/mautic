@@ -12,9 +12,10 @@ use Mautic\LeadBundle\Segment\Decorator\Date\Other\DateAnniversary;
 use Mautic\LeadBundle\Segment\Decorator\Date\TimezoneResolver;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(DateAnniversary::class)]
-final class DateAnniversaryTest extends \PHPUnit\Framework\TestCase
+final class DateAnniversaryTest extends TestCase
 {
     public function testGetOperator(): void
     {
@@ -39,16 +40,19 @@ final class DateAnniversaryTest extends \PHPUnit\Framework\TestCase
         /**
          * Today in '%-m-d%' format. This matches date and datetime fields.
          */
-        $expectedResult = '%'.(new \DateTime('now', new \DateTimeZone('UTC')))->format('-m-d').'%';
+        $expectedResult = '%'.new \DateTime('now', new \DateTimeZone('UTC'))->format('-m-d').'%';
 
         $dateDecorator    = $this->createStub(DateDecorator::class);
         $timezoneResolver = $this->createMock(TimezoneResolver::class);
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with(false)
             ->willReturn(
                 new DateTimeHelper(
-                    new \DateTime('midnight today', new \DateTimeZone('UTC')), null, 'UTC')
+                    new \DateTime('midnight today', new \DateTimeZone('UTC')),
+                    null,
+                    'UTC'
+                )
             );
 
         $filter        = [
@@ -71,7 +75,7 @@ final class DateAnniversaryTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 

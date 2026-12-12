@@ -40,10 +40,10 @@ final class ComplexRelationValueFilterQueryBuilderTest extends AbstractRelationV
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'leads l', (string) $debugOutput);
-        $this->assertStringContainsString('LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies_leads rel ON rel.lead_id = l.id', (string) $debugOutput);
-        $this->assertStringContainsString('LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp ON cmp.id = rel.company_id', (string) $debugOutput);
-        $this->assertStringContainsString('(cmp.company_name IS NULL) OR (cmp.company_name = )', (string) $debugOutput);
+        $this->assertStringContainsString('SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'leads l', $debugOutput);
+        $this->assertStringContainsString('LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies_leads rel ON rel.lead_id = l.id', $debugOutput);
+        $this->assertStringContainsString('LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp ON cmp.id = rel.company_id', $debugOutput);
+        $this->assertStringContainsString('(cmp.company_name IS NULL) OR (cmp.company_name = )', $debugOutput);
     }
 
     public function testApplyQueryThrowsOnUnsupportedOperator(): void

@@ -12,9 +12,9 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 /**
  * @extends CommonRepository<ObjectMapping>
  */
-class ObjectMappingRepository extends CommonRepository
+final class ObjectMappingRepository extends CommonRepository
 {
-    public function getInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName): ?array
+    public function getInternalObject(string $integration, string $integrationObjectName, $integrationObjectId, string $internalObjectName): ?array
     {
         return $this->doGetInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName);
     }
@@ -27,10 +27,7 @@ class ObjectMappingRepository extends CommonRepository
         return $this->doGetInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName, $lock);
     }
 
-    /**
-     * @return array|null
-     */
-    public function getIntegrationObject($integration, $internalObjectName, $internalObjectId, $integrationObjectName)
+    public function getIntegrationObject($integration, string $internalObjectName, $internalObjectId, $integrationObjectName): ?array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('*')
@@ -56,15 +53,13 @@ class ObjectMappingRepository extends CommonRepository
     /**
      * @param string $integration
      * @param string $oldObjectName
-     * @param mixed  $oldObjectId
      * @param string $newObjectName
-     * @param mixed  $newObjectId
      */
-    public function updateIntegrationObject($integration, $oldObjectName, $oldObjectId, $newObjectName, $newObjectId): int
+    public function updateIntegrationObject($integration, $oldObjectName, int|string|null $oldObjectId, $newObjectName, int|string|null $newObjectId): int
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $qb->update(MAUTIC_TABLE_PREFIX.'sync_object_mapping', 'i')
+        $qb->update(MAUTIC_TABLE_PREFIX.'sync_object_mapping i')
             ->set('integration_object_name', ':newObjectName')
             ->set('integration_object_id', ':newObjectId')
             ->where(
@@ -136,7 +131,7 @@ class ObjectMappingRepository extends CommonRepository
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $qb->update(MAUTIC_TABLE_PREFIX.'sync_object_mapping', 'm')
+        $qb->update(MAUTIC_TABLE_PREFIX.'sync_object_mapping m')
             ->set('is_deleted', 1)
             ->where(
                 $qb->expr()->and(
@@ -160,7 +155,7 @@ class ObjectMappingRepository extends CommonRepository
 
     public function deleteEntitiesForObject(int $internalObjectId, string $internalObject): void
     {
-        $qb = $this->_em->createQueryBuilder();
+        $qb = $this->getEntityManager()->createQueryBuilder();
         $qb->delete(ObjectMapping::class, 'm');
         $qb->where('m.internalObjectName = :internalObject');
         $qb->andWhere('m.internalObjectId = :internalObjectId');
@@ -189,14 +184,11 @@ class ObjectMappingRepository extends CommonRepository
     }
 
     /**
-     * @param string $integration
-     * @param string $integrationObjectName
      * @param string $integrationObjectId
-     * @param string $internalObjectName
      *
      * @return mixed[]|null
      */
-    private function doGetInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName, ?string $lock = null): ?array
+    private function doGetInternalObject(string $integration, string $integrationObjectName, $integrationObjectId, string $internalObjectName, ?string $lock = null): ?array
     {
         $connection = $this->getEntityManager()->getConnection();
         $qb         = $connection->createQueryBuilder();

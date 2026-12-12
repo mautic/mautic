@@ -4,7 +4,6 @@ namespace Mautic\DashboardBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\DashboardBundle\Entity\Widget;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class WidgetTypeListEvent extends CommonEvent
@@ -21,7 +20,7 @@ final class WidgetTypeListEvent extends CommonEvent
      * @param string $widgetType
      * @param string $bundle     name (widget category)
      */
-    public function addType($widgetType, $bundle = 'others'): void
+    public function addType($widgetType, string $bundle = 'others'): void
     {
         $bundle         = 'mautic.'.$bundle.'.dashboard.widgets';
         $widgetTypeName = 'mautic.widget.'.$widgetType;
@@ -31,9 +30,7 @@ final class WidgetTypeListEvent extends CommonEvent
             $widgetTypeName = $this->translator->trans($widgetTypeName);
         }
 
-        if (!isset($this->widgetTypes[$bundle])) {
-            $this->widgetTypes[$bundle] = [];
-        }
+        $this->widgetTypes[$bundle] ??= [];
 
         $this->widgetTypes[$bundle][$widgetType] = $widgetTypeName;
     }

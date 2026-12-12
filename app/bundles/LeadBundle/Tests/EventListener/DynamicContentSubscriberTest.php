@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
-use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\EventListener\DynamicContentSubscriber;
 use Mautic\LeadBundle\Segment\OperatorOptions;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DynamicContentSubscriberTest extends TestCase
 {
     /**
@@ -30,13 +31,6 @@ final class DynamicContentSubscriberTest extends TestCase
         parent::setUp();
     }
 
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertSame([
-            DynamicContentEvents::ON_CONTACTS_FILTER_EVALUATE => ['onContactFilterEvaluate', 0],
-        ], DynamicContentSubscriber::getSubscribedEvents());
-    }
-
     public function testOnContactFilterEvaluateUnknownOperator(): void
     {
         $contactId = 1;
@@ -47,7 +41,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => null,
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -66,7 +60,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => null,
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -90,7 +84,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => null,
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -114,7 +108,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => ['something'],
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -138,7 +132,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => ['something'],
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -162,7 +156,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => ['something'],
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 
@@ -186,7 +180,7 @@ final class DynamicContentSubscriberTest extends TestCase
                 'filter'   => ['something'],
             ],
         ];
-        $contact = (new Lead())->setId($contactId);
+        $contact = new Lead()->setId($contactId);
 
         $event = new ContactFiltersEvaluateEvent($filters, $contact);
 

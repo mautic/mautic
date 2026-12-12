@@ -8,6 +8,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class CampaignEventStatsTest extends MauticMysqlTestCase
 {
@@ -63,7 +64,8 @@ final class CampaignEventStatsTest extends MauticMysqlTestCase
         $eventsStatistics         = $this->getEventsStatistics($campaign);
         $this->assertSame($expectedEventsStatistics, $eventsStatistics);
 
-        sleep(5);
+        // expire cached stats instead of waiting for campaign_event_cache_ttl
+        $this->em->getConnection()->getConfiguration()->getResultCache()?->clear();
 
         $eventsStatistics         = $this->getEventsStatistics($campaign);
 
@@ -89,7 +91,7 @@ final class CampaignEventStatsTest extends MauticMysqlTestCase
         $before = $now->modify('-1 month');
         $after  = $now->modify('+1 month');
         $url    = sprintf('/s/campaigns/event/stats/%d/%s/%s', $campaign->getId(), $before->format('Y-m-d'), $after->format('Y-m-d'));
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $response = $this->client->getResponse();
         $body     = \json_decode($response->getContent(), true);
 
@@ -103,7 +105,7 @@ final class CampaignEventStatsTest extends MauticMysqlTestCase
     {
         $crawler = $this->getTestCrawler($campaign);
         $events  = [];
-        for ($eventIndex = 0;; ++$eventIndex) {
+        for ($eventIndex = 0; ; ++$eventIndex) {
             $crawlerFilter = $crawler->filter('.campaign-event-list')->filter('span');
             $node          = $crawlerFilter->eq($eventIndex * 3);
             if (1 > $node->count()) {

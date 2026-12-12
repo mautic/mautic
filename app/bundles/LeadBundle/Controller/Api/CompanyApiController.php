@@ -12,7 +12,6 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Controller\LeadAccessTrait;
 use Mautic\LeadBundle\Entity\Company;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\BatchCompanyContactAssignmentModel;
 use Mautic\LeadBundle\Model\CompanyModel;
@@ -23,6 +22,8 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -50,9 +51,10 @@ final class CompanyApiController extends CommonApiController
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
-        private CompanyModel $companyModel,
-        private LeadModel $leadModel,
-        private BatchCompanyContactAssignmentModel $batchCompanyContactAssignmentModel,
+        private readonly CompanyModel $companyModel,
+        private readonly LeadModel $leadModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
+        private readonly BatchCompanyContactAssignmentModel $batchCompanyContactAssignmentModel,
     ) {
         $this->model              = $companyModel;
         $this->entityClass        = Company::class;
@@ -63,9 +65,9 @@ final class CompanyApiController extends CommonApiController
         parent::__construct($security, $translator, $entityResultHelper, $router, $formFactory, $appVersion, $requestStack, $doctrine, $modelFactory, $dispatcher, $coreParametersHelper);
     }
 
-    public function getNewEntity(array $params)
+    protected function getNewEntity(array $params)
     {
-        [$company, $companyEntities] = IdentifyCompanyHelper::findCompany($params, $this->companyModel);
+        [$company, $companyEntities] = $this->identifyCompanyHelper->findCompany($params);
         if (count($companyEntities)) {
             return $this->model->getEntity($company['id']);
         }
@@ -77,9 +79,8 @@ final class CompanyApiController extends CommonApiController
      * @param Company              $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit'): void
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): void
     {
         $this->setCustomFieldValues($entity, $form, $parameters);
     }
@@ -87,12 +88,16 @@ final class CompanyApiController extends CommonApiController
     /**
      * Adds a contact to a company.
      *
-     * @param int $companyId Company ID
-     * @param int $contactId Contact ID
-     *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function addContactAction($companyId, $contactId): Response
+    #[Route(
+        path: '/api/companies/{companyId}/contact/{contactId}/add',
+        name: 'mautic_api_companyaddcontact',
+        requirements: ['companyId' => '\d+', 'contactId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addContactAction(int $companyId, int|string $contactId): Response
     {
         $company = $this->model->getEntity($companyId);
         $view    = $this->view(['success' => 1], Response::HTTP_OK);
@@ -119,6 +124,12 @@ final class CompanyApiController extends CommonApiController
     /**
      * Assigns multiple contacts to multiple companies in one request.
      */
+    #[Route(
+        path: '/api/companies/batch/addcontacts',
+        name: 'mautic_api_companybatchaddcontacts',
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
     public function batchAddContactsAction(Request $request): Response
     {
         if (!$this->security->isGranted('lead:leads:editown') && !$this->security->isGranted('lead:leads:editother')) {
@@ -207,12 +218,19 @@ final class CompanyApiController extends CommonApiController
     /**
      * Removes given contact from a company.
      *
-     * @param int $companyId List ID
-     * @param int $contactId Lead ID
+     * @param int        $companyId List ID
+     * @param int|string $contactId Lead ID
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function removeContactAction($companyId, $contactId): Response
+    #[Route(
+        path: '/api/companies/{companyId}/contact/{contactId}/remove',
+        name: 'mautic_api_companyremovecontact',
+        requirements: ['companyId' => '\d+', 'contactId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function removeContactAction(int $companyId, int|string $contactId): Response
     {
         $company = $this->model->getEntity($companyId);
         $view    = $this->view(['success' => 1], Response::HTTP_OK);

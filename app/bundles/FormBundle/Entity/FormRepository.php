@@ -2,6 +2,9 @@
 
 namespace Mautic\FormBundle\Entity;
 
+use Doctrine\DBAL\Exception;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
@@ -12,17 +15,17 @@ use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 /**
  * @extends CommonRepository<Form>
  */
-class FormRepository extends CommonRepository
+final class FormRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $q = $this->createQueryBuilder('f');
         $q->select('f');
 
         // use a subquery to get a count of submissions otherwise doctrine will not pull all of the results
-        $sq = $this->_em->createQueryBuilder()
+        $sq = $this->getEntityManager()->createQueryBuilder()
             ->select('count(fs.id)')
             ->from(Submission::class, 'fs')
             ->where('fs.form = f');
@@ -54,19 +57,8 @@ class FormRepository extends CommonRepository
         return parent::getEntities($args);
     }
 
-    /**
-     * @param string      $search
-     * @param int         $limit
-     * @param int         $start
-     * @param bool        $viewOther
-     * @param string|null $formType  @deprecated since Mautic 7.1, this parameter is ignored and will be removed in 8.0
-     */
-    public function getFormList($search = '', $limit = 10, $start = 0, $viewOther = false, $formType = null): array
+    public function getFormList(string $search = '', int $limit = 10, int $start = 0, bool $viewOther = false): array
     {
-        if (null !== $formType) {
-            trigger_deprecation('mautic/mautic', '7.1', 'The $formType parameter in FormRepository::getFormList() is deprecated and will be removed in 8.0.');
-        }
-
         $q = $this->createQueryBuilder('f');
         $q->select('partial f.{id, name, alias}');
 
@@ -80,12 +72,6 @@ class FormRepository extends CommonRepository
                 ->setParameter('id', $this->currentUser->getId());
         }
 
-        if (!empty($formType)) {
-            $q->andWhere(
-                $q->expr()->eq('f.formType', ':type')
-            )->setParameter('type', $formType);
-        }
-
         $q->orderBy('f.name');
 
         if (!empty($limit)) {
@@ -96,17 +82,17 @@ class FormRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             'f.name',
             'f.description',
         ]);
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $standardSearchParameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $standardSearchParameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $standardSearchParameters];
         }
@@ -120,21 +106,21 @@ class FormRepository extends CommonRepository
             case $this->translator->trans('mautic.form.form.searchcommand.isexpired'):
             case $this->translator->trans('mautic.form.form.searchcommand.isexpired', [], null, 'en_US'):
                 $conditions = [
-                    $q->expr()->eq('f.isPublished', ":{$unique}"),
-                    $q->expr()->isNotNull('f.publishDown'),
-                    $q->expr()->lt('f.publishDown', 'CURRENT_TIMESTAMP()'),
+                    $queryBuilder->expr()->eq('f.isPublished', ":{$unique}"),
+                    $queryBuilder->expr()->isNotNull('f.publishDown'),
+                    $queryBuilder->expr()->lt('f.publishDown', 'CURRENT_TIMESTAMP()'),
                 ];
-                $expr = $q instanceof QueryBuilder ? $q->expr()->andX(...$conditions) : $q->expr()->and(...$conditions);
+                $expr = $queryBuilder instanceof QueryBuilder ? $queryBuilder->expr()->andX(...$conditions) : $queryBuilder->expr()->and(...$conditions);
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans('mautic.form.form.searchcommand.ispending'):
             case $this->translator->trans('mautic.form.form.searchcommand.ispending', [], null, 'en_US'):
                 $conditions = [
-                    $q->expr()->eq('f.isPublished', ":{$unique}"),
-                    $q->expr()->isNotNull('f.publishUp'),
-                    $q->expr()->gt('f.publishUp', 'CURRENT_TIMESTAMP()'),
+                    $queryBuilder->expr()->eq('f.isPublished', ":{$unique}"),
+                    $queryBuilder->expr()->isNotNull('f.publishUp'),
+                    $queryBuilder->expr()->gt('f.publishUp', 'CURRENT_TIMESTAMP()'),
                 ];
-                $expr = $q instanceof QueryBuilder ? $q->expr()->andX(...$conditions) : $q->expr()->and(...$conditions);
+                $expr = $queryBuilder instanceof QueryBuilder ? $queryBuilder->expr()->andX(...$conditions) : $queryBuilder->expr()->and(...$conditions);
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans('mautic.form.form.searchcommand.hasresults'):
@@ -142,15 +128,17 @@ class FormRepository extends CommonRepository
                 $sq       = $this->getEntityManager()->createQueryBuilder();
                 $subquery = $sq->select('count(s.id)')
                     ->from(Submission::class, 's')
-                    ->leftJoin(Form::class, 'f2',
+                    ->leftJoin(
+                        Form::class,
+                        'f2',
                         Join::WITH,
                         $sq->expr()->eq('s.form', 'f2')
                     )
                     ->where(
-                        $q->expr()->eq('s.form', 'f')
+                        $queryBuilder->expr()->eq('s.form', 'f')
                     )
                     ->getDql();
-                $expr = $q->expr()->gt(sprintf('(%s)', $subquery), 0);
+                $expr = $queryBuilder->expr()->gt(sprintf('(%s)', $subquery), 0);
                 break;
             case $this->translator->trans('mautic.form.form.searchcommand.hasactions'):
             case $this->translator->trans('mautic.form.form.searchcommand.hasactions', [], null, 'en_US'):
@@ -159,20 +147,20 @@ class FormRepository extends CommonRepository
                 $subquery = $sq->select($alias.'.id')
                     ->from(Action::class, $alias)
                     ->where(
-                        $q->expr()->eq($alias.'.form', 'f')
+                        $queryBuilder->expr()->eq($alias.'.form', 'f')
                     )
                     ->getDql();
-                $expr = $q->expr()->exists($subquery);
+                $expr = $queryBuilder->expr()->exists($subquery);
                 break;
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
-                $expr            = $q->expr()->like('f.name', ':'.$unique);
+                $expr            = $queryBuilder->expr()->like('f.name', ':'.$unique);
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'form_id',
                     'form_projects_xref',
                     $this->getTableAlias(),
@@ -182,7 +170,7 @@ class FormRepository extends CommonRepository
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -201,12 +189,14 @@ class FormRepository extends CommonRepository
     /**
      * Fetch the form results.
      *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @param array<string, mixed> $options
+     *
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
     public function getFormResults(Form $form, array $options = []): array
     {
-        $query = $this->_em->getConnection()->createQueryBuilder();
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $query->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
             ->select('fr.*')
@@ -234,11 +224,11 @@ class FormRepository extends CommonRepository
     /**
      * @return array<int, array<string,string>>
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function getValidFormResultsTable(): array
     {
-        return $this->_em->getConnection()->createQueryBuilder()
+        return $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select("CONCAT('".MAUTIC_TABLE_PREFIX."','form_results_', t.id, '_', t.alias) as validFormTable")
             ->from(MAUTIC_TABLE_PREFIX.'forms', 't')
             ->executeQuery()

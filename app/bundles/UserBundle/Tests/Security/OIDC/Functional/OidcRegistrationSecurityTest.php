@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Tests\Security\OIDC\Functional;
 
 use Mautic\CoreBundle\Entity\AuditLog;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\OidcSubjectId;
+use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Event\UserEvent;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use Mautic\UserBundle\Security\Provider\UserProvider;
 use Mautic\UserBundle\Tests\Security\OIDC\Builder\DTO\ParametersBuilder;
 use Mautic\UserBundle\Tests\Security\OIDC\Double\Service\Client;
-use Mautic\UserBundle\UserEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -22,6 +24,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
 {
     private int $victimId;
+
     private int $roleId;
 
     protected function setUp(): void
@@ -51,7 +54,7 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
         $this->victimId = $victim->getId();
         $this->roleId   = $role->getId();
 
-        $this->client->getContainer()->set(Settings::class, (new ParametersBuilder())
+        $this->client->getContainer()->set(Settings::class, new ParametersBuilder()
             ->withIsRequired(false)
             ->withIsUserRegistrationAllowed(true)
             ->withRegisteredUserRoleId($this->roleId)
@@ -67,9 +70,12 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
     #[DataProvider('availableIdentities')]
     public function testRegistrationCreatesAndAuthenticatesSeparateUser(?string $preferredUsername, string $expectedUsername): void
     {
-        $userCount = $this->em->getRepository(User::class)->count([]);
-        $this->client->getContainer()->get(EventDispatcherInterface::class)->addListener(UserEvents::USER_PRE_SAVE, static function (UserEvent $event): void {
-            $event->getUser()->setTimezone('Europe/Prague');
+        $userCount = $this->getService(UserRepository::class)->count([]);
+        $this->client->getContainer()->get(EventDispatcherInterface::class)->addListener(EntityPreSave::class, static function (EntityPreSave $event): void {
+            $user = $event->getEntity();
+            if ($user instanceof User) {
+                $user->setTimezone('Europe/Prague');
+            }
         });
 
         $this->register('new@example.com', $preferredUsername);
@@ -79,7 +85,7 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
         $this->assertInstanceOf(User::class, $authenticatedUser);
 
         $this->em->clear();
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'new@example.com']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['email' => 'new@example.com']);
         $this->assertInstanceOf(User::class, $user);
         $this->assertNotSame($this->victimId, $user->getId());
         $this->assertSame($user->getId(), $authenticatedUser->getId());
@@ -90,12 +96,12 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
         $this->assertFalse($user->getRole()->isAdmin());
         $this->assertSame('Europe/Prague', $user->getTimezone());
         $this->assertNotEmpty($user->getPassword());
-        $this->assertSame($userCount + 1, $this->em->getRepository(User::class)->count([]));
+        $this->assertSame($userCount + 1, $this->getService(UserRepository::class)->count([]));
 
-        $link = $this->em->getRepository(OidcSubjectId::class)->findOneBy(['subjectID' => 'new-subject']);
+        $link = $this->getService(OidcSubjectIdRepository::class)->findOneBy(['subjectID' => 'new-subject']);
         $this->assertInstanceOf(OidcSubjectId::class, $link);
         $this->assertSame($user->getId(), $link->getUser()->getId());
-        $this->assertInstanceOf(AuditLog::class, $this->em->getRepository(AuditLog::class)->findOneBy([
+        $this->assertInstanceOf(AuditLog::class, $this->getService(AuditLogRepository::class)->findOneBy([
             'bundle' => 'user', 'object' => 'user', 'objectId' => $user->getId(), 'action' => 'create',
         ]));
         $this->assertVictimUnchanged();
@@ -116,7 +122,7 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
     #[DataProvider('conflictingIdentities')]
     public function testRegistrationRejectsConflictingEmail(string $email, ?string $preferredUsername): void
     {
-        $userCount = $this->em->getRepository(User::class)->count([]);
+        $userCount = $this->getService(UserRepository::class)->count([]);
         $this->register($email, $preferredUsername);
 
         self::assertResponseRedirects('https://localhost/s/login');
@@ -126,8 +132,8 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Failed to register. This identity is already associated with an account.', $crawler->text());
 
         $this->em->clear();
-        $this->assertSame($userCount, $this->em->getRepository(User::class)->count([]));
-        $this->assertNotInstanceOf(OidcSubjectId::class, $this->em->getRepository(OidcSubjectId::class)->findOneBy(['subjectID' => 'new-subject']));
+        $this->assertSame($userCount, $this->getService(UserRepository::class)->count([]));
+        $this->assertNotInstanceOf(OidcSubjectId::class, $this->getService(OidcSubjectIdRepository::class)->findOneBy(['subjectID' => 'new-subject']));
         $this->assertVictimUnchanged();
     }
 
@@ -158,7 +164,7 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
 
     private function assertVictimUnchanged(): void
     {
-        $victim = $this->em->getRepository(User::class)->find($this->victimId);
+        $victim = $this->getService(UserRepository::class)->find($this->victimId);
         $this->assertInstanceOf(User::class, $victim);
         $this->assertSame('victim-login@example.com', $victim->getUsername());
         $this->assertSame('victim@example.com', $victim->getEmail());
@@ -166,7 +172,7 @@ final class OidcRegistrationSecurityTest extends MauticMysqlTestCase
         $this->assertSame('Victim', $victim->getFirstName());
         $this->assertSame('User', $victim->getLastName());
         $this->assertSame($this->roleId, $victim->getRole()->getId());
-        $this->assertNotInstanceOf(OidcSubjectId::class, $this->em->getRepository(OidcSubjectId::class)->findOneBy(['user' => $this->victimId]));
+        $this->assertNotInstanceOf(OidcSubjectId::class, $this->getService(OidcSubjectIdRepository::class)->findOneBy(['user' => $this->victimId]));
 
         // The original identity must remain unambiguous for password sign-in.
         $provider = $this->client->getContainer()->get(UserProvider::class);

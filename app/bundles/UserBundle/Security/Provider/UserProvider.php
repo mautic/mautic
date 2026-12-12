@@ -4,12 +4,12 @@ namespace Mautic\UserBundle\Security\Provider;
 
 use Mautic\CoreBundle\Cache\ResultCacheHelper;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
-use Mautic\UserBundle\Event\UserEvent;
-use Mautic\UserBundle\UserEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
@@ -20,14 +20,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class UserProvider implements UserProviderInterface
+final readonly class UserProvider implements UserProviderInterface
 {
     public function __construct(
-        protected UserRepository $userRepository,
-        protected PermissionRepository $permissionRepository,
-        protected EventDispatcherInterface $dispatcher,
-        protected UserPasswordHasherInterface $encoder,
-        protected TranslatorInterface $translator,
+        private UserRepository $userRepository,
+        private PermissionRepository $permissionRepository,
+        private EventDispatcherInterface $dispatcher,
+        private UserPasswordHasherInterface $encoder,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -81,13 +81,9 @@ class UserProvider implements UserProviderInterface
     /**
      * Create/update user from authentication plugins.
      *
-     * @param bool|true $createIfNotExists
-     *
-     * @return User
-     *
      * @throws BadCredentialsException
      */
-    public function saveUser(User $user, $createIfNotExists = true)
+    public function saveUser(User $user, bool $createIfNotExists = true): User
     {
         $isNew = !$user->getId();
 
@@ -145,7 +141,11 @@ class UserProvider implements UserProviderInterface
             );
         }
 
-        $event = $this->dispatcher->dispatch(new UserEvent($user, $isNew), UserEvents::USER_PRE_SAVE);
+        $preSaveEvent = null;
+        if ($this->dispatcher->hasListeners(EntityPreSave::class)) {
+            $preSaveEvent = new EntityPreSave($user, $isNew);
+            $this->dispatcher->dispatch($preSaveEvent);
+        }
 
         if ($createOnly) {
             $this->userRepository->saveNewUser($user);
@@ -153,15 +153,19 @@ class UserProvider implements UserProviderInterface
             $this->userRepository->saveEntity($user);
         }
 
-        $this->dispatcher->dispatch($event, UserEvents::USER_POST_SAVE);
+        if ($this->dispatcher->hasListeners(EntityPostSave::class)) {
+            $postSaveEvent = new EntityPostSave($user, $isNew);
+            if ($preSaveEvent instanceof EntityPreSave) {
+                $postSaveEvent->inheritStateFrom($preSaveEvent);
+            }
+
+            $this->dispatcher->dispatch($postSaveEvent);
+        }
 
         return $user;
     }
 
-    /**
-     * @return User
-     */
-    public function findUser(User $user)
+    public function findUser(User $user): User
     {
         try {
             // Try by username

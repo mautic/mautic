@@ -12,18 +12,22 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Mapping\ClassMetadata as ValidationClassMetadata;
 
+#[ORM\Entity(repositoryClass: MessageRepository::class)]
+#[ORM\Table(name: 'messages')]
+#[ORM\Index(name: 'date_message_added', columns: ['date_added'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('channel:messages:viewown')"),
@@ -43,7 +47,13 @@ use Symfony\Component\Validator\Mapping\ClassMetadata as ValidationClassMetadata
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Message extends FormEntity implements UuidInterface
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'message_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'message_projects_xref'),
+)])]
+class Message extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
@@ -52,78 +62,49 @@ class Message extends FormEntity implements UuidInterface
      * @var ?int
      */
     #[Groups(['message:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['message:read', 'message:write', 'channel:read'])]
+    #[NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var ?string
      */
     #[Groups(['message:read', 'message:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
-    /**
-     * @var ?\DateTimeInterface
-     */
     #[Groups(['message:read', 'message:write'])]
-    private $publishUp;
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishUp = null;
 
-    /**
-     * @var ?\DateTimeInterface
-     */
     #[Groups(['message:read', 'message:write'])]
-    private $publishDown;
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishDown = null;
 
-    /**
-     * @var ?Category
-     */
     #[Groups(['message:read', 'message:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var ArrayCollection<int,Channel>
      */
     #[Groups(['message:read', 'message:write'])]
+    #[ORM\OneToMany(targetEntity: Channel::class, mappedBy: 'message', cascade: ['persist', 'detach'], orphanRemoval: true, indexBy: 'channel')]
     private $channels;
 
     public function __clone()
     {
         $this->id = null;
-    }
-
-    public static function loadMetadata(ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('messages')
-            ->setCustomRepositoryClass(MessageRepository::class)
-            ->addIndex(['date_added'], 'date_message_added');
-
-        $builder
-            ->addIdColumns()
-            ->addPublishDates()
-            ->addCategory();
-
-        $builder->createOneToMany('channels', Channel::class)
-            ->setIndexBy('channel')
-            ->orphanRemoval()
-            ->mappedBy('message')
-            ->cascadeMerge()
-            ->cascadePersist()
-            ->cascadeDetach()
-            ->build();
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'message_projects_xref', 'message_id');
-    }
-
-    public static function loadValidatorMetadata(ValidationClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new NotBlank(message: 'mautic.core.name.required'));
     }
 
     public static function loadApiMetadata(ApiMetadataDriver $metadata): void
@@ -171,10 +152,7 @@ class Message extends FormEntity implements UuidInterface
         return $this->name;
     }
 
-    /**
-     * @param ?string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -190,10 +168,7 @@ class Message extends FormEntity implements UuidInterface
         return $this->description;
     }
 
-    /**
-     * @param ?string $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -201,10 +176,7 @@ class Message extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return ?\DateTimeInterface
-     */
-    public function getPublishUp()
+    public function getPublishUp(): ?\DateTimeInterface
     {
         return $this->publishUp;
     }
@@ -212,7 +184,7 @@ class Message extends FormEntity implements UuidInterface
     /**
      * @param ?\DateTime $publishUp
      */
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -220,10 +192,7 @@ class Message extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return ?\DateTimeInterface
-     */
-    public function getPublishDown()
+    public function getPublishDown(): ?\DateTimeInterface
     {
         return $this->publishDown;
     }
@@ -231,7 +200,7 @@ class Message extends FormEntity implements UuidInterface
     /**
      * @param ?\DateTime $publishDown
      */
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -239,18 +208,12 @@ class Message extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return ?Category
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param ?Category $category
-     */
-    public function setCategory($category): static
+    public function setCategory(?Category $category): static
     {
         $this->isChanged('category', $category);
         $this->category = $category;
@@ -259,17 +222,17 @@ class Message extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return ArrayCollection<int,Channel>
+     * @return Collection<int,Channel>
      */
-    public function getChannels()
+    public function getChannels(): Collection
     {
         return $this->channels;
     }
 
     /**
-     * @param ArrayCollection<int,Channel> $channels
+     * @param Collection<int, Channel> $channels
      */
-    public function setChannels($channels): static
+    public function setChannels(Collection $channels): static
     {
         $this->isChanged('channels', $channels);
         $this->channels = $channels;

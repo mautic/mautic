@@ -13,7 +13,7 @@
     'routeBase': 'campaign',
     'targetLabel': 'mautic.campaign.campaigns'|trans
   }) -}}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': campaign.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': campaign.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig', {'item': campaign}) }}
 {% endblock %}
 
@@ -81,11 +81,11 @@
             <!-- campaign detail collapseable -->
             <div class="collapse pe-16 ps-16" id="campaign-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                             <tr>
-                                <td width="20%"><span class="fw-b textTitle">
+                                <td width="20%"><span class="fw-bold textTitle">
                                     {{ 'mautic.campaignconfig.campaign_republish_behavior'|trans }}
                                 </td>
                                 <td>
@@ -93,7 +93,7 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td width="20%"><span class="fw-b textTitle">
+                                <td width="20%"><span class="fw-bold textTitle">
                                     {{ 'mautic.campaign.last.publish.date'|trans }}
                                     <span data-bs-toggle="tooltip"  title="{{ 'mautic.campaign.last.publish.date.tooltip'|trans }}">
                                         <i class="ri-question-line"></i>
@@ -107,7 +107,7 @@
                             {% for sourceType, typeNames in sources %}
                               {% if typeNames is not empty %}
                                 <tr>
-                                    <td width="20%"><span class="fw-b textTitle">
+                                    <td width="20%"><span class="fw-bold textTitle">
                                       {{ ('mautic.campaign.leadsource.'~sourceType)|trans }}
                                     </td>
                                     <td>
@@ -137,7 +137,7 @@
 
             {{ customContent('left.section.top', _context) }}
             {% if securityIsGranted('lead:leads:viewown') %}
-                <div class="pa-16">
+                <div class="p-16">
                     <div class="row">
                         <div class="col-sm-12">
                             {{ include('@MauticCore/Modules/stat--icon.html.twig', {'stats': [
@@ -184,21 +184,21 @@
                     }) }}
                 </div>
             </div>
-            <div class="stats-menu__content tab-content pa-16 mb-24 shd-sm">
-                <div class="tab-pane active bdr-w-0" id="stats-container">
+            <div class="stats-menu__content tab-content p-16 mb-24 shd-sm">
+                <div class="tab-pane active border-0" id="stats-container">
                     <div id="campaign-graph-div" data-target-url="{{ path('mautic_campaign_graph', {'objectId' : campaign.id, 'dateFrom' : dateFrom|date('Y-m-d'), 'dateTo' : dateTo|date('Y-m-d')}) }}">
-                        <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                        <div class="spinner text-center fs-22"><i class="fa fa-spin fa-spinner"></i></div>
                         <div class="clearfix"></div>
                     </div>
                 </div>
-                <div class="tab-pane bdr-w-0" id="reads-map-container"
+                <div class="tab-pane border-0" id="reads-map-container"
                      data-map-url="{{ path('mautic_campaign_map_stats', {'objectId' : campaign.id, 'dateFrom' : dateFrom|date('Y-m-d'), 'dateTo' : dateTo|date('Y-m-d')}) }}">
                     <div class="spinner">
                         <i class="ri-loader-3-line ri-spin"></i>
                     </div>
                 </div>
                 {% if showEmailStats|default(false) %}
-                <div class="tab-pane bdr-w-0" id="campaign-email-stats">
+                <div class="tab-pane border-0" id="campaign-email-stats">
                     <div class="row">
                         <div class="col-md-6">
                             <h4 class="text-muted ms-24 mb-16">{{ 'mautic.campaign.email_stats.weekday' | trans }}</h4>
@@ -261,30 +261,30 @@
         </div>
 
         <!-- start: tab-content -->
-        <div class="tab-content pa-16" id="campaign-tab-content"
+        <div class="tab-content p-16" id="campaign-tab-content"
              data-event-target-url="{{ path('mautic_campaign_event_stats', {'objectId' : campaign.id, 'dateFromValue' : dateFrom|date('Y-m-d'), 'dateToValue' : dateTo|date('Y-m-d')}) }}">
             <!-- #events-container -->
-                <div class="active tab-pane fade in bdr-w-0" id="preview-container">
+                <div class="active tab-pane fade in border-0 w-100 overflow-auto" id="preview-container">
                     <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
                     <div class="clearfix"></div>
                 </div>
-                <div class="tab-pane fade in bdr-w-0" id="decisions-container">
-                    <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                <div class="tab-pane fade in border-0" id="decisions-container">
+                    <div class="spinner text-center fs-22"><i class="fa fa-spin fa-spinner"></i></div>
                     <div class="clearfix"></div>
                 </div>
-                <div class="tab-pane fade in bdr-w-0" id="actions-container">
-                    <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                <div class="tab-pane fade in border-0" id="actions-container">
+                    <div class="spinner text-center fs-22"><i class="fa fa-spin fa-spinner"></i></div>
                     <div class="clearfix"></div>
                 </div>
-                <div class="tab-pane fade in bdr-w-0" id="conditions-container">
-                    <div class="spinner"><i class="fa fa-spin fa-spinner"></i></div>
+                <div class="tab-pane fade in border-0" id="conditions-container">
+                    <div class="spinner text-center fs-22"><i class="fa fa-spin fa-spinner"></i></div>
                     <div class="clearfix"></div>
                 </div>
             <!--/ #events-container -->
-            <div class="tab-pane fade in bdr-w-0 page-list"
+            <div class="tab-pane fade in border-0 page-list"
                  id="leads-container"
                  data-target-url="{{ path('mautic_campaign_contacts', {'objectId': campaign.id, 'page': app.session.get('mautic.campaign.contact.page', 1)}) }}">
-                <div class="spinner"><i class="ri-loader-3-line ri-spin"></i></div>
+                <div class="spinner text-center fs-22"><i class="ri-loader-3-line ri-spin"></i></div>
                 <div class="clearfix"></div>
             </div>
             {{ customContent('tabs.content', _context) }}
@@ -299,7 +299,7 @@
     {% set right_top = customContent('right.section.top', _context) %}
     {% set right_bottom = customContent('right.section.bottom', _context) %}
     {% if right_top or right_bottom %}
-        <div class="col-md-3 bdr-l height-auto">
+        <div class="col-md-3 border-start height-auto">
             {{ right_top }}
             {{ right_bottom }}
         </div>

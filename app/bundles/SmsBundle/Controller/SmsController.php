@@ -2,8 +2,7 @@
 
 namespace Mautic\SmsBundle\Controller;
 
-use Doctrine\Common\Collections\Collection;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -16,9 +15,10 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class SmsController extends FormController
+final class SmsController extends AbstractStandardFormController
 {
     use EntityContactsTrait;
 
@@ -35,10 +35,24 @@ final class SmsController extends FormController
         $this->auditLogModel = $auditLogModel;
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, TransportChain $transportChain, $page = 1): Response
+    #[Route(
+        path: '/s/sms/{objectAction}/{objectId}',
+        name: 'mautic_sms_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/sms/{page}',
+        name: 'mautic_sms_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, TransportChain $transportChain, int $page = 1): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -71,7 +85,7 @@ final class SmsController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.sms.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.sms.filter', '');
         $session->set('mautic.sms.filter', $search);
 
         $filter = ['string' => $search];
@@ -114,7 +128,7 @@ final class SmsController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\SmsBundle\Controller\SmsController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_sms_index',
                     'mauticContent' => 'sms',
@@ -130,7 +144,7 @@ final class SmsController extends FormController
                 'totalItems'  => $count,
                 'page'        => $page,
                 'limit'       => $limit,
-                'tmpl'        => $request->get('tmpl', 'index'),
+                'tmpl'        => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                 'permissions' => $permissions,
                 'model'       => $this->smsModel,
                 'security'    => $this->security,
@@ -150,10 +164,8 @@ final class SmsController extends FormController
      */
     public function viewAction(Request $request, $objectId): Response
     {
-        $security = $this->security;
-
-        /** @var Sms $sms */
         $sms = $this->smsModel->getEntity($objectId);
+
         // set the page we came from
         $page = $request->getSession()->get('mautic.sms.page', 1);
 
@@ -164,7 +176,7 @@ final class SmsController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\SmsBundle\Controller\SmsController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_sms_index',
                     'mauticContent' => 'sms',
@@ -203,12 +215,7 @@ final class SmsController extends FormController
         // Get click through stats
         $trackableLinks = $this->smsModel->getSmsClickStats($sms->getId());
 
-        $translations = $sms->getTranslations();
-        if ($translations instanceof Collection) {
-            $translations = $translations->toArray();
-        }
-
-        [$translationParent, $translationChildren] = $translations;
+        [$translationParent, $translationChildren] = $sms->getTranslations();
 
         return $this->delegateView([
             'returnUrl'      => $this->generateUrl('mautic_sms_action', ['objectAction' => 'view', 'objectId' => $sms->getId()]),
@@ -216,8 +223,8 @@ final class SmsController extends FormController
                 'sms'         => $sms,
                 'trackables'  => $trackableLinks,
                 'logs'        => $logs,
-                'isEmbedded'  => $request->get('isEmbedded') ?: false,
-                'permissions' => $security->isGranted([
+                'isEmbedded'  => $request->attributes->all()['isEmbedded'] ?? $request->query->all()['isEmbedded'] ?? $request->request->all()['isEmbedded'] ?? null ?: false,
+                'permissions' => $this->security->isGranted([
                     'sms:smses:viewown',
                     'sms:smses:viewother',
                     'sms:smses:create',
@@ -228,10 +235,10 @@ final class SmsController extends FormController
                     'sms:smses:publishown',
                     'sms:smses:publishother',
                 ], 'RETURN_ARRAY'),
-                'security'    => $security,
+                'security'    => $this->security,
                 'entityViews' => $entityViews,
                 'contacts'    => $this->forward(
-                    'Mautic\SmsBundle\Controller\SmsController::contactsAction',
+                    self::class.'::contactsAction',
                     [
                         'objectId'   => $sms->getId(),
                         'page'       => $request->getSession()->get('mautic.sms.contact.page', 1),
@@ -254,12 +261,10 @@ final class SmsController extends FormController
 
     /**
      * Generates new form and processes post data.
-     *
-     * @param Sms $entity
      */
-    public function newAction(Request $request, $entity = null): Response
+    public function newAction(Request $request, ?Sms $entity = null): Response
     {
-        if (!$entity instanceof Sms) {
+        if (! $entity instanceof Sms) {
             /** @var Sms $entity */
             $entity = $this->smsModel->getEntity();
         }
@@ -277,14 +282,14 @@ final class SmsController extends FormController
         $sms          = $request->request->all()['sms'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($sms['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             $entity->setSmsType('template');
         }
 
         // create the form
-        $form = $this->smsModel->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->smsModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -318,7 +323,7 @@ final class SmsController extends FormController
                             'objectId'     => $entity->getId(),
                         ];
                         $returnUrl = $this->generateUrl('mautic_sms_action', $viewParameters);
-                        $template  = 'Mautic\SmsBundle\Controller\SmsController::viewAction';
+                        $template  = self::class.'::viewAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
                         return $this->editAction($request, $entity->getId(), true);
@@ -327,7 +332,7 @@ final class SmsController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_sms_index', $viewParameters);
-                $template       = 'Mautic\SmsBundle\Controller\SmsController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.sms.'.$entity->getId().'.content');
             }
@@ -385,11 +390,7 @@ final class SmsController extends FormController
         );
     }
 
-    /**
-     * @param bool $ignorePost
-     * @param bool $forceTypeSelection
-     */
-    public function editAction(Request $request, $objectId, $ignorePost = false, $forceTypeSelection = false): JsonResponse|RedirectResponse|Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false, bool $forceTypeSelection = false): JsonResponse|RedirectResponse|Response
     {
         $method  = $request->getMethod();
         $entity  = $this->smsModel->getEntity($objectId);
@@ -402,7 +403,7 @@ final class SmsController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\SmsBundle\Controller\SmsController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_sms_index',
                 'mauticContent' => 'sms',
@@ -443,9 +444,9 @@ final class SmsController extends FormController
         $sms          = $request->request->all()['sms'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($sms['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
-        $form = $this->smsModel->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->smsModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $method) {
@@ -486,7 +487,7 @@ final class SmsController extends FormController
                 'mauticContent' => 'sms',
             ];
 
-            $template = 'Mautic\SmsBundle\Controller\SmsController::viewAction';
+            $template = self::class.'::viewAction';
 
             // Check to see if this is a popup
             if (isset($form['updateSelect'])) {
@@ -585,7 +586,7 @@ final class SmsController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\SmsBundle\Controller\SmsController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_sms_index',
                 'mauticContent' => 'sms',
@@ -644,7 +645,7 @@ final class SmsController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\SmsBundle\Controller\SmsController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_sms_index',
                 'mauticContent' => 'sms',
@@ -704,10 +705,9 @@ final class SmsController extends FormController
 
     public function previewAction($objectId): Response
     {
-        $sms      = $this->smsModel->getEntity($objectId);
-        $security = $this->security;
+        $sms = $this->smsModel->getEntity($objectId);
 
-        if (null !== $sms && $security->hasEntityAccess('sms:smses:viewown', 'sms:smses:viewother')) {
+        if (null !== $sms && $this->security->hasEntityAccess('sms:smses:viewown', 'sms:smses:viewother')) {
             return $this->delegateView([
                 'viewParameters' => [
                     'sms' => $sms,
@@ -719,14 +719,17 @@ final class SmsController extends FormController
         return new Response('', Response::HTTP_NOT_FOUND);
     }
 
-    /**
-     * @param int $page
-     */
+    #[Route(
+        path: '/s/sms/view/{objectId}/contact/{page}',
+        name: 'mautic_sms_contacts',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
-        $page = 1,
+        int $page = 1,
     ): Response {
         return $this->generateContactsGrid(
             $request,

@@ -8,31 +8,26 @@ use Symfony\Component\Form\FormBuilderInterface;
 
 final class LeadPermissions extends AbstractPermissions
 {
-    public const LISTS_VIEW         = 'lead:lists:view';
+    public const string LISTS_VIEW         = 'lead:lists:view';
 
-    public const LISTS_VIEW_OWN     = 'lead:lists:viewown';
+    public const string LISTS_VIEW_OWN     = 'lead:lists:viewown';
 
-    public const LISTS_VIEW_OTHER   = 'lead:lists:viewother';
+    public const string LISTS_VIEW_OTHER   = 'lead:lists:viewother';
 
-    public const LISTS_EDIT_OWN     = 'lead:lists:editown';
+    public const string LISTS_EDIT_OWN     = 'lead:lists:editown';
 
-    public const LISTS_EDIT_OTHER   = 'lead:lists:editother';
+    public const string LISTS_EDIT_OTHER   = 'lead:lists:editother';
 
-    public const LISTS_CREATE       = 'lead:lists:create';
+    public const string LISTS_CREATE       = 'lead:lists:create';
 
-    public const LISTS_DELETE_OWN   = 'lead:lists:deleteown';
+    public const string LISTS_DELETE_OWN   = 'lead:lists:deleteown';
 
-    public const LISTS_DELETE_OTHER = 'lead:lists:deleteother';
+    public const string LISTS_DELETE_OTHER = 'lead:lists:deleteother';
 
-    public const LISTS_FULL         = 'lead:lists:full';
+    public const string LISTS_FULL         = 'lead:lists:full';
 
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
-
         $this->permissions = [
             'fields' => [
                 'full' => 1024,
@@ -85,7 +80,7 @@ final class LeadPermissions extends AbstractPermissions
         $this->addStandardFormFields($this->getName(), 'imports', $builder, $data);
     }
 
-    public function analyzePermissions(array &$permissions, $allPermissions, $isSecondRound = false): bool
+    public function analyzePermissions(array &$permissions, $allPermissions, bool $isSecondRound = false): bool
     {
         parent::analyzePermissions($permissions, $allPermissions, $isSecondRound);
 
@@ -101,10 +96,7 @@ final class LeadPermissions extends AbstractPermissions
         return false;
     }
 
-    /**
-     * @return array
-     */
-    protected function getSynonym($name, $level)
+    protected function getSynonym($name, $level): array
     {
         if ('fields' === $name) {
             // set some synonyms

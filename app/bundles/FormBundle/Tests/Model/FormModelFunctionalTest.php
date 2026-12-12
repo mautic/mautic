@@ -30,8 +30,7 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
 
     public function testConditionalFieldsPreserveOrderAfterDatabaseSave(): void
     {
-        /** @var FormModel $formModel */
-        $formModel = self::getContainer()->get(FormModel::class);
+        $formModel = $this->getService(FormModel::class);
 
         // Parent session key must contain 'new' so FormConditionalSubscriber resolves it to a persisted field ID.
         $sessionFields = ConditionalFieldOrderTestData::createSessionFields([
@@ -135,10 +134,11 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
                     'type'      => 'text',
                 ],
                 [
-                    'label'     => 'email',
-                    'alias'     => 'email',
-                    'type'      => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'email',
+                    'alias'        => 'email',
+                    'type'         => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label'     => 'description',
@@ -179,7 +179,7 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
             'postAction'  => 'return',
         ];
 
-        $this->client->request('POST', '/api/forms/new', $formPayload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $formPayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
@@ -208,7 +208,7 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
             </html>',
         ];
 
-        $this->client->request('POST', '/api/pages/new', $pagePayload);
+        $this->client->request(Request::METHOD_POST, '/api/pages/new', $pagePayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
     }
@@ -217,8 +217,7 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
     {
         $multiselectFieldId = $this->createMultiselectLeadField();
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel       = $this->getContainer()->get(FieldModel::class);
+        $fieldModel       = $this->getService(FieldModel::class);
         $multiselectField = $fieldModel->getEntity($multiselectFieldId);
         $this->assertInstanceOf(LeadField::class, $multiselectField);
         $fieldAlias       = $multiselectField->getAlias();
@@ -234,11 +233,10 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
 
         $this->logoutUser();
 
-        /** @var ContactTracker $contactTracker */
-        $contactTracker = $this->getContainer()->get(ContactTracker::class);
+        $contactTracker = $this->getService(ContactTracker::class);
         $contactTracker->setTrackedContact($lead);
 
-        $this->client->request('GET', "/form/{$formId}");
+        $this->client->request(Request::METHOD_GET, "/form/{$formId}");
         $formCrawler = $this->client->getCrawler();
         $checkboxA   = $formCrawler->filter('[id*="mauticform_checkboxgrp_checkbox_"][id$="_a0"]')->attr('checked');
         $checkboxB   = $formCrawler->filter('[id*="mauticform_checkboxgrp_checkbox_"][id$="_b1"]')->attr('checked');
@@ -257,22 +255,22 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
             'description' => 'API test',
             'fields'      => [
                 [
-                    'label'                => 'email',
-                    'alias'                => 'email',
-                    'type'                 => 'email',
-                    'mappedField'          => 'email',
-                    'mappedObject'         => 'contact',
-                    'isAutoFill'           => true,
-                    'showWhenValueExists'  => false,
+                    'label'               => 'email',
+                    'alias'               => 'email',
+                    'type'                => 'email',
+                    'mappedField'         => 'email',
+                    'mappedObject'        => 'contact',
+                    'isAutoFill'          => true,
+                    'showWhenValueExists' => false,
                 ],
                 [
-                    'label'                => $leadFieldAlias,
-                    'alias'                => $leadFieldAlias,
-                    'type'                 => 'checkboxgrp',
-                    'mappedField'          => $leadFieldAlias,
-                    'mappedObject'         => 'contact',
-                    'isAutoFill'           => true,
-                    'showWhenValueExists'  => true,
+                    'label'               => $leadFieldAlias,
+                    'alias'               => $leadFieldAlias,
+                    'type'                => 'checkboxgrp',
+                    'mappedField'         => $leadFieldAlias,
+                    'mappedObject'        => 'contact',
+                    'isAutoFill'          => true,
+                    'showWhenValueExists' => true,
 
                     'properties'     => [
                         'syncList'        => 1,
@@ -292,16 +290,14 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
-        /** @var FormModel $formModel */
-        $formModel = $this->getContainer()->get(FormModel::class);
+        $formModel = $this->getService(FormModel::class);
 
         return $formModel->getEntity($response['form']['id']);
     }
 
     private function createMultiselectLeadField(): int
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $alias      = 'test_multiselect_'.uniqid();
 
         $field = new LeadField();

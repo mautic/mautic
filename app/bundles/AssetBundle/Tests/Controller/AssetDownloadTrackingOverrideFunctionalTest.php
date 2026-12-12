@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AssetDownloadTrackingOverrideFunctionalTest extends MauticMysqlTestCase
 {
-    private const VISITOR_IP = '203.0.113.31';
+    private const string VISITOR_IP = '203.0.113.31';
 
     protected $useCleanupRollback = false;
 
@@ -42,7 +42,7 @@ final class AssetDownloadTrackingOverrideFunctionalTest extends MauticMysqlTestC
 
         $this->assertSame([], $this->getDownloadContactIds($asset));
         $this->assertSame(1, $this->getDownloadCount($asset), 'the download is counted either way');
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => self::VISITOR_IP]), 'the visitor\'s IP address is not stored');
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(\Mautic\CoreBundle\Entity\IpAddressRepository::class)->findOneBy(['ipAddress' => self::VISITOR_IP]), 'the visitor\'s IP address is not stored');
     }
 
     public function testAssetToggledOnIsLinkedWhileGlobalOff(): void
@@ -113,7 +113,7 @@ final class AssetDownloadTrackingOverrideFunctionalTest extends MauticMysqlTestC
      */
     private function getDownloadContactIds(Asset $asset): array
     {
-        $downloads = $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]);
+        $downloads = $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]);
 
         return array_values(array_filter(array_map(static fn (Download $download): ?int => $download->getLead()?->getId(), $downloads)));
     }

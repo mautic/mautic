@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\Controller;
 
+use Doctrine\ORM\PersistentCollection;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
@@ -10,6 +11,7 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\Tree\JsPlumbFormatter;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -18,7 +20,7 @@ use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Entity\UtmTag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Event\ListTypeaheadEvent;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Form\Type\FieldType;
@@ -57,6 +59,8 @@ final class AjaxController extends CommonAjaxController
 
     private DoNotContactRepository $doNotContactRepository;
 
+    private FormFactoryInterface $formFactory;
+
     private FormFieldHelper $formFieldHelper;
 
     private FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier;
@@ -68,15 +72,17 @@ final class AjaxController extends CommonAjaxController
         LeadFieldRepository $leadFieldRepository,
         LeadModel $leadModel,
         DoNotContactRepository $doNotContactRepository,
+        FormFactoryInterface $formFactory,
         FormFieldHelper $formFieldHelper,
         FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
     ): void {
-        $this->leadModel                  = $leadModel;
-        $this->doNotContactRepository     = $doNotContactRepository;
-        $this->leadRepository             = $leadRepository;
-        $this->emailRepository            = $emailRepository;
-        $this->leadFieldRepository        = $leadFieldRepository;
-        $this->formFieldHelper            = $formFieldHelper;
+        $this->leadModel = $leadModel;
+        $this->doNotContactRepository = $doNotContactRepository;
+        $this->leadRepository = $leadRepository;
+        $this->emailRepository = $emailRepository;
+        $this->leadFieldRepository = $leadFieldRepository;
+        $this->formFactory = $formFactory;
+        $this->formFieldHelper = $formFieldHelper;
         $this->fieldsWithUniqueIdentifier = $fieldsWithUniqueIdentifier;
     }
 
@@ -98,7 +104,7 @@ final class AjaxController extends CommonAjaxController
 
     public function contactListAction(Request $request, LeadModel $model, CorePermissions $corePermissions): JsonResponse
     {
-        $filter['string'] = InputHelper::clean($request->query->get('filter'));
+        $filter           = ['string' => InputHelper::clean($request->query->get('filter'))];
 
         // Do not show other's contacts if do not have permission.
         if (!$corePermissions->isGranted(['lead:leads:viewother'], 'MATCH_ONE')) {
@@ -175,7 +181,6 @@ final class AjaxController extends CommonAjaxController
 
     public function loadSegmentFilterFormAction(
         Request $request,
-        FormFactoryInterface $formFactory,
         FormAdjustmentsProviderInterface $formAdjustmentsProvider,
         ListModel $listModel,
     ): JsonResponse {
@@ -185,7 +190,7 @@ final class AjaxController extends CommonAjaxController
         $search      = InputHelper::clean($request->request->get('search'));
         $filterNum   = (int) $request->request->get('filterNum');
 
-        $form = $formFactory->createNamed('RENAME', FilterPropertiesType::class);
+        $form = $this->formFactory->createNamed('RENAME', FilterPropertiesType::class);
 
         if ($fieldAlias && $operator) {
             $fieldConfig = $listModel->getChoiceFields($search)[$fieldObject][$fieldAlias] ?? null;
@@ -326,7 +331,7 @@ final class AjaxController extends CommonAjaxController
                     $this->throwAccessDenied();
                 }
 
-                $class = 'add' == $action ? 'addToLists' : 'removeFromLists';
+                $class = 'add' === $action ? 'addToLists' : 'removeFromLists';
                 $leadModel->{$class}($lead, $list);
                 $dataArray['success'] = 1;
             }
@@ -399,31 +404,6 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($dataArray);
     }
 
-    public function toggleCompanyLeadAction(Request $request, LeadModel $leadModel, CompanyModel $companyModel): JsonResponse
-    {
-        $dataArray = ['success' => 0];
-        $leadId    = (int) $request->request->get('leadId');
-        $companyId = (int) $request->request->get('companyId');
-        $action    = InputHelper::clean($request->request->get('companyAction'));
-
-        if (!empty($leadId) && !empty($companyId) && in_array($action, ['remove', 'add'])) {
-            $lead    = $leadModel->getEntity($leadId);
-            $company = $companyModel->getEntity($companyId);
-
-            if (null !== $lead && null !== $company) {
-                if (!$this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
-                    $this->throwAccessDenied();
-                }
-
-                $class = 'add' == $action ? 'addLeadToCompany' : 'removeLeadFromCompany';
-                $companyModel->{$class}($company, $lead);
-                $dataArray['success'] = 1;
-            }
-        }
-
-        return $this->sendJsonResponse($dataArray);
-    }
-
     public function getImportProgressAction(Request $request): JsonResponse
     {
         $dataArray = ['success' => 1];
@@ -437,7 +417,7 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($dataArray);
     }
 
-    public function removeBounceStatusAction(Request $request, DoNotContactModel $doNotContact, EmailModel $emailModel): JsonResponse
+    public function removeBounceStatusAction(Request $request, DoNotContactModel $doNotContact): JsonResponse
     {
         $dataArray   = ['success' => 0];
         $dncId       = $request->request->get('id');
@@ -477,7 +457,7 @@ final class AjaxController extends CommonAjaxController
     public function getNewLeadsAction(Request $request, ContactColumnsDictionary $contactColumnsDictionary, LeadModel $model): array|JsonResponse
     {
         $dataArray = ['success' => 0];
-        $maxId     = $request->get('maxId');
+        $maxId     = $request->attributes->all()['maxId'] ?? $request->query->all()['maxId'] ?? $request->request->all()['maxId'] ?? null;
 
         if (!empty($maxId)) {
             // set some permissions
@@ -536,7 +516,7 @@ final class AjaxController extends CommonAjaxController
                 $maxLeadId = $this->leadRepository->getMaxLeadId();
 
                 // We need the EmailRepository to check if a lead is flagged as do not contact
-                $indexMode          = $request->get('view', $session->get('mautic.lead.indexmode', 'list'));
+                $indexMode          = $request->attributes->all()['view'] ?? $request->query->all()['view'] ?? $request->request->all()['view'] ?? $session->get('mautic.lead.indexmode', 'list');
                 $template           = ('list' == $indexMode) ? 'list_rows' : 'grid_cards';
                 $dataArray['leads'] = $this->render(
                     "@MauticLead/Lead/{$template}.html.twig",
@@ -564,7 +544,7 @@ final class AjaxController extends CommonAjaxController
         $data    = ['success' => 1, 'body' => '', 'subject' => ''];
         $emailId = $request->query->get('template');
 
-        /** @var \Mautic\EmailBundle\Entity\Email $email */
+        /** @var Email $email */
         $email = $model->getEntity($emailId);
 
         if (null !== $email
@@ -583,7 +563,7 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($data);
     }
 
-    public function updateLeadTagsAction(Request $request, LeadModel $leadModel): JsonResponse
+    public function updateLeadTagsAction(Request $request, LeadModel $leadModel, TagRepository $tagRepository): JsonResponse
     {
         $post        = $request->request->all()['lead_tags'] ?? [];
         $lead        = $leadModel->getEntity((int) $post['id']);
@@ -593,12 +573,12 @@ final class AjaxController extends CommonAjaxController
         if (null !== $lead && $this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
             $leadModel->setTags($lead, $updatedTags, true);
 
-            /** @var \Doctrine\ORM\PersistentCollection $leadTags */
+            /** @var PersistentCollection $leadTags */
             $leadTags    = $lead->getTags();
             $leadTagKeys = $leadTags->getKeys();
 
             // Get an updated list of tags
-            $tags       = $leadModel->getTagRepository()->getSimpleList(null, [], 'tag');
+            $tags       = $tagRepository->getSimpleList(null, [], 'tag');
             $tagOptions = '';
 
             foreach ($tags as $tag) {
@@ -613,7 +593,7 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($data);
     }
 
-    public function addLeadTagsAction(Request $request, LeadModel $leadModel): JsonResponse
+    public function addLeadTagsAction(Request $request, TagRepository $tagRepository): JsonResponse
     {
         $tags = $request->request->get('tags');
         $tags = json_decode($tags, true);
@@ -623,16 +603,16 @@ final class AjaxController extends CommonAjaxController
 
             foreach ($tags as $tag) {
                 if (!is_numeric($tag)) {
-                    $newTags[] = $leadModel->getTagRepository()->getTagByNameOrCreateNewOne($tag);
+                    $newTags[] = $tagRepository->getTagByNameOrCreateNewOne($tag);
                 }
             }
 
             if ([] !== $newTags) {
-                $leadModel->getTagRepository()->saveEntities($newTags);
+                $tagRepository->saveEntities($newTags);
             }
 
             // Get an updated list of tags
-            $allTags    = $leadModel->getTagRepository()->getSimpleList(null, [], 'tag');
+            $allTags    = $tagRepository->getSimpleList(null, [], 'tag');
             $tagOptions = '';
 
             foreach ($allTags as $tag) {
@@ -651,55 +631,12 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($data);
     }
 
-    /**
-     * @deprecated since Mautic 7.2, will be removed in 8.0 with no replacement.
-     */
-    public function addLeadUtmTagsAction(Request $request, LeadModel $leadModel): JsonResponse
-    {
-        $utmTags = $request->request->get('utmtags');
-        $utmTags = json_decode($utmTags, true);
-
-        if (is_array($utmTags)) {
-            $newUtmTags = [];
-            foreach ($utmTags as $utmTag) {
-                if (!is_numeric($utmTag)) {
-                    // New tag
-                    $utmTagEntity = new UtmTag();
-                    $utmTagEntity->setUtmContent(InputHelper::clean($utmTag));
-                    $newUtmTags[] = $utmTagEntity;
-                }
-            }
-
-            if ([] !== $newUtmTags) {
-                $leadModel->getUtmTagRepository()->saveEntities($newUtmTags);
-            }
-
-            // Get an updated list of tags
-            $allUtmTags    = $leadModel->getUtmTagRepository()->getSimpleList(null, [], 'utmtag');
-            $utmTagOptions = '';
-
-            foreach ($allUtmTags as $utmTag) {
-                $selected = (in_array($utmTag['value'], $utmTags) || in_array($utmTag['label'], $utmTags)) ? ' selected="selected"' : '';
-                $utmTagOptions .= '<option'.$selected.' value="'.$utmTag['value'].'">'.$utmTag['label'].'</option>';
-            }
-
-            $data = [
-                'success' => 1,
-                'tags'    => $utmTagOptions,
-            ];
-        } else {
-            $data = ['success' => 0];
-        }
-
-        return $this->sendJsonResponse($data);
-    }
-
     public function reorderAction(Request $request, FieldModel $model): JsonResponse
     {
         $dataArray = ['success' => 0];
         $order     = InputHelper::clean($request->request->get('field'));
-        $page      = (int) $request->get('page');
-        $limit     = (int) $request->get('limit');
+        $page      = (int) ($request->attributes->all()['page'] ?? $request->query->all()['page'] ?? $request->request->all()['page'] ?? null);
+        $limit     = (int) ($request->attributes->all()['limit'] ?? $request->query->all()['limit'] ?? $request->request->all()['limit'] ?? null);
 
         if (!empty($order)) {
             $startAt = ($page > 1) ? ($page * $limit) + 1 : 1;
@@ -801,7 +738,7 @@ final class AjaxController extends CommonAjaxController
 
     public function setAsPrimaryCompanyAction(Request $request, LeadModel $leadModel): JsonResponse
     {
-        $dataArray['success'] = 1;
+        $dataArray            = ['success' => 1];
         $companyId            = InputHelper::clean($request->request->get('companyId'));
         $leadId               = InputHelper::clean($request->request->get('leadId'));
 
@@ -839,7 +776,7 @@ final class AjaxController extends CommonAjaxController
      */
     public function getLeadCountAction(Request $request, ListModel $model): JsonResponse
     {
-        $id = (int) InputHelper::clean($request->get('id'));
+        $id = (int) InputHelper::clean($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
 
         $leadList = $model->getEntity($id);
         if (!$leadList) {
@@ -859,7 +796,7 @@ final class AjaxController extends CommonAjaxController
 
     public function getSegmentDependencyTreeAction(Request $request, SegmentDependencyTreeFactory $segmentDependencyTreeFactory, ListModel $model): JsonResponse
     {
-        $id      = (int) $request->get('id');
+        $id      = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
         $segment = $model->getEntity($id);
 
         if (!$segment) {
@@ -881,7 +818,7 @@ final class AjaxController extends CommonAjaxController
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{html: string, className: string, leadCount: int}
      */
     private function prepareJsonResponse(int $leadCount, bool $needsRebuild): array
     {

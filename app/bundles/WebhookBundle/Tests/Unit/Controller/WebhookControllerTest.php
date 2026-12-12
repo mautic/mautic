@@ -9,17 +9,19 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
 use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use JMS\Serializer\SerializerInterface;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\WebhookBundle\Controller\AjaxController;
@@ -30,10 +32,11 @@ use Mautic\WebhookBundle\Entity\LogRepository;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 use Mautic\WebhookBundle\Entity\WebhookRepository;
+use Mautic\WebhookBundle\Event\WebhookQueueEvent;
 use Mautic\WebhookBundle\Http\Client;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use Mautic\WebhookBundle\Service\WebhookService;
-use Mautic\WebhookBundle\WebhookEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\StreamInterface;
@@ -47,6 +50,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class WebhookControllerTest extends TestCase
 {
     public function testIndexViewArgumentsIncludeListFilters(): void
@@ -74,13 +78,15 @@ final class WebhookControllerTest extends TestCase
                 ],
             ],
         ];
-        (new \ReflectionProperty(WebhookController::class, 'listFilters'))->setValue($controller, $listFilters);
+        new \ReflectionProperty(WebhookController::class, 'listFilters')->setValue($controller, $listFilters);
 
         $args = [
             'viewParameters' => [
                 'items' => [],
             ],
         ];
+
+        $getViewArguments = new \ReflectionMethod(WebhookController::class, 'getViewArguments');
 
         $this->assertSame(
             [
@@ -89,9 +95,9 @@ final class WebhookControllerTest extends TestCase
                     'filters' => $listFilters,
                 ],
             ],
-            $controller->getViewArguments($args, 'index')
+            $getViewArguments->invoke($controller, $args, 'index')
         );
-        $this->assertSame($args, $controller->getViewArguments($args, 'edit'));
+        $this->assertSame($args, $getViewArguments->invoke($controller, $args, 'edit'));
     }
 
     #[DataProvider('provideNewOrUpdate')]
@@ -126,7 +132,7 @@ final class WebhookControllerTest extends TestCase
         ];
 
         $this->assertArrayHasKey('timestamp', $leadPayload[0]);
-        $leadPayload[0]['timestamp'] = (new \DateTime())->format(\DateTimeInterface::ATOM);
+        $leadPayload[0]['timestamp'] = new \DateTime()->format(\DateTimeInterface::ATOM);
         $realTestPayload             = [
             $eventUnderTest => $leadPayload,
         ];
@@ -144,13 +150,13 @@ final class WebhookControllerTest extends TestCase
         );
 
         $parameterBag = $this->createMock(ParameterBagInterface::class);
-        $parameterBag->method('get')
+        $parameterBag->expects($this->once())->method('get')
             ->with('kernel.environment')
             ->willReturn('test');
 
         $container = $this->createMock(ContainerInterface::class);
-        $container->method('has')->with('parameter_bag')->willReturn(true);
-        $container->method('get')->with('parameter_bag')->willReturn($parameterBag);
+        $container->expects($this->once())->method('has')->with('parameter_bag')->willReturn(true);
+        $container->expects($this->once())->method('get')->with('parameter_bag')->willReturn($parameterBag);
 
         $controller->setContainer($container);
 
@@ -170,31 +176,29 @@ final class WebhookControllerTest extends TestCase
             });
 
         $pathsHelper = $this->createMock(PathsHelper::class);
-        $pathsHelper->method('getSystemPath')->willReturn(realpath(dirname(__DIR__, 4)));
+        $pathsHelper->expects($this->once())->method('getSystemPath')->willReturn(realpath(dirname(__DIR__, 4)));
 
         // Send test action.
         $testResponse = $controller->sendHookTestAction($request, $client, $pathsHelper);
         // If you encounter errors here, please check \Mautic\WebhookBundle\Controller\AjaxController::processWebhookTest
         // or inside the Client mock.
-        $this->assertSame(Response::HTTP_OK, $testResponse->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $testResponse->getStatusCode(), (string) $testResponse->getContent());
 
         $changes = ['dateIdentified' => $isNew];
 
         // Now send the lead update event.
-        $lead = $this->createMock(Lead::class);
-        $lead->method('isAnonymous')->willReturn(false);
-        $lead->method('getChanges')
-            ->with(true)
-            ->willReturn($changes);
+        $lead = new Lead();
+        $lead->setEmail('contact@example.com');
+        $lead->setChanges($changes);
 
-        $event = new LeadEvent($lead, $isNew);
+        $event = new EntityPostSave($lead, $isNew);
 
         $guzzleBody = $this->createMock(StreamInterface::class);
-        $guzzleBody->method('getContents')->willReturn('whatever');
+        $guzzleBody->expects($this->once())->method('getContents')->willReturn('whatever');
 
         $clientResponse = $this->createMock(GuzzleResponse::class);
-        $clientResponse->method('getStatusCode')->willReturn(Response::HTTP_OK);
-        $clientResponse->method('getBody')->willReturn($guzzleBody);
+        $clientResponse->expects($this->once())->method('getStatusCode')->willReturn(Response::HTTP_OK);
+        $clientResponse->expects($this->once())->method('getBody')->willReturn($guzzleBody);
 
         $client = $this->createMock(Client::class);
         $client->expects($this->once())
@@ -216,19 +220,14 @@ final class WebhookControllerTest extends TestCase
                 return $clientResponse;
             });
 
-        $webhook = $this->createMock(Webhook::class);
-        $webhook->method('getId')
-            ->willReturn($webhookId);
-        $webhook->method('getMarkedUnhealthyAt')
-            ->willReturn(null);
-        $webhook->method('getWebhookUrl')
-            ->willReturn($url);
-        $webhook->method('getSecret')
-            ->willReturn($secret);
+        $webhook = new Webhook();
+        ReflectionHelper::setEntityId($webhook, $webhookId);
+        $webhook->setWebhookUrl($url);
+        $webhook->setSecret($secret);
 
-        $webhookEvent = $this->createMock(Event::class);
-        $webhookEvent->method('getWebhook')->willReturn($webhook);
-        $webhookEvent->method('getEventType')->willReturn($eventUnderTest);
+        $webhookEvent = new Event();
+        $webhookEvent->setWebhook($webhook);
+        $webhookEvent->setEventType($eventUnderTest);
 
         $webhookEventRepository = $this->createMock(EventRepository::class);
         $webhookEventRepository->expects($this->once())
@@ -251,7 +250,7 @@ final class WebhookControllerTest extends TestCase
         $em = $this->createStub(EntityManager::class);
 
         $serializer = $this->createMock(SerializerInterface::class);
-        $serializer->method('serialize')
+        $serializer->expects($this->once())->method('serialize')
             ->willReturnCallback(function (array $data, string $type) use ($contactPayload): string {
                 $this->assertArrayHasKey('contact', $data);
                 $this->assertSame('json', $type);
@@ -263,19 +262,18 @@ final class WebhookControllerTest extends TestCase
         $dispatcher->expects($this->exactly(3))
             ->method('hasListeners')
             ->willReturnMap([
-                [WebhookEvents::WEBHOOK_QUEUE_ON_ADD, false],
-                ['mautic.webhook_pre_save', false],
-                ['mautic.webhook_post_save', false],
+                [WebhookQueueEvent::class, false],
+                [EntityPreSave::class, false],
+                [EntityPostSave::class, false],
             ])
             ->willReturn(false);
 
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $coreParametersHelper->expects($this->exactly(10))->method('get')
+        $coreParametersHelper->expects($this->exactly(9))->method('get')
             ->willReturnMap([
                 ['webhook_limit', 10, 5],
                 ['webhook_time_limit', 600, 500],
                 ['webhook_disable_limit', 100, $disableLimit],
-                ['webhook_timeout', 15, 25],
                 ['webhook_log_max', WebhookModel::WEBHOOK_LOG_MAX, 50],
                 ['queue_mode', null, WebhookModel::IMMEDIATE_PROCESS],
                 ['events_orderby_dir', Order::Ascending, Order::Ascending],

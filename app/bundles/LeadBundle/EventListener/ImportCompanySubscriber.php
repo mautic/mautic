@@ -11,14 +11,14 @@ use Mautic\LeadBundle\Event\ImportMappingEvent;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Event\ImportValidateEvent;
 use Mautic\LeadBundle\Field\FieldList;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\CompanyModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\UserBundle\Entity\User;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ImportCompanySubscriber implements EventSubscriberInterface
+final readonly class ImportCompanySubscriber
 {
     public function __construct(
         private FieldList $fieldList,
@@ -28,19 +28,10 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::IMPORT_ON_INITIALIZE    => ['onImportInit'],
-            LeadEvents::IMPORT_ON_FIELD_MAPPING => ['onFieldMapping'],
-            LeadEvents::IMPORT_ON_PROCESS       => ['onImportProcess'],
-            LeadEvents::IMPORT_ON_VALIDATE      => ['onValidateImport'],
-        ];
-    }
-
     /**
      * @throws AccessDeniedException
      */
+    #[AsEventListener(event: ImportInitEvent::class)]
     public function onImportInit(ImportInitEvent $event): void
     {
         if ($event->importIsForRouteObject('companies')) {
@@ -56,6 +47,7 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(event: ImportMappingEvent::class)]
     public function onFieldMapping(ImportMappingEvent $event): void
     {
         if ($event->importIsForRouteObject('companies')) {
@@ -73,6 +65,7 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(event: ImportProcessEvent::class)]
     public function onImportProcess(ImportProcessEvent $event): void
     {
         if ($event->importIsForObject('company')) {
@@ -88,6 +81,7 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(event: ImportValidateEvent::class)]
     public function onValidateImport(ImportValidateEvent $event): void
     {
         if (false === $event->importIsForRouteObject('companies')) {
@@ -126,9 +120,10 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
      */
     private function handleValidateOwner(array &$matchedFields): ?int
     {
+        /** @var User|null $owner */
         $owner = ArrayHelper::pickValue('owner', $matchedFields);
 
-        return $owner ? $owner->getId() : null;
+        return $owner?->getId();
     }
 
     /**
@@ -140,7 +135,7 @@ final readonly class ImportCompanySubscriber implements EventSubscriberInterface
      *
      * @param mixed[] $matchedFields
      */
-    private function handleValidateRequired(ImportValidateEvent $event, array &$matchedFields): void
+    private function handleValidateRequired(ImportValidateEvent $event, array $matchedFields): void
     {
         $requiredFields = $this->fieldList->getFieldList(false, false, [
             'isPublished' => true,

@@ -8,10 +8,11 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PageHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-final class PageHelperTest extends \PHPUnit\Framework\TestCase
+final class PageHelperTest extends TestCase
 {
     private MockObject&SessionInterface $session;
 
@@ -24,7 +25,7 @@ final class PageHelperTest extends \PHPUnit\Framework\TestCase
         $requestStack               = $this->createMock(RequestStack::class);
         $this->pageHelper           = new PageHelper($requestStack, $this->createStub(CoreParametersHelper::class), 'mautic.test', 0);
 
-        $requestStack->method('getSession')->willReturn($this->session);
+        $requestStack->expects($this->once())->method('getSession')->willReturn($this->session);
     }
 
     #[DataProvider('PageProvider')]

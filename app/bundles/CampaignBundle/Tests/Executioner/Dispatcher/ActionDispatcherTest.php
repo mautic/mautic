@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner\Dispatcher;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Mautic\CampaignBundle\CampaignEvents;
+use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\ExecutedBatchEvent;
@@ -15,62 +15,49 @@ use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\Executioner\Dispatcher\ActionDispatcher;
 use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException;
-use Mautic\CampaignBundle\Executioner\Dispatcher\LegacyEventDispatcher;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ActionDispatcherTest extends TestCase
 {
     private MockObject&EventDispatcherInterface $dispatcher;
 
     private MockObject&EventScheduler $scheduler;
 
-    private MockObject&LegacyEventDispatcher $legacyDispatcher;
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->dispatcher         = $this->createMock(EventDispatcherInterface::class);
-        $this->scheduler          = $this->createMock(EventScheduler::class);
-        /** @phpstan-ignore classConstant.deprecatedClass */
-        $this->legacyDispatcher   = $this->createMock(LegacyEventDispatcher::class);
+        $this->dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $this->scheduler  = $this->createMock(EventScheduler::class);
     }
 
     public function testActionBatchEventIsDispatchedWithSuccessAndFailedLogs(): void
     {
         $event = new Event();
-        $lead1 = $this->createMock(Lead::class);
-        $lead1->expects($this->exactly(2))
-            ->method('getId')
-            ->willReturn(1);
+        $event->setCampaign(new Campaign());
 
-        $lead2 = $this->createMock(Lead::class);
-        $lead2->expects($this->exactly(2))
-            ->method('getId')
-            ->willReturn(2);
+        $lead1 = new Lead();
+        $lead1->setId(1);
 
-        $log1 = $this->createMock(LeadEventLog::class);
-        $log1->expects($this->exactly(2))
-            ->method('getLead')
-            ->willReturn($lead1);
-        $log1->method('setIsScheduled')
-            ->willReturn($log1);
-        $log1->method('getEvent')
-            ->willReturn($event);
+        $lead2 = new Lead();
+        $lead2->setId(2);
 
-        $log2 = $this->createMock(LeadEventLog::class);
-        $log2->expects($this->exactly(2))
-            ->method('getLead')
-            ->willReturn($lead2);
-        $log2->method('getMetadata')
-            ->willReturn([]);
-        $log2->method('getEvent')
-            ->willReturn($event);
+        $log1 = new LeadEventLog();
+        $log1->setLead($lead1);
+        $log1->setEvent($event);
 
+        $log2 = new LeadEventLog();
+        $log2->setLead($lead2);
+        $log2->setEvent($event);
+
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection(
             [
                 1 => $log1,
@@ -88,20 +75,17 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         $this->dispatcher->expects($matcher)
             ->method('dispatch')
             ->willReturnCallback(
-                function (\Symfony\Contracts\EventDispatcher\Event $event, string $eventName) use ($logs, &$dispatcCounter, $matcher): \Symfony\Contracts\EventDispatcher\Event {
+                function (\Symfony\Contracts\EventDispatcher\Event $event) use ($logs, &$dispatcCounter, $matcher): \Symfony\Contracts\EventDispatcher\Event {
                     if (1 === $matcher->numberOfInvocations()) {
                     }
                     if (2 === $matcher->numberOfInvocations()) {
                         $this->assertInstanceOf(ExecutedEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_EXECUTED, $eventName);
                     }
                     if (3 === $matcher->numberOfInvocations()) {
                         $this->assertInstanceOf(ExecutedBatchEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_EXECUTED_BATCH, $eventName);
                     }
                     if (4 === $matcher->numberOfInvocations()) {
                         $this->assertInstanceOf(FailedEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_FAILED, $eventName);
                     }
                     ++$dispatcCounter;
                     if (1 === $dispatcCounter) {
@@ -110,13 +94,10 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
                         $event->fail($logs->get(2), 'just because');
                     } elseif (2 === $dispatcCounter) {
                         $this->assertInstanceOf(ExecutedEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_EXECUTED, $eventName);
                     } elseif (3 === $dispatcCounter) {
                         $this->assertInstanceOf(ExecutedBatchEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_EXECUTED_BATCH, $eventName);
                     } elseif (4 === $dispatcCounter) {
                         $this->assertInstanceOf(FailedEvent::class, $event);
-                        $this->assertSame(CampaignEvents::ON_EVENT_FAILED, $eventName);
                     } else {
                         self::fail('Unknown event called.');
                     }
@@ -137,9 +118,6 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
                 }
             );
 
-        $this->legacyDispatcher->expects($this->once())
-            ->method('dispatchExecutionEvents');
-
         $this->getEventDispatcher()->dispatchEvent($config, $event, $logs);
     }
 
@@ -148,34 +126,23 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         $this->expectException(LogNotProcessedException::class);
 
         $event = new Event();
-        $lead1 = $this->createMock(Lead::class);
-        $lead1->expects($this->once())
-            ->method('getId')
-            ->willReturn(1);
+        $event->setCampaign(new Campaign());
 
-        $lead2 = $this->createMock(Lead::class);
-        $lead2->expects($this->once())
-            ->method('getId')
-            ->willReturn(2);
+        $lead1 = new Lead();
+        $lead1->setId(1);
 
-        $log1 = $this->createMock(LeadEventLog::class);
-        $log1->expects($this->once())
-            ->method('getLead')
-            ->willReturn($lead1);
-        $log1->method('setIsScheduled')
-            ->willReturn($log1);
-        $log1->method('getEvent')
-            ->willReturn($event);
+        $lead2 = new Lead();
+        $lead2->setId(2);
 
-        $log2 = $this->createMock(LeadEventLog::class);
-        $log2->expects($this->once())
-            ->method('getLead')
-            ->willReturn($lead2);
-        $log2->method('getMetadata')
-            ->willReturn([]);
-        $log2->method('getEvent')
-            ->willReturn($event);
+        $log1 = new LeadEventLog();
+        $log1->setLead($lead1);
+        $log1->setEvent($event);
 
+        $log2 = new LeadEventLog();
+        $log2->setLead($lead2);
+        $log2->setEvent($event);
+
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection(
             [
                 1 => $log1,
@@ -208,35 +175,23 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         $this->expectException(LogNotProcessedException::class);
 
         $event = new Event();
+        $event->setCampaign(new Campaign());
 
-        $lead1 = $this->createMock(Lead::class);
-        $lead1->expects($this->once())
-            ->method('getId')
-            ->willReturn(1);
+        $lead1 = new Lead();
+        $lead1->setId(1);
 
-        $lead2 = $this->createMock(Lead::class);
-        $lead2->expects($this->once())
-            ->method('getId')
-            ->willReturn(2);
+        $lead2 = new Lead();
+        $lead2->setId(2);
 
-        $log1 = $this->createMock(LeadEventLog::class);
-        $log1->expects($this->once())
-            ->method('getLead')
-            ->willReturn($lead1);
-        $log1->method('setIsScheduled')
-            ->willReturn($log1);
-        $log1->method('getEvent')
-            ->willReturn($event);
+        $log1 = new LeadEventLog();
+        $log1->setLead($lead1);
+        $log1->setEvent($event);
 
-        $log2 = $this->createMock(LeadEventLog::class);
-        $log2->expects($this->once())
-            ->method('getLead')
-            ->willReturn($lead2);
-        $log2->method('getMetadata')
-            ->willReturn([]);
-        $log2->method('getEvent')
-            ->willReturn($event);
+        $log2 = new LeadEventLog();
+        $log2->setLead($lead2);
+        $log2->setEvent($event);
 
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection(
             [
                 1 => $log1,
@@ -264,7 +219,7 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         $this->getEventDispatcher()->dispatchEvent($config, $event, $logs);
     }
 
-    public function testActionBatchEventIsIgnoredWithLegacy(): void
+    public function testActionWithoutBatchEventNameDispatchesNothing(): void
     {
         $event  = new Event();
         $config = $this->createMock(ActionAccessor::class);
@@ -276,9 +231,6 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         $this->dispatcher->expects($this->never())
             ->method('dispatch');
 
-        $this->legacyDispatcher->expects($this->once())
-            ->method('dispatchCustomEvent');
-
         $this->getEventDispatcher()->dispatchEvent($config, $event, new ArrayCollection());
     }
 
@@ -287,8 +239,7 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
         return new ActionDispatcher(
             $this->dispatcher,
             new NullLogger(),
-            $this->scheduler,
-            $this->legacyDispatcher
+            $this->scheduler
         );
     }
 }
