@@ -14,9 +14,9 @@ use Mautic\EmailBundle\DTO\SendCursor;
  */
 final readonly class SendCursorStore
 {
-    private const KEY_PREFIX = 'mautic.email.send_cursor';
+    private const string KEY_PREFIX = 'mautic.email.send_cursor';
 
-    private const LIFETIME = 604800;
+    private const int LIFETIME = 604800;
 
     public function __construct(
         private CacheProviderInterface $cacheProvider,
