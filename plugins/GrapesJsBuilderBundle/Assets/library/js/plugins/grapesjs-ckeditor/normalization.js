@@ -1,6 +1,14 @@
 /**
  * Content normalization helpers for GrapesJS CKEditor.
  */
+export const isUsableFontFamily = (value) => {
+  const normalized = `${value || ''}`.trim().toLowerCase();
+
+  return Boolean(
+    normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
+  );
+};
+
 export const normalizationMixin = {
   /**
    * Fills a missing font family on homogeneous block content when the
@@ -44,18 +52,10 @@ export const normalizationMixin = {
       return html;
     }
 
-    const isUsableFamily = (value) => {
-      const normalized = `${value || ''}`.trim().toLowerCase();
-
-      return (
-        normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
-      );
-    };
-
     const descriptors = blocks.map((element) => {
       const candidates = [];
       const directValue = element.style.getPropertyValue('font-family').trim();
-      if (isUsableFamily(directValue)) {
+      if (isUsableFontFamily(directValue)) {
         candidates.push({
           value: directValue,
           priority: element.style.getPropertyPriority('font-family') || '',
@@ -64,7 +64,7 @@ export const normalizationMixin = {
 
       element.querySelectorAll('[style]').forEach((descendant) => {
         const value = descendant.style.getPropertyValue('font-family').trim();
-        if (isUsableFamily(value)) {
+        if (isUsableFontFamily(value)) {
           candidates.push({
             value,
             priority: descendant.style.getPropertyPriority('font-family') || '',
@@ -101,7 +101,7 @@ export const normalizationMixin = {
 
     const families = new Set(usableDescriptors.map((descriptor) => descriptor.normalized));
     const everyBlockHasDirectFamily = blocks.every((element) =>
-      isUsableFamily(element.style.getPropertyValue('font-family'))
+      isUsableFontFamily(element.style.getPropertyValue('font-family'))
     );
     if (families.size !== 1 || everyBlockHasDirectFamily) {
       return html;
@@ -109,7 +109,7 @@ export const normalizationMixin = {
 
     const source = usableDescriptors[0];
     blocks.forEach((element) => {
-      if (isUsableFamily(element.style.getPropertyValue('font-family'))) {
+      if (isUsableFontFamily(element.style.getPropertyValue('font-family'))) {
         return;
       }
 

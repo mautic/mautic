@@ -3,6 +3,7 @@
  */
 import { createHtmlElem } from './dom';
 import { injectDataStorage, injectEditorInstant, setElementProperty } from './iframe';
+import { isUsableFontFamily } from './normalization';
 import { isOpenPanelOverlapGjsToolbar } from './overlap';
 
 export const editorLifecycleMixin = {
@@ -458,7 +459,7 @@ export const editorLifecycleMixin = {
     const collectFontFamilies = (node, families) => {
       if (node?.hasAttribute?.('fontFamily')) {
         const family = `${node.getAttribute('fontFamily') || ''}`.trim();
-        if (family) {
+        if (isUsableFontFamily(family)) {
           families.push(family);
         }
       }
@@ -470,7 +471,7 @@ export const editorLifecycleMixin = {
       for (const attributeName of htmlAttributeNames) {
         const htmlAttributes = node?.getAttribute?.(attributeName);
         const family = `${htmlAttributes?.styles?.['font-family'] || ''}`.trim();
-        if (family) {
+        if (isUsableFontFamily(family)) {
           families.push(family);
         }
       }
@@ -485,13 +486,13 @@ export const editorLifecycleMixin = {
       return heading ? `htmlH${heading[1]}Attributes` : 'htmlPAttributes';
     };
     const hasDirectFontFamily = (block) => {
-      if (block?.hasAttribute?.('fontFamily')) {
-        return Boolean(`${block.getAttribute('fontFamily') || ''}`.trim());
+      if (isUsableFontFamily(block?.getAttribute?.('fontFamily'))) {
+        return true;
       }
 
       const htmlAttributes = block?.getAttribute?.(getBlockHtmlAttributesName(block));
 
-      return Boolean(`${htmlAttributes?.styles?.['font-family'] || ''}`.trim());
+      return isUsableFontFamily(htmlAttributes?.styles?.['font-family']);
     };
     const setBlockFontFamily = (writer, block, family) => {
       const attributeName = getBlockHtmlAttributesName(block);

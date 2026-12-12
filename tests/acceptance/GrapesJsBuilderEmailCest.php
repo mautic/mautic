@@ -165,6 +165,30 @@ JS,
         $I->assertSame(2, preg_match_all('/<h[23]\\b[^>]*font-family:\\s*Arial/i', $savedHtml));
     }
 
+    public function pastedHeadingCssWideFontKeywordIsNotPropagated(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml(
+            $I,
+            '<h2>First</h2><h3 style="font-family:initial">Second</h3>'
+        ));
+        $I->waitForJS(
+            "return document.querySelector('[contenteditable=\"true\"] > h3')?.textContent === 'Second';",
+            AcceptanceTester::TIMEOUT
+        );
+        $families = $I->executeJS(
+            "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map((heading) => heading.style.fontFamily);"
+        );
+        $I->assertSame(['', 'initial'], $families);
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        $I->assertSame(1, preg_match('/<h2\b([^>]*)>First<\/h2>/', $savedHtml, $firstHeading));
+        $I->assertDoesNotMatchRegularExpression('/font-family:\s*initial\s*(?:;|["\'])/i', $firstHeading[1]);
+    }
+
     private function openFontPasteEditor(AcceptanceTester $I): void
     {
         $emailName = 'Issue 18543 font paste '.date('YmdHis');
