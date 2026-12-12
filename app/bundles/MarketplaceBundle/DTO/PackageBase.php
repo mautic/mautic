@@ -23,6 +23,8 @@ final class PackageBase
          */
         public ?string $type,
         public ?string $displayName = null,
+        public ?string $headline = null,
+        public ?string $bannerUrl = null,
     ) {
     }
 
@@ -31,6 +33,11 @@ final class PackageBase
      */
     public static function fromArray(array $array): self
     {
+        $bannerUrl = $array['banner_url'] ?? null;
+        $bannerUrl = is_string($bannerUrl)
+            && str_starts_with($bannerUrl, 'https://')
+            && false !== filter_var($bannerUrl, FILTER_VALIDATE_URL) ? $bannerUrl : null;
+
         return new self(
             $array['name'],
             $array['url'] ?? '',
@@ -41,7 +48,9 @@ final class PackageBase
             (float) ($array['average_rating'] ?? 0),
             (int) ($array['total_review'] ?? $array['total_reviews'] ?? $array['reviewCount'] ?? 0),
             $array['type'] ?? null,
-            $array['display_name'] ?? null
+            $array['display_name'] ?? $array['displayname'] ?? null,
+            $array['headline'] ?? null,
+            $bannerUrl,
         );
     }
 

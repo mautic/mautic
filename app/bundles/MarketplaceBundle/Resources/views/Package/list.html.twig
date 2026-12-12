@@ -1,9 +1,9 @@
 {% set isIndex = tmpl == 'index' ? true : false %}
 {% set tmpl = 'list' %}
 {% set packageTypes = {
-    'mautic-plugin': 'marketplace.package.type.plugin',
-    'mautic-theme': 'marketplace.package.type.theme',
-    'mautic-resource': 'marketplace.package.type.resource'
+    'mautic-plugin': {label: 'marketplace.package.type.plugin', color: 'primary'},
+    'mautic-theme': {label: 'marketplace.package.type.theme', color: 'secondary'},
+    'mautic-resource': {label: 'marketplace.package.type.resource', color: 'tertiary'}
 } %}
 
 {% extends isIndex ? '@MauticCore/Default/content.html.twig' : '@MauticCore/Default/raw_output.html.twig' %}
@@ -69,103 +69,44 @@
 
 {% block listResults %}
 {% if items|length %}
-        <div class="table-responsive">
-        <table class="table table-hover" id="marketplace-packages-table">
-            <thead>
-            <tr>
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'checkall'  : 'true',
-                        'target'    : '#marketplace-packages-table',
-                        'langVar'   : 'marketplace.package',
-                        'routeBase' : 'marketplace',
-                    }
-                ) -}}
-
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'mautic.core.name',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.package.type',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.vendor',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.downloads',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.favers',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.average.rating',
-                    }
-                ) -}}
-                {{- include(
-                    '@MauticCore/Helper/tableheader.html.twig',
-                    {
-                        'text'       : 'marketplace.reviews',
-                    }
-                ) -}}
-            </tr>
-            </thead>
-            <tbody>
+        <section id="marketplace-packages" class="px-16" aria-label="{{ 'marketplace.catalog.results'|trans|e('html_attr') }}">
+            {% set cards = [] %}
             {% for item in items %}
-                <tr>
-                    <td>
-                        {{- include(
-                            '@MauticCore/Helper/list_actions.html.twig',
-                            {
-                                'item'            : item,
-                                'customButtons'   : {},
-                            }
-                        ) -}}
-                    </td>
-                    <td class="package-name">
-                        <div>
-                            <a data-toggle="ajax" href="{{ path(
-                                    constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_DETAIL'),
-                                    {
-                                        'vendor'  : item.getVendorName()|escape,
-                                        'package' : item.getPackageName()|escape,
-                                    }
-                                ) }}">
-                                {{ item.getHumanPackageName()|escape }}
-                            </a>
-                        </div>
-                        {{ include('@MauticCore/Helper/description--inline.html.twig', {
-                            'description': item.description
-                        }) }}
-                    </td>
-                    <td class="package-type">{{ packageTypes[item.type] is defined ? packageTypes[item.type]|trans : item.type|default('—') }}</td>
-                    <td class="vendor-name">{{ item.getVendorName()|escape }}</td>
-                    <td class="downloads">{{ item.downloads|escape }}</td>
-                    <td class="favers">{{ item.favers|escape }}</td>
-                    <td class="average-rating">{{ item.averageRating|escape }}</td>
-                    <td class="review-count">{{ item.reviewCount|escape }}</td>
-                </tr>
+                {% set rating = item.averageRating ? item.averageRating|number_format(1) : 'marketplace.package.rating.none'|trans %}
+                {% set type = packageTypes[item.type] ?? {label: item.type|default('—'), color: 'gray'} %}
+                {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round}) : item.downloads %}
+                {% set metadata %}
+                    <div class="d-flex flex-wrap mt-16 gap-16">
+                        <span class="visually-hidden">{{ type.label|trans }}</span>
+                        <span class="d-flex align-items-center gap-2">
+                            <i class="ri-star-line" aria-hidden="true" title="{{ 'marketplace.catalog.rating'|trans|e('html_attr') }}"></i>
+                            <span class="visually-hidden">{{ 'marketplace.catalog.rating'|trans }}</span> {{ rating }}
+                        </span>
+                        <span class="d-flex align-items-center gap-2">
+                            <i class="ri-download-line" aria-hidden="true" title="{{ 'marketplace.downloads'|trans|e('html_attr') }}"></i>
+                            <span class="visually-hidden">{{ 'marketplace.downloads'|trans }}</span> {{ downloads }}
+                        </span>
+                    </div>
+                {% endset %}
+                {% set description = (item.headline|default('')|marketplace_plain_text) ?: (item.description|default('')|marketplace_plain_text) %}
+                {% set cards = cards|merge([{
+                    heading: item.humanPackageName,
+                    copy: description is empty ? 'marketplace.package.description.none' : description|u.truncate(100, '…'),
+                    image: {
+                        src: item.bannerUrl ?: marketplaceUrl ~ '/assets/images/package_placeholder.jpg',
+                        alt: '',
+                        loading: 'lazy',
+                        referrerPolicy: 'no-referrer'
+                    },
+                    tags: [type|merge({attributes: {id: 'marketplace-package-type-' ~ loop.index}})],
+                    customContent: metadata,
+                    href: path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_DETAIL'), {vendor: item.vendorName, package: item.packageName}),
+                    attributes: {'data-toggle': 'ajax'}
+                }]) %}
             {% endfor %}
-            </tbody>
-        </table>
-    </div>
+            {{- include('@MauticCore/Components/card-group.html.twig', {type: 'default', cards: cards, gridMode: 'narrow', cardsPerRow: 3}) -}}
+        </section>
+
     <div class="panel-footer">
 
         {{- include(
