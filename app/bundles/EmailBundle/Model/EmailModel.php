@@ -1177,7 +1177,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *
      * @param Email           $email        the segment email being sent
      * @param int             $listId       the segment to fetch from
-     * @param mixed           $limit        the most contacts to return, as given to sendEmailToLists()
+     * @param int|null        $limit        the most contacts to return, as given to sendEmailToLists()
      * @param mixed           $minContactId the lowest contact id to consider, as given to sendEmailToLists()
      * @param mixed           $maxContactId the highest contact id to consider, as given to sendEmailToLists()
      * @param int|null        $maxThreads   the number of threads the send is split into
@@ -1186,7 +1186,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *
      * @return array<int|string, mixed> the pending contacts, keyed by contact id
      */
-    private function getSegmentBatch(Email $email, int $listId, $limit, $minContactId, $maxContactId, ?int $maxThreads, ?int $threadId, ?SendCursor $cursor = null): array
+    private function getSegmentBatch(Email $email, int $listId, ?int $limit, mixed $minContactId, mixed $maxContactId, ?int $maxThreads, ?int $threadId, ?SendCursor $cursor = null): array
     {
         if (!$cursor) {
             $leads = $this->getPendingLeads($email, $listId, false, $limit, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
@@ -1194,7 +1194,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             return is_array($leads) ? $leads : [];
         }
 
-        $options = (new EmailPendingQueryOptions($email->getId()))
+        $options = new EmailPendingQueryOptions($email->getId())
             ->setVariantIds($email->getRelatedEntityIds())
             ->setLimit((int) $limit)
             ->setMinContactId($cursor->getNextMinContactId())
@@ -1228,14 +1228,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Tells whether a segment email send keeps a cursor, so each batch starts above the last contact sent.
      *
-     * @param mixed                $batch        the batch size given to sendEmailToLists()
+     * @param int|null             $batch        the batch size given to sendEmailToLists()
      * @param OutputInterface|null $output       the command output, present only for sends from the command line
      * @param mixed                $minContactId the lowest contact id given to sendEmailToLists()
      * @param mixed                $maxContactId the highest contact id given to sendEmailToLists()
      *
      * @return bool true when the cursor is enabled and the send runs in batches from the command line without contact id bounds
      */
-    private function usesSendCursor($batch, ?OutputInterface $output, $minContactId, $maxContactId): bool
+    private function usesSendCursor(?int $batch, ?OutputInterface $output, mixed $minContactId, mixed $maxContactId): bool
     {
         return $batch
             && $output
