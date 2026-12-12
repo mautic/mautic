@@ -14,7 +14,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 final class SendCursorStoreTest extends TestCase
 {
-    private const INTERVAL = 300;
+    private const int INTERVAL = 300;
 
     private ArrayAdapter $cache;
 
@@ -74,7 +74,7 @@ final class SendCursorStoreTest extends TestCase
      */
     public function testStoresTheExhaustedMark(): void
     {
-        $this->store->save('mautic.email.send_cursor.1.2.0.0', (new SendCursor(42, 7))->withExhausted());
+        $this->store->save('mautic.email.send_cursor.1.2.0.0', new SendCursor(42, 7)->withExhausted());
 
         $item = $this->cache->getItem('mautic.email.send_cursor.1.3.0.0');
         $item->set(['contact_id' => 42, 'rescan_slot' => 7]);
@@ -146,8 +146,8 @@ final class SendCursorStoreTest extends TestCase
         $now    = 1_800_000_000;
         $cursor = new SendCursor(42, $this->store->getRescanSlot($key, $now));
 
-        $this->assertTrue($this->store->isRescanDue($cursor, $key, $now, (new \DateTimeImmutable())->setTimestamp($now + self::INTERVAL - 1)));
-        $this->assertFalse($this->store->isRescanDue($cursor, $key, $now, (new \DateTimeImmutable())->setTimestamp($now + self::INTERVAL + 1)));
+        $this->assertTrue($this->store->isRescanDue($cursor, $key, $now, new \DateTimeImmutable()->setTimestamp($now + self::INTERVAL - 1)));
+        $this->assertFalse($this->store->isRescanDue($cursor, $key, $now, new \DateTimeImmutable()->setTimestamp($now + self::INTERVAL + 1)));
     }
 
     /**
