@@ -6,14 +6,10 @@ use Mautic\CoreBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadNote;
 use Mautic\LeadBundle\Entity\LeadNoteRepository;
-use Mautic\LeadBundle\Event\LeadNoteEvent;
 use Mautic\LeadBundle\Form\Type\NoteType;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -21,6 +17,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 final class NoteModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'lead.note';
+    }
+
     private RequestStack $requestStack;
 
     private LeadNoteRepository $leadNoteRepository;
@@ -57,10 +58,10 @@ final class NoteModel extends FormModel
     }
 
     /**
+     * @param LeadNote|array<string, mixed>    $entity
      * @param string|null $action
-     * @param array       $options
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof LeadNote) {
             throw new MethodNotAllowedHttpException(['LeadNote']);
@@ -70,50 +71,10 @@ final class NoteModel extends FormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(NoteType::class, $entity, $options);
+        return $this->formFactory->create(NoteType::class, $entity, $options);
     }
 
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof LeadNote) {
-            throw new MethodNotAllowedHttpException(['LeadNote']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::NOTE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::NOTE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::NOTE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::NOTE_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new LeadNoteEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    public function getNoteCount(Lead $lead, $useFilters = false): int
+    public function getNoteCount(Lead $lead, bool $useFilters = false): int
     {
         $viewPermissions = $this->security->isGranted(['lead:notes:viewown', 'lead:notes:viewother'], 'RETURN_ARRAY');
         $canViewOwn      = $viewPermissions['lead:notes:viewown'] ?? false;

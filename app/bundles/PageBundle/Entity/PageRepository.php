@@ -3,24 +3,26 @@
 namespace Mautic\PageBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\CoreBundle\Entity\ResettableVariantsInterface;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
  * @extends CommonRepository<Page>
  */
-class PageRepository extends CommonRepository
+final class PageRepository extends CommonRepository implements ResettableVariantsInterface
 {
     use ProjectRepositoryTrait;
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $select = ['p'];
 
         if (!empty($args['submissionCount'])) {
             // use a subquery to get a count of submissions otherwise doctrine will not pull all of the results
-            $sq = $this->_em->createQueryBuilder()
+            $sq = $this->getEntityManager()->createQueryBuilder()
                 ->select('count(fs.id)')
                 ->from(Submission::class, 'fs')
                 ->where('fs.page = p');
@@ -39,17 +41,15 @@ class PageRepository extends CommonRepository
 
     /**
      * @param string $alias
-     *
-     * @return mixed
      */
-    public function checkPageUniqueAlias($alias, $ignoreIds = [])
+    public function checkPageUniqueAlias($alias, array $ignoreIds = []): int
     {
         $q = $this->createQueryBuilder('e')
             ->select('count(e.id) as alias_count')
             ->where('e.alias = :alias');
         $q->setParameter('alias', $alias);
 
-        if (!empty($ignoreIds)) {
+        if ($ignoreIds !== []) {
             $q->andWhere(
                 $q->expr()->notIn('e.id', ':ignoreIds')
             )
@@ -61,22 +61,10 @@ class PageRepository extends CommonRepository
         return $results['alias_count'];
     }
 
-    /**
-     * @param string      $search
-     * @param int         $limit
-     * @param int         $start
-     * @param bool        $viewOther
-     * @param string|bool $topLevel
-     * @param array       $ignoreIds
-     * @param array       $extraColumns
-     * @param bool        $publishedOnly
-     *
-     * @return array
-     */
-    public function getPageList($search = '', $limit = 10, $start = 0, $viewOther = false, $topLevel = false, $ignoreIds = [], $extraColumns = [], $publishedOnly = false)
+    public function getPageList(string $search = '', int $limit = 10, int $start = 0, bool $viewOther = false, string|bool $topLevel = false, array $ignoreIds = [], array $extraColumns = [], bool $publishedOnly = false): array
     {
         $q = $this->createQueryBuilder('p');
-        $q->select(sprintf('partial p.{id, title, language, alias %s}', empty($extraColumns) ? '' : ','.implode(',', $extraColumns)));
+        $q->select(sprintf('partial p.{id, title, language, alias %s}', $extraColumns === [] ? '' : ','.implode(',', $extraColumns)));
 
         if (!empty($search)) {
             $q->andWhere($q->expr()->like('p.title', ':search'))
@@ -95,7 +83,7 @@ class PageRepository extends CommonRepository
             $q->andWhere($q->expr()->isNull('p.variantParent'));
         }
 
-        if (!empty($ignoreIds)) {
+        if ($ignoreIds !== []) {
             $q->andWhere($q->expr()->notIn('p.id', ':pageIds'))
                 ->setParameter('pageIds', $ignoreIds);
         }
@@ -114,10 +102,10 @@ class PageRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             [
                 'p.title',
@@ -126,9 +114,9 @@ class PageRepository extends CommonRepository
         );
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -162,18 +150,18 @@ class PageRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr            = '('.$q->expr()->eq('p.language', ":{$unique}").' OR '.$q->expr()->like('p.language', ":{$langUnique}").')';
+                $expr            = '('.$queryBuilder->expr()->eq('p.language', ":{$unique}").' OR '.$queryBuilder->expr()->like('p.language', ":{$langUnique}").')';
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.page.searchcommand.isprefcenter'):
             case $this->translator->trans('mautic.page.searchcommand.isprefcenter', [], null, 'en_US'):
-                $expr            = $q->expr()->eq('p.isPreferenceCenter', ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq('p.isPreferenceCenter', ":{$unique}");
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'page_id',
                     'page_projects_xref',
                     $this->getTableAlias(),
@@ -183,7 +171,7 @@ class PageRepository extends CommonRepository
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -232,7 +220,7 @@ class PageRepository extends CommonRepository
     /**
      * Resets variant_start_date and variant_hits.
      */
-    public function resetVariants($relatedIds, $date): void
+    public function resetVariants($relatedIds, string $date): void
     {
         if (!is_array($relatedIds)) {
             $relatedIds = [(int) $relatedIds];
@@ -250,25 +238,20 @@ class PageRepository extends CommonRepository
             ->executeStatement();
     }
 
-    /**
-     * @param int        $increaseBy
-     * @param bool|false $unique
-     * @param bool|false $variant
-     */
-    public function upHitCount($id, $increaseBy = 1, $unique = false, $variant = false): void
+    public function upHitCount($id, int $increaseBy = 1, bool $unique = false, bool $variant = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'pages')
-            ->set('hits', 'hits + '.(int) $increaseBy)
+            ->set('hits', 'hits + '.$increaseBy)
             ->where('id = '.(int) $id);
 
         if ($unique) {
-            $q->set('unique_hits', 'unique_hits + '.(int) $increaseBy);
+            $q->set('unique_hits', 'unique_hits + '.$increaseBy);
         }
 
         if ($variant) {
-            $q->set('variant_hits', 'variant_hits + '.(int) $increaseBy);
+            $q->set('variant_hits', 'variant_hits + '.$increaseBy);
         }
 
         $q->executeStatement();

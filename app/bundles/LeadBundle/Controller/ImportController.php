@@ -2,7 +2,7 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\Service\FlashBag;
@@ -14,7 +14,6 @@ use Mautic\LeadBundle\Event\ImportValidateEvent;
 use Mautic\LeadBundle\Form\Type\LeadImportFieldType;
 use Mautic\LeadBundle\Form\Type\LeadImportType;
 use Mautic\LeadBundle\Helper\Progress;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ImportModel;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
@@ -25,24 +24,26 @@ use Symfony\Component\Form\Exception\LogicException;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class ImportController extends FormController
+final class ImportController extends AbstractStandardFormController
 {
     // Steps of the import
-    public const STEP_UPLOAD_CSV      = 1;
+    public const int STEP_UPLOAD_CSV      = 1;
 
-    public const STEP_MATCH_FIELDS    = 2;
+    public const int STEP_MATCH_FIELDS    = 2;
 
-    public const STEP_PROGRESS_BAR    = 3;
+    public const int STEP_PROGRESS_BAR    = 3;
 
-    public const STEP_IMPORT_FROM_CSV = 4;
+    public const int STEP_IMPORT_FROM_CSV = 4;
 
     private LoggerInterface $logger;
 
@@ -65,10 +66,24 @@ final class ImportController extends FormController
         $this->importRepository = $importRepository;
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, $page = 1): Response
+    #[Route(
+        path: '/s/{object}/import/{objectAction}/{objectId}',
+        name: 'mautic_import_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/{object}/import/{page}',
+        name: 'mautic_import_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, int $page = 1): Response
     {
         $initEvent = $this->dispatchImportOnInit();
         $this->requestStack->getSession()->set('mautic.import.object', $initEvent->objectSingular);
@@ -172,11 +187,7 @@ final class ImportController extends FormController
         return $this->indexAction($request);
     }
 
-    /**
-     * @param int  $objectId
-     * @param bool $ignorePost
-     */
-    public function newAction(Request $request, $objectId = 0, $ignorePost = false): Response
+    public function newAction(Request $request, bool $ignorePost = false): Response
     {
         try {
             $initEvent = $this->dispatchImportOnInit();
@@ -193,7 +204,7 @@ final class ImportController extends FormController
         $this->requestStack->getSession()->set('mautic.import.object', $object);
 
         // Move the file to cache and rename it
-        $forceStop = $request->get('cancel', false);
+        $forceStop = $request->attributes->all()['cancel'] ?? $request->query->all()['cancel'] ?? $request->request->all()['cancel'] ?? false;
         $step      = ($forceStop) ? self::STEP_UPLOAD_CSV : $this->requestStack->getSession()->get('mautic.'.$object.'.import.step', self::STEP_UPLOAD_CSV);
         $fileName  = $this->getImportFileName($object);
         $importDir = $this->getImportDirName();
@@ -209,9 +220,9 @@ final class ImportController extends FormController
             $this->requestStack->getSession()->set('mautic.'.$object.'.import.step', self::STEP_UPLOAD_CSV);
         }
 
-        $progress = (new Progress())->bindArray($this->requestStack->getSession()->get('mautic.'.$object.'.import.progress', [0, 0]));
+        $progress = new Progress()->bindArray($this->requestStack->getSession()->get('mautic.'.$object.'.import.progress', [0, 0]));
         $import   = $this->importModel->getEntity();
-        $action   = $this->generateUrl('mautic_import_action', ['object' => $request->get('object'), 'objectAction' => 'new']);
+        $action   = $this->generateUrl('mautic_import_action', ['object' => $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null, 'objectAction' => 'new']);
 
         switch ($step) {
             case self::STEP_UPLOAD_CSV:
@@ -225,8 +236,7 @@ final class ImportController extends FormController
                 break;
             case self::STEP_MATCH_FIELDS:
                 $mappingEvent = $this->dispatcher->dispatch(
-                    new ImportMappingEvent($request->get('object')),
-                    LeadEvents::IMPORT_ON_FIELD_MAPPING
+                    new ImportMappingEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null)
                 );
 
                 try {
@@ -246,7 +256,7 @@ final class ImportController extends FormController
                     $this->removeImportFile($fullPath);
                     $this->logger->log(LogLevel::INFO, "Import for file {$fullPath} failed with: {$e->getMessage()}.");
 
-                    return $this->newAction($request, 0, true);
+                    return $this->newAction($request, true);
                 }
 
                 break;
@@ -301,7 +311,7 @@ final class ImportController extends FormController
                 $reason = isset($form) ? 'the form is empty' : 'the form was canceled';
                 $this->logger->log(LogLevel::WARNING, "Import for file {$fullPath} was aborted because {$reason}.");
 
-                return $this->newAction($request, 0, true);
+                return $this->newAction($request, true);
             }
 
             $valid = $this->isFormValid($form);
@@ -312,6 +322,7 @@ final class ImportController extends FormController
                             unlink($fullPath);
                         }
 
+                        /** @var UploadedFile|null $fileData */
                         $fileData = $form['file']->getData();
                         if (!empty($fileData)) {
                             $errorMessage    = null;
@@ -354,7 +365,7 @@ final class ImportController extends FormController
                                     $this->requestStack->getSession()->set('mautic.'.$object.'.import.progress', [0, $linecount]);
                                     $this->requestStack->getSession()->set('mautic.'.$object.'.import.original.file', $fileData->getClientOriginalName());
 
-                                    return $this->newAction($request, 0, true);
+                                    return $this->newAction($request, true);
                                 }
                             } catch (FileException $e) {
                                 if (str_contains($e->getMessage(), 'upload_max_filesize')) {
@@ -380,9 +391,9 @@ final class ImportController extends FormController
                     }
                     break;
                 case self::STEP_MATCH_FIELDS:
-                    $validateEvent = new ImportValidateEvent($request->get('object'), $form);
+                    $validateEvent = new ImportValidateEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null, $form);
 
-                    $this->dispatcher->dispatch($validateEvent, LeadEvents::IMPORT_ON_VALIDATE);
+                    $this->dispatcher->dispatch($validateEvent);
 
                     if ($validateEvent->hasErrors()) {
                         break;
@@ -395,7 +406,7 @@ final class ImportController extends FormController
                         $this->removeImportFile($fullPath);
                         $this->logger->log(LogLevel::WARNING, "Import for file {$fullPath} was aborted as there were no matched files found.");
 
-                        return $this->newAction($request, 0, true);
+                        return $this->newAction($request, true);
                     }
 
                     /** @var Import $import */
@@ -436,7 +447,7 @@ final class ImportController extends FormController
                         return $this->indexAction($request);
                     }
 
-                    return $this->newAction($request, 0, true);
+                    return $this->newAction($request, true);
                 default:
                     // Done or something wrong
 
@@ -646,7 +657,7 @@ final class ImportController extends FormController
     /**
      * @return mixed[]
      */
-    public function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         if ('view' === $action) {
             /** @var Import $entity */
@@ -678,7 +689,7 @@ final class ImportController extends FormController
     {
         if (!isset($parameters['object'])) {
             $request              = $this->getCurrentRequest();
-            $parameters['object'] = $request->get('object', 'contacts');
+            $parameters['object'] = $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? 'contacts';
         }
 
         return parent::generateUrl($route, $parameters, $referenceType);
@@ -731,9 +742,9 @@ final class ImportController extends FormController
     private function dispatchImportOnInit(): ImportInitEvent
     {
         $request = $this->getCurrentRequest();
-        $event   = new ImportInitEvent($request->get('object'));
+        $event   = new ImportInitEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null);
 
-        $this->dispatcher->dispatch($event, LeadEvents::IMPORT_ON_INITIALIZE);
+        $this->dispatcher->dispatch($event);
 
         return $event;
     }

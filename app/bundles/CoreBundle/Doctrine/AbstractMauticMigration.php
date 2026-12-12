@@ -4,25 +4,26 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Doctrine;
 
+use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Schema\ForeignKeyConstraint;
+use Doctrine\DBAL\Schema\Index;
+use Doctrine\DBAL\Schema\Name\UnqualifiedName;
+use Doctrine\DBAL\Schema\PrimaryKeyConstraint;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\Migrations\AbstractMigration;
 use Doctrine\Migrations\Exception\AbortMigration;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 abstract class AbstractMauticMigration extends AbstractMigration
 {
-    protected const TABLE_NAME = null;
+    protected const ?string TABLE_NAME = null;
 
-    /**
-     * @var string
-     */
-    public const COLUMN_TYPE_SIGNED = 'SIGNED';
+    public const string COLUMN_TYPE_SIGNED = 'SIGNED';
 
-    /**
-     * @var string
-     */
-    public const COLUMN_TYPE_UNSIGNED = 'UNSIGNED';
+    public const string COLUMN_TYPE_UNSIGNED = 'UNSIGNED';
 
     protected ContainerInterface $container;
 
@@ -36,10 +37,10 @@ abstract class AbstractMauticMigration extends AbstractMigration
     /**
      * Database prefix.
      */
-    protected string $prefix;
+    protected ?string $prefix = null;
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws AbortMigration
      *
      * @todo remove this method to make it absctract for Mautic 6
@@ -80,6 +81,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      */
     protected function findPropertyName($table, $type, $suffix)
     {
+        /** @var \Doctrine\DBAL\Schema\AbstractSchemaManager|null */
         static $schemaManager;
         static $tables = [];
 
@@ -100,10 +102,10 @@ abstract class AbstractMauticMigration extends AbstractMigration
         switch ($type) {
             case 'fk':
                 if (!array_key_exists('fk', $tables[$table])) {
-                    $keys = $schemaManager->listTableForeignKeys($table);
-                    /** @var \Doctrine\DBAL\Schema\ForeignKeyConstraint $k */
+                    $keys = $schemaManager->introspectTableForeignKeyConstraintsByUnquotedName($table);
+                    /** @var ForeignKeyConstraint $k */
                     foreach ($keys as $k) {
-                        $name                       = strtolower($k->getName());
+                        $name                       = strtolower(AssetName::ofOptional($k));
                         $key                        = substr($name, -4);
                         $tables[$table]['fk'][$key] = $name;
                     }
@@ -120,11 +122,11 @@ abstract class AbstractMauticMigration extends AbstractMigration
                         'uniq' => [],
                     ];
 
-                    $indexes = $schemaManager->listTableIndexes($table);
+                    $indexes = $schemaManager->introspectTableIndexesByUnquotedName($table);
 
-                    /** @var \Doctrine\DBAL\Schema\Index $i */
+                    /** @var Index $i */
                     foreach ($indexes as $i) {
-                        $name   = strtolower($i->getName());
+                        $name   = strtolower(AssetName::of($i));
                         $isIdx  = stripos($name, 'idx');
                         $isUniq = stripos($name, 'uniq');
 
@@ -150,7 +152,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      *
      * @return string
      */
-    protected function generatePropertyName($table, $type, array $columnNames)
+    protected function generatePropertyName($table, string $type, array $columnNames)
     {
         $columnNames = array_merge([$this->prefix.$table], $columnNames);
         $hash        = implode(
@@ -167,9 +169,9 @@ abstract class AbstractMauticMigration extends AbstractMigration
     /**
      * Generate index and foreign constraint.
      *
-     * @return array [idx, fk]
+     * @return array{string, string} [idx, fk]
      */
-    protected function generateKeys($table, array $columnNames)
+    protected function generateKeys($table, array $columnNames): array
     {
         return [
             $this->generatePropertyName($table, 'idx', $columnNames),
@@ -193,9 +195,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      */
     protected function getPrefixedTableName(?string $tableName = null): string
     {
-        if (null === $tableName) {
-            $tableName = static::TABLE_NAME;
-        }
+        $tableName ??= static::TABLE_NAME;
 
         return $this->prefix.$tableName;
     }
@@ -204,13 +204,12 @@ abstract class AbstractMauticMigration extends AbstractMigration
     {
         $table       = $schema->getTable($this->getPrefixedTableName($tableName));
         $idColumn    = $table->getColumn($columnName);
-        $idDataType  = self::COLUMN_TYPE_SIGNED;
 
-        if (true === $idColumn->getUnsigned()) {
-            $idDataType = self::COLUMN_TYPE_UNSIGNED;
+        if ($idColumn->getUnsigned()) {
+            return self::COLUMN_TYPE_UNSIGNED;
         }
 
-        return $idDataType;
+        return self::COLUMN_TYPE_SIGNED;
     }
 
     protected function getColumnType(Schema $schema, string $tableName, string $columnName): string
@@ -218,5 +217,25 @@ abstract class AbstractMauticMigration extends AbstractMigration
         $table = $schema->getTable($this->getPrefixedTableName($tableName));
 
         return Type::getTypeRegistry()->lookupName($table->getColumn($columnName)->getType());
+    }
+
+    /**
+     * Declare a table's primary key.
+     *
+     * DBAL 4 deprecated Table::setPrimaryKey() in favour of addPrimaryKeyConstraint(),
+     * which takes name objects rather than column-name strings. This keeps the call sites
+     * in migrations reading the way they did.
+     *
+     * @param non-empty-list<string> $columnNames
+     */
+    protected function setPrimaryKey(Table $table, array $columnNames): void
+    {
+        $table->addPrimaryKeyConstraint(
+            new PrimaryKeyConstraint(
+                null,
+                array_map(UnqualifiedName::unquoted(...), $columnNames),
+                false
+            )
+        );
     }
 }

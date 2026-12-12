@@ -26,19 +26,16 @@ final class ObjectChangeDAO
     ];
 
     /**
-     * @param string             $integration
-     * @param string             $object
-     * @param mixed              $objectId
      * @param string             $mappedObject   Name of the source object type
-     * @param mixed              $mappedId       ID of the source object
+     * @param int|string|null    $mappedId       ID of the source object
      * @param \DateTimeInterface $changeDateTime Date\Time the object was last changed
      */
     public function __construct(
-        private $integration,
-        private $object,
-        private $objectId,
-        private $mappedObject,
-        private $mappedId,
+        private readonly string $integration,
+        private readonly string $object,
+        private int|string|null $objectId,
+        private readonly string $mappedObject,
+        private readonly int|string|null $mappedId,
         private ?\DateTimeInterface $changeDateTime = null,
     ) {
     }
@@ -62,56 +59,41 @@ final class ObjectChangeDAO
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getObject()
+    public function getObject(): string
     {
         return $this->object;
     }
 
-    /**
-     * @param mixed $objectId
-     */
-    public function setObjectId($objectId): void
+    public function setObjectId(int|string|null $objectId): void
     {
         $this->objectId = $objectId;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getObjectId()
+    public function getObjectId(): int|string|null
     {
         return $this->objectId;
     }
 
     /**
      * Returns the name/type for the object in this system that is being synced to the other.
-     *
-     * @return string
      */
-    public function getMappedObject()
+    public function getMappedObject(): string
     {
         return $this->mappedObject;
     }
 
     /**
      * Returns the ID for the object in this system that is being synced to the other.
-     *
-     * @return mixed
      */
-    public function getMappedObjectId()
+    public function getMappedObjectId(): int|string|null
     {
         return $this->mappedId;
     }
 
     /**
      * @param string $name
-     *
-     * @return FieldDAO|null
      */
-    public function getField($name)
+    public function getField($name): ?FieldDAO
     {
         return $this->fields[$name] ?? null;
     }
@@ -161,16 +143,14 @@ final class ObjectChangeDAO
         return !empty(count($this->fields));
     }
 
-    public function getChangeDateTime(): \DateTimeInterface
+    public function getChangeDateTime(): ?\DateTimeInterface
     {
         return $this->changeDateTime;
     }
 
     public function setChangeDateTime(?\DateTimeInterface $changeDateTime = null): static
     {
-        if (null === $changeDateTime) {
-            $changeDateTime = new \DateTime();
-        }
+        $changeDateTime ??= new \DateTime();
 
         $this->changeDateTime = $changeDateTime;
 
@@ -185,7 +165,7 @@ final class ObjectChangeDAO
     /**
      * This is set after the ObjectMapping entity has been persisted to the database with the updates from this object.
      */
-    public function getObjectMapping(): ObjectMapping
+    public function getObjectMapping(): ?ObjectMapping
     {
         return $this->objectMapping;
     }

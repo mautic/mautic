@@ -9,7 +9,9 @@ use Symfony\Component\Process\Process;
 final class DbHelper extends Module
 {
     private bool $databasePrepared = false;
+
     private array $dbConfig;
+
     private string $dumpFilePath = 'tests/_data/dump.sql';
 
     public function _beforeSuite($settings = []): void
@@ -36,6 +38,16 @@ final class DbHelper extends Module
         }
     }
 
+    /**
+     * @param array<string, mixed> $criteria
+     */
+    public function deleteFromDatabase(string $table, array $criteria): void
+    {
+        /** @var Module\Db $db */
+        $db = $this->getModule('Db');
+        $db->_getDriver()->deleteQueryByCriteria($table, $criteria);
+    }
+
     private function loadEnv(): void
     {
         $dotenv = new Dotenv();
@@ -59,11 +71,6 @@ final class DbHelper extends Module
         $this->runCommand('bin/console --env=test doctrine:database:drop --if-exists --force', 'Dropping database');
         $this->runCommand('bin/console --env=test doctrine:database:create', 'Creating database');
         $this->runCommand('bin/console --env=test doctrine:schema:create', 'Creating database schema');
-    }
-
-    private function applyMigrations(): void
-    {
-        $this->runCommand('bin/console --env=test doctrine:migrations:migrate --no-interaction', 'Applying migrations');
     }
 
     private function installFixtures(): void
@@ -99,7 +106,7 @@ final class DbHelper extends Module
         $this->runCommand($command, 'Populating database from dump.sql');
     }
 
-    private function runCommand($command, $description): void
+    private function runCommand(string $command, string $description): void
     {
         $process = Process::fromShellCommandline($command);
         $process->run();

@@ -10,11 +10,11 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20240228132306 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = 'webhook_queue';
+    protected const string TABLE_NAME = 'webhook_queue';
 
-    public function preUpAssertions(): void
+    protected function preUpAssertions(): void
     {
-        $this->skipAssertion(function (Schema $schema) {
+        $this->skipAssertion(function (Schema $schema): bool {
             $table = $schema->getTable($this->getPrefixedTableName());
 
             return !$table->hasColumn('payload') && $table->hasColumn('retries') && $table->hasColumn('date_modified');

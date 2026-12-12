@@ -4,14 +4,15 @@ namespace Mautic\CampaignBundle\Controller;
 
 use Mautic\CampaignBundle\Form\Type\CampaignLeadSourceType;
 use Mautic\CampaignBundle\Model\CampaignModel;
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-class SourceController extends CommonFormController
+final class SourceController extends CommonFormController
 {
     private CampaignModel $campaignModel;
 
@@ -20,6 +21,17 @@ class SourceController extends CommonFormController
         CampaignModel $campaignModel,
     ): void {
         $this->campaignModel = $campaignModel;
+    }
+
+    #[Route(
+        path: '/s/campaigns/sources/{objectAction}/{objectId}',
+        name: 'mautic_campaignsource_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
@@ -32,10 +44,7 @@ class SourceController extends CommonFormController
      */
     private $modifiedSources = [];
 
-    /**
-     * @param int $objectId
-     */
-    public function newAction(Request $request, $objectId = 0): JsonResponse|Response
+    public function newAction(Request $request, int|string $objectId = 0): JsonResponse|Response
     {
         $success = 0;
         $valid   = $cancelled   = false;
@@ -239,11 +248,11 @@ class SourceController extends CommonFormController
     /**
      * Deletes the entity.
      */
-    public function deleteAction(Request $request, $objectId): JsonResponse
+    public function deleteAction(Request $request): JsonResponse
     {
         $this->setCampaignElements($request->request);
         $modifiedSources = $this->modifiedSources;
-        $sourceType      = $request->get('sourceType');
+        $sourceType      = $request->attributes->all()['sourceType'] ?? $request->query->all()['sourceType'] ?? $request->request->all()['sourceType'] ?? null;
 
         // ajax only for form fields
         if (!$request->isXmlHttpRequest()

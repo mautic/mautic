@@ -2,12 +2,15 @@
 
 namespace Mautic\CoreBundle\Controller;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
 use Mautic\CoreBundle\Model\NotificationModel;
+use Mautic\PageBundle\Controller\PublicController;
+use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Model\PageModel;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -28,7 +31,11 @@ final class DefaultController extends CommonController
         $this->pageModel = $pageModel;
     }
 
-    public function indexAction(Request $request): \Symfony\Component\HttpFoundation\RedirectResponse|Response
+    #[Route(
+        path: '/',
+        name: 'mautic_base_index',
+    )]
+    public function indexAction(Request $request): RedirectResponse|Response
     {
         $root = $this->coreParametersHelper->get('webroot');
 
@@ -37,7 +44,7 @@ final class DefaultController extends CommonController
         }
         $page      = $this->pageModel->getEntity($root);
 
-        if (!$page instanceof \Mautic\PageBundle\Entity\Page) {
+        if (!$page instanceof Page) {
             return $this->notFound();
         }
 
@@ -45,23 +52,24 @@ final class DefaultController extends CommonController
 
         $request->attributes->set('ignore_mismatch', true);
 
-        return $this->forward('Mautic\PageBundle\Controller\PublicController::indexAction', ['slug' => $slug]);
+        return $this->forward(PublicController::class.'::indexAction', ['slug' => $slug]);
     }
 
     public function globalSearchAction(Request $request): Response
     {
-        $searchStr = $request->get('global_search', $request->getSession()->get('mautic.global_search', ''));
+        $searchStr = $request->attributes->all()['global_search'] ?? $request->query->all()['global_search'] ?? $request->request->all()['global_search'] ?? $request->getSession()->get('mautic.global_search', '');
         $request->getSession()->set('mautic.global_search', $searchStr);
 
         if (!empty($searchStr)) {
             $event = new GlobalSearchEvent($searchStr, $this->translator);
-            $this->dispatcher->dispatch($event, CoreEvents::GLOBAL_SEARCH);
+            $this->dispatcher->dispatch($event);
             $results = $event->getResults();
         } else {
             $results = [];
         }
 
-        return $this->render('@MauticCore/GlobalSearch/globalsearch.html.twig',
+        return $this->render(
+            '@MauticCore/GlobalSearch/globalsearch.html.twig',
             [
                 'results'      => $results,
                 'searchString' => $searchStr,

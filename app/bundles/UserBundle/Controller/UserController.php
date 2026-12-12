@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Controller;
 
 use JMS\Serializer\SerializerInterface;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -25,11 +25,13 @@ use Mautic\UserBundle\Model\UserModel;
 use Mautic\UserBundle\Security\SAML\Helper as SAMLHelper;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class UserController extends FormController
+final class UserController extends AbstractFormController
 {
     private RoleRepository $roleRepository;
 
@@ -53,9 +55,26 @@ final class UserController extends FormController
         $this->roleRepository = $roleRepository;
     }
 
+    #[Route(
+        path: '/s/users/{objectAction}/{objectId}',
+        name: 'mautic_user_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     /**
      * Generate's default user list.
      */
+    #[Route(
+        path: '/s/users/{page}',
+        name: 'mautic_user_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, UserSearchScopeProvider $userSearchScopeProvider, int $page = 1): JsonResponse|Response
     {
         if (!$this->security->isGranted('user:users:view')) {
@@ -70,13 +89,13 @@ final class UserController extends FormController
         $start         = $pageHelper->getStart();
         $orderBy       = $request->getSession()->get('mautic.user.orderby', 'u.lastName, u.firstName, u.username');
         $orderByDir    = $request->getSession()->get('mautic.user.orderbydir', 'ASC');
-        $search        = $request->get('search', $request->getSession()->get('mautic.user.filter', ''));
+        $search        = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.user.filter', '');
         $search        = html_entity_decode($search);
         $request->getSession()->set('mautic.user.filter', $search);
 
         // do some default filtering
         $filter = ['string' => $search, 'force' => ''];
-        $tmpl   = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl   = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $users  = $this->userModel->getEntities(
             [
                 'start'      => $start,
@@ -84,7 +103,8 @@ final class UserController extends FormController
                 'filter'     => $filter,
                 'orderBy'    => $orderBy,
                 'orderByDir' => $orderByDir,
-            ]);
+            ]
+        );
 
         // Check to see if the number of pages match the number of users
         $count = count($users);
@@ -100,7 +120,7 @@ final class UserController extends FormController
                     'page' => $lastPage,
                     'tmpl' => $tmpl,
                 ],
-                'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_user_index',
                     'mauticContent' => 'user',
@@ -214,7 +234,7 @@ final class UserController extends FormController
 
         // get the user form factory
         $action   = $this->generateUrl('mautic_user_action', ['objectAction' => 'new']);
-        $form     = $this->userModel->createForm($user, $this->formFactory, $action);
+        $form     = $this->userModel->createForm($user, $action);
         $response = null;
 
         // Check for a submitted form and process it
@@ -239,7 +259,7 @@ final class UserController extends FormController
             $response = $this->postActionRedirect([
                 'returnUrl'       => $this->generateUrl('mautic_user_index'),
                 'viewParameters'  => ['page' => $request->getSession()->get('mautic.user.page', 1), 'isSamlUser' => false],
-                'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_user_index',
                     'mauticContent' => 'user',
@@ -312,9 +332,8 @@ final class UserController extends FormController
      * Generates edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, LanguageHelper $languageHelper, SAMLHelper $samlHelper, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, LanguageHelper $languageHelper, SAMLHelper $samlHelper, $objectId, bool $ignorePost = false): Response
     {
         if (!$this->security->isGranted('user:users:edit')) {
             $this->throwAccessDenied();
@@ -348,7 +367,7 @@ final class UserController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_user_index',
                 'mauticContent' => 'user',
@@ -361,7 +380,7 @@ final class UserController extends FormController
         }
 
         $action = $this->generateUrl('mautic_user_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $this->userModel->createForm($user, $this->formFactory, $action);
+        $form   = $this->userModel->createForm($user, $action);
 
         $isSamlUser    = $samlHelper->isSamlSession();
         if ($isSamlUser) {
@@ -475,7 +494,7 @@ final class UserController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_user_index',
                 'route'         => $returnUrl,
@@ -528,7 +547,7 @@ final class UserController extends FormController
      *
      * @param int $objectId
      */
-    public function contactAction(Request $request, SerializerInterface $serializer, MailHelper $mailer, IpLookupHelper $ipLookupHelper, $objectId): Response|\Symfony\Component\HttpFoundation\RedirectResponse
+    public function contactAction(Request $request, SerializerInterface $serializer, MailHelper $mailer, IpLookupHelper $ipLookupHelper, $objectId): Response|RedirectResponse
     {
         $user  = $this->userModel->getEntity($objectId);
 
@@ -536,7 +555,7 @@ final class UserController extends FormController
         if (null === $user) {
             return $this->postActionRedirect([
                 'returnUrl'       => $this->generateUrl('mautic_dashboard_index'),
-                'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::contactAction',
+                'contentTemplate' => self::class.'::contactAction',
                 'flashes'         => [
                     [
                         'type'    => 'error',
@@ -605,10 +624,10 @@ final class UserController extends FormController
                 return $this->redirect($returnUrl);
             }
         } else {
-            $reEntityId = (int) $request->get('id');
-            $reSubject  = InputHelper::clean($request->get('subject'));
-            $returnUrl  = InputHelper::clean($request->get('returnUrl', $this->generateUrl('mautic_dashboard_index')));
-            $reEntity   = InputHelper::clean($request->get('entity'));
+            $reEntityId = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
+            $reSubject  = InputHelper::clean($request->attributes->all()['subject'] ?? $request->query->all()['subject'] ?? $request->request->all()['subject'] ?? null);
+            $returnUrl  = InputHelper::clean($request->attributes->all()['returnUrl'] ?? $request->query->all()['returnUrl'] ?? $request->request->all()['returnUrl'] ?? $this->generateUrl('mautic_dashboard_index'));
+            $reEntity   = InputHelper::clean($request->attributes->all()['entity'] ?? $request->query->all()['entity'] ?? $request->request->all()['entity'] ?? null);
 
             $form->get('entity')->setData($reEntity);
             $form->get('id')->setData($reEntityId);
@@ -651,7 +670,7 @@ final class UserController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\UserController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_user_index',
                 'mauticContent' => 'user',

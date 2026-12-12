@@ -14,12 +14,12 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
-use MauticPlugin\MauticTagManagerBundle\Entity\Tag;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -60,7 +60,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(
             [['lead_id' => (string) $contact->getId(), 'manually_added' => '1', 'manually_removed' => '0']],
             $this->getMembersForCampaign($campaign->getId()),
-            $this->client->getResponse()->getContent()
+            (string) $this->client->getResponse()->getContent()
         );
 
         $this->assertArrayHasKey('success', $response, 'The response does not contain the `success` param.');
@@ -91,15 +91,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $campaign = $this->createCampaign();
         $contact  = $this->createContact('blabla@contact.email');
 
-        $userRepository = $this->em->getRepository(User::class);
-        $this->assertInstanceOf(UserRepository::class, $userRepository);
+        $userRepository = $this->getService(UserRepository::class);
 
         $role = new Role();
         $role->setName('No-campaign-edit-access');
         $role->setIsAdmin(false);
 
-        $roleRepository = $this->em->getRepository(Role::class);
-        $this->assertInstanceOf(RoleRepository::class, $roleRepository);
+        $roleRepository = $this->getService(RoleRepository::class);
         $roleRepository->saveEntity($role);
 
         $user = new User();
@@ -109,7 +107,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $user->setUsername('no-campaign-edit-user');
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
 
         $user->setPassword($hasher->hash('mautic'));
         $userRepository->saveEntity($user);
@@ -125,7 +123,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->setCsrfHeader();
         $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax', $payload);
-        $this->assertEquals(403, $this->client->getResponse()->getStatusCode(), 'The user without campaign edit own/others permissions should not access toggle lead campaign action.');
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'The user without campaign edit own/others permissions should not access toggle lead campaign action.');
     }
 
     public function testSegmentDependencyTreeWithNotExistingSegment(): void
@@ -540,17 +538,15 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful($clientResponse->getContent());
 
         // Assert the tag is removed from the lead
-        $updatedLead = $this->em->getRepository(Lead::class)->find($lead->getId());
+        $updatedLead = $this->getService(LeadRepository::class)->find($lead->getId());
         $this->assertInstanceOf(Lead::class, $updatedLead);
         $this->assertNotContains($tag, $updatedLead->getTags()->toArray());
     }
 
     public function testContactListActionSuggestionsByAdminUser(): void
     {
-        /** @var UserRepository $userRepository */
-        $userRepository = $this->em->getRepository(User::class);
+        $userRepository = $this->getService(UserRepository::class);
 
-        /** @var User $adminUser */
         $adminUser = $userRepository->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $adminUser);
 
@@ -573,8 +569,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
             $leads[] = $lead;
         }
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $leadRepository->saveEntities($leads);
         $this->em->clear();
 
@@ -597,8 +592,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testCompanyListActionSuggestionsByAdminUser(): void
     {
-        $userRepository = $this->em->getRepository(User::class);
-        $this->assertInstanceOf(UserRepository::class, $userRepository);
+        $userRepository = $this->getService(UserRepository::class);
 
         $adminUser = $userRepository->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $adminUser);
@@ -617,13 +611,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
             }
 
             $company = new Company();
-            $company->setName("Company $i");
+            $company->setName("Company {$i}");
             $company->setOwner($owner);
             $companies[] = $company;
         }
 
         /** @var CompanyRepository $companyRepository */
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getContainer()->get(CompanyRepository::class);
         $companyRepository->saveEntities($companies);
         $this->em->clear();
 
@@ -645,7 +639,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     public function testCompanyListActionSuggestionsByNonAdminUser(): void
     {
         /** @var UserRepository $userRepository */
-        $userRepository = $this->em->getRepository(User::class);
+        $userRepository = $this->getContainer()->get(UserRepository::class);
 
         $adminUser = $userRepository->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $adminUser);
@@ -655,13 +649,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         // Create 4 companies with two owned by admin and sales users respectively.
         for ($i = 1; $i <= 2; ++$i) {
             $company = new Company();
-            $company->setName("Company $i");
+            $company->setName("Company {$i}");
             $company->setOwner($adminUser);
             $companies[] = $company;
         }
 
         /** @var CompanyRepository $companyRepository */
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getContainer()->get(CompanyRepository::class);
         $companyRepository->saveEntities($companies);
         $this->em->clear();
 
@@ -671,7 +665,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $role->setRawPermissions(['lead:leads' => ['viewown']]);
 
         /** @var RoleRepository $roleRepository */
-        $roleRepository = $this->em->getRepository(Role::class);
+        $roleRepository = $this->getContainer()->get(RoleRepository::class);
         $roleRepository->saveEntity($role);
 
         // Create a non admin user with view own contacts permission.
@@ -682,8 +676,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $user->setUsername('non-admin-user');
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
 
         $passwordNonAdmin = 'Maut1cR0cks!';
         $user->setPassword($hasher->hash($passwordNonAdmin));
@@ -698,7 +691,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         // Create 2 companies with owned by non-admin user.
         for ($i = 3; $i <= 4; ++$i) {
             $company = new Company();
-            $company->setName("Company $i");
+            $company->setName("Company {$i}");
             $company->setOwner($nonAdminUser);
             $nonAdminCompanies[] = $company;
         }
@@ -728,8 +721,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testContactListActionSuggestionsByNonAdminUser(): void
     {
-        /** @var UserRepository $userRepository */
-        $userRepository = $this->em->getRepository(User::class);
+        $userRepository = $this->getService(UserRepository::class);
 
         $adminUser = $userRepository->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $adminUser);
@@ -744,8 +736,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
             $leads[] = $lead;
         }
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $leadRepository->saveEntities($leads);
         $this->em->clear();
 
@@ -754,8 +745,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $role->setIsAdmin(false);
         $role->setRawPermissions(['lead:leads' => ['viewown']]);
 
-        /** @var RoleRepository $roleRepository */
-        $roleRepository = $this->em->getRepository(Role::class);
+        $roleRepository = $this->getService(RoleRepository::class);
         $roleRepository->saveEntity($role);
 
         // Create a non admin user with view own contacts permission.
@@ -767,7 +757,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $user->setRole($role);
 
         /** @var PasswordHasherInterface $hasher */
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
 
         $passwordNonAdmin = 'Maut1cR0cks!';
         $user->setPassword($hasher->hash($passwordNonAdmin));
@@ -1082,7 +1072,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
     private function getUserByUsername(string $username): User
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $username]);
+        $user = $this->getContainer()->get(\Mautic\UserBundle\Entity\UserRepository::class)->findOneBy(['username' => $username]);
         $this->assertInstanceOf(User::class, $user);
 
         return $user;
@@ -1102,7 +1092,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      */
     #[DataProvider('contactChangingActionProvider')]
     public function testContactChangingActionIsDeniedWithoutContactEditPermission(string $action): void
@@ -1113,12 +1103,12 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->setCsrfHeader();
         $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax', $this->getContactChangePayload($action, $fixtures));
 
-        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertFalse($this->isContactChanged($action, $fixtures));
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      */
     #[DataProvider('contactChangingActionProvider')]
     public function testContactChangingActionIsAllowedOnOwnContactWithEditOwnPermission(string $action): void
@@ -1135,7 +1125,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      */
     #[DataProvider('contactChangingActionProvider')]
     public function testContactChangingActionIsDeniedOnOtherContactWithEditOwnPermission(string $action): void
@@ -1148,12 +1138,12 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->setCsrfHeader();
         $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax', $this->getContactChangePayload($action, $fixtures));
 
-        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertFalse($this->isContactChanged($action, $fixtures));
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      */
     #[DataProvider('contactChangingActionProvider')]
     public function testContactChangingActionIsAllowedOnOtherContactWithEditOtherPermission(string $action): void
@@ -1171,12 +1161,11 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return \Generator<string, array{'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus'}>
+     * @return \Generator<string, array{'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus'}>
      */
     public static function contactChangingActionProvider(): \Generator
     {
         yield 'toggle segment' => ['lead:toggleLeadList'];
-        yield 'toggle company' => ['lead:toggleCompanyLead'];
         yield 'set primary company' => ['lead:setAsPrimaryCompany'];
         yield 'remove tag' => ['lead:removeTagFromLead'];
         yield 'toggle preferred channel' => ['lead:togglePreferredLeadChannel'];
@@ -1268,7 +1257,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      * @param array{lead: int, segment: int, company: int, secondaryCompany: int, tag: int, dnc: int}                                                                        $fixtures
      *
      * @return array<string, int|string>
@@ -1277,7 +1266,6 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     {
         return ['action' => $action] + match ($action) {
             'lead:toggleLeadList'             => ['leadId' => $fixtures['lead'], 'listId' => $fixtures['segment'], 'listAction' => 'add'],
-            'lead:toggleCompanyLead'          => ['leadId' => $fixtures['lead'], 'companyId' => $fixtures['company'], 'companyAction' => 'add'],
             'lead:setAsPrimaryCompany'        => ['leadId' => $fixtures['lead'], 'companyId' => $fixtures['secondaryCompany']],
             'lead:removeTagFromLead'          => ['leadId' => $fixtures['lead'], 'tagId' => $fixtures['tag']],
             'lead:togglePreferredLeadChannel' => ['leadId' => $fixtures['lead'], 'channel' => 'sms', 'channelAction' => 'remove'],
@@ -1286,7 +1274,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param 'lead:toggleLeadList'|'lead:toggleCompanyLead'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
+     * @param 'lead:toggleLeadList'|'lead:setAsPrimaryCompany'|'lead:removeTagFromLead'|'lead:togglePreferredLeadChannel'|'lead:removeBounceStatus' $action
      * @param array{lead: int, segment: int, company: int, secondaryCompany: int, tag: int, dnc: int}                                                                        $fixtures
      */
     private function isContactChanged(string $action, array $fixtures): bool
@@ -1299,7 +1287,6 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
         return match ($action) {
             'lead:toggleLeadList'             => 1 === $count('lead_lists_leads', ['lead_id' => $fixtures['lead'], 'leadlist_id' => $fixtures['segment']]),
-            'lead:toggleCompanyLead'          => 1 === $count('companies_leads', ['lead_id' => $fixtures['lead'], 'company_id' => $fixtures['company']]),
             'lead:setAsPrimaryCompany'        => 1 === $count('companies_leads', ['lead_id' => $fixtures['lead'], 'company_id' => $fixtures['secondaryCompany'], 'is_primary' => 1]),
             'lead:removeTagFromLead'          => 0 === $count('lead_tags_xref', ['lead_id' => $fixtures['lead'], 'tag_id' => $fixtures['tag']]),
             'lead:togglePreferredLeadChannel' => 1 === $count('lead_donotcontact', ['lead_id' => $fixtures['lead'], 'channel' => 'sms']),

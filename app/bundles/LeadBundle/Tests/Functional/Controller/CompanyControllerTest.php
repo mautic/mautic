@@ -6,27 +6,29 @@ namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class CompanyControllerTest extends MauticMysqlTestCase
 {
-    public const USERNAME = 'jhony';
+    public const string USERNAME = 'jhony';
 
     public function testMergeAction(): void
     {
-        $this->client->request('GET', '/s/companies/merge/1');
+        $this->client->request(Request::METHOD_GET, '/s/companies/merge/1');
         $this->assertResponseIsSuccessful();
     }
 
     public function testMergeActionWithoutPermission(): void
     {
         $this->createAndLoginUser();
-        $this->client->request('GET', '/s/companies/merge/1');
+        $this->client->request(Request::METHOD_GET, '/s/companies/merge/1');
         $clientResponse         = $this->client->getResponse();
-        $this->assertEquals(403, $clientResponse->getStatusCode());
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $clientResponse->getStatusCode());
     }
 
     public function testBatchOwnersAction(): void
@@ -59,7 +61,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->assertArrayHasKey('flashes', $response);
 
         $this->em->clear();
-        $updatedCompany = $this->em->getRepository(Company::class)->find($company->getId());
+        $updatedCompany = $this->getService(CompanyRepository::class)->find($company->getId());
         $this->assertInstanceOf(Company::class, $updatedCompany);
         $this->assertSame($owner->getId(), $updatedCompany->getOwner()->getId());
     }
@@ -99,8 +101,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername(self::USERNAME);
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
         $user->setRole($role);
 

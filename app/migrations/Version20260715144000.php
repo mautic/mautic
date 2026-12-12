@@ -13,7 +13,7 @@ use Symfony\Component\Console\Input\ArgvInput;
 
 final class Version20260715144000 extends PreUpAssertionMigration
 {
-    private const BATCH_SIZE = 1000;
+    private const int BATCH_SIZE = 1000;
 
     public function isTransactional(): bool
     {
@@ -31,7 +31,7 @@ final class Version20260715144000 extends PreUpAssertionMigration
     public function up(Schema $schema): void
     {
         // The backfill writes directly, so Doctrine's dry-run protection does not apply.
-        if ((new ArgvInput())->hasParameterOption('--dry-run')) {
+        if (new ArgvInput()->hasParameterOption('--dry-run')) {
             $this->write('<comment>Dry run: skipping non_action_path_taken backfill</comment>');
 
             return;

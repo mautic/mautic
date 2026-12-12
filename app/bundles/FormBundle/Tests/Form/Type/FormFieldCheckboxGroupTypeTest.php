@@ -5,20 +5,22 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Form\Type;
 
 use Mautic\FormBundle\Form\Type\FormFieldCheckboxGroupType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormExtensionInterface;
 use Symfony\Component\Form\PreloadedExtension;
 use Symfony\Component\Form\Test\TypeTestCase;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FormFieldCheckboxGroupTypeTest extends TypeTestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&TranslatorInterface
+     * @var MockObject&TranslatorInterface
      */
-    private \PHPUnit\Framework\MockObject\MockObject $translator;
+    private MockObject $translator;
 
     protected function setUp(): void
     {
@@ -184,7 +186,6 @@ final class FormFieldCheckboxGroupTypeTest extends TypeTestCase
         $this->assertCount(1, $form->getErrors(true));
 
         $errors = $form->getErrors(true);
-        $this->assertInstanceOf(FormError::class, $errors[0]);
         $this->assertSame('Maximum must be greater than or equal to minimum', $errors[0]->getMessage());
     }
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Utils\Rector;
 
+use Doctrine\ORM\EntityRepository;
+use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\CoreBundle\Model\AbstractCommonModel;
 use PhpParser\Modifiers;
 use PhpParser\Node;
 use PhpParser\Node\Attribute;
@@ -23,10 +26,12 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\NodeFinder;
 use PHPStan\Type\ObjectType;
+use PHPUnit\Framework\TestCase;
 use Rector\NodeManipulator\ClassDependencyManipulator;
 use Rector\PhpParser\AstResolver;
 use Rector\PostRector\ValueObject\PropertyMetadata;
 use Rector\Rector\AbstractRector;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * Replaces the argument-less $model->getRepository() service locator with the concrete repository service.
@@ -54,17 +59,17 @@ final class ModelGetRepositoryToRepositoryServiceRector extends AbstractRector
     /**
      * Any class extending this is a test and is left alone.
      */
-    private const TEST_CASE = 'PHPUnit\Framework\TestCase';
+    private const string TEST_CASE = TestCase::class;
 
-    private const ABSTRACT_COMMON_MODEL = 'Mautic\CoreBundle\Model\AbstractCommonModel';
+    private const string ABSTRACT_COMMON_MODEL = AbstractCommonModel::class;
 
     /**
      * Generic repository bases - a model that does not override getRepository() resolves to one of these,
      * and there is no dedicated service to depend on.
      */
-    private const GENERIC_REPOSITORIES = [
-        'Doctrine\ORM\EntityRepository',
-        'Mautic\CoreBundle\Entity\CommonRepository',
+    private const array GENERIC_REPOSITORIES = [
+        EntityRepository::class,
+        CommonRepository::class,
     ];
 
     public function __construct(
@@ -281,7 +286,7 @@ final class ModelGetRepositoryToRepositoryServiceRector extends AbstractRector
 
         // Symfony calls every #[Required] method on service instantiation.
         $classMethod->attrGroups = [
-            new AttributeGroup([new Attribute(new FullyQualified('Symfony\Contracts\Service\Attribute\Required'))]),
+            new AttributeGroup([new Attribute(new FullyQualified(Required::class))]),
         ];
 
         return $classMethod;
@@ -316,10 +321,8 @@ final class ModelGetRepositoryToRepositoryServiceRector extends AbstractRector
     /**
      * Swaps the matched call for its replacement, in place, wherever it sits in the class.
      */
-    private function replaceNode(Class_ $class, MethodCall $oldNode, Node $newNode): void
+    private function replaceNode(Class_ $class, MethodCall $oldNode, PropertyFetch $newNode): void
     {
-        $this->traverseNodesWithCallable($class, static function (Node $node) use ($oldNode, $newNode): ?Node {
-            return $node === $oldNode ? $newNode : null;
-        });
+        $this->traverseNodesWithCallable($class, static fn (Node $node): ?Node => $node === $oldNode ? $newNode : null);
     }
 }

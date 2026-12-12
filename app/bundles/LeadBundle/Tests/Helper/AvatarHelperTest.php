@@ -4,23 +4,27 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Helper;
 
+use Mautic\CoreBundle\Helper\AppVersion;
+use Mautic\CoreBundle\Helper\AssetGenerationHelper;
+use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\CoreBundle\Twig\Helper\GravatarHelper;
+use Mautic\InstallBundle\Install\InstallService;
+use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Twig\Helper\AvatarHelper;
 use Mautic\LeadBundle\Twig\Helper\DefaultAvatarHelper;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-final class AvatarHelperTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class AvatarHelperTest extends TestCase
 {
-    /**
-     * @var MockObject&Lead
-     */
-    private MockObject $leadMock;
+    private Lead $leadMock;
 
     private AvatarHelper $avatarHelper;
 
@@ -28,7 +32,6 @@ final class AvatarHelperTest extends \PHPUnit\Framework\TestCase
     {
         $root = realpath(__DIR__.'/../../../../../');
 
-        $assetsHelperMock = new AssetsHelper($this->createStub(Packages::class));
         $pathsHelperMock  = $this->createMock(PathsHelper::class);
         $pathsHelperMock->method('getSystemPath')
         ->willReturn('http://localhost');
@@ -37,12 +40,26 @@ final class AvatarHelperTest extends \PHPUnit\Framework\TestCase
         $pathsHelperMock->method('getMediaPath')
           ->willReturn($root.'/media');
 
-        $assetsHelperMock->setPathsHelper($pathsHelperMock);
+        $assetGenerationHelperMock = new AssetGenerationHelper(
+            $this->createStub(BundleHelper::class),
+            $pathsHelperMock,
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(AppVersion::class),
+        );
+
+        $assetsHelperMock = new AssetsHelper(
+            $this->createStub(Packages::class),
+            $pathsHelperMock,
+            $assetGenerationHelperMock,
+            $this->createStub(BuilderIntegrationsHelper::class),
+            $this->createStub(InstallService::class),
+            '',
+        );
         $defaultAvatarHelperMock       = new DefaultAvatarHelper($assetsHelperMock);
         $coreParametersHelperMock      = $this->createStub(CoreParametersHelper::class);
         $coreParametersHelperMock->method('get')->willReturnCallback(static fn (string $name, mixed $default = null): mixed => 'gravatar_enabled' === $name ? true : $default);
         $gravatarHelperMock            = new GravatarHelper($defaultAvatarHelperMock, $coreParametersHelperMock, $this->createStub(RequestStack::class));
-        $this->leadMock                = $this->createMock(Lead::class);
+        $this->leadMock                = new Lead();
         $this->avatarHelper            = new AvatarHelper($assetsHelperMock, $pathsHelperMock, $gravatarHelperMock, $defaultAvatarHelperMock);
     }
 
@@ -56,12 +73,9 @@ final class AvatarHelperTest extends \PHPUnit\Framework\TestCase
         $_SERVER['SERVER_NAME']     = 'localhost';
         $_SERVER['REQUEST_URI']     = 'localhost';
 
-        $this->leadMock->method('getPreferredProfileImage')
-            ->willReturn('gravatar');
-        $this->leadMock->method('getSocialCache')
-            ->willReturn([]);
-        $this->leadMock->method('getEmail')
-            ->willReturn('mautic@acquia.com');
+        $this->leadMock->setPreferredProfileImage('gravatar');
+        $this->leadMock->setSocialCache([]);
+        $this->leadMock->setEmail('mautic@acquia.com');
         $avatar = $this->avatarHelper->getAvatar($this->leadMock);
         $this->assertSame('https://www.gravatar.com/avatar/96f1b78c73c1ee806cf6a4168fe9bf77?s=250&d=http%3A%2F%2Flocalhost%2Fimages%2Favatar.png', $avatar, 'Gravatar image should be returned');
 
@@ -76,12 +90,9 @@ final class AvatarHelperTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetAvatarWhenDefault(): void
     {
-        $this->leadMock->method('getPreferredProfileImage')
-            ->willReturn('gravatar');
-        $this->leadMock->method('getSocialCache')
-            ->willReturn([]);
-        $this->leadMock->method('getEmail')
-            ->willReturn('');
+        $this->leadMock->setPreferredProfileImage('gravatar');
+        $this->leadMock->setSocialCache([]);
+        $this->leadMock->setEmail('');
         $avatar = $this->avatarHelper->getAvatar($this->leadMock);
 
         $this->assertSame('http://localhost/images/avatar.png', $avatar, 'Default image image should be returned');

@@ -16,21 +16,13 @@ class TransportChain
      */
     private array $transports = [];
 
-    /**
-     * @param string $primaryTransport
-     */
     public function __construct(
-        private $primaryTransport,
+        private readonly string $primaryTransport,
         private readonly IntegrationHelper $integrationHelper,
     ) {
     }
 
-    /**
-     * @param string $alias
-     * @param string $translatableAlias
-     * @param string $integrationAlias
-     */
-    public function addTransport($alias, TransportInterface $transport, $translatableAlias, $integrationAlias): static
+    public function addTransport(string $alias, TransportInterface $transport, string $translatableAlias, string $integrationAlias): static
     {
         $this->transports[$alias]['alias']            = $translatableAlias;
         $this->transports[$alias]['integrationAlias'] = $integrationAlias;
@@ -42,11 +34,9 @@ class TransportChain
     /**
      * Return the transport defined in parameters.
      *
-     * @return TransportInterface
-     *
      * @throws PrimaryTransportNotEnabledException
      */
-    public function getPrimaryTransport()
+    public function getPrimaryTransport(): TransportInterface
     {
         $enabled = $this->getEnabledTransports();
 
@@ -122,13 +112,11 @@ class TransportChain
     }
 
     /**
-     * @param string $content
-     *
      * @return mixed
      *
      * @throws \Exception
      */
-    public function sendSms(Lead $lead, $content, ?Stat $stat = null)
+    public function sendSms(Lead $lead, string $content, ?Stat $stat = null)
     {
         return $this->getPrimaryTransport()->sendSms($lead, $content, $stat);
     }
@@ -146,11 +134,9 @@ class TransportChain
     /**
      * @param string $transport
      *
-     * @return TransportInterface
-     *
      * @throws PrimaryTransportNotEnabledException
      */
-    public function getTransport($transport)
+    public function getTransport($transport): TransportInterface
     {
         $enabled = $this->getEnabledTransports();
 

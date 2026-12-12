@@ -6,28 +6,21 @@ use Mautic\AssetBundle\AssetEvents;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Event\AssetLoadEvent;
 use Mautic\AssetBundle\Form\Type\CampaignEventAssetDownloadType;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\DecisionEvent;
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class CampaignSubscriber implements EventSubscriberInterface
+final readonly class CampaignSubscriber
 {
     public function __construct(
         private RealTimeExecutioner $realTimeExecutioner,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD         => ['onCampaignBuild', 0],
-            AssetEvents::ASSET_ON_LOAD                => ['onAssetDownload', 0],
-            AssetEvents::ON_CAMPAIGN_TRIGGER_DECISION => ['onCampaignTriggerDecision', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function onCampaignBuild(CampaignBuilderEvent $event): void
     {
         $trigger = [
@@ -45,6 +38,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     /**
      * Trigger point actions for asset download.
      */
+    #[AsEventListener(
+        event: AssetLoadEvent::class,
+    )]
     public function onAssetDownload(AssetLoadEvent $event): void
     {
         $asset = $event->getRecord()->getAsset();
@@ -54,31 +50,30 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function onCampaignTriggerDecision(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: AssetEvents::ON_CAMPAIGN_TRIGGER_DECISION,
+    )]
+    public function onCampaignTriggerDecision(DecisionEvent $event): void
     {
-        $eventDetails = $event->getEventDetails();
+        $eventDetails = $event->getPassthrough();
 
         if (null == $eventDetails) {
-            $event->setResult(true);
+            $event->setAsApplicable();
 
             return;
         }
 
         if (!$eventDetails instanceof Asset) {
-            $event->setResult(false);
-
             return;
         }
 
         $assetId       = $eventDetails->getId();
-        $limitToAssets = $event->getConfig()['assets'];
+        $limitToAssets = $event->getEvent()->getProperties()['assets'];
 
         if (!empty($limitToAssets) && !in_array($assetId, $limitToAssets)) {
-            $event->setResult(false);
-
             return;
         }
 
-        $event->setResult(true);
+        $event->setAsApplicable();
     }
 }

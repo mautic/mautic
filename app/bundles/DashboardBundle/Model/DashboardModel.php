@@ -2,9 +2,11 @@
 
 namespace Mautic\DashboardBundle\Model;
 
+use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\Pagination\Paginator;
+use Exception;
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\Filesystem;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -13,7 +15,6 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\DashboardBundle\DashboardEvents;
 use Mautic\DashboardBundle\Entity\Widget;
 use Mautic\DashboardBundle\Entity\WidgetRepository;
 use Mautic\DashboardBundle\Event\WidgetDetailEvent;
@@ -22,17 +23,22 @@ use Mautic\DashboardBundle\Form\Type\WidgetType;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Throwable;
 
 /**
  * @extends FormModel<Widget>
  */
-class DashboardModel extends FormModel
+final class DashboardModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'dashboard.dashboard';
+    }
+
     public function __construct(
         CoreParametersHelper $coreParametersHelper,
         private readonly PathsHelper $pathsHelper,
@@ -77,11 +83,9 @@ class DashboardModel extends FormModel
     /**
      * Load widgets for the current user from database.
      *
-     * @param bool $ignorePaginator
-     *
-     * @return array
+     * @return iterable<Widget>
      */
-    public function getWidgets($ignorePaginator = false)
+    public function getWidgets(bool $ignorePaginator = false): iterable
     {
         return $this->getEntities([
             'orderBy' => 'w.ordering',
@@ -102,9 +106,9 @@ class DashboardModel extends FormModel
      * Creates an array that represents the dashboard and all its widgets.
      * Useful for dashboard exports.
      *
-     * @param string $name
+     * @return array{name: string, description: string, widgets: array<int, mixed[]>}
      */
-    public function toArray($name): array
+    public function toArray(string $name): array
     {
         return [
             'name'        => $name,
@@ -119,11 +123,9 @@ class DashboardModel extends FormModel
     /**
      * Saves the dashboard snapshot to the user folder.
      *
-     * @param string $name
-     *
      * @throws IOException
      */
-    public function saveSnapshot($name): void
+    public function saveSnapshot(string $name): void
     {
         $dir      = $this->pathsHelper->getSystemPath('dashboard.user');
         $filename = InputHelper::filename($name, 'json');
@@ -140,7 +142,7 @@ class DashboardModel extends FormModel
             'mautic.dashboard.generated_by',
             [
                 '%name%' => $this->userHelper->getUser()->getName(),
-                '%date%' => (new \DateTime())->format('Y-m-d H:i:s'),
+                '%date%' => new DateTime()->format('Y-m-d H:i:s'),
             ]
         );
     }
@@ -148,9 +150,9 @@ class DashboardModel extends FormModel
     /**
      * Fill widgets with their empty content.
      *
-     * @param array<mixed> $widgets
+     * @param array<mixed>|Paginator<mixed> $widgets
      */
-    public function populateWidgetPreviews(&$widgets): void
+    public function populateWidgetPreviews(array|Paginator &$widgets): void
     {
         if (count($widgets)) {
             foreach ($widgets as &$widget) {
@@ -162,10 +164,9 @@ class DashboardModel extends FormModel
     /**
      * Fill widgets with their content.
      *
-     * @param array $widgets
-     * @param array $filter
+     * @param array<mixed>|Paginator<mixed> $widgets
      */
-    public function populateWidgetsContent(&$widgets, $filter = []): void
+    public function populateWidgetsContent(array|Paginator &$widgets, array $filter = []): void
     {
         if (count($widgets)) {
             foreach ($widgets as &$widget) {
@@ -197,17 +198,15 @@ class DashboardModel extends FormModel
 
     public function populateWidgetPreview(Widget $widget): void
     {
-        $event = $this->widgetEventFactory->create($widget);
+        $event = $this->widgetEventFactory->createPreLoad($widget);
 
-        $this->dispatcher->dispatch($event, DashboardEvents::DASHBOARD_ON_MODULE_DETAIL_PRE_LOAD);
+        $this->dispatcher->dispatch($event);
     }
 
     /**
      * Load widget content from the onWidgetDetailGenerate event.
-     *
-     * @param array $filter
      */
-    public function populateWidgetContent(Widget $widget, $filter = []): void
+    public function populateWidgetContent(Widget $widget, array $filter = []): void
     {
         $defaultTimeout = $this->coreParametersHelper->get('cached_data_timeout');
 
@@ -240,10 +239,9 @@ class DashboardModel extends FormModel
 
         try {
             $this->dispatcher->dispatch(
-                $this->widgetEventFactory->create($widget),
-                DashboardEvents::DASHBOARD_ON_MODULE_DETAIL_GENERATE
+                $this->widgetEventFactory->createGenerate($widget)
             );
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->logger->error(
                 'Dashboard widget "{type}" failed to load: {message}',
                 ['type' => $widget->getType(), 'message' => $e->getMessage(), 'exception' => $e]
@@ -257,24 +255,18 @@ class DashboardModel extends FormModel
      */
     public function clearDashboardCache(): void
     {
-        $cacheDir     = $this->coreParametersHelper->get('cached_data_dir', $this->pathsHelper->getSystemPath('cache', true));
-        $cacheStorage = new CacheStorageHelper(CacheStorageHelper::ADAPTOR_FILESYSTEM, $this->userHelper->getUser()->getId(), null, $cacheDir);
-
-        $cacheStorage->clear();
-
         $this->cacheProvider->invalidateTags([WidgetDetailEvent::DASHBOARD_CACHE_TAG]);
     }
 
     /**
-     * @param Widget      $entity
+     * @param Widget|array<string, mixed>      $entity
      * @param string|null $action
-     * @param array       $options
      *
      * @return FormInterface<mixed>
      *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Widget) {
             throw new MethodNotAllowedHttpException(['Widget'], 'Entity must be of class Widget()');
@@ -284,42 +276,42 @@ class DashboardModel extends FormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(WidgetType::class, $entity, $options);
+        return $this->formFactory->create(WidgetType::class, $entity, $options);
     }
 
     /**
      * Create/edit entity.
+     * @param Widget $entity
      *
-     * @param object $entity
-     * @param bool   $unlock
-     *
-     * @throws \Exception
+     * @throws Exception
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         // Set widget name from widget type if empty
         if (!$entity->getName()) {
             $entity->setName($this->translator->trans('mautic.widget.'.$entity->getType()));
         }
 
-        $entity->setDateModified(new \DateTime());
+        $entity->setDateModified(new DateTime());
 
         parent::saveEntity($entity, $unlock);
     }
 
     /**
      * Generate default date range filter and time unit.
+     *
+     * @return array{dateFrom: DateTime, dateTo: DateTime}
      */
     public function getDefaultFilter(): array
     {
         $dateRangeDefault = $this->coreParametersHelper->get('default_daterange_filter', '-1 month');
-        $dateRangeStart   = new \DateTime();
+        $dateRangeStart   = new DateTime();
         $dateRangeStart->modify($dateRangeDefault);
 
         $session  = $this->requestStack->getSession();
-        $today    = new \DateTime();
-        $dateFrom = new \DateTime($session->get('mautic.daterange.form.from', $dateRangeStart->format('Y-m-d 00:00:00')));
-        $dateTo   = new \DateTime($session->get('mautic.daterange.form.to', $today->format('Y-m-d 23:59:59')));
+        $today    = new DateTime();
+        $dateFrom = new DateTime($session->get('mautic.daterange.form.from', $dateRangeStart->format('Y-m-d 00:00:00')));
+        $dateTo   = new DateTime($session->get('mautic.daterange.form.to', $today->format('Y-m-d 23:59:59')));
 
         return [
             'dateFrom' => $dateFrom,

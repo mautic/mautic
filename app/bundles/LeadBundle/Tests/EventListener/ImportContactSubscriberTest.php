@@ -18,11 +18,14 @@ use Mautic\LeadBundle\EventListener\ImportContactSubscriber;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Form;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ImportContactSubscriberTest extends TestCase
 {
     public function testHandleValidateTags(): void
     {
@@ -122,7 +125,7 @@ final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
                 /**
                  * @param string $requestedPermission
                  */
-                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, $allowUnknown = false): bool
+                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, bool $allowUnknown = false): bool
                 {
                     Assert::assertSame('lead:imports:create', $requestedPermission);
 
@@ -149,7 +152,7 @@ final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
                 /**
                  * @param string $requestedPermission
                  */
-                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, $allowUnknown = false): bool
+                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, bool $allowUnknown = false): bool
                 {
                     Assert::assertSame('lead:imports:create', $requestedPermission);
 

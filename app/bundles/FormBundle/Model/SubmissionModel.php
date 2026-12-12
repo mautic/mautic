@@ -3,12 +3,10 @@
 namespace Mautic\FormBundle\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMException;
-use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
-use Mautic\CoreBundle\Doctrine\Paginator\SimplePaginator;
 use Mautic\CoreBundle\Exception\FileUploadException;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -36,7 +34,6 @@ use Mautic\FormBundle\Event\ValidationEvent;
 use Mautic\FormBundle\Exception\FileValidationException;
 use Mautic\FormBundle\Exception\NoFileGivenException;
 use Mautic\FormBundle\Exception\ValidationException;
-use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\ProgressiveProfiling\DisplayManager;
@@ -45,6 +42,7 @@ use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
@@ -76,6 +74,11 @@ use Twig\Environment;
  */
 final class SubmissionModel extends CommonFormModel
 {
+    public static function getName(): string
+    {
+        return 'form.submission';
+    }
+
     public function __construct(
         private readonly IpLookupHelper $ipLookupHelper,
         private readonly Environment $twig,
@@ -86,6 +89,7 @@ final class SubmissionModel extends CommonFormModel
         private readonly MembershipManager $membershipManager,
         private readonly LeadFieldModel $leadFieldModel,
         private readonly CompanyModel $companyModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
         private readonly FormFieldHelper $fieldHelper,
         private readonly UploadFieldValidator $uploadFieldValidator,
         private readonly FormUploader $formUploader,
@@ -107,6 +111,7 @@ final class SubmissionModel extends CommonFormModel
         private readonly LeadRepository $leadRepository,
         private readonly StageRepository $stageRepository,
         private readonly UserRepository $userRepository,
+        private readonly CompanyLeadRepository $companyLeadRepository,
         private readonly SubmissionTotalRepository $submissionTotalRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
@@ -118,11 +123,11 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
-     * @param bool $returnEvent
+     * @param array<string, mixed> $server
      *
      * @throws ORMException
      */
-    public function saveSubmission(array $post, array $server, Form $form, Request $request, $returnEvent = false): array|false
+    public function saveSubmission(array $post, array $server, Form $form, Request $request, bool $returnEvent = false): array|false
     {
         $leadFields = array_merge($this->leadFieldModel->getFieldListWithProperties(false), $this->leadFieldModel->getSpecialLeadFields());
 
@@ -348,7 +353,7 @@ final class SubmissionModel extends CommonFormModel
         $lead = $this->getManagedLeadForSubmission($lead);
 
         $trackedDevice = $trackSubmitter ? $this->deviceTrackingService->getTrackedDevice() : null;
-        $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
+        $trackingId    = $trackedDevice?->getTrackingId();
 
         // set tracking ID for stats purposes to determine unique hits
         $submission->setTrackingId($trackingId)
@@ -399,18 +404,18 @@ final class SubmissionModel extends CommonFormModel
         // Find and add the lead to the associated campaigns
         $campaigns = $this->campaignModel->getCampaignsByForm($form);
         /** @var Campaign $campaign */
-        foreach ($campaigns ?? [] as $campaign) {
+        foreach ($campaigns as $campaign) {
             if ($lead instanceof Lead && $campaign->isPublished()) {
                 $this->membershipManager->addContact($lead, $campaign);
             }
         }
 
-        if ($this->dispatcher->hasListeners(FormEvents::FORM_ON_SUBMIT)) {
+        if ($this->dispatcher->hasListeners(SubmissionEvent::class)) {
             // Reset action config from executeFormActions()
             $submissionEvent->setAction();
 
             // Dispatch to on submit listeners
-            $this->dispatcher->dispatch($submissionEvent, FormEvents::FORM_ON_SUBMIT);
+            $this->dispatcher->dispatch($submissionEvent);
         }
 
         // get callback commands from the submit action
@@ -461,7 +466,7 @@ final class SubmissionModel extends CommonFormModel
     /**
      * @param Submission $submission
      */
-    public function deleteEntity($submission): void
+    public function deleteEntity(object $submission): void
     {
         $this->formUploader->deleteUploadedFiles($submission);
 
@@ -480,9 +485,9 @@ final class SubmissionModel extends CommonFormModel
      *
      * @return array<int,mixed>
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
-        if (!empty($ids)) {
+        if ($ids !== []) {
             // deleting form submission record in form results table
             try {
                 $this->submissionRepository->batchDeleteFormResultsTableRecord($ids);
@@ -496,10 +501,8 @@ final class SubmissionModel extends CommonFormModel
 
     /**
      * @param array<string,mixed> $args
-     *
-     * @return Submission[]|array<int,Submission>|iterable<Submission>|\Doctrine\ORM\Internal\Hydration\IterableResult<Submission>|Paginator<Submission>|SimplePaginator<Submission>
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         return $this->submissionRepository->getEntities($args);
     }
@@ -519,14 +522,14 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws \Exception
      */
-    public function exportResults($format, $form, array $queryArgs): StreamedResponse|Response
+    public function exportResults(string $format, Form $form, array $queryArgs): StreamedResponse|Response
     {
         $viewOnlyFields              = $this->formModel->getCustomComponents()['viewOnlyFields'];
         $queryArgs['viewOnlyFields'] = $viewOnlyFields;
         $queryArgs['simpleResults']  = true;
         $results                     = $this->getEntities($queryArgs);
 
-        $date = (new DateTimeHelper())->toLocalString();
+        $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$form->getAlias();
 
         switch ($format) {
@@ -543,6 +546,7 @@ final class SubmissionModel extends CommonFormModel
 
                         // build the data rows
                         foreach ($results as $k => $s) {
+                            /** @var array<string, mixed> $s */
                             $row = $this->getExportRow($s, $viewOnlyFields);
                             $this->putCsvExportRow($handle, $row);
 
@@ -590,6 +594,7 @@ final class SubmissionModel extends CommonFormModel
                             // build the data rows
                             $count = 2;
                             foreach ($results as $k => $s) {
+                                /** @var array<string, mixed> $s */
                                 $row = $this->getExportRow($s, $viewOnlyFields);
 
                                 $objPHPExcel->getActiveSheet()->fromArray($row, null, "A{$count}");
@@ -633,7 +638,7 @@ final class SubmissionModel extends CommonFormModel
         $results    = $this->getEntitiesByPage($queryArgs);
         $results    = $results['results'];
 
-        $date = (new DateTimeHelper())->toLocalString();
+        $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$page->getAlias();
 
         switch ($format) {
@@ -818,7 +823,7 @@ final class SubmissionModel extends CommonFormModel
      *
      * @return array<string>
      */
-    private function getExportHeader(Form $form, $viewOnlyFields): array
+    private function getExportHeader(Form $form, array $viewOnlyFields): array
     {
         $fields = $form->getFields();
 
@@ -843,18 +848,16 @@ final class SubmissionModel extends CommonFormModel
     /**
      * Get line chart data of submissions.
      *
-     * @param string|null $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string      $dateFormat
-     * @param array       $filter
-     * @param bool        $canViewOthers
      */
     public function getSubmissionsLineChartData(
         ?string $unit,
         \DateTime $dateFrom,
         \DateTime $dateTo,
         $dateFormat = null,
-        $filter = [],
-        $canViewOthers = true,
+        array $filter = [],
+        bool $canViewOthers = true,
     ): array {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -897,13 +900,10 @@ final class SubmissionModel extends CommonFormModel
     /**
      * Get a list of top submission referrers.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
      */
-    public function getTopSubmissionReferrers($limit = 10, $dateFrom = null, $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getTopSubmissionReferrers(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.referer')
@@ -928,13 +928,10 @@ final class SubmissionModel extends CommonFormModel
     /**
      * Get a list of the most submisions per lead.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
      */
-    public function getTopSubmitters($limit = 10, $dateFrom = null, $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getTopSubmitters(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.lead_id, l.firstname, l.lastname, l.email')
@@ -962,7 +959,7 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws ValidationException
      */
-    protected function executeFormActions(SubmissionEvent $event): void
+    private function executeFormActions(SubmissionEvent $event): void
     {
         $actions          = $event->getSubmission()->getForm()->getActions();
         $customComponents = $this->formModel->getCustomComponents();
@@ -979,7 +976,7 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws ORMException
      */
-    protected function createLeadFromSubmit(Form $form, array $leadFieldMatches, $leadFields, ?Company $companyEntity = null): Lead
+    private function createLeadFromSubmit(Form $form, array $leadFieldMatches, array $leadFields, ?Company $companyEntity = null): Lead
     {
         // set the mapped data
         $trackSubmitter = $this->shouldTrackSubmitter($form);
@@ -1007,7 +1004,7 @@ final class SubmissionModel extends CommonFormModel
         $uniqueLeadFields = $this->fieldsWithUniqueIdentifier->getFieldsWithUniqueIdentifier();
 
         // Closure to get data and unique fields
-        $getData = function (array $currentFields, $uniqueOnly = false) use ($leadFields, $uniqueLeadFields): array {
+        $getData = function (array $currentFields, bool $uniqueOnly = false) use ($leadFields, $uniqueLeadFields): array {
             $uniqueFieldsWithData = $data = [];
             foreach ($leadFields as $alias => $properties) {
                 if (isset($currentFields[$alias])) {
@@ -1220,7 +1217,7 @@ final class SubmissionModel extends CommonFormModel
 
         $companyFieldMatches = $getCompanyData($leadFieldMatches);
         if ([] !== $companyFieldMatches) {
-            [$company, $leadAdded, $companyEntity] = IdentifyCompanyHelper::identifyLeadsCompany($companyFieldMatches, $lead, $this->companyModel);
+            [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($companyFieldMatches, $lead);
             $companyChangeLog                      = null;
             if ($leadAdded) {
                 $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
@@ -1237,7 +1234,7 @@ final class SubmissionModel extends CommonFormModel
                 $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
             }
             if (null !== $companyChangeLog) {
-                $this->companyModel->getCompanyLeadRepository()->detachEntity($companyChangeLog);
+                $this->companyLeadRepository->detachEntity($companyChangeLog);
             }
         }
 
@@ -1245,9 +1242,9 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
-     * @return bool|string True if valid; otherwise string with invalid reason
+     * @return true|string|string[] True if valid; otherwise string with invalid reason
      */
-    protected function validateFieldValue(Field $field, $value)
+    private function validateFieldValue(Field $field, $value): true|string|array
     {
         $standardValidation = $this->fieldHelper->validateFieldValue($field->getType(), $value, $field);
         if ([] !== $standardValidation) {

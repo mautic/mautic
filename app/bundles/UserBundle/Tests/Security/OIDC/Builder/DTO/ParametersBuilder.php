@@ -9,8 +9,11 @@ use Mautic\UserBundle\Security\OIDC\Settings;
 final class ParametersBuilder
 {
     private bool $isEnabled                 = true;
+
     private bool $isRequired                = true;
+
     private bool $isUserRegistrationAllowed = true;
+
     private ?int $registeredUserRoleId      = null;
 
     public function build(): Settings

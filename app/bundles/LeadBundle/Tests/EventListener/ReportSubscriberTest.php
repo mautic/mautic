@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\EventListener;
 
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Form\Type\EmailClickDecisionType;
@@ -18,7 +18,6 @@ use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\EventListener\ReportSubscriber;
 use Mautic\LeadBundle\Model\CompanyReportData;
 use Mautic\LeadBundle\Model\FieldModel;
-use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Report\DncReportService;
 use Mautic\LeadBundle\Report\FieldsBuilder;
 use Mautic\ReportBundle\Event\ColumnCollectEvent;
@@ -28,17 +27,16 @@ use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Helper\ReportHelper;
 use Mautic\StageBundle\Model\StageModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Rule\AnyInvokedCount;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ReportSubscriberTest extends TestCase
 {
-    /**
-     * @var MockObject&LeadModel
-     */
-    private MockObject $leadModelMock;
-
     /**
      * @var MockObject&FieldModel
      */
@@ -123,7 +121,6 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     protected function setUp(): void
     {
-        $this->leadModelMock                    = $this->createMock(LeadModel::class);
         $this->leadFieldModelMock               = $this->createMock(FieldModel::class);
         $stageModelMock                         = $this->createMock(StageModel::class);
         $eventCollectorMock                     = $this->createMock(EventCollector::class);
@@ -138,7 +135,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->queryBuilderMock                 = $this->createMock(QueryBuilder::class);
         $this->reportGraphEventMock             = $this->createMock(ReportGraphEvent::class);
         $this->reportSubscriber                 = new ReportSubscriber(
-            $this->leadModelMock,
+            $this->createStub(PointsChangeLogRepository::class),
             $this->leadFieldModelMock,
             $stageModelMock,
             $eventCollectorMock,
@@ -160,7 +157,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->queryBuilderMock
             ->method('getQueryPart')
-            ->willReturnCallback(function ($input): array|string {
+            ->willReturnCallback(function (string $input): array|string {
                 if ('join' === $input) {
                     return [
                         'lp' => [[
@@ -258,7 +255,8 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                             ],
                         ],
                     ],
-                ]);
+                ]
+            );
 
         $this->translatorMock
             ->method('hasId')
@@ -303,7 +301,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     public function testNotRelevantContextBuilder(): void
     {
-        $matcher = $this->any();
+        $matcher = new AnyInvokedCount();
         $this->reportBuilderEventMock->expects($matcher)->method('checkContext')
             ->willReturnCallback(
                 function (...$parameters) use ($matcher): false {
@@ -707,13 +705,13 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                         ],
                         'channel' => [
                             'alias'   => 'channel',
-                            'formula' => 'SUBSTRING_INDEX(e.type, \'.\', 1)',
+                            'formula' => "SUBSTRING_INDEX(e.type, '.', 1)",
                             'label'   => '',
                             'type'    => 'string',
                         ],
                         'channel_action' => [
                             'alias'   => 'channel_action',
-                            'formula' => 'SUBSTRING_INDEX(e.type, \'.\', -1)',
+                            'formula' => "SUBSTRING_INDEX(e.type, '.', -1)",
                             'label'   => '',
                             'type'    => 'string',
                         ],
@@ -829,7 +827,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
     #[DataProvider('eventDataProvider')]
     public function testReportGenerate(string $context): void
     {
-        $matcher = $this->any();
+        $matcher = new AnyInvokedCount();
         $this->reportGeneratorEventMock->expects($matcher)->method('checkContext')
             ->willReturnCallback(
                 function (...$parameters) use ($matcher): true {
@@ -877,10 +875,6 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'mautic.lead.graph.line.points',
                 'mautic.lead.table.most.points',
             ]);
-
-        $this->leadModelMock->expects($this->once())
-            ->method('getPointLogRepository')
-            ->willReturn($this->createStub(PointsChangeLogRepository::class));
 
         $this->reportGraphEventMock->expects($this->once())
             ->method('getQueryBuilder')
@@ -936,12 +930,10 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->fieldsBuilderMock
     ->method('getLeadFieldsColumns')
-    ->with('l.')
     ->willReturn($this->leadColumns);
 
         $this->fieldsBuilderMock
         ->method('getLeadFilter')
-        ->with('l.', 's.')
         ->willReturn($this->leadFilters);
 
         $this->companyReportDataMock

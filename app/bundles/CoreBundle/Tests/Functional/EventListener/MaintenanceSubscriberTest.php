@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Functional\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -16,11 +15,12 @@ final class MaintenanceSubscriberTest extends MauticMysqlTestCase
     {
         // Insert the audit_log and notification
         $prefix        = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $threeDaysAgo  = (new \DateTime('3 days ago', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
-        $today         = (new \DateTime('+1 min', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        $threeDaysAgo  = new \DateTime('3 days ago', new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $today         = new \DateTime('+1 min', new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 
         $connection    = $this->em->getConnection();
-        $connection->executeQuery("INSERT INTO {$prefix}audit_log (user_id, user_name, bundle, object, object_id, action, details, date_added, ip_address)
+        $connection->executeQuery(
+            "INSERT INTO {$prefix}audit_log (user_id, user_name, bundle, object, object_id, action, details, date_added, ip_address)
             VALUES
                 (1, 'Admin User', 'campaign', 'campaign', 8, 'update', 'a:0:{}', '{$threeDaysAgo}', '127.0.0.1'),
                 (1, 'Admin User', 'campaign', 'campaign', 8, 'update', 'a:0:{}', '{$threeDaysAgo}', '127.0.0.1'),
@@ -35,7 +35,8 @@ final class MaintenanceSubscriberTest extends MauticMysqlTestCase
                 (1, 'Admin User', 'lead', 'company', 5, 'update', 'a:0:{}', '{$threeDaysAgo}', '127.0.0.1');"
         );
 
-        $connection->executeQuery("INSERT INTO {$prefix}notifications (user_id, type, header, message, date_added, icon_class, is_read, deduplicate)
+        $connection->executeQuery(
+            "INSERT INTO {$prefix}notifications (user_id, type, header, message, date_added, icon_class, is_read, deduplicate)
             VALUES
               (1, 'notice', NULL, 'Some data', '{$threeDaysAgo}', 'fa-info-circle', 0, NULL),
               (1, 'info', 'NULL', 'View details', '{$today}', 'fa-download', 0, NULL),
@@ -46,13 +47,11 @@ final class MaintenanceSubscriberTest extends MauticMysqlTestCase
               (1, 'notice', NULL, 'Membership has been rebuilt.', '{$threeDaysAgo}', 'fa-info-circle', 0, NULL);"
         );
 
-        /** @var TranslatorInterface $translator */
-        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator = $this->getService(TranslatorInterface::class);
 
-        /** @var EventDispatcherInterface $dispatcher */
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
 
-        $event = $dispatcher->dispatch(new MaintenanceEvent(2, false, 0), CoreEvents::MAINTENANCE_CLEANUP_DATA);
+        $event = $dispatcher->dispatch(new MaintenanceEvent(2, false, false));
         $stats = $event->getStats();
 
         $this->assertArrayHasKey($translator->trans('mautic.maintenance.audit_log'), $stats);

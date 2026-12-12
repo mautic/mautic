@@ -2,20 +2,23 @@
 
 namespace Mautic\InstallBundle\InstallFixtures\ORM;
 
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
-use Doctrine\Common\DataFixtures\AbstractFixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\UserBundle\Entity\Role;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class RoleData extends AbstractFixture implements OrderedFixtureInterface, FixtureGroupInterface
+final class RoleData extends Fixture implements OrderedFixtureInterface, FixtureGroupInterface
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
     ) {
     }
 
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];
@@ -23,7 +26,7 @@ final class RoleData extends AbstractFixture implements OrderedFixtureInterface,
 
     public function load(ObjectManager $manager): void
     {
-        if ($this->hasReference('admin-role')) {
+        if ($this->hasReference('admin-role', Role::class)) {
             return;
         }
 

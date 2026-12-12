@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
+use MauticPlugin\MauticEmailMarketingBundle\Integration\ConstantContactIntegration;
+use MauticPlugin\MauticEmailMarketingBundle\Integration\IcontactIntegration;
+use MauticPlugin\MauticEmailMarketingBundle\Integration\MailchimpIntegration;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return function (ContainerConfigurator $configurator): void {
@@ -13,15 +16,11 @@ return function (ContainerConfigurator $configurator): void {
         ->public();
 
     $excludes = [
-        'Api',
     ];
 
     $services->load('MauticPlugin\\MauticEmailMarketingBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
-    $services->set('mautic.integration.constantcontact', MauticPlugin\MauticEmailMarketingBundle\Integration\ConstantContactIntegration::class);
-    $services->alias(MauticPlugin\MauticEmailMarketingBundle\Integration\ConstantContactIntegration::class, 'mautic.integration.constantcontact');
-    $services->set('mautic.integration.icontact', MauticPlugin\MauticEmailMarketingBundle\Integration\IcontactIntegration::class);
-    $services->alias(MauticPlugin\MauticEmailMarketingBundle\Integration\IcontactIntegration::class, 'mautic.integration.icontact');
-    $services->set('mautic.integration.mailchimp', MauticPlugin\MauticEmailMarketingBundle\Integration\MailchimpIntegration::class);
-    $services->alias(MauticPlugin\MauticEmailMarketingBundle\Integration\MailchimpIntegration::class, 'mautic.integration.mailchimp');
+    $services->alias('mautic.integration.constantcontact', ConstantContactIntegration::class);
+    $services->alias('mautic.integration.icontact', IcontactIntegration::class);
+    $services->alias('mautic.integration.mailchimp', MailchimpIntegration::class);
 };

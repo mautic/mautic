@@ -30,10 +30,9 @@ final readonly class GravatarHelper
 
     /**
      * @param string $email
-     * @param string $size
      * @param string $default
      */
-    public function getImage($email, $size = '250', $default = null): string
+    public function getImage($email, string $size = '250', $default = null): string
     {
         // Gravatar is off unless enabled in the Privacy Centre, so no email hashes are sent to gravatar.com by default
         if (!$this->enabled) {
@@ -54,9 +53,7 @@ final readonly class GravatarHelper
 
         $url = 'https://www.gravatar.com/avatar/'.md5(strtolower(trim($email))).'?s='.$size;
 
-        if (null === $default) {
-            $default = $localDefault;
-        }
+        $default ??= $localDefault;
 
         $default = (str_contains($default, '.') && !str_starts_with($default, 'http')) ? UrlHelper::rel2abs($default) : $default;
 

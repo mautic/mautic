@@ -8,14 +8,10 @@ use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\UserRepository;
-use Mautic\UserBundle\Event\RoleEvent;
 use Mautic\UserBundle\Form\Type\RoleType;
-use Mautic\UserBundle\UserEvents;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\PreconditionRequiredHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -23,6 +19,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 final class RoleModel extends FormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'user.role';
+    }
+
     private UserRepository $userRepository;
 
     private PermissionRepository $permissionRepository;
@@ -51,9 +52,11 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Role $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
@@ -72,9 +75,9 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
     /**
      * Generate the role's permissions.
      *
-     * @param array $rawPermissions (i.e. from request)
+     * @param array<string, mixed>|null $rawPermissions (i.e. from request)
      */
-    public function setRolePermissions(Role &$entity, $rawPermissions): void
+    public function setRolePermissions(Role $entity, ?array $rawPermissions): void
     {
         if (!is_array($rawPermissions)) {
             return;
@@ -93,9 +96,11 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Role $entity
+     *
      * @throws PreconditionRequiredHttpException
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
@@ -109,7 +114,10 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
         parent::deleteEntity($entity);
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    /**
+     * @param Role|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role']);
@@ -119,7 +127,7 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(RoleType::class, $entity, $options);
+        return $this->formFactory->create(RoleType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?Role
@@ -142,44 +150,5 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
         $clone->setRawPermissions($rawPermissions);
 
         return $clone;
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Role) {
-            throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = UserEvents::ROLE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = UserEvents::ROLE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = UserEvents::ROLE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = UserEvents::ROLE_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new RoleEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 }

@@ -7,6 +7,7 @@ use Mautic\CoreBundle\Configurator\Step\StepInterface;
 use Mautic\CoreBundle\Helper\FileHelper;
 use Mautic\CoreBundle\Security\Cryptography\Cipher\Symmetric\OpenSSLCipher;
 use Mautic\InstallBundle\Configurator\Form\CheckStepType;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 final class CheckStep implements StepInterface
@@ -41,15 +42,12 @@ final class CheckStep implements StepInterface
 
     /**
      * Recommended minimum memory limit for Mautic.
-     *
-     * @var string
      */
-    public const RECOMMENDED_MEMORY_LIMIT = '512M';
+    public const string RECOMMENDED_MEMORY_LIMIT = '512M';
 
     /**
      * @param Configurator $configurator Configurator service
      * @param string       $projectDir   Kernel root path
-     * @param RequestStack $requestStack Request stack
      */
     public function __construct(
         Configurator $configurator,
@@ -60,7 +58,7 @@ final class CheckStep implements StepInterface
         $request = $requestStack->getCurrentRequest();
 
         $this->configIsWritable = $configurator->isFileWritable();
-        if ($request instanceof \Symfony\Component\HttpFoundation\Request) {
+        if ($request instanceof Request) {
             $this->site_url     = $request->getSchemeAndHttpHost().$request->getBasePath();
         }
     }
@@ -70,6 +68,9 @@ final class CheckStep implements StepInterface
         return CheckStepType::class;
     }
 
+    /**
+     * @return string[]
+     */
     public function checkRequirements(): array
     {
         $messages = [];
@@ -151,6 +152,9 @@ final class CheckStep implements StepInterface
         return $messages;
     }
 
+    /**
+     * @return string[]
+     */
     public function checkOptionalSettings(): array
     {
         $messages = [];

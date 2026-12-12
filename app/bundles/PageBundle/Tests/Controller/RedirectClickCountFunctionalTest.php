@@ -8,7 +8,6 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,8 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
 {
-    private const EMAIL_ID     = 5;
-    private const CONTACT_MAIL = 'clicker@example.com';
+    private const int EMAIL_ID     = 5;
+
+    private const string CONTACT_MAIL = 'clicker@example.com';
 
     protected $useCleanupRollback = false;
 
@@ -56,8 +56,8 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('https://example.com/offer?who=&name=there', urldecode($target));
         $this->assertSame([1, 0], $this->getRedirectCounts($redirect));
         $this->assertSame([1, 0], $this->getTrackableCounts($redirect));
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findBy(['redirect' => $redirect->getId()]));
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.40']), 'the visitor\'s IP address is not stored');
+        $this->assertCount(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->findBy(['redirect' => $redirect->getId()]));
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(\Mautic\CoreBundle\Entity\IpAddressRepository::class)->findOneBy(['ipAddress' => '203.0.113.40']), 'the visitor\'s IP address is not stored');
         $cookies = array_map(static fn (\Symfony\Component\HttpFoundation\Cookie $cookie): string => $cookie->getName(), $this->client->getResponse()->headers->getCookies());
         $this->assertSame([], array_intersect(['mautic_device_id', 'mtc_id', 'mautic_referer_id'], $cookies));
     }
@@ -70,7 +70,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
 
         // Contact tokens in the URL are still replaced for a tracked contact
         $this->assertStringNotContainsStringIgnoringCase('contactfield', urldecode($target));
-        $this->assertCount(1, $this->em->getRepository(Hit::class)->findBy(['redirect' => $redirect->getId()]));
+        $this->assertCount(1, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->findBy(['redirect' => $redirect->getId()]));
     }
 
     public function testClickIsCountedWithoutLinkingItToTheContactWhileLinkTrackingOff(): void
@@ -83,8 +83,8 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('https://example.com/offer?who=&name=there', urldecode($target));
         $this->assertSame([1, 0], $this->getRedirectCounts($redirect));
         $this->assertSame([1, 0], $this->getTrackableCounts($redirect));
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findBy(['redirect' => $redirect->getId()]));
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.42']), 'the visitor\'s IP address is not stored');
+        $this->assertCount(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->findBy(['redirect' => $redirect->getId()]));
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(\Mautic\CoreBundle\Entity\IpAddressRepository::class)->findOneBy(['ipAddress' => '203.0.113.42']), 'the visitor\'s IP address is not stored');
         $cookies = array_map(static fn (\Symfony\Component\HttpFoundation\Cookie $cookie): string => $cookie->getName(), $this->client->getResponse()->headers->getCookies());
         $this->assertSame([], array_intersect(['mautic_device_id', 'mtc_id', 'mautic_referer_id'], $cookies));
     }
@@ -124,7 +124,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame([0, 0], $this->getRedirectCounts($redirect));
         $this->assertSame([0, 0], $this->getTrackableCounts($redirect));
-        $this->assertCount(1, $this->em->getRepository(Hit::class)->findBy(['redirect' => $redirect->getId()]), 'the click is still recorded on the contact');
+        $this->assertCount(1, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->findBy(['redirect' => $redirect->getId()]), 'the click is still recorded on the contact');
     }
 
     public function testClickFromABotIsNotCounted(): void
@@ -269,7 +269,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
     private function getTrackableCounts(Redirect $redirect): array
     {
         $this->em->clear();
-        $trackable = $this->em->getRepository(Trackable::class)->findOneBy(['redirect' => $redirect->getId(), 'channel' => 'email', 'channelId' => self::EMAIL_ID]);
+        $trackable = $this->getContainer()->get(\Mautic\PageBundle\Entity\TrackableRepository::class)->findOneBy(['redirect' => $redirect->getId(), 'channel' => 'email', 'channelId' => self::EMAIL_ID]);
         $this->assertInstanceOf(Trackable::class, $trackable);
 
         return [(int) $trackable->getHits(), (int) $trackable->getUniqueHits()];

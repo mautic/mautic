@@ -17,11 +17,9 @@ final class MailboxContainer
     ) {
     }
 
-    public function addCriteria($criteria, $mailbox): void
+    public function addCriteria(string $criteria, string $mailbox): void
     {
-        if (!isset($this->criteria[$criteria])) {
-            $this->criteria[$criteria] = [];
-        }
+        $this->criteria[$criteria] ??= [];
 
         $this->criteria[$criteria][] = $mailbox;
     }

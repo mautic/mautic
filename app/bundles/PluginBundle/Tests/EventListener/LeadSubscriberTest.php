@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Tests\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\PluginBundle\EventListener\LeadSubscriber;
-use Mautic\PluginBundle\Model\PluginModel;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -30,17 +29,12 @@ final class LeadSubscriberTest extends TestCase
 
     protected function setUp(): void
     {
-        $pluginModel                       = $this->createMock(PluginModel::class);
         $this->integrationRepository       = $this->createMock(IntegrationRepository::class);
         $this->integrationEntityRepository = $this->createMock(IntegrationEntityRepository::class);
         $this->subscriber                  = new LeadSubscriber(
-            $pluginModel,
+            $this->integrationEntityRepository,
             $this->integrationRepository
         );
-
-        $pluginModel->expects($this->once())
-            ->method('getIntegrationEntityRepository')
-            ->willReturn($this->integrationEntityRepository);
     }
 
     public function testOnLeadSaveWithoutActiveIntegration(): void
@@ -52,7 +46,8 @@ final class LeadSubscriberTest extends TestCase
         $this->integrationEntityRepository->expects($this->never())
             ->method('updateErrorLeads');
 
-        $this->subscriber->onLeadSave(new LeadEvent(new Lead()));
+        $lead = new Lead();
+        $this->subscriber->onLeadSave(new EntityPostSave($lead));
     }
 
     public function testOnLeadSaveWithActiveIntegration(): void
@@ -69,6 +64,7 @@ final class LeadSubscriberTest extends TestCase
         $this->integrationEntityRepository->expects($this->once())
             ->method('updateErrorLeads');
 
-        $this->subscriber->onLeadSave(new LeadEvent(new Lead()));
+        $lead = new Lead();
+        $this->subscriber->onLeadSave(new EntityPostSave($lead));
     }
 }

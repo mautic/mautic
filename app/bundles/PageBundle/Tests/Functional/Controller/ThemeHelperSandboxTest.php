@@ -7,6 +7,7 @@ namespace Mautic\PageBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PageBundle\Entity\Page;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Twig\Error\RuntimeError;
@@ -20,6 +21,7 @@ use Twig\Error\RuntimeError;
  * - configGetParameter() for credential/secret leakage
  * - source() for arbitrary file read
  */
+#[AllowMockObjectsWithoutExpectations]
 final class ThemeHelperSandboxTest extends MauticMysqlTestCase
 {
     private string $themesDir;
@@ -68,7 +70,7 @@ final class ThemeHelperSandboxTest extends MauticMysqlTestCase
         $this->assertIsCallable(self::class.'::recordCallbackInvocation');
         $callback    = json_encode(self::class.'::recordCallbackInvocation', JSON_THROW_ON_ERROR);
         $themeName   = $this->createMaliciousTheme('{% block content %}{{ [1, 2]|'.$filter.'('.$callback.') }}{% endblock %}');
-        $themeHelper = self::getContainer()->get(ThemeHelper::class);
+        $themeHelper = $this->getService(ThemeHelper::class);
 
         try {
             $themeHelper->renderThemeTemplate('@themes/'.$themeName.'/html/page.html.twig', []);
@@ -92,6 +94,18 @@ final class ThemeHelperSandboxTest extends MauticMysqlTestCase
         parent::setUp();
         $this->themesDir = self::getContainer()->getParameter('kernel.project_dir').'/themes';
 
+        $this->removeSandboxThemes();
+    }
+
+    protected function beforeTearDown(): void
+    {
+        // The themes directory is shared state: a theme left behind here changes
+        // the theme count that other tests assert on.
+        $this->removeSandboxThemes();
+    }
+
+    private function removeSandboxThemes(): void
+    {
         foreach (glob($this->themesDir.'/sandbox_test_*') ?: [] as $dir) {
             $this->removeDirectory($dir);
         }
@@ -179,7 +193,7 @@ final class ThemeHelperSandboxTest extends MauticMysqlTestCase
      */
     public function testRealShippedThemeRendersThroughSandbox(): void
     {
-        $themeHelper = self::getContainer()->get(ThemeHelper::class);
+        $themeHelper = $this->getService(ThemeHelper::class);
 
         $page = $this->createPage('blank');
 

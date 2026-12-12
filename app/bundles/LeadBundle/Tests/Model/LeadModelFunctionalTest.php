@@ -7,15 +7,16 @@ namespace Mautic\LeadBundle\Tests\Model;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
+use Doctrine\ORM\OptimisticLockException;
 use Doctrine\Persistence\Mapping\MappingException;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
-use Mautic\LeadBundle\Entity\CompanyLead;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,18 +27,15 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
 {
     private bool $pointsAdded = false;
 
-    protected $useCleanupRollback = false;
-
     public function testSavingPrimaryCompanyAfterPointsAreSetByListenerAreNotResetToDefaultOf0BecauseOfPointsFieldDefaultIs0(): void
     {
         /** @var EventDispatcher $eventDispatcher */
-        $eventDispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $eventDispatcher->addListener(LeadEvents::LEAD_POST_SAVE, $this->addPointsListener(...));
+        $eventDispatcher = $this->getService(EventDispatcherInterface::class);
+        $eventDispatcher->addListener(EntityPostSave::class, $this->addPointsListener(...));
 
-        /** @var LeadModel $model */
-        $model = self::getContainer()->get(LeadModel::class);
+        $model = $this->getService(LeadModel::class);
         /** @var EntityManager $em */
-        $em   = self::getContainer()->get(EntityManagerInterface::class);
+        $em   = $this->getService(EntityManagerInterface::class);
 
         // Set company to trigger setPrimaryCompany()
         $lead = new Lead();
@@ -58,8 +56,13 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
     /**
      * Simulate a PointModel::triggerAction.
      */
-    public function addPointsListener(LeadEvent $event): void
+    public function addPointsListener(EntityPostSave $event): void
     {
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         // Prevent a loop
         if ($this->pointsAdded) {
             return;
@@ -67,11 +70,9 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
 
         $this->pointsAdded = true;
 
-        $lead = $event->getLead();
         $lead->adjustPoints(10);
 
-        /** @var LeadModel $model */
-        $model = self::getContainer()->get(LeadModel::class);
+        $model = $this->getService(LeadModel::class);
         $model->saveEntity($lead);
     }
 
@@ -80,6 +81,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(2, $this->getContactWithAssignTwoCompanies());
     }
 
+    #[ResetDatabase]
     public function testSignleAssignedCompany(): void
     {
         $this->setUpSymfony(array_merge($this->configParams, ['contact_allow_multiple_companies' => 0]));
@@ -91,8 +93,8 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
      * @return array<int,array<int|string>>
      *
      * @throws DBALException
-     * @throws \Doctrine\ORM\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @throws ORMException
+     * @throws OptimisticLockException
      */
     protected function getContactWithAssignTwoCompanies(): array
     {
@@ -112,23 +114,20 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($contact);
         $this->em->flush();
 
-        /** @var LeadModel $leadModel */
-        $leadModel = $this->getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
         $leadModel->addToCompany($contact, $company);
         $leadModel->addToCompany($contact, $company2);
 
-        /** @var CompanyLeadRepository $companyLeadRepo */
-        $companyLeadRepo  = $this->em->getRepository(CompanyLead::class);
+        $companyLeadRepo  = $this->getService(CompanyLeadRepository::class);
 
         return $companyLeadRepo->getCompaniesByLeadId($contact->getId());
     }
 
+    #[ResetDatabase]
     public function testGetCustomLeadFieldLength(): void
     {
-        /** @var LeadModel $leadModel */
-        $leadModel  = $this->getContainer()->get(LeadModel::class);
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $leadModel  = $this->getService(LeadModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         // Create a lead field.
         $leadField = new LeadField();
@@ -178,8 +177,7 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
     {
         $this->expectException(DBALException::class);
 
-        /** @var LeadModel $leadModel */
-        $leadModel  = $this->getContainer()->get(LeadModel::class);
+        $leadModel  = $this->getService(LeadModel::class);
         $leadModel->getCustomLeadFieldLength(['unknown_field']);
     }
 
@@ -187,10 +185,10 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
      * @throws MappingException
      */
     #[DataProvider('fieldValueProvider')]
+    #[ResetDatabase]
     public function testSelectFieldSavesOnlyAllowedValuesInDB(string $selectFieldValue, ?string $expectedValue): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         // Create a lead field.
         $selectField = new LeadField();
@@ -201,13 +199,12 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
             ->setProperties(['list' => [
                 ['label' => 'Male', 'value' => 'male'],
                 ['label' => 'Female', 'value' => 'female'],
-                ['label' => 'Other\'s', 'value' => 'other\'s'],
+                ['label' => "Other's", 'value' => "other's"],
             ]]);
         $fieldModel->saveEntity($selectField);
         $this->em->clear();
 
-        /** @var LeadModel $leadModel */
-        $leadModel  = self::getContainer()->get(LeadModel::class);
+        $leadModel  = $this->getService(LeadModel::class);
 
         $fields = [
             'core' => [
@@ -264,6 +261,6 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
     {
         yield 'allowed_value' => ['female', 'female'];
         yield 'disallowed_value' => ['gibberish', null];
-        yield 'with_quotes' => ['other\'s', 'other\'s'];
+        yield 'with_quotes' => ["other's", "other's"];
     }
 }

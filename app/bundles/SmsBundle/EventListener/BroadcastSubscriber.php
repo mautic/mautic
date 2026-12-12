@@ -4,25 +4,20 @@ declare(strict_types=1);
 
 namespace Mautic\SmsBundle\EventListener;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\SmsBundle\Broadcast\BroadcastExecutioner;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class BroadcastSubscriber implements EventSubscriberInterface
+final readonly class BroadcastSubscriber
 {
     public function __construct(
         private BroadcastExecutioner $broadcastExecutioner,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ChannelEvents::CHANNEL_BROADCAST => ['onBroadcast', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ChannelBroadcastEvent::class,
+    )]
     public function onBroadcast(ChannelBroadcastEvent $event): void
     {
         if (!$event->checkContext('sms')) {

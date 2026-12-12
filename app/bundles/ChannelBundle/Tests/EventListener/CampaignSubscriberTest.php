@@ -5,35 +5,38 @@ declare(strict_types=1);
 namespace Mautic\ChannelBundle\Tests\EventListener;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\Executioner\Dispatcher\ActionDispatcher;
-use Mautic\CampaignBundle\Executioner\Dispatcher\LegacyEventDispatcher;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\EventListener\CampaignSubscriber;
 use Mautic\ChannelBundle\Form\Type\MessageSendType;
 use Mautic\ChannelBundle\Model\MessageModel;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Form\Type\EmailListType;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\SmsBundle\Entity\Sms;
 use Mautic\SmsBundle\Form\Type\SmsSendType;
 use Mautic\SmsBundle\SmsEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
-final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class CampaignSubscriberTest extends TestCase
 {
     private EventDispatcher $dispatcher;
 
@@ -87,20 +90,10 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                 ]
             );
 
-        $scheduler = $this->createMock(EventScheduler::class);
-
-        $legacyDispatcher = new LegacyEventDispatcher(
-            $this->dispatcher,
-            $scheduler,
-            new NullLogger(),
-            $this->createStub(ContactTracker::class)
-        );
-
         $eventDispatcher = new ActionDispatcher(
             $this->dispatcher,
             new NullLogger(),
-            $scheduler,
-            $legacyDispatcher
+            $this->createStub(EventScheduler::class)
         );
 
         $eventCollector = $this->createMock(EventCollector::class);
@@ -128,7 +121,7 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                                 [
                                     'label'            => 'mautic.campaign.sms.send_text_sms',
                                     'description'      => 'mautic.campaign.sms.send_text_sms.tooltip',
-                                    'eventName'        => SmsEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+                                    'batchEventName'   => SmsEvents::ON_CAMPAIGN_TRIGGER_BATCH_ACTION,
                                     'formType'         => SmsSendType::class,
                                     'formTypeOptions'  => ['update_select' => 'campaignevent_properties_sms'],
                                     'formTheme'        => 'MauticSmsBundle:FormTheme\SmsSendList',
@@ -149,9 +142,9 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->createStub(Translator::class)
         );
 
-        $this->dispatcher->addSubscriber($campaignSubscriber);
+        AttributeEventListenerRegistrar::register($this->dispatcher, $campaignSubscriber);
         $this->dispatcher->addListener(EmailEvents::ON_CAMPAIGN_BATCH_ACTION, $this->sendMarketingMessageEmail(...));
-        $this->dispatcher->addListener(SmsEvents::ON_CAMPAIGN_TRIGGER_ACTION, $this->sendMarketingMessageSms(...));
+        $this->dispatcher->addListener(SmsEvents::ON_CAMPAIGN_TRIGGER_BATCH_ACTION, $this->sendMarketingMessageSms(...));
     }
 
     public function testCorrectChannelIsUsed(): void
@@ -220,23 +213,18 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         }
     }
 
-    /**
-     * BC support for old campaign.
-     */
-    /**
-     * @phpstan-ignore parameter.deprecatedClass
-     */
-    public function sendMarketingMessageSms(CampaignExecutionEvent $event): void
+    public function sendMarketingMessageSms(PendingEvent $event): void
     {
-        $lead = $event->getLead();
-        if (1 === $lead->getId()) {
-            $event->setResult(true);
+        foreach ($event->getPending() as $log) {
+            if (1 === $log->getLead()->getId()) {
+                $event->pass($log);
 
-            return;
-        }
+                continue;
+            }
 
-        if (2 === $lead->getId()) {
-            $this->fail('Lead ID 2 is unsubscribed from SMS so this shouldn not have happened.');
+            if (2 === $log->getLead()->getId()) {
+                $this->fail('Lead ID 2 is unsubscribed from SMS so this shouldn not have happened.');
+            }
         }
     }
 
@@ -277,32 +265,31 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                 'marketingMessage'    => '1',
             ]
         );
-        $campaign = $this->createMock(Campaign::class);
-        $campaign->method('getId')
-            ->willReturn(1);
+        $campaign = new Campaign();
+        ReflectionHelper::setEntityId($campaign, 1);
 
         $event->setCampaign($campaign);
 
         return $event;
     }
 
-    private function getLogs(): ArrayCollection
+    /**
+     * @return Collection<int, LeadEventLog>
+     */
+    private function getLogs(): Collection
     {
-        $lead = $this->createMock(Lead::class);
-        $lead->method('getId')
-            ->willReturn(1);
-        $lead->expects($this->once())
-            ->method('getChannelRules')
-            ->willReturn(
-                [
-                    'sms' => [
-                        'dnc' => DoNotContact::IS_CONTACTABLE,
-                    ],
-                    'email' => [
-                        'dnc' => DoNotContact::IS_CONTACTABLE,
-                    ],
-                ]
-            );
+        $lead = new Lead();
+        $lead->setId(1);
+        $lead->setChannelRules(
+            [
+                'sms' => [
+                    'dnc' => DoNotContact::IS_CONTACTABLE,
+                ],
+                'email' => [
+                    'dnc' => DoNotContact::IS_CONTACTABLE,
+                ],
+            ]
+        );
 
         $log = $this->getMockBuilder(LeadEventLog::class)
             ->onlyMethods(['getLead', 'getId'])
@@ -312,21 +299,18 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         $log->method('getId')
             ->willReturn(1);
 
-        $lead2 = $this->createMock(Lead::class);
-        $lead2->method('getId')
-            ->willReturn(2);
-        $lead2->expects($this->once())
-            ->method('getChannelRules')
-            ->willReturn(
-                [
-                    'email' => [
-                        'dnc' => DoNotContact::IS_CONTACTABLE,
-                    ],
-                    'sms' => [
-                        'dnc' => DoNotContact::UNSUBSCRIBED,
-                    ],
-                ]
-            );
+        $lead2 = new Lead();
+        $lead2->setId(2);
+        $lead2->setChannelRules(
+            [
+                'email' => [
+                    'dnc' => DoNotContact::IS_CONTACTABLE,
+                ],
+                'sms' => [
+                    'dnc' => DoNotContact::UNSUBSCRIBED,
+                ],
+            ]
+        );
 
         $log2 = $this->getMockBuilder(LeadEventLog::class)
             ->onlyMethods(['getLead', 'getId'])
@@ -336,6 +320,9 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         $log2->method('getId')
             ->willReturn(2);
 
-        return new ArrayCollection([1 => $log, 2 => $log2]);
+        /** @var Collection<int, LeadEventLog> $logs */
+        $logs = new ArrayCollection([1 => $log, 2 => $log2]);
+
+        return $logs;
     }
 }

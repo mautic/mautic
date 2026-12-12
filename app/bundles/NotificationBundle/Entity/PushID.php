@@ -5,61 +5,42 @@ declare(strict_types=1);
 namespace Mautic\NotificationBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\LeadBundle\Entity\Lead;
 
+#[ORM\Entity(repositoryClass: PushIDRepository::class)]
+#[ORM\Table(name: 'push_ids')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class PushID
 {
     /**
      * @var int
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer')]
+    #[ORM\GeneratedValue]
     private $id;
 
-    /**
-     * @var Lead|null
-     */
-    private $lead;
+    #[ORM\ManyToOne(targetEntity: Lead::class, inversedBy: 'pushIds')]
+    #[ORM\JoinColumn(name: 'lead_id', onDelete: 'SET NULL')]
+    private ?Lead $lead = null;
 
     /**
      * @var string
      */
+    #[ORM\Column(name: 'push_id', type: 'string', length: 191)]
     private $pushID;
 
     /**
      * @var bool
      */
+    #[ORM\Column(type: 'boolean')]
     private $enabled;
 
     /**
      * @var bool
      */
+    #[ORM\Column(type: 'boolean')]
     private $mobile;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('push_ids')
-            ->setCustomRepositoryClass(PushIDRepository::class);
-
-        $builder->createField('id', 'integer')
-            ->makePrimaryKey()
-            ->generatedValue()
-            ->build();
-
-        $builder->createField('pushID', 'string')
-            ->columnName('push_id')
-            ->nullable(false)
-            ->build();
-
-        $builder->createManyToOne('lead', Lead::class)
-            ->addJoinColumn('lead_id', 'id', true, false, 'SET NULL')
-            ->inversedBy('pushIds')
-            ->build();
-
-        $builder->createField('enabled', 'boolean')->build();
-        $builder->createField('mobile', 'boolean')->build();
-    }
 
     /**
      * @return int|null
@@ -79,10 +60,7 @@ class PushID
         return $this;
     }
 
-    /**
-     * @return Lead|null
-     */
-    public function getLead()
+    public function getLead(): ?Lead
     {
         return $this->lead;
     }
@@ -112,33 +90,24 @@ class PushID
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function isEnabled()
+    public function isEnabled(): ?bool
     {
         return $this->enabled;
     }
 
-    public function setEnabled($enabled): static
+    public function setEnabled(bool $enabled): static
     {
         $this->enabled = $enabled;
 
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function isMobile()
+    public function isMobile(): ?bool
     {
         return $this->mobile;
     }
 
-    /**
-     * @param bool $mobile
-     */
-    public function setMobile($mobile): static
+    public function setMobile(bool $mobile): static
     {
         $this->mobile = $mobile;
 

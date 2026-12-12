@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Helper;
 
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Exception\InvalidImportAliasException;
@@ -20,15 +18,12 @@ final class ImportedAliasValidatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $connection = $this->createMock(Connection::class);
-        $connection->method('getDatabasePlatform')->willReturn(new MySQL80Platform());
-
-        $translator = $this->createMock(TranslatorInterface::class);
+        $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(
             static fn (string $key, array $parameters): string => $key.': '.$parameters['%alias%']
         );
 
-        $this->validator = new ImportedAliasValidator($connection, $translator);
+        $this->validator = new ImportedAliasValidator($translator);
     }
 
     #[DataProvider('validFieldAliasProvider')]

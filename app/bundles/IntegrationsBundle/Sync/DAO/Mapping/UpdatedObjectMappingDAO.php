@@ -6,21 +6,16 @@ namespace Mautic\IntegrationsBundle\Sync\DAO\Mapping;
 
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 
-class UpdatedObjectMappingDAO
+final class UpdatedObjectMappingDAO
 {
     private readonly \DateTimeInterface $objectModifiedDate;
 
     private ?ObjectMapping $objectMapping = null;
 
-    /**
-     * @param string $integration
-     * @param string $integrationObjectName
-     * @param mixed  $integrationObjectId
-     */
     public function __construct(
-        private $integration,
-        private $integrationObjectName,
-        private $integrationObjectId,
+        private readonly string $integration,
+        private readonly string $integrationObjectName,
+        private readonly int|string|null $integrationObjectId,
         \DateTimeInterface $objectModifiedDate,
     ) {
         $this->objectModifiedDate    = $objectModifiedDate instanceof \DateTimeImmutable ? new \DateTime(
@@ -39,10 +34,7 @@ class UpdatedObjectMappingDAO
         return $this->integrationObjectName;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getIntegrationObjectId()
+    public function getIntegrationObjectId(): int|string|null
     {
         return $this->integrationObjectId;
     }

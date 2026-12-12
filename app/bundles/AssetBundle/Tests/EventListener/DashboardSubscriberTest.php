@@ -9,13 +9,16 @@ use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\DashboardBundle\Entity\Widget;
-use Mautic\DashboardBundle\Event\WidgetDetailEvent;
+use Mautic\DashboardBundle\Event\GenerateWidgetDetailEvent;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class DashboardSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DashboardSubscriberTest extends TestCase
 {
     private AssetModel&MockObject $assetModel;
 
@@ -72,7 +75,7 @@ final class DashboardSubscriberTest extends \PHPUnit\Framework\TestCase
             'filter'     => $filter,
         ]);
 
-        $event = new WidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
+        $event = new GenerateWidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
 
         $this->permissions->method('isGranted')->willReturnCallback(static function (mixed $permission, mixed $mode = null): mixed {
             if (is_array($permission)) {
@@ -111,7 +114,7 @@ final class DashboardSubscriberTest extends \PHPUnit\Framework\TestCase
             'filter'   => [],
         ]);
 
-        $event = new WidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
+        $event = new GenerateWidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
 
         $this->permissions->method('isGranted')->willReturnCallback(static function (mixed $permission, mixed $mode = null): mixed {
             if (is_array($permission)) {
@@ -151,7 +154,7 @@ final class DashboardSubscriberTest extends \PHPUnit\Framework\TestCase
             'filter'   => [],
         ]);
 
-        $event = new WidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
+        $event = new GenerateWidgetDetailEvent($this->translator, $this->permissions, $widget, $this->cacheProvider);
 
         $this->permissions->method('isGranted')->willReturnCallback(static function (mixed $permission, mixed $mode = null): mixed {
             if (is_array($permission)) {

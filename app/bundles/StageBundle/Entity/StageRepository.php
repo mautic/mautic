@@ -2,6 +2,7 @@
 
 namespace Mautic\StageBundle\Entity;
 
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
@@ -13,7 +14,7 @@ class StageRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $q = $this
             ->createQueryBuilder($this->getTableAlias())
@@ -21,7 +22,7 @@ class StageRepository extends CommonRepository
 
         if (!empty($args['withContactCount'])) {
             // Use a subquery so the main stage list query stays safe for pagination and sorting.
-            $sq = $this->_em->createQueryBuilder()
+            $sq = $this->getEntityManager()->createQueryBuilder()
                 ->select('count(l.id)')
                 ->from(Lead::class, 'l')
                 ->where('l.stage = s');
@@ -45,7 +46,7 @@ class StageRepository extends CommonRepository
      */
     public function getPublishedWithContactCounts(\DateTimeInterface $now): array
     {
-        $sq = $this->_em->createQueryBuilder()
+        $sq = $this->getEntityManager()->createQueryBuilder()
             ->select('count(l.id)')
             ->from(Lead::class, 'l')
             ->where('l.stage = s');
@@ -76,12 +77,8 @@ class StageRepository extends CommonRepository
 
     /**
      * Get array of published actions based on type.
-     *
-     * @param string $type
-     *
-     * @return array
      */
-    public function getPublishedByType($type)
+    public function getPublishedByType(string $type): array
     {
         $q = $this->createQueryBuilder('s')
             ->select('partial s.{id, name}')
@@ -101,7 +98,7 @@ class StageRepository extends CommonRepository
      */
     public function getCompletedLeadActions($type, $leadId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('s.*')
             ->from(MAUTIC_TABLE_PREFIX.'stage_lead_action_log', 'x')
             ->innerJoin('x', MAUTIC_TABLE_PREFIX.'stages', 's', 'x.stage_id = s.id');
@@ -109,7 +106,7 @@ class StageRepository extends CommonRepository
         // make sure the published up and down dates are good
         $q->where(
             $q->expr()->and(
-                $q->expr()->eq('x.lead_id', (int) $leadId)
+                $q->expr()->eq('x.lead_id', (string) ((int) $leadId))
             )
         );
 
@@ -124,26 +121,26 @@ class StageRepository extends CommonRepository
         return $return;
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             's.name',
             's.description',
         ]);
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return match ($filter->command) {
             $this->translator->trans('mautic.project.searchcommand.name'), $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US') => $this->handleProjectFilter(
-                $this->_em->getConnection()->createQueryBuilder(),
+                $this->getEntityManager()->getConnection()->createQueryBuilder(),
                 'stage_id',
                 'stage_projects_xref',
                 $this->getTableAlias(),
                 $filter->string,
                 $filter->not
             ),
-            default => $this->addStandardSearchCommandWhereClause($q, $filter),
+            default => $this->addStandardSearchCommandWhereClause($queryBuilder, $filter),
         };
     }
 
@@ -158,19 +155,15 @@ class StageRepository extends CommonRepository
     /**
      * Get a list of lists.
      *
-     * @param bool|object $user
-     * @param string      $id
-     *
      * @return array<int, array<string, mixed>>
      */
-    public function getStages($user = false, $id = ''): array
+    public function getStages(object|bool $user = false, string $id = ''): array
     {
         if (is_object($user)) {
             $user = $user->getId();
         }
 
-        $q = $this->_em->createQueryBuilder()
-            ->from(Stage::class, 's', 's.id');
+        $q = $this->createQueryBuilder('s', 's.id');
 
         $q->select('partial s.{id, name}')
             ->andWhere($q->expr()->eq('s.isPublished', ':true'))
@@ -192,19 +185,13 @@ class StageRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    /**
-     * Get a list of stages.
-     *
-     * @return array
-     */
-    public function getStageByName($stageName)
+    public function getStageByName(string $stageName): ?Stage
     {
         if (!$stageName) {
-            return false;
+            return null;
         }
 
-        $q = $this->_em->createQueryBuilder()
-            ->from(Stage::class, 's', 's.id');
+        $q = $this->createQueryBuilder('s', 's.id');
 
         $q->select('partial s.{id, name}')
             ->andWhere($q->expr()->eq('s.isPublished', ':true'))
@@ -223,16 +210,9 @@ class StageRepository extends CommonRepository
         return null;
     }
 
-    /**
-     * @param string|int $value
-     *
-     * @return Stage|null
-     */
-    public function findByIdOrName($value)
+    public function findByIdOrName(string|int $value): ?Stage
     {
-        $qb = $this->_em->createQueryBuilder()
-            ->select('s')
-            ->from(Stage::class, 's');
+        $qb = $this->createQueryBuilder('s');
 
         if (is_numeric($value)) {
             // This is numeric value so check id and name

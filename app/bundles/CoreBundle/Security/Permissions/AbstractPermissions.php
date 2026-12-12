@@ -2,36 +2,36 @@
 
 namespace Mautic\CoreBundle\Security\Permissions;
 
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\UserBundle\Form\Type\PermissionListType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractPermissions
 {
-    /**
-     * @var array
-     */
-    protected $permissions = [];
+    protected array $permissions = [];
 
+    /**
+     * @param mixed[] $params
+     *
+     * @deprecated since Mautic 8.0, the parameters are injected by setCoreParametersHelper(); to be removed in Mautic 9.0
+     */
     public function __construct(
-        protected array $params,
+        protected array $params = [],
     ) {
     }
 
-    /**
-     * This method is called before the permissions object is used.
-     * Define permissions with `addExtendedPermissions` here instead of constructor.
-     */
-    public function definePermissions(): void
-    {
-        // Override this method in the final class
+    #[Required]
+    public function autowireAbstractPermissions(
+        CoreParametersHelper $coreParametersHelper,
+    ): void {
+        $this->params = $coreParametersHelper->all();
     }
 
     /**
      * Returns bundle's permissions array.
-     *
-     * @return array
      */
-    public function getPermissions()
+    public function getPermissions(): array
     {
         return $this->permissions;
     }
@@ -139,9 +139,9 @@ abstract class AbstractPermissions
      * @param string $name
      * @param string $level
      *
-     * @return array
+     * @return array{string, string}
      */
-    protected function getSynonym($name, $level)
+    protected function getSynonym($name, $level): array
     {
         if (in_array($level, ['viewown', 'viewother'])) {
             if (isset($this->permissions[$name]['view'])) {
@@ -183,11 +183,11 @@ abstract class AbstractPermissions
     /**
      * Determines if the user has access to the specified permission.
      *
-     * @param array  $userPermissions
-     * @param string $name
-     * @param string $level
+     * @param string               $name
+     * @param string               $level
+     * @param array<string, mixed> $userPermissions
      */
-    public function isGranted($userPermissions, $name, $level): bool
+    public function isGranted(array $userPermissions, $name, $level): bool
     {
         [$name, $level] = $this->getSynonym($name, $level);
 
@@ -207,11 +207,11 @@ abstract class AbstractPermissions
     }
 
     /**
-     * @param bool $isSecondRound
+     * @param array<string, mixed> $permissions
      *
      * @return bool Return true if a second round is required after all other bundles have analyzed it's permissions
      */
-    public function analyzePermissions(array &$permissions, $allPermissions, $isSecondRound = false): bool
+    public function analyzePermissions(array &$permissions, $allPermissions, bool $isSecondRound = false): bool
     {
         $hasViewAccess = false;
         foreach ($permissions as $level => &$perms) {
@@ -257,9 +257,9 @@ abstract class AbstractPermissions
     /**
      * Generates an array of granted and total permissions.
      *
-     * @return array
+     * @return array{int, int}
      */
-    public function getPermissionRatio(array $data)
+    public function getPermissionRatio(array $data): array
     {
         $totalAvailable = $totalGranted = 0;
 
@@ -296,7 +296,7 @@ abstract class AbstractPermissions
     /**
      * Gives the bundle an opportunity to change how JavaScript calculates permissions granted.
      */
-    public function parseForJavascript(array &$perms): void
+    public function parseForJavascript(array $perms): void
     {
     }
 
@@ -314,7 +314,7 @@ abstract class AbstractPermissions
      * @param array<string> $choices
      * @param array<string> $data
      */
-    protected function addCustomFormFields(string $bundle, string $level, FormBuilderInterface &$builder, string $label, array $choices, array $data): void
+    protected function addCustomFormFields(string $bundle, string $level, FormBuilderInterface $builder, string $label, array $choices, array $data): void
     {
         $builder->add("{$bundle}:{$level}", PermissionListType::class, [
             'choices' => $choices,
@@ -328,10 +328,9 @@ abstract class AbstractPermissions
     /**
      * Adds the standard permission set of view, edit, create, delete, publish and full.
      *
-     * @param array $permissionNames
-     * @param bool  $includePublish
+     * @param string|array $permissionNames
      */
-    protected function addStandardPermissions($permissionNames, $includePublish = true)
+    protected function addStandardPermissions($permissionNames, bool $includePublish = true)
     {
         if (!is_array($permissionNames)) {
             $permissionNames = [$permissionNames];
@@ -356,11 +355,9 @@ abstract class AbstractPermissions
      *
      * @param string               $bundle
      * @param string               $level
-     * @param FormBuilderInterface $builder
-     * @param array                $data
-     * @param bool                 $includePublish
+     * @param array<string, mixed> $data
      */
-    protected function addStandardFormFields($bundle, $level, &$builder, $data, $includePublish = true)
+    protected function addStandardFormFields($bundle, $level, FormBuilderInterface $builder, array $data, bool $includePublish = true)
     {
         $choices = [
             'mautic.core.permissions.view'   => 'view',
@@ -403,7 +400,7 @@ abstract class AbstractPermissions
     /**
      * Add a single full permission.
      *
-     * @param array $permissionNames
+     * @param string|array $permissionNames
      */
     protected function addManagePermission($permissionNames)
     {
@@ -423,10 +420,9 @@ abstract class AbstractPermissions
      *
      * @param string               $bundle
      * @param string               $level
-     * @param FormBuilderInterface $builder
-     * @param array                $data
+     * @param array<string, mixed> $data
      */
-    protected function addManageFormFields($bundle, $level, &$builder, $data)
+    protected function addManageFormFields($bundle, $level, FormBuilderInterface $builder, array $data)
     {
         $choices = [
             'mautic.core.permissions.manage' => 'manage',
@@ -450,9 +446,8 @@ abstract class AbstractPermissions
      * publishown, publishother and full.
      *
      * @param array|string $permissionNames
-     * @param bool         $includePublish
      */
-    protected function addExtendedPermissions($permissionNames, $includePublish = true)
+    protected function addExtendedPermissions($permissionNames, bool $includePublish = true)
     {
         if (!is_array($permissionNames)) {
             $permissionNames = [$permissionNames];
@@ -483,10 +478,9 @@ abstract class AbstractPermissions
      * @param string               $bundle
      * @param string               $level
      * @param FormBuilderInterface $builder
-     * @param array                $data
-     * @param bool                 $includePublish
+     * @param array<string, mixed> $data
      */
-    protected function addExtendedFormFields($bundle, $level, &$builder, $data, $includePublish = true)
+    protected function addExtendedFormFields($bundle, $level, $builder, array $data, bool $includePublish = true)
     {
         $choices = [
             'mautic.core.permissions.viewown'     => 'viewown',

@@ -2,30 +2,28 @@
 
 namespace Mautic\CoreBundle\Helper;
 
-class BundleHelper
+final readonly class BundleHelper
 {
     /**
      * @var mixed[]
      */
-    private readonly array $allBundles;
+    private array $allBundles;
 
     /**
      * @param mixed[] $coreBundles
      * @param mixed[] $pluginBundles
      */
     public function __construct(
-        private readonly array $coreBundles,
-        private readonly array $pluginBundles,
+        private array $coreBundles,
+        private array $pluginBundles,
     ) {
         $this->allBundles    = array_merge($coreBundles, $pluginBundles);
     }
 
     /**
-     * @param bool $includePlugins
-     *
      * @return mixed[]
      */
-    public function getMauticBundles($includePlugins = true): array
+    public function getMauticBundles(bool $includePlugins = true): array
     {
         return $includePlugins ? $this->allBundles : $this->coreBundles;
     }
@@ -41,14 +39,11 @@ class BundleHelper
     /**
      * Gets an array of a specific bundle's config settings.
      *
-     * @param string $configKey
-     * @param bool   $includePlugins
-     *
      * @return mixed
      *
      * @throws \Exception
      */
-    public function getBundleConfig($bundleName, $configKey = '', $includePlugins = false)
+    public function getBundleConfig($bundleName, string $configKey = '', bool $includePlugins = false)
     {
         // get the configs
         $configFiles = $this->getMauticBundles($includePlugins);

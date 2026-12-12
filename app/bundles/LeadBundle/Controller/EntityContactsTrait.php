@@ -3,12 +3,26 @@
 namespace Mautic\LeadBundle\Controller;
 
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
-use Mautic\LeadBundle\Entity\DoNotContact;
+use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\Attribute\Required;
 
 trait EntityContactsTrait
 {
+    private DoNotContactRepository $doNotContactRepository;
+
+    private LeadRepository $entityContactsLeadRepository;
+
+    #[Required]
+    public function autowireEntityContactsTrait(
+        LeadRepository $entityContactsLeadRepository,
+        DoNotContactRepository $doNotContactRepository,
+    ): void {
+        $this->entityContactsLeadRepository = $entityContactsLeadRepository;
+        $this->doNotContactRepository = $doNotContactRepository;
+    }
+
     /**
      * @param string|int              $entityId
      * @param int                     $page
@@ -84,7 +98,7 @@ trait EntityContactsTrait
             $this->setListFilters($sessionVar.'.contact');
         }
 
-        $search = $request->get('search', $request->getSession()->get('mautic.'.$sessionVar.'.contact.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.'.$sessionVar.'.contact.filter', '');
         $request->getSession()->set('mautic.'.$sessionVar.'.contact.filter', $search);
 
         $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
@@ -103,9 +117,7 @@ trait EntityContactsTrait
             $start = 0;
         }
 
-        /** @var LeadRepository $repo */
-        $repo     = $this->getModel('lead')->getRepository();
-        $contacts = $repo->getEntityContacts(
+        $contacts = $this->entityContactsLeadRepository->getEntityContacts(
             [
                 'withTotalCount' => (null === $count),
                 'start'          => $start,
@@ -159,7 +171,7 @@ trait EntityContactsTrait
         // Get DNC for the contact
         $dnc = [];
         if ($dncChannel && $count > 0) {
-            $dnc = $this->doctrine->getManager()->getRepository(DoNotContact::class)->getChannelList(
+            $dnc = $this->doNotContactRepository->getChannelList(
                 $dncChannel,
                 array_keys($contacts['results'])
             );

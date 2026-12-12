@@ -9,38 +9,44 @@ use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 #[CoversClass(IpLookupHelper::class)]
-final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class IpLookupHelperTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&DeviceDetector
+     * @var MockObject&DeviceDetector
      */
-    private \PHPUnit\Framework\MockObject\MockObject $deviceDetector;
+    private MockObject $deviceDetector;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&DeviceDetectorFactoryInterface
+     * @var MockObject&DeviceDetectorFactoryInterface
      */
-    private \PHPUnit\Framework\MockObject\MockObject $deviceDetectorFactory;
+    private MockObject $deviceDetectorFactory;
 
     protected function setUp(): void
     {
         $this->deviceDetectorFactory = $this->createMock(DeviceDetectorFactoryInterface::class);
         $this->deviceDetector        = $this->createMock(DeviceDetector::class);
 
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
     }
 
     public function testDeviceDetectorBotsDetectionTrue(): void
     {
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
 
-        $this->deviceDetector
+        $this->deviceDetector->expects($this->once())
             ->method('isBot')
             ->willReturn(true);
 
@@ -52,7 +58,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
     {
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.53']);
 
-        $this->deviceDetector
+        $this->deviceDetector->expects($this->once())
             ->method('isBot')
             ->willReturn(false);
 
@@ -65,7 +71,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
     {
         $ip = $this->getIpHelper()->getIpAddress();
 
-        $this->assertEquals('127.0.0.1', $ip->getIpAddress());
+        $this->assertSame('127.0.0.1', $ip->getIpAddress());
     }
 
     #[TestDox('Check that the first IP is returned when the request is a proxy')]
@@ -74,7 +80,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $request = new Request([], [], [], [], [], ['HTTP_X_FORWARDED_FOR' => '73.77.245.52,10.8.0.2,192.168.0.1']);
         $ip      = $this->getIpHelper($request)->getIpAddress();
 
-        $this->assertEquals('73.77.245.52', $ip->getIpAddress());
+        $this->assertSame('73.77.245.52', $ip->getIpAddress());
     }
 
     #[TestDox('Check that the first IP is returned with a web proxy')]
@@ -83,7 +89,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.53']);
         $ip      = $this->getIpHelper($request)->getIpAddress();
 
-        $this->assertEquals('73.77.245.53', $ip->getIpAddress());
+        $this->assertSame('73.77.245.53', $ip->getIpAddress());
     }
 
     #[TestDox('Check that a local IP is returned for internal IPs')]
@@ -92,7 +98,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '192.168.0.1']);
         $ip      = $this->getIpHelper($request)->getIpAddress();
 
-        $this->assertEquals('127.0.0.1', $ip->getIpAddress());
+        $this->assertSame('127.0.0.1', $ip->getIpAddress());
     }
 
     #[TestDox('Check that internal IP is returned if track_private_ip_ranges is set to true')]
@@ -103,11 +109,11 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
+                fn (string $param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
             );
         $ip = $this->getIpHelper($request, $mockCoreParametersHelper)->getIpAddress();
 
-        $this->assertEquals('192.168.0.1', $ip->getIpAddress());
+        $this->assertSame('192.168.0.1', $ip->getIpAddress());
     }
 
     #[TestDox('Check that prefetch requests are not trackable')]
@@ -387,7 +393,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
+                fn (string $param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
             );
 
         $repository = $this->createMock(IpAddressRepository::class);
@@ -422,7 +428,6 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
             $mockRepository = $this->createMock(IpAddressRepository::class);
             $mockRepository
                 ->method('__call')
-                ->with('findOneByIpAddress')
                 ->willReturn(null);
         }
 
@@ -436,7 +441,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->deviceDetectorFactory
             ->method('create')
             ->willReturnCallback(
-                fn (): \PHPUnit\Framework\MockObject\MockObject => $this->deviceDetector
+                fn (): MockObject => $this->deviceDetector
             );
 
         $helper = new IpLookupHelper($requestStack, $mockRepository, $mockCoreParametersHelper, $this->deviceDetectorFactory);

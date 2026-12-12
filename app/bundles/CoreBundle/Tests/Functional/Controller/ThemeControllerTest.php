@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 final class ThemeControllerTest extends MauticMysqlTestCase
@@ -22,11 +23,9 @@ final class ThemeControllerTest extends MauticMysqlTestCase
         $this->configParams['legacy_builder_enabled'] = true;
         parent::setUp();
 
-        $this->pathsHelper = $this->getContainer()->get(PathsHelper::class);
-        $this->assertInstanceOf(PathsHelper::class, $this->pathsHelper);
+        $this->pathsHelper = $this->getService(PathsHelper::class);
 
-        $this->filesystem  = $this->getContainer()->get(Filesystem::class);
-        $this->assertInstanceOf(Filesystem::class, $this->filesystem);
+        $this->filesystem  = $this->getService(Filesystem::class);
 
         $themePath = $this->pathsHelper->getThemesPath();
 
@@ -71,8 +70,7 @@ final class ThemeControllerTest extends MauticMysqlTestCase
 
     public function testBatchDeleteActionWithNonCoreTheme(): void
     {
-        $themeHelper = self::getContainer()->get(ThemeHelper::class);
-        $this->assertInstanceOf(ThemeHelper::class, $themeHelper);
+        $themeHelper = $this->getService(ThemeHelper::class);
         $themeHelper->copy('blank', 'blanktest');
         $themeHelper->copy('blank', 'auroratest');
 
@@ -120,7 +118,7 @@ final class ThemeControllerTest extends MauticMysqlTestCase
 
         // Reboot kernel to reload all themes
         self::bootKernel();
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 

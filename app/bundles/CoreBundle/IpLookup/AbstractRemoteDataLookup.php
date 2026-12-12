@@ -27,17 +27,17 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
     abstract protected function parseResponse($response);
 
     /**
-     * @return array
+     * @return array<string, mixed>
      */
-    protected function getHeaders()
+    protected function getHeaders(): array
     {
         return [];
     }
 
     /**
-     * @return array
+     * @return array{}
      */
-    protected function getParameters()
+    protected function getParameters(): array
     {
         return [];
     }
@@ -45,7 +45,7 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
     /**
      * Fetch data from lookup service.
      */
-    protected function lookup()
+    protected function lookup(): void
     {
         $url = $this->getUrl();
 

@@ -14,8 +14,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
@@ -33,6 +33,10 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: PageRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'page_alias_search', columns: ['alias'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('page:pages:viewown')"),
@@ -52,147 +56,166 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-/**
- * @use TranslationEntityTrait<Page>
- * @use VariantEntityTrait<Page>
- */
-class Page extends FormEntity implements TranslationEntityInterface, VariantEntityInterface, UuidInterface, OptimisticLockInterface
+#[EntityEvent]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'page_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'page_projects_xref'),
+)])]
+class Page extends FormEntity implements TranslationEntityInterface, VariantEntityInterface, UuidInterface, OptimisticLockInterface, IdentifierInterface
 {
+    /** @use TranslationEntityTrait<Page> */
     use TranslationEntityTrait;
+
+    /** @use VariantEntityTrait<Page> */
     use VariantEntityTrait;
+
     use UuidTrait;
+
     use ProjectTrait;
+
     use OptimisticLockTrait;
 
-    public const ENTITY_NAME = 'page';
+    public const string ENTITY_NAME = 'page';
 
-    public const TABLE_NAME = 'pages';
+    public const string TABLE_NAME = 'pages';
 
     /**
      * @var int
      */
     #[Groups(['page:read', 'download:read', 'email:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[NotBlank(message: 'mautic.core.title.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $title;
 
     /**
      * @var string
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(type: 'string', length: 191)]
     private $alias;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $template;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'custom_html', type: 'text', nullable: true)]
     private $customHtml;
 
     /**
      * @var array
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(type: 'array', nullable: true)]
     private $content = [];
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
-    private $publishUp;
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishUp = null;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
-    private $publishDown;
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishDown = null;
 
     /**
      * @var int
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(type: 'integer')]
     private $hits = 0;
 
     /**
      * @var int
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'unique_hits', type: 'integer')]
     private $uniqueHits = 0;
 
     /**
      * @var int
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'variant_hits', type: 'integer')]
     private $variantHits = 0;
 
     /**
      * @var int
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(type: 'integer')]
     private $revision = 1;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'meta_description', type: 'string', length: 191, nullable: true)]
     private $metaDescription;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'head_script', type: 'text', nullable: true)]
     private $headScript;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'footer_script', type: 'text', nullable: true)]
     private $footerScript;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'redirect_type', type: 'string', length: 100, nullable: true)]
     private $redirectType;
 
     /**
      * @var string|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'redirect_url', type: 'string', length: 2048, nullable: true)]
     private $redirectUrl;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
-    private $isPreferenceCenter;
+    #[ORM\Column(name: 'is_preference_center', type: 'boolean', nullable: true)]
+    private ?bool $isPreferenceCenter = null;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
-    private $noIndex;
+    #[ORM\Column(name: 'no_index', type: 'boolean', nullable: true)]
+    private ?bool $noIndex = null;
 
     /**
      * Used to identify the page for the builder.
      */
     private $sessionId;
 
+    #[ORM\OneToOne(targetEntity: PageDraft::class, mappedBy: 'page', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private ?PageDraft $draft = null;
 
     private bool $isCloned = false;
@@ -200,6 +223,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     private ?int $cloneObjectId = null;
 
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
+    #[ORM\Column(name: 'public_preview', type: Types::BOOLEAN, nullable: true)]
     private ?bool $publicPreview = true;
 
     #[Groups(['page:read', 'page:write', 'download:read', 'email:read'])]
@@ -225,103 +249,8 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         $this->initializeProjects();
     }
 
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(PageRepository::class)
-            ->addIndex(['alias'], 'page_alias_search');
-
-        $builder->addId();
-
-        $builder->addField('title', 'string');
-
-        $builder->addField('alias', 'string');
-
-        $builder->addNullableField('template', 'string');
-
-        $builder->createField('customHtml', 'text')
-            ->columnName('custom_html')
-            ->nullable()
-            ->build();
-
-        $builder->createField('content', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->addPublishDates();
-
-        $builder->addField('hits', 'integer');
-
-        $builder->createField('uniqueHits', 'integer')
-            ->columnName('unique_hits')
-            ->build();
-
-        $builder->createField('variantHits', 'integer')
-            ->columnName('variant_hits')
-            ->build();
-
-        $builder->addField('revision', 'integer');
-
-        $builder->createField('metaDescription', 'string')
-            ->columnName('meta_description')
-            ->nullable()
-            ->build();
-
-        $builder->createField('headScript', 'text')
-            ->columnName('head_script')
-            ->nullable()
-            ->build();
-
-        $builder->createField('footerScript', 'text')
-            ->columnName('footer_script')
-            ->nullable()
-            ->build();
-
-        $builder->createField('redirectType', 'string')
-            ->columnName('redirect_type')
-            ->nullable()
-            ->length(100)
-            ->build();
-
-        $builder->createField('redirectUrl', 'string')
-            ->columnName('redirect_url')
-            ->nullable()
-            ->length(2048)
-            ->build();
-
-        $builder->addCategory();
-
-        $builder->createField('isPreferenceCenter', 'boolean')
-            ->columnName('is_preference_center')
-            ->nullable()
-            ->build();
-
-        $builder->createField('noIndex', 'boolean')
-            ->columnName('no_index')
-            ->nullable()
-            ->build();
-
-        $builder->createOneToOne('draft', PageDraft::class)
-            ->mappedBy('page')
-            ->fetchExtraLazy()
-            ->cascadeAll()
-            ->build();
-
-        $builder->addNullableField('publicPreview', Types::BOOLEAN, 'public_preview');
-
-        self::addTranslationMetadata($builder, self::class);
-        self::addVariantMetadata($builder, self::class);
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'page_projects_xref', 'page_id');
-        self::addVersionField($builder);
-    }
-
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
-        $metadata->addPropertyConstraint('title', new NotBlank(message: 'mautic.core.title.required'));
-
         $metadata->addConstraint(new Callback(
             function (Page $page, ExecutionContextInterface $context): void {
                 $type = $page->getRedirectType();
@@ -330,7 +259,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
                     $violations = $validator->validate(
                         $page->getRedirectUrl(),
                         [
-                            new Assert\Url(),
+                            new Assert\Url(requireTld: false),
                             new NotBlank(message: 'mautic.core.value.required'),
                         ],
                     );
@@ -361,8 +290,6 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
                 }
             },
         ));
-
-        $metadata->addConstraint(new EntityEvent());
     }
 
     /**
@@ -420,10 +347,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->id;
     }
 
-    /**
-     * @param string $title
-     */
-    public function setTitle($title): static
+    public function setTitle(?string $title): static
     {
         $this->isChanged('title', $title);
         $this->title = $title;
@@ -439,10 +363,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->title;
     }
 
-    /**
-     * @param string $alias
-     */
-    public function setAlias($alias): static
+    public function setAlias(?string $alias): static
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -461,7 +382,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * @param array<string> $content
      */
-    public function setContent($content): static
+    public function setContent(array $content): static
     {
         $this->isChanged('content', $content);
         $this->content = $content;
@@ -470,9 +391,9 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     }
 
     /**
-     * @return array<string>
+     * @return array<string>|null
      */
-    public function getContent()
+    public function getContent(): ?array
     {
         return $this->content;
     }
@@ -480,7 +401,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * @param \DateTime $publishUp
      */
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -488,10 +409,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishUp()
+    public function getPublishUp(): ?\DateTimeInterface
     {
         return $this->publishUp;
     }
@@ -499,7 +417,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * @param \DateTime $publishDown
      */
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -507,18 +425,12 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishDown()
+    public function getPublishDown(): ?\DateTimeInterface
     {
         return $this->publishDown;
     }
 
-    /**
-     * @param int $hits
-     */
-    public function setHits($hits): static
+    public function setHits(int $hits): static
     {
         $this->hits = $hits;
 
@@ -526,19 +438,14 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     }
 
     /**
-     * @param bool $includeVariants
-     *
      * @return int|mixed
      */
-    public function getHits($includeVariants = false)
+    public function getHits(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getHits') : $this->hits;
     }
 
-    /**
-     * @param int $revision
-     */
-    public function setRevision($revision): static
+    public function setRevision(int $revision): static
     {
         $this->revision = $revision;
 
@@ -553,10 +460,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->revision;
     }
 
-    /**
-     * @param string $metaDescription
-     */
-    public function setMetaDescription($metaDescription): static
+    public function setMetaDescription(?string $metaDescription): static
     {
         $this->isChanged('metaDescription', $metaDescription);
         $this->metaDescription = $metaDescription;
@@ -627,10 +531,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->redirectType;
     }
 
-    /**
-     * @param string $redirectUrl
-     */
-    public function setRedirectUrl($redirectUrl): static
+    public function setRedirectUrl(?string $redirectUrl): static
     {
         $this->isChanged('redirectUrl', $redirectUrl);
         $this->redirectUrl = $redirectUrl;
@@ -654,10 +555,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
@@ -665,7 +563,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * @param bool|null $isPreferenceCenter
      */
-    public function setIsPreferenceCenter($isPreferenceCenter): static
+    public function setIsPreferenceCenter(bool|int|string|null $isPreferenceCenter): static
     {
         $sanitizedValue = null === $isPreferenceCenter ? null : (bool) $isPreferenceCenter;
         $this->isChanged('isPreferenceCenter', $sanitizedValue);
@@ -674,10 +572,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getIsPreferenceCenter()
+    public function getIsPreferenceCenter(): ?bool
     {
         return $this->isPreferenceCenter;
     }
@@ -692,10 +587,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         $this->noIndex = $sanitizedValue;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getNoIndex()
+    public function getNoIndex(): ?bool
     {
         return $this->noIndex;
     }
@@ -718,10 +610,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->sessionId;
     }
 
-    /**
-     * @param string $template
-     */
-    public function setTemplate($template): static
+    public function setTemplate(?string $template): static
     {
         $this->isChanged('template', $template);
         $this->template = $template;
@@ -737,12 +626,14 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->template;
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
 
         if ('translationParent' == $prop || 'variantParent' == $prop || 'category' == $prop) {
+            /** @var self|Category|null $current */
+            /** @var self|Category|null $val */
             $currentId = ($current) ? $current->getId() : '';
             $newId     = ($val) ? $val->getId() : null;
             if ($currentId != $newId) {
@@ -766,25 +657,20 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * @return int
      */
-    public function getUniqueHits($includeVariants = false)
+    public function getUniqueHits(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getUniqueHits') : $this->uniqueHits;
     }
 
     /**
-     * @param bool $includeVariants
-     *
      * @return int|mixed
      */
-    public function getVariantHits($includeVariants = false)
+    public function getVariantHits(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getVariantHits') : $this->variantHits;
     }
 
-    /**
-     * @param mixed $variantHits
-     */
-    public function setVariantHits($variantHits): void
+    public function setVariantHits(?int $variantHits): void
     {
         $this->variantHits = $variantHits;
     }
@@ -797,10 +683,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->customHtml;
     }
 
-    /**
-     * @param mixed $customHtml
-     */
-    public function setCustomHtml($customHtml): void
+    public function setCustomHtml(?string $customHtml): void
     {
         $this->customHtml = $customHtml;
     }
@@ -830,12 +713,12 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->isCloned;
     }
 
-    public function getCloneObjectId(): int
+    public function getCloneObjectId(): ?int
     {
         return $this->cloneObjectId;
     }
 
-    public function getPublicPreview(): bool
+    public function getPublicPreview(): ?bool
     {
         return $this->publicPreview;
     }

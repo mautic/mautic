@@ -10,12 +10,12 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20240607092418 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = 'webhook_queue';
+    protected const string TABLE_NAME = 'webhook_queue';
 
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName(self::TABLE_NAME))->getColumn('id')->getType() instanceof BigIntType,
+            fn (Schema $schema): bool => $schema->getTable($this->getPrefixedTableName(self::TABLE_NAME))->getColumn('id')->getType() instanceof BigIntType,
             sprintf('Index %s already exists', 'index_name')
         );
     }

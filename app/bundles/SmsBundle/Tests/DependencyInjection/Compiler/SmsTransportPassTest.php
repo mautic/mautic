@@ -7,9 +7,11 @@ namespace Mautic\SmsBundle\Tests\DependencyInjection\Compiler;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\SmsBundle\DependencyInjection\Compiler\SmsTransportPass;
 use Mautic\SmsBundle\Sms\TransportChain;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SmsTransportPassTest extends TestCase
 {
     public function testProcess(): void
@@ -39,7 +41,7 @@ final class SmsTransportPassTest extends TestCase
             ->getMock();
 
         $container
-            ->register('mautic.sms.transport_chain')
+            ->register(TransportChain::class)
             ->setClass($transport::class)
             ->setArguments(['foo', $this->createStub(IntegrationHelper::class)])
             ->setShared(false)
@@ -51,7 +53,7 @@ final class SmsTransportPassTest extends TestCase
 
         $this->assertCount(2, $container->findTaggedServiceIds('mautic.sms_transport'));
 
-        $methodCalls = $container->getDefinition('mautic.sms.transport_chain')->getMethodCalls();
+        $methodCalls = $container->getDefinition(TransportChain::class)->getMethodCalls();
         $this->assertCount(count($methodCalls), $container->findTaggedServiceIds('mautic.sms_transport'));
 
         // Translation string

@@ -16,9 +16,9 @@ use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Entity\DynamicContentRepository;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class DynamicContentImportExportSubscriber implements EventSubscriberInterface
+final readonly class DynamicContentImportExportSubscriber
 {
     use ImportExportTrait;
 
@@ -32,16 +32,9 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onExport', 0],
-            EntityImportEvent::class        => ['onImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onExport(EntityExportEvent $event): void
     {
         if (DynamicContent::ENTITY_NAME !== $event->getEntityName()) {
@@ -49,7 +42,7 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
         }
 
         $object = $this->dynamicContentModel->getEntity($event->getEntityId());
-        if (!$object) {
+        if (!$object instanceof DynamicContent) {
             return;
         }
 
@@ -77,6 +70,9 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
         $this->logAction('export', $object->getId(), $data);
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onImport(EntityImportEvent $event): void
     {
         if (DynamicContent::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -119,6 +115,9 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (DynamicContent::ENTITY_NAME !== $event->getEntityName()) {
@@ -133,7 +132,7 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
         foreach ($summary['ids'] as $id) {
             $entity = $this->dynamicContentRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof DynamicContent) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => DynamicContent::class]);
             }
@@ -142,6 +141,9 @@ final class DynamicContentImportExportSubscriber implements EventSubscriberInter
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(

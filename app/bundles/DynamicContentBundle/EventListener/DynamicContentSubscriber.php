@@ -2,31 +2,34 @@
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
+use DOMDocument;
+use DOMElement;
+use DOMNode;
+use DOMXPath;
 use Mautic\AssetBundle\Helper\TokenHelper as AssetTokenHelper;
 use Mautic\CoreBundle\Event as MauticEvents;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
-use Mautic\DynamicContentBundle\Event as Events;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
 use Mautic\FormBundle\Helper\TokenHelper as FormTokenHelper;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Exception\PrimaryCompanyNotFoundException;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\Helper\TokenHelper as PageTokenHelper;
 use Mautic\PageBundle\Model\TrackableModel;
-use Mautic\PageBundle\PageEvents;
 use MauticPlugin\MauticFocusBundle\Helper\TokenHelper as FocusTokenHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class DynamicContentSubscriber implements EventSubscriberInterface
+final readonly class DynamicContentSubscriber
 {
     use MatchFilterForLeadTrait;
 
@@ -41,31 +44,28 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         private DynamicContentModel $dynamicContentModel,
         private CorePermissions $security,
         private ContactTracker $contactTracker,
-        private CompanyModel $companyModel,
+        private CompanyLeadRepository $companyLeadRepository,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            DynamicContentEvents::POST_SAVE         => ['onPostSave', 0],
-            DynamicContentEvents::POST_DELETE       => ['onDelete', 0],
-            DynamicContentEvents::TOKEN_REPLACEMENT => ['onTokenReplacement', 0],
-            PageEvents::PAGE_ON_DISPLAY             => ['decodeTokens', 254],
-        ];
     }
 
     /**
      * Add an entry to the audit log.
      */
-    public function onPostSave(Events\DynamicContentEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onPostSave(EntityPostSave $event): void
     {
-        $entity = $event->getDynamicContent();
+        $dwc = $event->getEntity();
+        if (!$dwc instanceof DynamicContent) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'   => 'dynamicContent',
                 'object'   => 'dynamicContent',
-                'objectId' => $entity->getId(),
+                'objectId' => $dwc->getId(),
                 'action'   => ($event->isNew()) ? 'create' : 'update',
                 'details'  => $details,
             ];
@@ -76,19 +76,29 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onDelete(Events\DynamicContentEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onDelete(EntityPostDelete $event): void
     {
-        $entity = $event->getDynamicContent();
-        $log    = [
+        $dwc = $event->getEntity();
+        if (!$dwc instanceof DynamicContent) {
+            return;
+        }
+
+        $log = [
             'bundle'   => 'dynamicContent',
             'object'   => 'dynamicContent',
-            'objectId' => $entity->deletedId,
+            'objectId' => $dwc->deletedId,
             'action'   => 'delete',
-            'details'  => ['name' => $entity->getName()],
+            'details'  => ['name' => $dwc->getName()],
         ];
         $this->auditLogModel->writeToLog($log);
     }
 
+    #[AsEventListener(
+        event: MauticEvents\TokenReplacementEvent::class,
+    )]
     public function onTokenReplacement(MauticEvents\TokenReplacementEvent $event): void
     {
         /** @var Lead $lead */
@@ -99,7 +109,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         if ($lead instanceof Lead && $content) {
             $leadArray = $lead->getProfileFields();
             try {
-                $primaryCompany         = $this->companyModel->getCompanyLeadRepository()->getPrimaryCompanyByLeadId($lead->getId());
+                $primaryCompany         = $this->companyLeadRepository->getPrimaryCompanyByLeadId($lead->getId());
                 $leadArray['companies'] = [$primaryCompany];
             } catch (PrimaryCompanyNotFoundException) {
             }
@@ -139,13 +149,17 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: PageDisplayEvent::class,
+        priority: 254
+    )]
     public function decodeTokens(PageDisplayEvent $event): void
     {
-        if (!$lead = $event->getLead()) {
+        if (!($lead = $event->getLead()) instanceof Lead) {
             $lead = $this->security->isAnonymous() ? $this->contactTracker->getContact() : null;
         }
 
-        if (!$lead) {
+        if (!$lead instanceof Lead) {
             return;
         }
 
@@ -157,15 +171,15 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $tokens = $this->dynamicContentHelper->findDwcTokens($content, $lead);
 
         // replace slots
-        $dom = new \DOMDocument('1.0', 'utf-8');
+        $dom = new DOMDocument('1.0', 'utf-8');
         $dom->loadHTML(mb_encode_numericentity($content, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
-        $xpath = new \DOMXPath($dom);
+        $xpath = new DOMXPath($dom);
 
         $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
 
         for ($i = 0; $i < $contentSlots->length; ++$i) {
             $slot = $contentSlots->item($i);
-            if (!$slot instanceof \DOMElement) {
+            if (!$slot instanceof DOMElement) {
                 continue;
             }
             if (!$slotName = $slot->getAttribute('data-param-slot-name')) {
@@ -178,7 +192,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
             $newnode = $dom->createDocumentFragment();
             $newnode->appendXML('<![CDATA['.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').']]>');
-            if ($slot->parentNode instanceof \DOMNode) {
+            if ($slot->parentNode instanceof DOMNode) {
                 $slot->parentNode->replaceChild($newnode, $slot);
             }
         }

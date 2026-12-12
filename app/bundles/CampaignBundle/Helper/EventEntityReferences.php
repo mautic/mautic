@@ -25,33 +25,33 @@ use MauticPlugin\MauticFocusBundle\Entity\Focus;
  */
 final class EventEntityReferences
 {
-    public const CATEGORY = 'category';
+    public const string CATEGORY = 'category';
 
-    public const COMPANY = 'company';
+    public const string COMPANY = 'company';
 
-    public const FOCUS = 'focus';
+    public const string FOCUS = 'focus';
 
-    public const MESSAGE = 'message';
+    public const string MESSAGE = 'message';
 
-    public const NOTIFICATION = 'notification';
+    public const string NOTIFICATION = 'notification';
 
-    public const SMS = 'sms';
+    public const string SMS = 'sms';
 
-    public const STAGE = 'stage';
+    public const string STAGE = 'stage';
 
-    public const TAG = 'tag';
+    public const string TAG = 'tag';
 
     /**
      * Tags referred to by ID, which the export takes along by name.
      */
-    public const TAG_ID = 'tag_id';
+    public const string TAG_ID = 'tag_id';
 
-    public const USER = 'user';
+    public const string USER = 'user';
 
     /**
      * Entities that are exported with the campaign and imported under new IDs.
      */
-    private const EXPORTED = [
+    private const array EXPORTED = [
         Asset::ENTITY_NAME,
         DynamicContent::ENTITY_NAME,
         Email::ENTITY_NAME,
@@ -64,7 +64,7 @@ final class EventEntityReferences
     /**
      * Entities that are not exported, but can be found on the target instance by their UUID.
      */
-    public const LINKED = [
+    public const array LINKED = [
         Campaign::ENTITY_NAME => Campaign::class,
         self::CATEGORY        => Category::class,
         self::FOCUS           => Focus::class,
@@ -77,7 +77,7 @@ final class EventEntityReferences
     /**
      * Entities that are not exported, but can be found or created on the target instance by their name.
      */
-    public const NAMED = [
+    public const array NAMED = [
         self::COMPANY,
     ];
 
@@ -85,7 +85,7 @@ final class EventEntityReferences
      * Property paths per event type, with what they refer to. Tags are referred to by name.
      * Users are not identifiable on the target instance without their email, which an export must not contain, so the import removes them.
      */
-    private const REFERENCES = [
+    private const array REFERENCES = [
         'asset.download'                        => ['assets' => Asset::ENTITY_NAME],
         'campaign.addremovelead'                => ['addTo' => Campaign::ENTITY_NAME, 'removeFrom' => Campaign::ENTITY_NAME],
         'dwc.decision'                          => ['dynamicContent' => DynamicContent::ENTITY_NAME],
@@ -119,7 +119,7 @@ final class EventEntityReferences
     /**
      * Property paths per form submit action type, with what they refer to, like self::REFERENCES.
      */
-    private const FORM_ACTION_REFERENCES = [
+    private const array FORM_ACTION_REFERENCES = [
         'asset.download'    => ['asset' => Asset::ENTITY_NAME, 'category' => self::CATEGORY],
         'email.send.lead'   => ['email' => Email::ENTITY_NAME],
         'email.send.user'   => ['useremail.email' => Email::ENTITY_NAME, 'user_id' => self::USER],
@@ -131,7 +131,7 @@ final class EventEntityReferences
     /**
      * Segment filter fields that refer to other entities by ID, with what they refer to, like self::REFERENCES.
      */
-    private const SEGMENT_FILTER_REFERENCES = [
+    private const array SEGMENT_FILTER_REFERENCES = [
         'campaign'            => Campaign::ENTITY_NAME,
         'globalcategory'      => self::CATEGORY,
         'lead_asset_download' => Asset::ENTITY_NAME,
@@ -146,14 +146,14 @@ final class EventEntityReferences
     /**
      * Event types with a property that holds a contact or company field alias.
      */
-    private const FIELD_VALUE_REFERENCES = [
+    private const array FIELD_VALUE_REFERENCES = [
         'lead.field_value' => 'field',
     ];
 
     /**
      * Event types whose properties are keyed by contact or company field aliases.
      */
-    private const FIELD_KEY_REFERENCES = [
+    private const array FIELD_KEY_REFERENCES = [
         'lead.updatecompany',
         'lead.updatelead',
     ];
@@ -161,7 +161,7 @@ final class EventEntityReferences
     /**
      * The event channel names that differ from what they refer to.
      */
-    private const CHANNEL_REFERENCES = [
+    private const array CHANNEL_REFERENCES = [
         'channel.message'     => self::MESSAGE,
         'dynamicContent'      => DynamicContent::ENTITY_NAME,
         'form'                => Form::ENTITY_NAME,
@@ -339,13 +339,7 @@ final class EventEntityReferences
      */
     private function hasEveryId(mixed $value, array $idMap): bool
     {
-        foreach ($this->toIds($value) as $id) {
-            if (!isset($idMap[$id])) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all($this->toIds($value), fn(int $id): bool => isset($idMap[$id]));
     }
 
     /**

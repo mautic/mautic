@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
@@ -15,13 +14,16 @@ use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EventModelTest extends TestCase
 {
     /**
@@ -34,7 +36,7 @@ final class EventModelTest extends TestCase
      */
     private MockObject $dispatcherMock;
 
-    private MockObject|EventModel $eventModel;
+    private EventModel $eventModel;
 
     protected function setUp(): void
     {
@@ -109,7 +111,7 @@ final class EventModelTest extends TestCase
         $this->dispatcherMock
             ->expects($this->once())
             ->method('dispatch')
-            ->with(new DeleteEvent([$idToDelete]), CampaignEvents::ON_EVENT_DELETE);
+            ->with(new DeleteEvent([$idToDelete]));
 
         $this->eventModel->deleteEvents($currentEvents, $deletedEvents);
     }
@@ -120,8 +122,8 @@ final class EventModelTest extends TestCase
             'new1',
         ];
 
-        $redirectEvent = $this->createMock(Event::class);
-        $redirectEvent->method('getId')->willReturn(123);
+        $redirectEvent = new Event();
+        ReflectionHelper::setEntityId($redirectEvent, 123);
 
         $deletedEvents = [
             ['id' => 'new1', 'redirectEvent' => null],
@@ -147,7 +149,7 @@ final class EventModelTest extends TestCase
         $this->dispatcherMock
             ->expects($this->once())
             ->method('dispatch')
-            ->with(new DeleteEvent(['old1']), CampaignEvents::ON_EVENT_DELETE);
+            ->with(new DeleteEvent(['old1']));
 
         $this->eventModel->deleteEvents($currentEvents, $deletedEvents);
     }

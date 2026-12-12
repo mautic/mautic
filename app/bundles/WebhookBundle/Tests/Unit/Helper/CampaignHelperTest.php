@@ -14,14 +14,12 @@ use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\WebhookBundle\Helper\CampaignHelper;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class CampaignHelperTest extends \PHPUnit\Framework\TestCase
+final class CampaignHelperTest extends TestCase
 {
-    /**
-     * @var MockObject&Lead
-     */
-    private MockObject $contact;
+    private Lead $contact;
 
     /**
      * @var MockObject&Client
@@ -34,7 +32,7 @@ final class CampaignHelperTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->contact           = $this->createMock(Lead::class);
+        $this->contact           = new Lead();
         $this->client            = $this->createMock(Client::class);
         $ipCollection            = new ArrayCollection();
         $companyRepository       = $this->getMockBuilder(CompanyRepository::class)
@@ -42,20 +40,17 @@ final class CampaignHelperTest extends \PHPUnit\Framework\TestCase
             ->onlyMethods(['getCompaniesByLeadId'])
             ->getMock();
 
-        $companyRepository->method('getCompaniesByLeadId')->willReturn([new Company()]);
+        $companyRepository->expects($this->once())->method('getCompaniesByLeadId')->willReturn([new Company()]);
 
         $this->campaignHelper = new CampaignHelper($this->client, $this->createStub(EventDispatcherInterface::class), $companyRepository);
 
-        $ipCollection->add((new IpAddress())->setIpAddress('127.0.0.1'));
-        $ipCollection->add((new IpAddress())->setIpAddress('127.0.0.2'));
+        $ipCollection->add(new IpAddress()->setIpAddress('127.0.0.1'));
+        $ipCollection->add(new IpAddress()->setIpAddress('127.0.0.2'));
 
-        $this->contact->expects($this->once())
-            ->method('getProfileFields')
-            ->willReturn(['email' => 'john@doe.email', 'company' => 'Mautic']);
+        $this->contact->setFields(['email' => 'john@doe.email', 'company' => 'Mautic']);
 
-        $this->contact->expects($this->once())
-            ->method('getIpAddresses')
-            ->willReturn($ipCollection);
+        $ipAddressesProperty = new \ReflectionProperty($this->contact, 'ipAddresses');
+        $ipAddressesProperty->setValue($this->contact, $ipCollection);
     }
 
     public function testFireWebhookWithGet(): void

@@ -18,7 +18,9 @@ use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
 use Mautic\CoreBundle\Entity\IpAddress;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
+use Mautic\CoreBundle\Event\AbstractEntityEvent;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\ThemeHelperInterface;
@@ -26,16 +28,14 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Test\Doctrine\DBALMocker;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\EmailBundle\Entity\StatDeviceRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
-use Mautic\EmailBundle\Event\EmailEvent;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SendCursorStore;
@@ -68,18 +68,22 @@ use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\UserBundle\Model\UserModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final class EmailModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class EmailModelTest extends TestCase
 {
-    public const SEGMENT_A = 'segment A';
+    public const string SEGMENT_A = 'segment A';
 
-    public const SEGMENT_B = 'segment B';
+    public const string SEGMENT_B = 'segment B';
 
     /**
      * @var MockObject&LeadDeviceRepository
@@ -92,14 +96,11 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     private MockObject $ipLookupHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\Stub&ThemeHelperInterface
+     * @var Stub&ThemeHelperInterface
      */
-    private \PHPUnit\Framework\MockObject\Stub $themeHelper;
+    private Stub $themeHelper;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&Mailbox
-     */
-    private \PHPUnit\Framework\MockObject\Stub $mailboxHelper;
+    private Mailbox&Stub $mailboxHelper;
 
     /**
      * @var MockObject&MailHelper
@@ -107,34 +108,22 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     private MockObject $mailHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\Stub&LeadModel
+     * @var Stub&LeadModel
      */
-    private \PHPUnit\Framework\MockObject\Stub $leadModel;
+    private Stub $leadModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&TrackableModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $trackableModel;
+    private TrackableModel&Stub $trackableModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&UserModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $userModel;
+    private UserModel&Stub $userModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&UserHelper
-     */
-    private \PHPUnit\Framework\MockObject\Stub $userHelper;
+    private UserHelper&Stub $userHelper;
 
     /**
      * @var MockObject&Translator
      */
     private MockObject $translator;
 
-    /**
-     * @var MockObject&Email
-     */
-    private MockObject $emailEntity;
+    private Email $emailEntity;
 
     /**
      * @var MockObject&EntityManager
@@ -161,10 +150,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $frequencyRepository;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&MessageQueueModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $messageModel;
+    private MessageQueueModel&Stub $messageModel;
 
     /**
      * @var MockObject&CompanyModel
@@ -183,10 +169,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $deviceTrackerMock;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&RedirectRepository
-     */
-    private \PHPUnit\Framework\MockObject\Stub $redirectRepositoryMock;
+    private RedirectRepository&Stub $redirectRepositoryMock;
 
     private EmailModel $emailModel;
 
@@ -220,7 +203,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->userModel                 = $this->createStub(UserModel::class);
         $this->userHelper                = $this->createStub(UserHelper::class);
         $this->translator                = $this->createMock(Translator::class);
-        $this->emailEntity               = $this->createMock(Email::class);
+        $this->emailEntity               = new Email();
         $this->entityManager             = $this->createMock(EntityManager::class);
         $this->statRepository            = $this->createMock(StatRepository::class);
         $this->emailRepository           = $this->createMock(EmailRepository::class);
@@ -230,7 +213,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->companyRepository         = $this->createMock(CompanyRepository::class);
         $dncModel                        = $this->createMock(DoNotContact::class);
         $this->emailStatModel            = $this->createMock(EmailStatModel::class);
-        $statHelper                      = new StatHelper($this->emailStatModel);
+        $statHelper                      = new StatHelper($this->emailStatModel, $this->statRepository);
         $this->sendToContactModel        = new SendEmailToContact($this->mailHelper, $statHelper, $dncModel, $this->translator);
         $this->deviceTrackerMock         = $this->createMock(DeviceTracker::class);
         $this->redirectRepositoryMock    = $this->createStub(RedirectRepository::class);
@@ -244,7 +227,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->userModel                 = $this->createStub(UserModel::class);
         $this->userHelper                = $this->createStub(UserHelper::class);
         $this->translator                = $this->createMock(Translator::class);
-        $this->emailEntity               = $this->createMock(Email::class);
+        $this->emailEntity               = new Email();
         $this->entityManager             = $this->createMock(EntityManager::class);
         $this->statRepository            = $this->createMock(StatRepository::class);
         $this->emailRepository           = $this->createMock(EmailRepository::class);
@@ -254,7 +237,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->companyRepository         = $this->createMock(CompanyRepository::class);
         $dncModel                        = $this->createMock(DoNotContact::class);
         $this->emailStatModel            = $this->createMock(EmailStatModel::class);
-        $statHelper                      = new StatHelper($this->emailStatModel);
+        $statHelper                      = new StatHelper($this->emailStatModel, $this->statRepository);
         $this->sendToContactModel        = new SendEmailToContact($this->mailHelper, $statHelper, $dncModel, $this->translator);
         $this->deviceTrackerMock         = $this->createMock(DeviceTracker::class);
         $this->redirectRepositoryMock    = $this->createStub(RedirectRepository::class);
@@ -279,7 +262,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->sendToContactModel,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -296,7 +279,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->abTestSettingsServiceMock,
             $this->createStub(EmailVariantConverterService::class),
             $this->emailRepository, // $emailRepository
-            $this->createStub(CopyRepository::class), // $copyRepository
             $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
             $this->leadDeviceRepository, // $leadDeviceRepository
             $this->createStub(CampaignRepository::class), // $campaignRepository
@@ -305,11 +287,10 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
             $this->createSendCursorStore(),
         );
-
-        $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
     }
 
     /**
@@ -580,7 +561,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $sendToContactModelMock,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -597,7 +578,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->abTestSettingsServiceMock,
             $this->createStub(EmailVariantConverterService::class),
             $this->emailRepository, // $emailRepository
-            $this->createStub(CopyRepository::class), // $copyRepository
             $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
             $this->leadDeviceRepository, // $leadDeviceRepository
             $this->createStub(CampaignRepository::class), // $campaignRepository
@@ -606,6 +586,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
             $this->createSendCursorStore(),
         );
@@ -623,11 +604,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             ->willReturn([]);
 
         $this->statRepository->method('checkContactSentEmail')
-            ->willReturnCallback(function () use ($contacts): bool {
-                $args = func_get_args();
-
-                return $contacts[$args[0]]['stateExists'];
-            });
+            ->willReturnCallback(fn(...$args): bool => $contacts[$args[0]]['stateExists']);
 
         $this->companyModel->method('getRepository')
             ->willReturn($this->companyRepository);
@@ -666,9 +643,9 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->doNotContact->expects($this->once())
             ->method('addDncForContact')
             ->with(42, 'email', DoNotContactEntity::BOUNCED, 'comment', true)
-            ->willReturn(false);
+            ->willReturn(null);
 
-        $this->assertFalse($this->emailModel->setDoNotContactLead($lead, 'comment'));
+        $this->assertNotInstanceOf(DoNotContactEntity::class, $this->emailModel->setDoNotContactLead($lead, 'comment'));
     }
 
     /**
@@ -685,7 +662,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->frequencyRepository->method('getAppliedFrequencyRules')
             ->willReturn([['lead_id' => 1, 'frequency_number' => 1, 'frequency_time' => 'DAY']]);
 
-        $leadEntity = (new Lead())
+        $leadEntity = new Lead()
             ->setEmail('someone@domain.com');
 
         $this->entityManager
@@ -727,7 +704,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->sendToContactModel,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -744,7 +721,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->abTestSettingsServiceMock,
             $this->createStub(EmailVariantConverterService::class),
             $this->emailRepository, // $emailRepository
-            $this->createStub(CopyRepository::class), // $copyRepository
             $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
             $this->leadDeviceRepository, // $leadDeviceRepository
             $this->createStub(CampaignRepository::class), // $campaignRepository
@@ -753,6 +729,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
             $this->createSendCursorStore(),
         );
@@ -839,9 +816,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $contactDevice = new LeadDevice();
         $ipAddress     = new IpAddress();
 
-        $reflection = new \ReflectionClass($contactDevice);
-        $prop       = $reflection->getProperty('id');
-        $prop->setValue($contactDevice, 1);
+        ReflectionHelper::setEntityId($contactDevice, 1);
 
         $stat->setLead($contact);
 
@@ -944,8 +919,8 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetEmailListStatsOneSegment(): void
     {
-        $list = $this->createMock(LeadList::class);
-        $list->method('getName')->willReturn(self::SEGMENT_A);
+        $list = new LeadList();
+        $list->setName(self::SEGMENT_A);
 
         $lists = new ArrayCollection([$list]);
 
@@ -957,11 +932,11 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetEmailListStatsTwoSegments(): void
     {
-        $list = $this->createMock(LeadList::class);
-        $list->method('getName')->willReturn(self::SEGMENT_A);
+        $list = new LeadList();
+        $list->setName(self::SEGMENT_A);
 
-        $list2 = $this->createMock(LeadList::class);
-        $list2->method('getName')->willReturn(self::SEGMENT_B);
+        $list2 = new LeadList();
+        $list2->setName(self::SEGMENT_B);
 
         $lists = new ArrayCollection([$list, $list2]);
 
@@ -1015,13 +990,13 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
                 ]
             );
 
-        $this->emailEntity->method('getLists')->willReturn($lists);
+        foreach ($lists as $list) {
+            $this->emailEntity->addList($list);
+        }
         $this->entityManager->method('getConnection')->willReturn($this->createStub(Connection::class));
 
         $dateFromObject = new \DateTime('now');
         $dateToObject   = new \DateTime('-1 month');
-
-        $this->emailEntity->method('getLists')->willReturn($lists);
 
         return $this->emailModel->getEmailListStats($this->emailEntity, true, $dateFromObject, $dateToObject);
     }
@@ -1068,16 +1043,30 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $email = new Email();
         $email->setEmailType('list');
         $email->addTranslationChild($child = new Email());
-        $listener   = function (EmailEvent $event) use ($child): void {
-            $isChild = $event->getEmail() === $child;
+        $calls    = [];
+        $listener = function (AbstractEntityEvent $event) use ($child, &$calls): void {
+            $isChild = $event->getEntity() === $child;
             $this->assertSame($isChild, $this->emailModel->isUpdatingTranslationChildren());
+            $calls[] = [$event::class, $isChild];
         };
-        $this->eventDispatcher->addListener(EmailEvents::EMAIL_PRE_SAVE, $listener);
-        $this->eventDispatcher->addListener(EmailEvents::EMAIL_POST_SAVE, $listener);
+        // mock dispatcher, so run the listener on dispatch
+        $this->eventDispatcher->method('hasListeners')->willReturn(true);
+        $this->eventDispatcher->method('dispatch')->willReturnCallback(function (object $event) use ($listener): object {
+            if ($event instanceof EntityPreSave || $event instanceof EntityPostSave) {
+                $listener($event);
+            }
+
+            return $event;
+        });
         $emailRepository = $this->createStub(EmailRepository::class);
         $this->entityManager->method('getRepository')->willReturn($emailRepository);
         $this->emailModel->saveEntity($email);
         $this->assertFalse($this->emailModel->isUpdatingTranslationChildren());
+
+        $this->assertContains([EntityPreSave::class, false], $calls);
+        $this->assertContains([EntityPostSave::class, false], $calls);
+        $this->assertContains([EntityPreSave::class, true], $calls);
+        $this->assertContains([EntityPostSave::class, true], $calls);
     }
 
     /**

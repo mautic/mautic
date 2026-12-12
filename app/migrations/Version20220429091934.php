@@ -10,15 +10,13 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20220429091934 extends PreUpAssertionMigration
 {
-    private const SIGNED   = 'SIGNED';
+    private const string SIGNED   = 'SIGNED';
 
-    private const UNSIGNED = 'UNSIGNED';
+    private const string UNSIGNED = 'UNSIGNED';
 
     protected function preUpAssertions(): void
     {
-        $this->skipAssertion(function (Schema $schema) {
-            return $schema->hasTable("{$this->prefix}contact_export_scheduler");
-        }, sprintf('Table %s already exists', "{$this->prefix}contact_export_scheduler"));
+        $this->skipAssertion(fn (Schema $schema) => $schema->hasTable("{$this->prefix}contact_export_scheduler"), sprintf('Table %s already exists', "{$this->prefix}contact_export_scheduler"));
     }
 
     public function up(Schema $schema): void

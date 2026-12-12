@@ -2,9 +2,9 @@
 
 namespace Mautic\PageBundle\Model;
 
-use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\Query;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -29,6 +29,7 @@ use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
@@ -36,7 +37,6 @@ use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
-use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
@@ -49,14 +49,11 @@ use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Event\PageBuilderEvent;
-use Mautic\PageBundle\Event\PageEvent;
 use Mautic\PageBundle\Event\PageHitEvent;
 use Mautic\PageBundle\Form\Type\PageType;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
-use Mautic\PageBundle\PageEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -65,52 +62,49 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<Page>
  */
-class PageModel extends FormModel implements GlobalSearchInterface
+final class PageModel extends FormModel implements GlobalSearchInterface
 {
     use TranslationModelTrait;
     use VariantModelTrait;
     use BuilderModelTrait;
 
+    public static function getName(): string
+    {
+        return 'page.page';
+    }
+
     /**
      * We have to limit length of some fields
      * to store them in the database.
      */
-    private const MAX_FIELD_LENGTH = 191;
+    private const int MAX_FIELD_LENGTH = 191;
 
     /**
      * An encoding to use to calculate
      * length of a field.
      */
-    private const STRING_ENCODING = 'UTF-8';
+    private const string STRING_ENCODING = 'UTF-8';
 
-    /**
-     * @var bool
-     */
-    protected $catInUrl;
+    private ?bool $catInUrl = null;
 
-    protected DateTimeHelper $dateTimeHelper;
-
-    private readonly AggregateAnalyticsHelper $aggregateAnalyticsHelper;
+    private readonly DateTimeHelper $dateTimeHelper;
 
     public function __construct(
-        protected CookieHelper $cookieHelper,
-        protected IpLookupHelper $ipLookupHelper,
-        protected LeadModel $leadModel,
-        protected FieldModel $leadFieldModel,
-        protected RedirectModel $pageRedirectModel,
-        protected TrackableModel $pageTrackableModel,
-        private MessageBusInterface $messageBus,
-        private CompanyModel $companyModel,
-        private DeviceTracker $deviceTracker,
-        private ContactTracker $contactTracker,
+        private readonly CookieHelper $cookieHelper,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly LeadModel $leadModel,
+        private readonly MessageBusInterface $messageBus,
+        private readonly CompanyModel $companyModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
+        private readonly DeviceTracker $deviceTracker,
+        private readonly ContactTracker $contactTracker,
         CoreParametersHelper $coreParametersHelper,
-        private ContactRequestHelper $contactRequestHelper,
-        private VariantConverterService $variantConverterService,
+        private readonly ContactRequestHelper $contactRequestHelper,
+        private readonly VariantConverterService $variantConverterService,
         EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
@@ -118,9 +112,9 @@ class PageModel extends FormModel implements GlobalSearchInterface
         Translator $translator,
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
-        private StatRepository $statRepository,
-        private BotRatioHelper $botRatioHelper,
-        private ValidatorInterface $validator,
+        private readonly StatRepository $statRepository,
+        private readonly BotRatioHelper $botRatioHelper,
+        private readonly ValidatorInterface $validator,
         private readonly PageRepository $pageRepository,
         private readonly HitRepository $hitRepository,
         private readonly EmailRepository $emailRepository,
@@ -128,16 +122,15 @@ class PageModel extends FormModel implements GlobalSearchInterface
         private readonly RedirectRepository $redirectRepository,
         private readonly TrackableRepository $trackableRepository,
         private readonly LeadRepository $leadRepository,
-        // Optional, so existing constructor calls keep working. The container always passes it.
-        ?AggregateAnalyticsHelper $aggregateAnalyticsHelper = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
+        private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly AggregateAnalyticsHelper $aggregateAnalyticsHelper,
     ) {
-        $this->dateTimeHelper           = new DateTimeHelper();
-        $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper ?? new AggregateAnalyticsHelper($coreParametersHelper);
+        $this->dateTimeHelper = new DateTimeHelper();
 
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
-    public function setCatInUrl($catInUrl): void
+    public function setCatInUrl(bool $catInUrl): void
     {
         $this->catInUrl = $catInUrl;
     }
@@ -147,11 +140,6 @@ class PageModel extends FormModel implements GlobalSearchInterface
         $this->pageRepository->setCurrentUser($this->userHelper->getUser());
 
         return $this->pageRepository;
-    }
-
-    public function getHitRepository(): HitRepository
-    {
-        return $this->hitRepository;
     }
 
     public function getPermissionBase(): string
@@ -166,9 +154,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * @param Page $entity
-     * @param bool $unlock
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $pageIds = $entity->getRelatedEntityIds();
 
@@ -218,7 +205,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
     /**
      * @param Page $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         if ($entity->isVariant() && $entity->getIsPublished()) {
             $this->resetVariants($entity);
@@ -227,7 +214,10 @@ class PageModel extends FormModel implements GlobalSearchInterface
         parent::deleteEntity($entity);
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    /**
+     * @param Page|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Page) {
             throw new MethodNotAllowedHttpException(['Page']);
@@ -243,7 +233,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create($formClass, $entity, $options);
+        return $this->formFactory->create($formClass, $entity, $options);
     }
 
     public function getEntity($id = null): ?Page
@@ -253,8 +243,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
             $entity->setSessionId('new_'.hash('sha1', uniqid(mt_rand())));
         } else {
             $entity = parent::getEntity($id);
-            if (null !== $entity) {
-                $entity->setSessionId($entity->getId());
+            if ($entity instanceof Page) {
+                $entity->setSessionId((string) $entity->getId());
             }
         }
 
@@ -262,58 +252,9 @@ class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Page) {
-            throw new MethodNotAllowedHttpException(['Page']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = PageEvents::PAGE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = PageEvents::PAGE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = PageEvents::PAGE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = PageEvents::PAGE_POST_DELETE;
-                break;
-            case 'on_toggle_publish':
-                $name = PageEvents::PAGE_ON_TOGGLE_PUBLISH;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new PageEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Get list of entities for autopopulate fields.
-     *
-     * @param string $type
-     * @param string $filter
-     * @param int    $limit
-     *
-     * @return array
      */
-    public function getLookupResults($type, $filter = '', $limit = 10)
+    public function getLookupResults(string $type, string $filter = '', int $limit = 10): array
     {
         $results = [];
         if ('page' === $type) {
@@ -330,12 +271,10 @@ class PageModel extends FormModel implements GlobalSearchInterface
      * Generate URL for a page.
      *
      * @param Page  $entity
-     * @param bool  $absolute
-     * @param array $clickthrough
      *
      * @return string
      */
-    public function generateUrl($entity, $absolute = true, $clickthrough = [])
+    public function generateUrl(object $entity, bool $absolute = true, array $clickthrough = [])
     {
         // If this is a variant, then get the parent's URL
         $parent = $entity->getVariantParent();
@@ -350,8 +289,10 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Generates slug string.
+     *
+     * @param Page $entity
      */
-    public function generateSlug($entity): string
+    public function generateSlug(object $entity): string
     {
         $pageSlug = $entity->getAlias();
 
@@ -386,7 +327,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
     /**
      * @return array|mixed
      */
-    protected function generateClickThrough(Hit $hit)
+    private function generateClickThrough(Hit $hit)
     {
         $query = $hit->getQuery();
 
@@ -404,13 +345,11 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * @param string|int $code
-     * @param array      $query
      *
      * @return bool If hit is tracked or not
-     *
      * @throws \Exception
      */
-    public function hitPage(Redirect|Page|null $page, Request $request, $code = '200', ?Lead $lead = null, $query = [], ?\DateTime $dateTime = null): bool
+    public function hitPage(Redirect|Page|null $page, Request $request, $code = '200', ?Lead $lead = null, array|string|null $query = [], ?\DateTime $dateTime = null): bool
     {
         // Don't skew results with user hits
         if (!$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
@@ -424,7 +363,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
         $ipAddress = $this->ipLookupHelper->getIpAddress();
 
         // Process the query
-        if (empty($query) || !is_array($query)) {
+        if ($query === [] || !is_array($query)) {
             $query = $this->getHitQuery($request, $page);
         }
 
@@ -443,7 +382,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
             $lead = $this->contactRequestHelper->getContactFromQuery($query);
 
             // company
-            [$company, $leadAdded, $companyEntity] = IdentifyCompanyHelper::identifyLeadsCompany($query, $lead, $this->companyModel);
+            [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($query, $lead);
             $companyChangeLog                      = null;
             if ($leadAdded) {
                 $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
@@ -459,7 +398,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
             }
 
             if (null !== $companyChangeLog) {
-                $this->companyModel->getCompanyLeadRepository()->detachEntity($companyChangeLog);
+                $this->companyLeadRepository->detachEntity($companyChangeLog);
             }
         }
 
@@ -550,7 +489,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
             }
         }
 
-        $query = $hit->getQuery() ?: [];
+        $query = $hit->getQuery();
 
         if (!$lead->getTimezone()) {
             if (isset($query['timezone'])) {
@@ -704,9 +643,9 @@ class PageModel extends FormModel implements GlobalSearchInterface
             );
         }
 
-        if ($this->dispatcher->hasListeners(PageEvents::PAGE_ON_HIT)) {
+        if ($this->dispatcher->hasListeners(PageHitEvent::class)) {
             $event = new PageHitEvent($hit, $request, $hit->getCode(), $clickthrough, $isUnique);
-            $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_HIT);
+            $this->dispatcher->dispatch($event);
         }
 
         if (null !== $hitDate) {
@@ -809,16 +748,14 @@ class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Get array of page builder tokens from bundles subscribed PageEvents::PAGE_ON_BUILD.
+     * Get array of page builder tokens from bundles subscribed to PageBuilderEvent.
      *
      * @param array|string $requestedComponents all | tokens | abTestWinnerCriteria
-     *
-     * @return array
      */
-    public function getBuilderComponents(?Page $page = null, $requestedComponents = 'all', string $tokenFilter = '')
+    public function getBuilderComponents(?Page $page = null, $requestedComponents = 'all', string $tokenFilter = ''): array
     {
         $event = new PageBuilderEvent($this->translator, $page, $requestedComponents, $tokenFilter);
-        $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_BUILD);
+        $this->dispatcher->dispatch($event);
 
         return $this->getCommonBuilderComponents($requestedComponents, $event);
     }
@@ -836,7 +773,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
     /**
      * Joins the page table and limits created_by to currently logged in user.
      */
-    public function limitQueryToCreator(QueryBuilder &$q): void
+    public function limitQueryToCreator(QueryBuilder $q): void
     {
         $q->join('t', MAUTIC_TABLE_PREFIX.'pages', 'p', 'p.id = t.page_id')
             ->andWhere('p.created_by = :userId')
@@ -846,11 +783,11 @@ class PageModel extends FormModel implements GlobalSearchInterface
     /**
      * Get line chart data of hits.
      *
-     * @param ?string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string  $dateFormat
-     * @param bool    $canViewOthers
+     * @param ?string              $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $flag = null;
 
@@ -933,7 +870,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
         $q  = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(*) as count')
             ->from(
-                sprintf('(%s)', $allQ->getSQL()), 'tt'
+                sprintf('(%s)', $allQ->getSQL()),
+                'tt'
             );
         $q->setParameters($allQ->getParameters());
         $all       = $query->fetchCount($q);
@@ -943,7 +881,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
         $q  = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(*) as count')
             ->from(
-                sprintf('(%s)', $allQ->getSQL()), 'tt'
+                sprintf('(%s)', $allQ->getSQL()),
+                'tt'
             );
         $q->setParameters($allQ->getParameters());
         $returning = $query->fetchCount($q);
@@ -957,11 +896,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get pie chart data of dwell times.
-     *
-     * @param array $filters
-     * @param bool  $canViewOthers
      */
-    public function getDwellTimesPieChartData(\DateTime $dateFrom, \DateTime $dateTo, $filters = [], $canViewOthers = true): array
+    public function getDwellTimesPieChartData(\DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $timesOnSite = $this->hitRepository->getDwellTimeLabels();
         $chart       = new PieChart();
@@ -984,7 +920,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
     /**
      * Get bar chart data of hits.
      */
-    public function getDeviceGranularityData(\DateTime $dateFrom, \DateTime $dateTo, $filters = [], $canViewOthers = true): array
+    public function getDeviceGranularityData(\DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
 
@@ -1002,7 +938,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
         $chart   = new PieChart();
 
-        if (empty($results)) {
+        if ($results === []) {
             $results[] = [
                 'device' => $this->translator->trans('mautic.report.report.noresults'),
                 'count'  => 0,
@@ -1020,12 +956,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get a list of popular (by hits) pages.
-     *
-     * @param int   $limit
-     * @param array $filters
-     * @param bool  $canViewOthers
      */
-    public function getPopularPages($limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getPopularPages(int $limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS hits, p.id, p.title, p.alias')
@@ -1049,12 +981,8 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get a list of pages created in a date range.
-     *
-     * @param int   $limit
-     * @param array $filters
-     * @param bool  $canViewOthers
      */
-    public function getPageList($limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getPageList(int $limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('t.id, t.title AS name, t.date_added, t.date_modified')
@@ -1174,7 +1102,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
     private function getPageUrl(Request $request, Redirect|Page|null $page)
     {
         // Default to page_url set in the query from tracking pixel and/or contactfield token
-        if ($pageURL = $request->get('page_url')) {
+        if ($pageURL = $request->attributes->all()['page_url'] ?? $request->query->all()['page_url'] ?? $request->request->all()['page_url'] ?? null) {
             return $pageURL;
         }
 
@@ -1299,7 +1227,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
      *
      * @return mixed The limited string or the original value if not a string
      */
-    private function limitString($value)
+    private function limitString(mixed $value)
     {
         if (!is_string($value)) {
             return $value;

@@ -8,13 +8,21 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Requirement\Requirement;
 
 final class TimelineController extends CommonController
 {
     use LeadAccessTrait;
     use LeadDetailsTrait;
 
-    public function indexAction(Request $request, $leadId, int $page = 1): Response
+    #[Route(
+        path: '/s/contacts/timeline/{leadId}/{page}',
+        name: 'mautic_contacttimeline_action',
+        requirements: ['leadId' => '\d+', 'page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, int|string $leadId, int $page = 1): Response
     {
         if (empty($leadId)) {
             $this->throwAccessDenied();
@@ -63,6 +71,12 @@ final class TimelineController extends CommonController
         );
     }
 
+    #[Route(
+        path: '/s/plugin/{integration}/timeline/{page}',
+        name: 'mautic_plugin_timeline_index',
+        requirements: ['integration' => Requirement::CATCH_ALL, 'page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function pluginIndexAction(Request $request, $integration, int $page = 1): Response
     {
         $limit = 25;
@@ -125,7 +139,13 @@ final class TimelineController extends CommonController
         );
     }
 
-    public function pluginViewAction(Request $request, $integration, $leadId, int $page = 1): Response
+    #[Route(
+        path: '/s/plugin/{integration}/timeline/view/{leadId}/{page}',
+        name: 'mautic_plugin_timeline_view',
+        requirements: ['integration' => Requirement::CATCH_ALL, 'leadId' => '\d+', 'page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function pluginViewAction(Request $request, $integration, int|string $leadId, int $page = 1): Response
     {
         if (empty($leadId)) {
             return $this->notFound();
@@ -187,7 +207,12 @@ final class TimelineController extends CommonController
         );
     }
 
-    public function batchExportAction(Request $request, DateHelper $dateHelper, ExportHelper $exportHelper, $leadId): Response
+    #[Route(
+        path: '/s/contacts/timeline/batchExport/{leadId}',
+        name: 'mautic_contact_timeline_export_action',
+        requirements: ['leadId' => '\d+'],
+    )]
+    public function batchExportAction(Request $request, DateHelper $dateHelper, ExportHelper $exportHelper, int|string $leadId): Response
     {
         if (empty($leadId)) {
             $this->throwAccessDenied();
@@ -221,7 +246,7 @@ final class TimelineController extends CommonController
             $session->get('mautic.lead.'.$leadId.'.timeline.orderbydir'),
         ];
 
-        $dataType = $request->get('filetype', 'csv');
+        $dataType = $request->attributes->all()['filetype'] ?? $request->query->all()['filetype'] ?? $request->request->all()['filetype'] ?? 'csv';
 
         $resultsCallback = function (array $event) use ($dateHelper): array {
             $eventLabel = $event['eventLabel'] ?? $event['eventType'];

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Security\Permissions;
 
 use Mautic\UserBundle\Form\Type\PermissionListType;
@@ -7,12 +9,8 @@ use Symfony\Component\Form\FormBuilderInterface;
 
 final class SystemPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
         $this->addStandardPermissions('themes');
         $this->permissions['file_manager'] = ['full' => 1024];
     }
@@ -31,14 +29,14 @@ final class SystemPermissions extends AbstractPermissions
     /**
      * @param array<mixed> $data
      */
-    protected function addExtendedFormFields($bundle, $level, &$builder, $data, $includePublish = true): void
+    protected function addExtendedFormFields($bundle, $level, $builder, array $data, bool $includePublish = true): void
     {
         $choices = [
             'mautic.core.permissions.full' => 'full',
         ];
 
         $builder->add(
-            "$bundle:$level",
+            "{$bundle}:{$level}",
             PermissionListType::class,
             [
                 'choices'           => $choices,

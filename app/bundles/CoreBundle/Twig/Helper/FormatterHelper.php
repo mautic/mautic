@@ -8,7 +8,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class FormatterHelper
 {
-    public const FLOAT_PRECISION = 4;
+    public const int FLOAT_PRECISION = 4;
 
     public function __construct(
         private DateHelper $dateHelper,
@@ -19,14 +19,9 @@ final readonly class FormatterHelper
     /**
      * Format a string.
      *
-     * @param mixed  $val
-     * @param string $type
-     * @param bool   $textOnly
-     * @param int    $round
-     *
      * @return string
      */
-    public function _($val, $type = 'html', $textOnly = false, $round = 1)
+    public function _(array|string|int|float|bool|\DateTimeInterface|null $val, string $type = 'html', bool $textOnly = false, int $round = 1)
     {
         if (empty($val) && 'bool' !== $type && 'float' !== $type) {
             return $val;
@@ -99,12 +94,9 @@ final readonly class FormatterHelper
      * Internally, the method uses conversion to json
      * instead of simple implode to cover multidimensional arrays.
      *
-     * @param mixed  $array
-     * @param string $delimiter
-     *
      * @return string
      */
-    public function arrayToString($array, $delimiter = ', ')
+    public function arrayToString(mixed $array, string $delimiter = ', ')
     {
         if (is_array($array)) {
             $replacements = [
@@ -125,10 +117,9 @@ final readonly class FormatterHelper
     }
 
     /**
-     * @param string                $delimeter
      * @param array<string, string> $array
      */
-    public function simpleArrayToHtml(array $array, $delimeter = '<br />'): string
+    public function simpleArrayToHtml(array $array, string $delimeter = '<br />'): string
     {
         $pairs = [];
         foreach ($array as $key => $value) {
@@ -141,12 +132,9 @@ final readonly class FormatterHelper
     /**
      * Takes a simple csv list like 1,2,3,4 and returns as an array.
      *
-     * @param mixed       $csv
-     * @param string|null $type
-     *
      * @return array<string, string>|array<int, string>
      */
-    public function simpleCsvToArray($csv, $type = null): array
+    public function simpleCsvToArray(?string $csv, string $type = 'string'): array
     {
         if (!$csv) {
             return [];
@@ -164,10 +152,8 @@ final readonly class FormatterHelper
 
     /**
      * Takes a string and returns a normalized representation of it.
-     *
-     * @param mixed $string
      */
-    public function normalizeStringValue($string): string
+    public function normalizeStringValue(string $string): string
     {
         $stringIsDate = \DateTime::createFromFormat('Y-m-d H:i:s', $string, new \DateTimeZone('UTC'));
 

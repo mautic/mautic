@@ -2,15 +2,14 @@
 
 namespace Mautic\SmsBundle\Controller;
 
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
 use Mautic\CoreBundle\Controller\AjaxLookupControllerTrait;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\TokenSorter;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\SmsBundle\Broadcast\BroadcastQuery;
 use Mautic\SmsBundle\Event\TokensBuildEvent;
 use Mautic\SmsBundle\Model\SmsModel;
-use Mautic\SmsBundle\SmsEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,9 +32,9 @@ final class AjaxController extends CommonAjaxController
         $this->smsModel = $smsModel;
     }
 
-    public function getSmsCountStatsAction(Request $request, BroadcastQuery $broadcastQuery, CacheStorageHelper $cacheStorageHelper): JsonResponse
+    public function getSmsCountStatsAction(Request $request, BroadcastQuery $broadcastQuery, CacheProviderInterface $cacheProvider): JsonResponse
     {
-        $id  = $request->get('id');
+        $id  = $request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null;
         $ids = $request->query->all()['ids'] ?? [];
 
         // Support for legacy calls
@@ -51,7 +50,7 @@ final class AjaxController extends CommonAjaxController
                 }
 
                 $pending = $broadcastQuery->getPendingCount($sms);
-                $cacheStorageHelper->set(sprintf('%s|%s|%s', 'sms', $sms->getId(), 'pending'), $pending);
+                $cacheProvider->getSimpleCache()->set(sprintf('%s|%s|%s', 'sms', $sms->getId(), 'pending'), $pending);
                 if (!$pending) {
                     continue;
                 }
@@ -66,7 +65,7 @@ final class AjaxController extends CommonAjaxController
         }
 
         // Support for legacy calls
-        if ($request->get('id')) {
+        if ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null) {
             $data = $data[0];
         } else {
             $data = [
@@ -84,7 +83,7 @@ final class AjaxController extends CommonAjaxController
 
         $tokens = $this->getBuilderTokens($query);
         $event  = new TokensBuildEvent($tokens);
-        $eventDispatcher->dispatch($event, SmsEvents::ON_SMS_TOKENS_BUILD);
+        $eventDispatcher->dispatch($event);
         $sortedTokens = $tokenSorter->sortTokens($event->getTokens());
 
         return $this->sendJsonResponse(['tokens' => $sortedTokens]);
@@ -109,7 +108,10 @@ final class AjaxController extends CommonAjaxController
                         $returnTokens[$token] = $value;
                     }
                 }
-            }, array_keys($tokens), $tokens);
+            },
+            array_keys($tokens),
+            $tokens
+        );
 
         return $returnTokens;
     }

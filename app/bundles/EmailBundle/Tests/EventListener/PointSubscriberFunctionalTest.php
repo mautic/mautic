@@ -6,7 +6,6 @@ namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\PointBundle\Entity\Point;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -48,10 +47,9 @@ final class PointSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $event = new EmailSendEvent(null, ['email' => $email, 'lead' => $leadArray]);
 
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
         $this->assertSame($deletedLeadId, $event->getLead()['id']);
 
-        $dispatcher->dispatch($event, EmailEvents::EMAIL_ON_SEND);
+        $dispatcher->dispatch($event);
     }
 }

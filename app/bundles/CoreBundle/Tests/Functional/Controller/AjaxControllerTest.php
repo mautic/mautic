@@ -10,6 +10,8 @@ use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\ChannelBundle\Entity\Channel;
 use Mautic\ChannelBundle\Entity\Message;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
@@ -30,6 +32,7 @@ use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
@@ -37,37 +40,42 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AjaxControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
 
-    protected $useCleanupRollback = false;
-
-    #[DataProvider('dataForGlobalSearch')]
-    public function testGlobalSearch(string $searchString, mixed $entity, string $expectedLink): void
+    /**
+     * All entities are created at once, to avoid a full database reset per search
+     */
+    public function testGlobalSearch(): void
     {
-        $this->em->persist($entity);
+        $searchCases = iterator_to_array($this->dataForGlobalSearch());
+
+        foreach ($searchCases as [, $entity]) {
+            $this->em->persist($entity);
+        }
 
         $this->em->flush();
         $this->em->clear();
 
-        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/ajax?action=globalSearch&global_search='.$searchString.'&tmp=list');
-        $response = $this->client->getResponse();
-        $this->assertResponseIsSuccessful();
+        foreach ($searchCases as $caseName => [$searchString, $entity, $expectedLink]) {
+            $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/ajax?action=globalSearch&global_search='.$searchString.'&tmp=list');
+            $response = $this->client->getResponse();
+            $this->assertResponseIsSuccessful($caseName);
 
-        $content      = \json_decode($response->getContent(), true);
-        $expectedLink = rtrim($expectedLink, '/').'/'.$entity->getId();
+            $content      = \json_decode($response->getContent(), true);
+            $expectedLink = rtrim($expectedLink, '/').'/'.$entity->getId();
 
-        $this->assertStringContainsString($expectedLink, (string) $content['newContent']);
+            $this->assertStringContainsString($expectedLink, (string) $content['newContent'], $caseName);
+        }
     }
 
     /**
-     * @return iterable<string, array{string, mixed}>
+     * @return iterable<string, array{string, IdentifierInterface, string}>
      */
-    public static function dataForGlobalSearch(): iterable
+    private function dataForGlobalSearch(): iterable
     {
         // Api
         $apiClient = self::createApiClient('client');
@@ -88,7 +96,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Campaign
-        $campaign = self::createCampaign();
+        $campaign = $this->createCampaign();
 
         yield 'Search Campaign' => [
             'campaign',
@@ -97,7 +105,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Channel: Marketing Messages
-        $message = self::createMessage();
+        $message = $this->createMessage();
 
         yield 'Search Marketing Messages' => [
             'marketing',
@@ -106,7 +114,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Dynamic Content
-        $dwc = self::createDynamicContent();
+        $dwc = $this->createDynamicContent();
 
         yield 'Search Dynamic Content' => [
             'dynamic',
@@ -115,7 +123,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Email
-        $email = self::createEmail();
+        $email = $this->createEmail();
 
         yield 'Search Email' => [
             'email',
@@ -133,7 +141,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Lead
-        $lead = self::createLead();
+        $lead = $this->createLead();
 
         yield 'Search Contact' => [
             'john',
@@ -142,7 +150,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Companies
-        $company = self::createCompany();
+        $company = $this->createCompany();
 
         yield 'Search Companies' => [
             'maut',
@@ -151,7 +159,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Segment
-        $segment = self::createSegment();
+        $segment = $this->createSegment();
 
         yield 'Search Segment' => [
             'news',
@@ -160,7 +168,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Notification Mobile
-        $notification = self::createNotification('Notification Mobile', true);
+        $notification = $this->createNotification('Notification Mobile', true);
 
         yield 'Search Notification Mobile' => [
             'mobile',
@@ -169,7 +177,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Notification Web
-        $notification = self::createNotification('Notification Web');
+        $notification = $this->createNotification('Notification Web');
 
         yield 'Search Notification Web' => [
             'web',
@@ -178,7 +186,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Page
-        $page = self::createPage();
+        $page = $this->createPage();
 
         yield 'Search Page' => [
             'landing',
@@ -187,7 +195,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Point Action
-        $pointAction = self::createPointAction();
+        $pointAction = $this->createPointAction();
 
         yield 'Search Point Action' => [
             'action',
@@ -196,7 +204,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Point Group
-        $pointGroup = self::createPointGroup();
+        $pointGroup = $this->createPointGroup();
 
         yield 'Search Points Group' => [
             'group',
@@ -205,7 +213,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Point Trigger
-        $pointTrigger = self::createPointTrigger();
+        $pointTrigger = $this->createPointTrigger();
 
         yield 'Search Point Trigger' => [
             'trigger',
@@ -214,7 +222,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Report
-        $report = self::createReport();
+        $report = $this->createReport();
 
         yield 'Search Report' => [
             'lead',
@@ -234,7 +242,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Stage
-        $stage = self::createStage();
+        $stage = $this->createStage();
 
         yield 'Search Stage' => [
             'stage',
@@ -253,7 +261,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         ];
 
         // Focus
-        $focus = self::createFocus('Focus');
+        $focus = $this->createFocus('Focus');
 
         yield 'Search Focus' => [
             'focus',
@@ -414,10 +422,10 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
     public function testGlobalSearchForMoreLink(): void
     {
-        $contactOne   = self::createLead('contact-1@mautic-test.com');
-        $contactTwo   = self::createLead('contact-2@mautic-test.com');
-        $contactThree = self::createLead('contact-3@mautic-test.com');
-        $contactFour  = self::createLead('contact-4@mautic-test.com');
+        $contactOne   = $this->createLead('contact-1@mautic-test.com');
+        $contactTwo   = $this->createLead('contact-2@mautic-test.com');
+        $contactThree = $this->createLead('contact-3@mautic-test.com');
+        $contactFour  = $this->createLead('contact-4@mautic-test.com');
 
         $client1 = self::createApiClient('Client1');
         $client2 = self::createApiClient('Client2');
@@ -444,7 +452,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $content = \json_decode($response->getContent(), true);
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator = $this->getService(TranslatorInterface::class);
         $this->assertStringContainsString('s/contacts?search='.$searchString, (string) $content['newContent']);
         $this->assertStringContainsString($translator->trans('mautic.core.search.more', ['%count%' => 1]), (string) $content['newContent']);
 
@@ -458,7 +466,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $content = \json_decode($response->getContent(), true);
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator = $this->getService(TranslatorInterface::class);
         $this->assertStringContainsString('s/credentials?search='.$searchString, (string) $content['newContent']);
         $this->assertStringContainsString($translator->trans('mautic.core.search.more', ['%count%' => 1]), (string) $content['newContent']);
 
@@ -466,6 +474,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertCount(4, $crawler->filterXPath("//li[contains(@class, 'gsearch--results-item')]"));
     }
 
+    #[ResetDatabase]
     public function testDownloadIpLookupDataStoreError(): void
     {
         $configParams = $this->configParams;
@@ -474,7 +483,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->setUpSymfony($configParams);
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -515,6 +524,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertCount(0, $mockHandler);
     }
 
+    #[ResetDatabase]
     public function testGetIpLookupForm(): void
     {
         $configParams                   = $this->configParams;
@@ -522,7 +532,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->setUpSymfony($configParams);
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -545,7 +555,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
     private function loginOtherUser(string $name): void
     {
         $this->client->request(Request::METHOD_GET, '/s/logout');
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $name]);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => $name]);
         $this->assertInstanceOf(User::class, $user);
 
         $this->loginUser($user);
@@ -573,8 +583,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $user->setLastName($userDetails['last-name']);
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
 
         $this->em->persist($user);
@@ -612,7 +621,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $asset;
     }
 
-    private static function createCampaign(): Campaign
+    private function createCampaign(): Campaign
     {
         $campaign = new Campaign();
         $campaign->setName('Campaign');
@@ -620,7 +629,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $campaign;
     }
 
-    private static function createMessage(): Message
+    private function createMessage(): Message
     {
         $channel = new Channel();
         $channel->setChannel('email');
@@ -635,7 +644,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $message;
     }
 
-    private static function createDynamicContent(): DynamicContent
+    private function createDynamicContent(): DynamicContent
     {
         $dwc = new DynamicContent();
         $dwc->setName('Dynamic Content');
@@ -643,7 +652,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $dwc;
     }
 
-    private static function createEmail(): Email
+    private function createEmail(): Email
     {
         $email = new Email();
         $email->setName('Email');
@@ -662,7 +671,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $form;
     }
 
-    private static function createLead(string $email = 'jon@example.com'): Lead
+    private function createLead(string $email = 'jon@example.com'): Lead
     {
         $lead = new Lead();
         $lead->setFirstname('John');
@@ -671,7 +680,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $lead;
     }
 
-    private static function createCompany(): Company
+    private function createCompany(): Company
     {
         $company = new Company();
         $company->setName('Mautic');
@@ -679,7 +688,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $company;
     }
 
-    private static function createSegment(): LeadList
+    private function createSegment(): LeadList
     {
         $segment = new LeadList();
         $segment->setAlias('newsletter');
@@ -690,7 +699,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $segment;
     }
 
-    private static function createNotification(string $name, bool $isMobile = false): Notification
+    private function createNotification(string $name, bool $isMobile = false): Notification
     {
         $notification = new Notification();
         $notification->setName($name);
@@ -701,7 +710,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $notification;
     }
 
-    private static function createPage(): Page
+    private function createPage(): Page
     {
         $page = new Page();
         $page->setTitle('Landing Page');
@@ -710,7 +719,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $page;
     }
 
-    private static function createPointAction(): Point
+    private function createPointAction(): Point
     {
         $pointAction = new Point();
         $pointAction->setName('Read email action');
@@ -721,7 +730,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $pointAction;
     }
 
-    private static function createPointGroup(): Group
+    private function createPointGroup(): Group
     {
         $pointGroup = new Group();
         $pointGroup->setName('New Group');
@@ -729,7 +738,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $pointGroup;
     }
 
-    private static function createPointTrigger(): Trigger
+    private function createPointTrigger(): Trigger
     {
         $pointTrigger = new Trigger();
         $pointTrigger->setName('Trigger');
@@ -737,7 +746,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $pointTrigger;
     }
 
-    private static function createReport(): Report
+    private function createReport(): Report
     {
         $report = new Report();
         $report->setName('Lead and points');
@@ -746,7 +755,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $report;
     }
 
-    private static function createStage(): Stage
+    private function createStage(): Stage
     {
         $stage = new Stage();
         $stage->setName('Stage');
@@ -754,7 +763,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         return $stage;
     }
 
-    private static function createFocus(string $name): Focus
+    private function createFocus(string $name): Focus
     {
         $focus = new Focus();
         $focus->setName($name);

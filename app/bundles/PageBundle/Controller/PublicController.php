@@ -31,38 +31,40 @@ use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\Tracking404Model;
 use Mautic\PageBundle\Model\VideoModel;
-use Mautic\PageBundle\PageEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 
 final class PublicController extends AbstractFormController
 {
     /**
-     * @param string $slug
-     *
      * @throws \Exception
      * @throws FileNotFoundException
      */
+    #[Route(
+        path: '/{slug}',
+        name: 'mautic_page_public',
+        requirements: ['slug' => '^(?!(_(profiler|wdt)|css|images|js|favicon.ico|apps/bundles/|plugins/)).+'],
+    )]
     public function indexAction(
         Request $request,
         ContactRequestHelper $contactRequestHelper,
         CookieHelper $cookieHelper,
         AnalyticsHelper $analyticsHelper,
         AssetsHelper $assetsHelper,
-        ThemeHelper $themeHelper,
         Tracking404Model $tracking404Model,
         RouterInterface $router,
         DeviceTrackingServiceInterface $deviceTrackingService,
         PageModel $model,
-        $slug): RedirectResponse|Response
-    {
-        /** @var Page|bool $entity */
+        string $slug,
+    ): RedirectResponse|Response {
+        /** @var Page|null $entity */
         $entity = $model->getEntityBySlugs($slug);
 
         // Do not hit preference center pages
@@ -111,11 +113,13 @@ final class PublicController extends AbstractFormController
                 if ($requestUri != $url) {
                     $model->hitPage($entity, $request, 301, $lead, $query);
 
-                    return $this->redirect($url, 301);
+                    return $this->redirect($url, Response::HTTP_MOVED_PERMANENTLY);
                 }
             }
 
             // Check for variants
+            /** @var Page $parentVariant */
+            /** @var Page[] $childrenVariants */
             [$parentVariant, $childrenVariants] = $entity->getVariants();
 
             // Is this a variant of another? If so, the parent URL should be used unless a user is logged in and previewing
@@ -123,7 +127,7 @@ final class PublicController extends AbstractFormController
                 $model->hitPage($entity, $request, 301, $lead, $query);
                 $url = $model->generateUrl($parentVariant, false);
 
-                return $this->redirect($url, 301);
+                return $this->redirect($url, Response::HTTP_MOVED_PERMANENTLY);
             }
 
             // First determine the A/B test to display if applicable
@@ -225,20 +229,20 @@ final class PublicController extends AbstractFormController
                 }
 
                 // Now show the translation for the page or a/b test - only fetch a translation if a slug was not used
+                /** @var Page $entity */
                 if ($entity->isTranslation() && empty($entity->languageSlug)) {
                     [$translationParent, $translatedEntity] = $model->getTranslatedEntity(
                         $entity,
                         $lead,
                         $request
                     );
-                    \assert($translatedEntity instanceof Page);
 
-                    if ($translatedEntity !== $entity) {
-                        if (!$request->get('ntrd', 0)) {
+                    if ($translatedEntity instanceof Page && $translatedEntity !== $entity) {
+                        if (!($request->attributes->all()['ntrd'] ?? $request->query->all()['ntrd'] ?? $request->request->all()['ntrd'] ?? 0)) {
                             $url = $model->generateUrl($translatedEntity, false);
                             $model->hitPage($entity, $request, 302, $lead, $query);
 
-                            return $this->redirect($url, 302);
+                            return $this->redirect($url, Response::HTTP_FOUND);
                         }
                     }
                 }
@@ -247,40 +251,13 @@ final class PublicController extends AbstractFormController
             // Generate contents
             $analytics = $analyticsHelper->getCode();
 
-            $BCcontent = $entity->getContent();
-            $content   = $entity->getCustomHtml();
-            // This condition remains so the Mautic v1 themes would display the content
-            if (empty($content) && !empty($BCcontent)) {
-                /**
-                 * @deprecated  BC support to be removed in 3.0
-                 */
-                $template = $entity->getTemplate();
-                // all the checks pass so display the content
-                $content = $entity->getContent();
+            $content = $entity->getCustomHtml();
 
-                // Add the GA code to the template assets
-                if (!empty($analytics)) {
-                    $assetsHelper->addCustomDeclaration($analytics);
-                }
-
-                $logicalName = $themeHelper->checkForTwigTemplate('@themes/'.$template.'/html/page.html.twig');
-
-                $content = $themeHelper->renderThemeTemplate(
-                    $logicalName,
-                    [
-                        'content'  => $content,
-                        'page'     => $entity,
-                        'template' => $template,
-                        'public'   => true,
-                    ]
-                );
-            } else {
-                if (!empty($analytics)) {
-                    $content = str_replace('</head>', $analytics."\n</head>", $content);
-                }
-                if ($entity->getNoIndex()) {
-                    $content = str_replace('</head>', "<meta name=\"robots\" content=\"noindex\">\n</head>", $content);
-                }
+            if (!empty($analytics)) {
+                $content = str_replace('</head>', $analytics."\n</head>", $content);
+            }
+            if ($entity->getNoIndex()) {
+                $content = str_replace('</head>', "<meta name=\"robots\" content=\"noindex\">\n</head>", $content);
             }
 
             $assetsHelper->addScript(
@@ -291,7 +268,7 @@ final class PublicController extends AbstractFormController
             );
 
             $event = new PageDisplayEvent((string) $content, $entity);
-            $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY);
+            $this->dispatcher->dispatch($event);
             $content = $event->getContent();
 
             $isHitTrackable = $model->hitPage($entity, $request, Response::HTTP_OK, $lead, $query);
@@ -314,6 +291,11 @@ final class PublicController extends AbstractFormController
     /**
      * @throws FileNotFoundException
      */
+    #[Route(
+        path: '/page/preview/{id}/{objectType}',
+        name: 'mautic_page_preview',
+        defaults: ['objectType' => null],
+    )]
     public function previewAction(Request $request, PageConfig $pageConfig, CorePermissions $security, AnalyticsHelper $analyticsHelper, AssetsHelper $assetsHelper, ThemeHelper $themeHelper, PageModel $model, LeadModel $leadModel, int $id, ?string $objectType = null): Response
     {
         $page = $model->getEntity($id);
@@ -355,7 +337,7 @@ final class PublicController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        if (empty($content) && !empty($BCcontent)) {
+        if (empty($content) && $BCcontent !== []) {
             $template = $page->getTemplate();
             // all the checks pass so display the content
             $content = $page->getContent();
@@ -373,25 +355,28 @@ final class PublicController extends AbstractFormController
                     'content'  => $content,
                     'page'     => $page,
                     'template' => $template,
-                    'public'   => true, // @deprecated Remove in 2.0
                 ]
             );
         } else {
             $content = str_replace('</head>', $analytics."\n</head>", $content);
         }
 
-        if ($this->dispatcher->hasListeners(PageEvents::PAGE_ON_DISPLAY)) {
+        if ($this->dispatcher->hasListeners(PageDisplayEvent::class)) {
             $event = new PageDisplayEvent($content, $page, $this->getPreferenceCenterConfig());
             if (isset($contact) && $contact instanceof Lead) {
                 $event->setLead($contact);
             }
-            $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY);
+            $this->dispatcher->dispatch($event);
             $content = $event->getContent();
         }
 
         return new Response($content);
     }
 
+    #[Route(
+        path: '/mtracking.gif',
+        name: 'mautic_page_tracker',
+    )]
     public function trackingImageAction(Request $request, PageModel $model): Response
     {
         $model->hitPage(null, $request);
@@ -399,6 +384,10 @@ final class PublicController extends AbstractFormController
         return TrackingPixelHelper::getResponse($request);
     }
 
+    #[Route(
+        path: '/mtc/event',
+        name: 'mautic_page_tracker_cors',
+    )]
     public function trackingAction(
         Request $request,
         DeviceTrackingServiceInterface $deviceTrackingService,
@@ -441,12 +430,12 @@ final class PublicController extends AbstractFormController
         }
 
         $trackedDevice = $deviceTrackingService->getTrackedDevice();
-        $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
+        $trackingId    = ($trackedDevice?->getTrackingId());
 
         $sessionValue   = $trackingHelper->getCacheItem(true);
 
         $event = new TrackingEvent($lead, $request, $sessionValue);
-        $this->dispatcher->dispatch($event, PageEvents::ON_CONTACT_TRACKED);
+        $this->dispatcher->dispatch($event);
 
         return new JsonResponse(
             [
@@ -462,6 +451,14 @@ final class PublicController extends AbstractFormController
     /**
      * @throws \Exception
      */
+    #[Route(
+        path: '/r/{redirectId}',
+        name: 'mautic_url_redirect',
+    )]
+    #[Route(
+        path: '/redirect/{redirectId}',
+        name: 'mautic_page_redirect',
+    )]
     public function redirectAction(
         Request $request,
         ContactRequestHelper $contactRequestHelper,
@@ -469,7 +466,7 @@ final class PublicController extends AbstractFormController
         LoggerInterface $logger,
         RedirectModel $redirectModel,
         PageModel $pageModel,
-        $redirectId,
+        string $redirectId,
     ): RedirectResponse {
         $logger->debug('Attempting to load redirect with tracking_id of: '.$redirectId);
 
@@ -620,6 +617,10 @@ final class PublicController extends AbstractFormController
     /**
      * Get the ID of the currently tracked Contact.
      */
+    #[Route(
+        path: '/mtc',
+        name: 'mautic_page_tracker_getcontact',
+    )]
     public function getContactIdAction(DeviceTrackingServiceInterface $trackedDeviceService, ContactTracker $contactTracker, IpLookupHelper $ipLookupHelper): JsonResponse
     {
         $data = [];
@@ -633,7 +634,7 @@ final class PublicController extends AbstractFormController
         } elseif ($this->security->isAnonymous()) {
             $lead          = $contactTracker->getContact();
             $trackedDevice = $trackedDeviceService->getTrackedDevice();
-            $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
+            $trackingId    = ($trackedDevice?->getTrackingId());
             $data          = [
                 'id'        => ($lead) ? $lead->getId() : null,
                 'sid'       => $trackingId,

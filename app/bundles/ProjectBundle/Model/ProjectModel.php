@@ -10,13 +10,17 @@ use Mautic\ProjectBundle\Entity\Project;
 use Mautic\ProjectBundle\Entity\ProjectRepository;
 use Mautic\ProjectBundle\Form\Type\ProjectEntityType;
 use Mautic\ProjectBundle\Service\ProjectEntityLoaderService;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class ProjectModel extends FormModel implements AjaxLookupModelInterface
 {
+    public static function getName(): string
+    {
+        return 'project.project';
+    }
+
     private ProjectEntityLoaderService $entityLoaderService;
 
     private ProjectRepository $projectRepository;
@@ -36,11 +40,13 @@ final class ProjectModel extends FormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @param string|array<int, string> $filter
-     * @param array<string, mixed>      $options
-     *
-     * @return array<int|string, string>
+     * @return iterable<Project>
      */
+    public function getEntities(array $args = []): iterable
+    {
+        return parent::getEntities($args);
+    }
+
     public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         // Convert filter to string if it's an array (happens when $data is replaced with actual data)
@@ -68,15 +74,16 @@ final class ProjectModel extends FormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @param array<mixed> $options
+     * @param Project|array<string, mixed> $entity
+     * @param array<mixed>                 $options
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Project) {
             throw new MethodNotAllowedHttpException(['Project'], 'Entity must be of class Project()');
         }
 
-        return $formFactory->create(ProjectEntityType::class, $entity, $options);
+        return $this->formFactory->create(ProjectEntityType::class, $entity, $options);
     }
 
     public function getPermissionBase(): string

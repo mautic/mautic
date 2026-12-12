@@ -5,16 +5,11 @@ declare(strict_types=1);
 namespace Mautic\MarketplaceBundle\Twig;
 
 use League\CommonMark\GithubFlavoredMarkdownConverter;
-use Twig\Extension\AbstractExtension;
-use Twig\TwigFilter;
+use Twig\Attribute\AsTwigFilter;
 
-final class MarkdownExtension extends AbstractExtension
+final class MarkdownExtension
 {
-    public function getFilters(): array
-    {
-        return [new TwigFilter('marketplace_markdown', $this->render(...))];
-    }
-
+    #[AsTwigFilter(name: 'marketplace_markdown')]
     public function render(mixed $markdown): string
     {
         if (!is_string($markdown) || '' === trim($markdown)) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\StageBundle\Tests\Unit\Model;
 
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Model\StageModel;
 use PHPUnit\Framework\TestCase;
@@ -12,10 +13,10 @@ final class StageModelTest extends TestCase
 {
     public function testContactCountsPreserveStageIdsAndPaginationArguments(): void
     {
-        $firstStage = $this->createMock(Stage::class);
-        $firstStage->method('getId')->willReturn(12);
-        $secondStage = $this->createMock(Stage::class);
-        $secondStage->method('getId')->willReturn(34);
+        $firstStage = new Stage();
+        ReflectionHelper::setEntityId($firstStage, 12);
+        $secondStage = new Stage();
+        ReflectionHelper::setEntityId($secondStage, 34);
 
         $paginator = new class([[0 => $firstStage, 'contactCount' => '2'], [0 => $secondStage, 'contactCount' => '0']]) extends \ArrayIterator {
             public function count(): int

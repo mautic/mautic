@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\EventListener;
 
+use Doctrine\ORM\Exception\ORMException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
@@ -410,7 +412,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $this->em->flush();
 
         $this->client->request(Request::METHOD_GET, "/s/reports/view/{$report->getId()}");
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
         $result = json_decode($this->client->getResponse()->getContent(), true);
@@ -474,7 +476,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $this->em->flush();
 
         $this->client->request(Request::METHOD_GET, "/s/reports/view/{$report->getId()}");
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
         $result = json_decode($this->client->getResponse()->getContent(), true);
@@ -536,8 +538,8 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
      *
      * @return Stat[]
      *
-     * @throws \Doctrine\ORM\Exception\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @throws ORMException
+     * @throws OptimisticLockException
      */
     private function emulateEmailSend(Email $email, array $contacts): array
     {

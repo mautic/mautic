@@ -11,7 +11,7 @@ use Symfony\Component\DomCrawler\Crawler;
 
 final class ChangeOwnerTypeFunctionalTest extends MauticMysqlTestCase
 {
-    private const TEMP_CAMPAIGN_ID = 'mautic_89f7f52426c1dff3daa3beaea708a6b39fe7a775';
+    private const string TEMP_CAMPAIGN_ID = 'mautic_89f7f52426c1dff3daa3beaea708a6b39fe7a775';
 
     public function testCampaignBuilderWithChangeOwnerActionDoesNotBreakOtherEventLinks(): void
     {
@@ -114,7 +114,7 @@ final class ChangeOwnerTypeFunctionalTest extends MauticMysqlTestCase
         $this->editChangeOwnerAction(null);
         $this->assertSame([''], $this->getOwnerSelect()->filter('option[selected]')->each(fn (Crawler $option): string => (string) $option->attr('value')));
 
-        $form = (new Crawler(json_decode((string) $this->client->getResponse()->getContent(), true)['newContent'], $this->client->getInternalRequest()->getUri()))
+        $form = new Crawler(json_decode((string) $this->client->getResponse()->getContent(), true)['newContent'], $this->client->getInternalRequest()->getUri())
             ->filterXPath('//form[@name="campaignevent"]')->form();
         $this->setCsrfHeader();
         $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
@@ -147,6 +147,6 @@ final class ChangeOwnerTypeFunctionalTest extends MauticMysqlTestCase
     {
         $responseData = json_decode((string) $this->client->getResponse()->getContent(), true);
 
-        return (new Crawler($responseData['newContent']))->filter('select#campaignevent_properties_owner');
+        return new Crawler($responseData['newContent'])->filter('select#campaignevent_properties_owner');
     }
 }

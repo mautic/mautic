@@ -4,25 +4,30 @@ namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Symfony\Component\Serializer\Attribute\Groups;
 
 /**
- * @template T of VariantEntityInterface
+ * @template TEntity of VariantEntityInterface
  */
 trait VariantEntityTrait
 {
     /**
-     * @var mixed
+     * @var Collection<int, TEntity>
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\OneToMany(targetEntity: self::class, mappedBy: 'variantParent', cascade: ['persist'], indexBy: 'id')]
+    #[ORM\OrderBy(['isPublished' => 'DESC'])]
     private $variantChildren;
 
     /**
-     * @var T|null
+     * @var TEntity|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\ManyToOne(targetEntity: self::class, inversedBy: 'variantChildren')]
+    #[ORM\JoinColumn(name: 'variant_parent_id', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private $variantParent;
 
     /**
@@ -39,13 +44,12 @@ trait VariantEntityTrait
      * @var array<mixed>|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'variant_settings', type: 'array', nullable: true)]
     private $variantSettings = ['totalWeight' => AbTestSettingsService::DEFAULT_AB_WEIGHT, 'enableAbTest' => false];
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $variantStartDate;
+    #[ORM\Column(name: 'variant_start_date', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $variantStartDate = null;
 
     protected static function addVariantMetadata(ClassMetadataBuilder $builder, string $entityClass): void
     {
@@ -85,18 +89,24 @@ trait VariantEntityTrait
     }
 
     /**
-     * Remove variant.
+     * @param TEntity $child
      */
     public function removeVariantChild(VariantEntityInterface $child): void
     {
         $this->getVariantChildren()->removeElement($child);
     }
 
-    public function getVariantChildren(): ArrayCollection|Collection
+    /**
+     * @return Collection<int, TEntity>
+     */
+    public function getVariantChildren(): Collection
     {
         return $this->variantChildren;
     }
 
+    /**
+     * @param TEntity|null $parent
+     */
     public function setVariantParent(?VariantEntityInterface $parent = null): static
     {
         if (method_exists($this, 'isChanged')) {
@@ -108,6 +118,9 @@ trait VariantEntityTrait
         return $this;
     }
 
+    /**
+     * @return TEntity|null
+     */
     public function getVariantParent(): ?VariantEntityInterface
     {
         return $this->variantParent;
@@ -146,12 +159,12 @@ trait VariantEntityTrait
         return $this->variantSettings ?? [];
     }
 
-    public function getVariantStartDate(): mixed
+    public function getVariantStartDate(): ?\DateTimeInterface
     {
         return $this->variantStartDate;
     }
 
-    public function setVariantStartDate(mixed $variantStartDate): static
+    public function setVariantStartDate(?\DateTimeInterface $variantStartDate): static
     {
         if (method_exists($this, 'isChanged')) {
             $this->isChanged('variantStartDate', $variantStartDate);
@@ -207,9 +220,8 @@ trait VariantEntityTrait
 
     /**
      * Get the variant parent/children.
-     **.
      *
-     * @return array<mixed>
+     * @return array{0: TEntity, 1: array<TEntity>}
      */
     public function getVariants(): array
     {
@@ -228,17 +240,16 @@ trait VariantEntityTrait
 
     /**
      * Get an array of all IDs for parent/child variants and associated translations if applicable.
-     *
-     * @param bool $publishedOnly
-     *
      * @return array<int,int|string>
      */
-    public function getRelatedEntityIds($publishedOnly = false): array
+    public function getRelatedEntityIds(bool $publishedOnly = false): array
     {
+        /** @var TEntity&FormEntity $parent */
+        /** @var array<TEntity&FormEntity> $children */
         [$parent, $children] = $this->getVariants();
 
         // If parent is not published and only published has been requested, no need to proceed
-        if ($parent && $publishedOnly && !$parent->isPublished()) {
+        if ($publishedOnly && !$parent->isPublished()) {
             return [];
         }
 
@@ -316,7 +327,6 @@ trait VariantEntityTrait
 
     public function getVariantEndDate(): ?\DateTime
     {
-        /** @var \DateTime $startDate */
         $startDate  = $this->getVariantStartDate();
         $delayHours = $this->getSendWinnerDelay();
 
@@ -324,7 +334,8 @@ trait VariantEntityTrait
             return null;
         }
 
-        $endDate = clone $startDate;
+        // copy to a mutable DateTime, so modify() works even for an immutable start date
+        $endDate = \DateTime::createFromInterface($startDate);
         $endDate->modify("+{$delayHours} hours");
 
         return $endDate;
@@ -371,7 +382,7 @@ trait VariantEntityTrait
         }
 
         /** @var TranslationEntityInterface $parentTranslation */
-        /** @var ArrayCollection $childrenTranslations */
+        /** @var iterable<TranslationEntityInterface> $childrenTranslations */
         [$parentTranslation, $childrenTranslations] = $entity->getTranslations();
         if ($entity->getId() && $parentTranslation != $entity) {
             if (!$publishedOnly || $parentTranslation->isPublished()) {

@@ -12,17 +12,11 @@ final class InformationChangeRequestDAO
 
     private ?\DateTimeInterface $certainChangeDateTime = null;
 
-    /**
-     * @param string $integration
-     * @param string $objectName
-     * @param mixed  $objectId
-     * @param string $field
-     */
     public function __construct(
-        private $integration,
-        private $objectName,
-        private $objectId,
-        private $field,
+        private readonly string $integration,
+        private readonly string $objectName,
+        private readonly string|int|null $objectId,
+        private readonly string $field,
         private readonly NormalizedValueDAO $newValue,
     ) {
     }
@@ -32,10 +26,7 @@ final class InformationChangeRequestDAO
         return $this->integration;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getObjectId()
+    public function getObjectId(): string|int|null
     {
         return $this->objectId;
     }

@@ -8,13 +8,8 @@ use Symfony\Component\Form\FormBuilderInterface;
 
 final class ApiPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
-
         $this->permissions = [
             'access' => [
                 'full' => 1024,
@@ -62,7 +57,7 @@ final class ApiPermissions extends AbstractPermissions
         return !empty($this->params['api_enabled']);
     }
 
-    protected function getSynonym($name, $level)
+    protected function getSynonym($name, $level): array
     {
         if ('access' == $name && 'granted' == $level) {
             return [$name, 'full'];

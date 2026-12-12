@@ -11,7 +11,7 @@ use Mautic\UserBundle\Security\OIDC\DTO\UserCredentials;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-#[AsAlias(UserCredentialsFactoryInterface::class)]
+#[AsAlias(id: UserCredentialsFactoryInterface::class)]
 final readonly class UserCredentialsFactory implements UserCredentialsFactoryInterface
 {
     public function __construct(

@@ -6,9 +6,8 @@ namespace Mautic\UserBundle\Security\Authenticator;
 
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Event\AuthenticationEvent;
+use Mautic\UserBundle\Event\FormAuthenticationEvent;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
-use Mautic\UserBundle\UserEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,7 +38,7 @@ final class SsoAuthenticator extends AbstractAuthenticator implements Interactiv
     /**
      * @var array<mixed>
      */
-    private array $options;
+    private readonly array $options;
 
     /**
      * @param array<mixed> $options
@@ -114,10 +113,10 @@ final class SsoAuthenticator extends AbstractAuthenticator implements Interactiv
                     $authenticatingService,
                     $userIdentifier,
                     null !== $user ? ($credentials['password'] ?? null) : '',
-                    null !== $user ? $user->getRoles() : [],
+                    $user?->getRoles() ?? [],
                 );
 
-                $authEvent = new AuthenticationEvent(
+                $authEvent = new FormAuthenticationEvent(
                     $user ?? $userIdentifier,
                     $token,
                     $this->userProvider,
@@ -127,8 +126,8 @@ final class SsoAuthenticator extends AbstractAuthenticator implements Interactiv
                     $integrations
                 );
 
-                if ($this->dispatcher->hasListeners(UserEvents::USER_FORM_AUTHENTICATION)) {
-                    $authEvent = $this->dispatcher->dispatch($authEvent, UserEvents::USER_FORM_AUTHENTICATION);
+                if ($this->dispatcher->hasListeners(FormAuthenticationEvent::class)) {
+                    $authEvent = $this->dispatcher->dispatch($authEvent);
                 }
 
                 if ($authEvent->isAuthenticated()) {
@@ -179,16 +178,16 @@ final class SsoAuthenticator extends AbstractAuthenticator implements Interactiv
     private function getCredentials(Request $request): array
     {
         $credentials               = [];
-        $credentials['csrf_token'] = $request->get($this->options['csrf_parameter']);
+        $credentials['csrf_token'] = $request->attributes->all()[$this->options['csrf_parameter']] ?? $request->query->all()[$this->options['csrf_parameter']] ?? $request->request->all()[$this->options['csrf_parameter']] ?? null;
 
         if ($this->options['post_only']) {
             $credentials['username']    = $request->request->get($this->options['username_parameter']);
             $credentials['password']    = $request->request->get($this->options['password_parameter']) ?? '';
             $credentials['integration'] = $request->request->get($this->options['integration_parameter']);
         } else {
-            $credentials['username']    = $request->get($this->options['username_parameter']);
-            $credentials['password']    = $request->get($this->options['password_parameter']) ?? '';
-            $credentials['integration'] = $request->get($this->options['integration_parameter']);
+            $credentials['username']    = $request->attributes->all()[$this->options['username_parameter']] ?? $request->query->all()[$this->options['username_parameter']] ?? $request->request->all()[$this->options['username_parameter']] ?? null;
+            $credentials['password']    = ($request->attributes->all()[$this->options['password_parameter']] ?? $request->query->all()[$this->options['password_parameter']] ?? $request->request->all()[$this->options['password_parameter']] ?? null) ?? '';
+            $credentials['integration'] = $request->attributes->all()[$this->options['integration_parameter']] ?? $request->query->all()[$this->options['integration_parameter']] ?? $request->request->all()[$this->options['integration_parameter']] ?? null;
         }
 
         if (!\is_string($credentials['username'])) {

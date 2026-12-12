@@ -2,31 +2,36 @@
 
 namespace Mautic\InstallBundle\InstallFixtures\ORM;
 
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
-use Doctrine\Common\DataFixtures\AbstractFixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
+use Doctrine\DBAL\Schema\SchemaException;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Model\FieldModel;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class LeadFieldData extends AbstractFixture implements OrderedFixtureInterface, FixtureGroupInterface
+final class LeadFieldData extends Fixture implements OrderedFixtureInterface, FixtureGroupInterface
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
     ) {
     }
 
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];
     }
 
     /**
-     * @throws \Doctrine\DBAL\Schema\SchemaException
+     * @throws SchemaException
      */
     public function load(ObjectManager $manager): void
     {
+        $fieldGroups            = [];
         $fieldGroups['lead']    = FieldModel::$coreFields;
         $fieldGroups['company'] = FieldModel::$coreCompanyFields;
 
@@ -56,7 +61,7 @@ final class LeadFieldData extends AbstractFixture implements OrderedFixtureInter
                 $manager->persist($entity);
                 $manager->flush();
 
-                if (!$this->hasReference('leadfield-'.$alias)) {
+                if (!$this->hasReference('leadfield-'.$alias, LeadField::class)) {
                     $this->addReference('leadfield-'.$alias, $entity);
                 }
                 ++$order;

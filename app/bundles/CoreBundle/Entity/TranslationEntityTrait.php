@@ -4,11 +4,11 @@ namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 
 /**
- * @template T of TranslationEntityInterface
+ * @template TEntity of TranslationEntityInterface
  */
 trait TranslationEntityTrait
 {
@@ -21,60 +21,56 @@ trait TranslationEntityTrait
     public $languageSlug;
 
     /**
-     * @var Collection<int, T>
+     * @var Collection<int, TEntity>
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[ORM\OneToMany(targetEntity: self::class, mappedBy: 'translationParent', indexBy: 'id')]
+    #[ORM\OrderBy(['isPublished' => 'DESC'])]
     private $translationChildren;
 
     /**
-     * @var T|null
+     * @var TEntity|null
      */
     #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[ORM\ManyToOne(targetEntity: self::class, inversedBy: 'translationChildren')]
+    #[ORM\JoinColumn(name: 'translation_parent_id', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private $translationParent;
 
     #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[ORM\Column(name: 'lang', type: 'string', length: 191)]
     private string $language = 'en';
 
-    protected static function addTranslationMetadata(ClassMetadataBuilder $builder, string $entityClass, string $languageColumnName = 'lang'): void
-    {
-        $builder->createOneToMany('translationChildren', $entityClass)
-            ->setIndexBy('id')
-            ->setOrderBy(['isPublished' => 'DESC'])
-            ->mappedBy('translationParent')
-            ->build();
-
-        $builder->createManyToOne('translationParent', $entityClass)
-            ->inversedBy('translationChildren')
-            ->addJoinColumn('translation_parent_id', 'id', true, false, 'CASCADE')
-            ->build();
-
-        $builder->createField('language', 'string')
-            ->columnName($languageColumnName)
-            ->build();
-    }
-
+    /**
+     * @param TEntity $child
+     */
     public function addTranslationChild(TranslationEntityInterface $child): static
     {
         if (!$this->translationChildren->contains($child)) {
-            $this->translationChildren[] = $child;
+            $this->translationChildren->add($child);
         }
 
         return $this;
     }
 
+    /**
+     * @param TEntity $child
+     */
     public function removeTranslationChild(TranslationEntityInterface $child): void
     {
         $this->translationChildren->removeElement($child);
     }
 
     /**
-     * Get translated items.
+     * @return Collection<int, TEntity>|null
      */
     public function getTranslationChildren(): ?Collection
     {
         return $this->translationChildren;
     }
 
+    /**
+     * @param TEntity|null $parent
+     */
     public function setTranslationParent(?TranslationEntityInterface $parent = null): self
     {
         if (method_exists($this, 'isChanged')) {
@@ -86,6 +82,9 @@ trait TranslationEntityTrait
         return $this;
     }
 
+    /**
+     * @return TEntity|null
+     */
     public function getTranslationParent(): ?TranslationEntityInterface
     {
         return $this->translationParent;
@@ -150,7 +149,7 @@ trait TranslationEntityTrait
     /**
      * Get translation parent/children.
      *
-     * @return array<mixed>
+     * @return array<int, TranslationEntityInterface|array<TranslationEntityInterface>>
      */
     public function getTranslations(bool $onlyChildren = false): array
     {
@@ -177,13 +176,7 @@ trait TranslationEntityTrait
         return [$parent, $children];
     }
 
-    /**
-     * @param string                      $getter
-     * @param ?TranslationEntityInterface $variantParent
-     *
-     * @return int
-     */
-    protected function getAccumulativeTranslationCount($getter, $variantParent = null)
+    protected function getAccumulativeTranslationCount(string $getter, ?TranslationEntityInterface $variantParent = null): int
     {
         $count = 0;
 

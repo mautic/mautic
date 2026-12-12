@@ -8,8 +8,8 @@ use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Form\Type\StageListType;
 use Mautic\UserBundle\Entity\User;
@@ -30,10 +30,10 @@ final class LeadType extends AbstractType
     use EntityFieldsBuildFormTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private CompanyModel $companyModel,
-        private EntityManagerInterface $entityManager,
-        private CoreParametersHelper $coreParametersHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly CompanyLeadRepository $companyLeadRepository,
     ) {
     }
 
@@ -41,13 +41,16 @@ final class LeadType extends AbstractType
     {
         $builder->addEventSubscriber(new FormExitSubscriber('lead.lead', $options));
 
+        /** @var Lead $lead */
+        $lead = $options['data'];
+
         if (!$options['isShortForm']) {
             $imageChoices = [
                 'Gravatar'                             => 'gravatar',
                 'mautic.lead.lead.field.custom_avatar' => 'custom',
             ];
 
-            $cache = $options['data']->getSocialCache() ?? [];
+            $cache = $lead->getSocialCache() ?? [];
             if (count($cache)) {
                 foreach ($cache as $key => $data) {
                     $imageChoices[$key] = $key;
@@ -115,7 +118,7 @@ final class LeadType extends AbstractType
         );
 
         $allowMultipleCompanies = $this->coreParametersHelper->get('contact_allow_multiple_companies');
-        $companyIds             = $this->companyModel->getCompanyLeadRepository()->getCompanyIdsByLeadId((string) $options['data']->getId());
+        $companyIds             = $this->companyLeadRepository->getCompanyIdsByLeadId((string) $lead->getId());
 
         $builder->add(
             'companies',

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\Tests\Unit\EventSubscriber;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\PageBundle\Entity\Page;
-use Mautic\PageBundle\Event\PageEvent;
 use MauticPlugin\GrapesJsBuilderBundle\EventSubscriber\PageSubscriber;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
@@ -35,21 +35,22 @@ final class PageSubscriberTest extends TestCase
 
     public function testOnPagePostSaveSkipsWhenPluginNotPublished(): void
     {
-        $this->config->method('isPublished')->willReturn(false);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(false);
         $this->model->expects($this->never())->method('addOrEditPageEntity');
 
-        $this->subscriber->onPagePostSave(new PageEvent(new Page()));
+        $page = new Page();
+        $this->subscriber->onPagePostSave(new EntityPostSave($page));
     }
 
     public function testOnPagePostSaveCallsModelWhenPluginPublished(): void
     {
         $page = new Page();
 
-        $this->config->method('isPublished')->willReturn(true);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(true);
         $this->model->expects($this->once())
             ->method('addOrEditPageEntity')
             ->with($page);
 
-        $this->subscriber->onPagePostSave(new PageEvent($page));
+        $this->subscriber->onPagePostSave(new EntityPostSave($page));
     }
 }

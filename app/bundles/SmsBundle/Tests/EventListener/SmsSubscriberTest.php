@@ -13,8 +13,10 @@ use Mautic\PageBundle\Helper\TokenHelper;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\SmsBundle\EventListener\SmsSubscriber;
 use Mautic\SmsBundle\Helper\SmsHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SmsSubscriberTest extends TestCase
 {
     private string $messageText = 'custom http://mautic.com text';

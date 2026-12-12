@@ -21,10 +21,10 @@ use Mautic\FormBundle\Entity\ActionRepository;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\ActionModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-final class ActionImportExportSubscriber implements EventSubscriberInterface
+final class ActionImportExportSubscriber
 {
     use ImportExportTrait;
 
@@ -36,28 +36,21 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
     private array $exporting = [];
 
     public function __construct(
-        private EntityManagerInterface $entityManager,
-        private ActionRepository $actionRepository,
-        private FormRepository $formRepository,
-        private ActionModel $actionModel,
-        private AuditLogModel $auditLogModel,
-        private IpLookupHelper $ipLookupHelper,
-        private EventDispatcherInterface $dispatcher,
-        private ImportEntityDenormalizer $serializer,
-        private EventEntityReferences $eventEntityReferences,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ActionRepository $actionRepository,
+        private readonly FormRepository $formRepository,
+        private readonly ActionModel $actionModel,
+        private readonly AuditLogModel $auditLogModel,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly ImportEntityDenormalizer $serializer,
+        private readonly EventEntityReferences $eventEntityReferences,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onExport', 0],
-            EntityImportEvent::class        => ['onImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onExport(EntityExportEvent $event): void
     {
         if (Action::ENTITY_NAME !== $event->getEntityName()) {
@@ -105,7 +98,7 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
         $data = [];
 
         // Takes along the emails, segments and other entities the action uses, so the import can point the action to them
-        foreach ($this->eventEntityReferences->getFormActionExportedIds((string) $action->getType(), (array) $action->getProperties()) as $entityName => $entityIds) {
+        foreach ($this->eventEntityReferences->getFormActionExportedIds((string) $action->getType(), $action->getProperties()) as $entityName => $entityIds) {
             foreach ($entityIds as $entityId) {
                 $subEvent = new EntityExportEvent($entityName, $entityId);
                 $this->dispatcher->dispatch($subEvent);
@@ -132,7 +125,7 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
     {
         $uuids = [];
 
-        foreach ($this->eventEntityReferences->getFormActionLinkedIds((string) $action->getType(), (array) $action->getProperties()) as $kind => $ids) {
+        foreach ($this->eventEntityReferences->getFormActionLinkedIds((string) $action->getType(), $action->getProperties()) as $kind => $ids) {
             foreach ($ids as $id) {
                 $entity = $this->entityManager->find(EventEntityReferences::LINKED[$kind], $id);
 
@@ -145,6 +138,9 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
         return $uuids;
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onImport(EntityImportEvent $event): void
     {
         if (Action::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -199,6 +195,9 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (Action::ENTITY_NAME !== $event->getEntityName()) {
@@ -213,7 +212,7 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
 
         foreach ($summary['ids'] as $id) {
             $action = $this->actionRepository->find($id);
-            if ($action) {
+            if ($action instanceof Action) {
                 $this->entityManager->remove($action);
                 $this->logAction('undo_import', $id, ['deletedEntity' => Action::class], 'formAction');
             }
@@ -222,6 +221,9 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         if (Action::ENTITY_NAME !== $event->getEntityName() || empty($event->getEntityData())) {
@@ -241,7 +243,7 @@ final class ActionImportExportSubscriber implements EventSubscriberInterface
             }
 
             $existing = $this->actionRepository->findOneBy(['uuid' => $item['uuid']]);
-            if ($existing) {
+            if ($existing instanceof Action) {
                 $summary[EntityImportEvent::UPDATE]['names'][] = $existing->getName();
                 $summary[EntityImportEvent::UPDATE]['uuids'][] = $existing->getUuid();
             } else {

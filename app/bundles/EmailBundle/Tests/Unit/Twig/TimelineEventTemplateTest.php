@@ -21,7 +21,7 @@ use Twig\TwigFunction;
  */
 final class TimelineEventTemplateTest extends TestCase
 {
-    private const TEMPLATE = 'index.html.twig';
+    private const string TEMPLATE = 'index.html.twig';
 
     private Environment $twig;
 
@@ -37,8 +37,8 @@ final class TimelineEventTemplateTest extends TestCase
             $units    = ['y' => 'year', 'm' => 'month', 'd' => 'day', 'h' => 'hour', 'i' => 'minute', 's' => 'second'];
             $formated = [];
             foreach ($units as $property => $label) {
-                if ($interval->$property) {
-                    $formated[] = $interval->$property.' '.$label.(1 === $interval->$property ? '' : 's');
+                if ($interval->{$property}) {
+                    $formated[] = $interval->{$property}.' '.$label.(1 === $interval->{$property} ? '' : 's');
                 }
             }
 

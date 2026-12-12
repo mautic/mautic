@@ -10,13 +10,16 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\IpLookup\MaxmindCountryLookup;
 use Mautic\CoreBundle\IpLookup\MaxmindOmniLookup;
 use Mautic\CoreBundle\IpLookup\MaxmindPrecisionLookup;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
 /**
  * Maxmind requires API key and thus cannot test actual lookup so just make API endpoint works and
  * classes are initiated.
  */
-final class MaxmindLookupTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class MaxmindLookupTest extends TestCase
 {
     private string $cacheDir = __DIR__.'/../../../../../../var/cache/test';
 
@@ -160,7 +163,7 @@ final class MaxmindLookupTest extends \PHPUnit\Framework\TestCase
 }
 RESPONSE);
 
-        $this->mockHttp->expects($this->once())
+        $this->mockHttp
             ->method('get')
             ->willReturn($mockResponse);
     }
@@ -171,7 +174,7 @@ RESPONSE);
             ->setConstructorArgs(['test', null, $this->cacheDir, null, $this->mockHttp, $this->mockCoreParamsHelper])
             ->onlyMethods(['shouldPerformLookup'])
             ->getMock();
-        $ipService->method('shouldPerformLookup')->willReturn(true);
+        $ipService->expects($this->once())->method('shouldPerformLookup')->willReturn(true);
 
         $details = $ipService->setIpAddress('1.2.3.4')->getDetails();
 
@@ -184,7 +187,7 @@ RESPONSE);
             ->setConstructorArgs(['test', null, $this->cacheDir, null, $this->mockHttp, $this->mockCoreParamsHelper])
             ->onlyMethods(['shouldPerformLookup'])
             ->getMock();
-        $ipService->method('shouldPerformLookup')->willReturn(true);
+        $ipService->expects($this->once())->method('shouldPerformLookup')->willReturn(true);
 
         $details = $ipService->setIpAddress('1.2.3.4')->getDetails();
 
@@ -197,7 +200,7 @@ RESPONSE);
             ->setConstructorArgs(['test', null, $this->cacheDir, null, $this->mockHttp, $this->mockCoreParamsHelper])
             ->onlyMethods(['shouldPerformLookup'])
             ->getMock();
-        $ipService->method('shouldPerformLookup')->willReturn(true);
+        $ipService->expects($this->once())->method('shouldPerformLookup')->willReturn(true);
 
         $details = $ipService->setIpAddress('1.2.3.4')->getDetails();
 

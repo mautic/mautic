@@ -1,37 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CampaignBundle\Event;
 
+use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
+use Mautic\LeadBundle\Entity\Lead;
 
-final class DecisionEvent extends CampaignExecutionEvent
+final class DecisionEvent extends \Symfony\Contracts\EventDispatcher\Event
 {
     use ContextTrait;
 
     private bool $applicable = false;
 
-    /**
-     * @param mixed $passthrough
-     */
     public function __construct(
-        private AbstractEventAccessor $eventConfig,
-        private LeadEventLog $eventLog,
-        private $passthrough = null,
+        private readonly AbstractEventAccessor $eventConfig,
+        private readonly LeadEventLog $eventLog,
+        private mixed $passthrough = null,
     ) {
-        // @deprecated support for pre 2.13.0; to be removed in 3.0
-        parent::__construct(
-            [
-                'eventSettings'   => $eventConfig->getConfig(),
-                'eventDetails'    => $passthrough,
-                'event'           => $eventLog->getEvent(),
-                'lead'            => $eventLog->getLead(),
-                'systemTriggered' => defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED'),
-                'dateScheduled'   => $eventLog->getTriggerDate(),
-            ],
-            null,
-            $eventLog
-        );
     }
 
     public function getEventConfig(): AbstractEventAccessor
@@ -42,6 +30,19 @@ final class DecisionEvent extends CampaignExecutionEvent
     public function getLog(): LeadEventLog
     {
         return $this->eventLog;
+    }
+
+    public function getEvent(): Event
+    {
+        /** @var Event $event */
+        $event = $this->eventLog->getEvent();
+
+        return $event;
+    }
+
+    public function getLead(): ?Lead
+    {
+        return $this->eventLog->getLead();
     }
 
     /**
@@ -63,35 +64,5 @@ final class DecisionEvent extends CampaignExecutionEvent
     public function wasDecisionApplicable(): bool
     {
         return $this->applicable;
-    }
-
-    /**
-     * @param string   $channel
-     * @param int|null $channelId
-     */
-    public function setChannel($channel, $channelId = null): void
-    {
-        $this->log->setChannel($this->channel);
-        $this->log->setChannelId($this->channelId);
-    }
-
-    /**
-     * @deprecated 2.13.0 to be removed in 3.0; BC support
-     */
-    public function getResult(): bool
-    {
-        return $this->applicable;
-    }
-
-    /**
-     * @deprecated 2.13.0 to be removed in 3.0; BC support
-     *
-     * @param mixed $result
-     */
-    public function setResult($result): static
-    {
-        $this->applicable = (bool) $result;
-
-        return $this;
     }
 }

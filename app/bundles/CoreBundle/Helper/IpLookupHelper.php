@@ -10,14 +10,14 @@ use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-class IpLookupHelper
+final class IpLookupHelper
 {
-    private const UNTRACKED_VISITOR = 'mautic_untracked_visitor';
+    private const string UNTRACKED_VISITOR = 'mautic_untracked_visitor';
 
     /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.
      */
-    private const FORWARDED_IP_HOLDERS = [
+    private const array FORWARDED_IP_HOLDERS = [
         'HTTP_CLIENT_IP',
         'HTTP_X_FORWARDED_FOR',
         'HTTP_X_FORWARDED',
@@ -29,22 +29,22 @@ class IpLookupHelper
     /**
      * @var array
      */
-    protected $doNotTrackIps;
+    private $doNotTrackIps;
 
     /**
      * @var array
      */
-    protected $doNotTrackBots;
+    private $doNotTrackBots;
 
     /**
      * @var array
      */
-    protected $doNotTrackInternalIps;
+    private $doNotTrackInternalIps;
 
     /**
      * @var array
      */
-    protected $trackPrivateIPRanges;
+    private $trackPrivateIPRanges;
 
     /**
      * @var string
@@ -59,11 +59,11 @@ class IpLookupHelper
     private static array $ipAddresses = [];
 
     public function __construct(
-        protected RequestStack $requestStack,
-        protected IpAddressRepository $ipAddressRepository,
+        private readonly RequestStack $requestStack,
+        private readonly IpAddressRepository $ipAddressRepository,
         CoreParametersHelper $coreParametersHelper,
         private readonly DeviceDetectorFactoryInterface $deviceDetectorFactory,
-        protected ?AbstractLookup $ipLookup = null,
+        private readonly ?AbstractLookup $ipLookup = null,
     ) {
         $this->doNotTrackIps         = $coreParametersHelper->get('do_not_track_ips');
         $this->doNotTrackBots        = $coreParametersHelper->get('do_not_track_bots');
@@ -123,9 +123,7 @@ class IpLookupHelper
     {
         $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
 
-        if (null === $ip) {
-            $ip = $this->getIpAddressFromRequest();
-        }
+        $ip ??= $this->getIpAddressFromRequest();
 
         if (empty($ip) || !$this->ipIsValid($ip)) {
             // assume local as the ip is empty
@@ -189,10 +187,8 @@ class IpLookupHelper
 
     /**
      * @param string $ip
-     *
-     * @return array
      */
-    public function getIpDetails($ip)
+    public function getIpDetails($ip): array
     {
         if ($this->ipLookup) {
             return $this->ipLookup->setIpAddress($ip)->getDetails();
@@ -223,7 +219,7 @@ class IpLookupHelper
         self::$ipAddresses = [];
     }
 
-    protected function getClientIpFromProxyList($ip)
+    private function getClientIpFromProxyList(string $ip)
     {
         // Proxies are included
         $ips = explode(',', $ip);
@@ -347,14 +343,7 @@ class IpLookupHelper
 
     private function isPrefetch(Request $request): bool
     {
-        // Either header can say it, and neither takes precedence
-        foreach ([$request->headers->get('Purpose'), $request->headers->get('Sec-Purpose')] as $purpose) {
-            if (null !== $purpose && [] !== array_intersect(array_map(trim(...), explode(';', strtolower($purpose))), ['prefetch', 'prerender'])) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any([$request->headers->get('Purpose'), $request->headers->get('Sec-Purpose')], fn(?string $purpose): bool => null !== $purpose && [] !== array_intersect(array_map(trim(...), explode(';', strtolower($purpose))), ['prefetch', 'prerender']));
     }
 
     private function isBot(Request $request): bool

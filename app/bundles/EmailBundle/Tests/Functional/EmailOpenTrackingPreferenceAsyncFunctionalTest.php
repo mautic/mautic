@@ -20,9 +20,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
  */
 final class EmailOpenTrackingPreferenceAsyncFunctionalTest extends MauticMysqlTestCase
 {
-    private const HIT_TRANSPORT = 'messenger.transport.hit';
-
-    protected $useCleanupRollback = false;
+    private const string HIT_TRANSPORT = 'messenger.transport.hit';
 
     protected function setUp(): void
     {
@@ -95,7 +93,7 @@ final class EmailOpenTrackingPreferenceAsyncFunctionalTest extends MauticMysqlTe
         $stat->setLead($contact);
         $stat->setEmailAddress($address);
         $stat->setTrackingHash(substr(md5($address), 0, 20));
-        $stat->setDateSent((new \DateTime())->modify('-80 second'));
+        $stat->setDateSent(new \DateTime()->modify('-80 second'));
         $this->em->persist($stat);
         $this->em->flush();
 

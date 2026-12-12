@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Model;
 
 use Mautic\LeadBundle\Entity\LeadField;
@@ -35,15 +37,13 @@ class CompanyReportData
     public function eventHasCompanyColumns(ReportGeneratorEvent $event): bool
     {
         $companyColumns = $this->getCompanyData();
-        foreach ($companyColumns as $key => $column) {
-            if ($event->hasColumn($key)) {
-                return true;
-            }
-        }
 
-        return false;
+        return array_any($companyColumns, fn ($column, $key): bool => $event->hasColumn($key));
     }
 
+    /**
+     * @return array<string, array<string, string>>
+     */
     private function getCompanyColumns(): array
     {
         return [
@@ -67,7 +67,7 @@ class CompanyReportData
     /**
      * @param LeadField[] $fields
      */
-    private function getFieldColumns($fields, string $prefix): array
+    private function getFieldColumns(iterable $fields, string $prefix): array
     {
         $columns = [];
         foreach ($fields as $f) {

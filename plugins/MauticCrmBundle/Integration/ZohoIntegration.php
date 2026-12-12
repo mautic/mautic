@@ -2,12 +2,15 @@
 
 namespace MauticPlugin\MauticCrmBundle\Integration;
 
+use DateTime;
+use Exception;
+use InvalidArgumentException;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Entity\IntegrationEntity;
 use Mautic\PluginBundle\Exception\ApiErrorException;
+use MauticPlugin\MauticCrmBundle\Api\Zoho\Exception\MatchingKeyNotFoundException;
 use MauticPlugin\MauticCrmBundle\Api\Zoho\Mapper;
 use MauticPlugin\MauticCrmBundle\Api\ZohoApi;
 use Symfony\Component\Console\Helper\ProgressBar;
@@ -162,7 +165,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                         // Match that data with mapped lead fields
                         $fieldsToUpdateInMautic = $this->getPriorityFieldsForMautic($config, $object, 'mautic_company');
-                        if (!empty($fieldsToUpdateInMautic)) {
+                        if ($fieldsToUpdateInMautic !== []) {
                             $fieldsToUpdateInMautic = array_intersect_key($config['companyFields'], $fieldsToUpdateInMautic);
                             $newMatchedFields       = array_intersect_key($matchedFields, array_flip($fieldsToUpdateInMautic));
                         } else {
@@ -224,7 +227,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
                         // Match that data with mapped lead fields
                         $fieldsToUpdateInMautic = $this->getPriorityFieldsForMautic($config, $object, 'mautic');
 
-                        if (!empty($fieldsToUpdateInMautic)) {
+                        if ($fieldsToUpdateInMautic !== []) {
                             $fieldsToUpdateInMautic = array_intersect_key($config['leadFields'], $fieldsToUpdateInMautic);
                             $newMatchedFields       = array_intersect_key($matchedFields, array_flip($fieldsToUpdateInMautic));
                         } else {
@@ -263,10 +266,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
                             'mautic.integration.form.lead.unknown'
                         )
                     ) {
-                        $company = IdentifyCompanyHelper::identifyLeadsCompany(
+                        $company = $this->identifyCompanyHelper->identifyLeadsCompany(
                             ['company' => $entityData['Company']],
-                            null,
-                            $this->companyModel
+                            null
                         );
 
                         if (!empty($company[2])) {
@@ -298,7 +300,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                         // Match that data with mapped lead fields
                         $fieldsToUpdateInMautic = $this->getPriorityFieldsForMautic($config, $object, 'mautic');
-                        if (!empty($fieldsToUpdateInMautic)) {
+                        if ($fieldsToUpdateInMautic !== []) {
                             $fieldsToUpdateInMautic = array_intersect_key($config['leadFields'], $fieldsToUpdateInMautic);
                             $newMatchedFields       = array_intersect_key($matchedFields, array_flip($fieldsToUpdateInMautic));
                         } else {
@@ -338,10 +340,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
                                 'mautic.integration.form.lead.unknown'
                             )
                         ) {
-                            $company = IdentifyCompanyHelper::identifyLeadsCompany(
+                            $company = $this->identifyCompanyHelper->identifyLeadsCompany(
                                 ['company' => $entityData['AccountName']],
-                                null,
-                                $this->companyModel
+                                null
                             );
 
                             if (!empty($company[2])) {
@@ -354,7 +355,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     $mauticObjectReference = 'lead';
                 } else {
                     $this->logIntegrationError(
-                        new \Exception(
+                        new Exception(
                             sprintf('Received an unexpected object "%s"', $object)
                         )
                     );
@@ -371,7 +372,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                     if (0 === count($integrationId)) {
                         $integrationEntity = new IntegrationEntity();
-                        $integrationEntity->setDateAdded(new \DateTime());
+                        $integrationEntity->setDateAdded(new DateTime());
                         $integrationEntity->setIntegration('Zoho');
                         $integrationEntity->setIntegrationEntity($object);
                         $integrationEntity->setIntegrationEntityId($recordId);
@@ -381,7 +382,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     } else {
                         $integrationEntity = $this->integrationEntityRepository->getEntity($integrationId[0]['id']);
                         if ($isModified) {
-                            $integrationEntity->setLastSyncDate(new \DateTime());
+                            $integrationEntity->setLastSyncDate(new DateTime());
                             $integrationEntities[] = $integrationEntity;
                         }
                     }
@@ -401,12 +402,11 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array  $params
      * @param string $query
-     * @param array  $result
-     * @param string $object
+     *
+     * @param-out int $executed
      */
-    public function getLeads($params, $query, &$executed, $result = [], $object = 'Lead'): int
+    public function getLeads(array $params, $query, &$executed, array $result = [], string $object = 'Lead'): int
     {
         if ('Lead' === $object || 'Contact' === $object) {
             $object .= 's'; // pluralize object name for Zoho
@@ -430,6 +430,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 $maxRecords          = 200;
                 $fields              = implode(',', $mappedData);
+                $oparams             = [];
                 $oparams['fields']   = $fields;
                 $oparams['per_page'] = $maxRecords; // maximum number of records
                 if (isset($params['fetchAll'], $params['start']) && !$params['fetchAll']) {
@@ -438,9 +439,13 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 $oparams['page'] = 1;
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress = new ProgressBar($params['output']);
-                    $progress->start();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress = new ProgressBar($output);
+                        $progress->start();
+                    }
                 }
 
                 while (true) {
@@ -452,8 +457,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     $result   = $this->amendLeadDataBeforeMauticPopulate($data, $object);
                     $executed += count($result);
                     if (isset($params['output'])) {
-                        if ($params['output']->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
-                            $params['output']->writeln($result);
+                        /** @var OutputInterface $output */
+                        $output = $params['output'];
+                        if ($output->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
+                            $output->writeln($result);
                         } else {
                             $progress->advance();
                         }
@@ -463,11 +470,15 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     ++$oparams['page'];
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress->finish();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress->finish();
+                    }
                 }
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->logIntegrationError($e);
         }
 
@@ -475,9 +486,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array $result
+     * @param array<string, mixed> $params
      */
-    public function getCompanies(array $params = [], $query = null, &$executed = null, &$result = []): int
+    public function getCompanies(array $params = [], $query = null, &$executed = null, array &$result = []): int
     {
         $executed = 0;
         $object   = 'company';
@@ -498,6 +509,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 $maxRecords          = 200;
                 $fields              = implode(',', $mappedData);
+                $oparams             = [];
                 $oparams['fields']   = $fields;
                 $oparams['per_page'] = $maxRecords; // maximum number of records
                 if (isset($params['fetchAll'], $params['start']) && !$params['fetchAll']) {
@@ -506,9 +518,13 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 $oparams['page'] = 1;
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress = new ProgressBar($params['output']);
-                    $progress->start();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress = new ProgressBar($output);
+                        $progress->start();
+                    }
                 }
 
                 while (true) {
@@ -519,8 +535,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     $result   = $this->amendLeadDataBeforeMauticPopulate($data, $object);
                     $executed += count($result);
                     if (isset($params['output'])) {
-                        if ($params['output']->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
-                            $params['output']->writeln($result);
+                        /** @var OutputInterface $output */
+                        $output = $params['output'];
+                        if ($output->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
+                            $output->writeln($result);
                         } else {
                             $progress->advance();
                         }
@@ -530,11 +548,15 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     ++$oparams['page'];
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress->finish();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress->finish();
+                    }
                 }
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->logIntegrationError($e);
         }
 
@@ -543,9 +565,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param array $data
-     * @param array $config
      */
-    public function populateMauticLeadData($data, $config = [], $object = 'Leads'): array
+    public function populateMauticLeadData($data, ?array $config = [], $object = 'Leads'): array
     {
         // Match that data with mapped lead fields
         $aFields       = $this->getAvailableLeadFields($config);
@@ -604,12 +625,11 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param Form|FormBuilder $builder
-     * @param array            $data
      * @param string           $formArea
      *
-     * @throws \InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('features' == $formArea) {
             $builder->add(
@@ -670,12 +690,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * Get available company fields for choices in the config UI.
-     *
-     * @param array $settings
-     *
-     * @return array
      */
-    public function getFormCompanyFields($settings = [])
+    public function getFormCompanyFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('Accounts', $settings);
     }
@@ -770,6 +786,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
+     * @param array<string, mixed> $params
+     *
      * @return mixed[]
      */
     public function pushLeads(array $params = []): array
@@ -783,10 +801,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
         $fieldsToUpdateInZoho  = isset($config['update_mautic']) ? array_keys($config['update_mautic'], 0) : [];
         $leadFields            = array_unique(array_values($config['leadFields']));
         $totalUpdated          = $totalCreated = $totalErrors = 0;
-        if ($key = array_search('mauticContactTimelineLink', $leadFields)) {
+        if ($key = array_search('mauticContactTimelineLink', $leadFields, true)) {
             unset($leadFields[$key]);
         }
-        if ($key = array_search('mauticContactIsContactableByEmail', $leadFields)) {
+        if ($key = array_search('mauticContactIsContactableByEmail', $leadFields, true)) {
             unset($leadFields[$key]);
         }
         if ([] === $leadFields) {
@@ -797,6 +815,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         $fields = 'l.'.$fields;
 
         $availableFields            = $this->getAvailableLeadFields(['feature_settings' => ['objects' => ['Leads', 'Contacts']]]);
+        $fieldsToUpdate             = [];
         $fieldsToUpdate['Leads']    = array_values(array_intersect(array_keys($availableFields['Leads']), $fieldsToUpdateInZoho));
         $fieldsToUpdate['Contacts'] = array_values(array_intersect(array_keys($availableFields['Contacts']), $fieldsToUpdateInZoho));
         $fieldsToUpdate['Leads']    = array_intersect_key($config['leadFields'], array_flip($fieldsToUpdate['Leads']));
@@ -878,7 +897,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
                         $lead['integration_entity'] = 'Leads';
                         $leadsToUpdateInZ[$key]     = $lead;
                         $integrationEntity          = $this->em->getReference(IntegrationEntity::class, $integrationId[0]['id']);
-                        $integrationEntities[]      = $integrationEntity->setLastSyncDate(new \DateTime());
+                        $integrationEntities[]      = $integrationEntity->setLastSyncDate(new DateTime());
                     }
                 }
             }
@@ -895,7 +914,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
             );
             if (count($integrationId)) { // lead exists, then update
                 $integrationEntity     = $this->em->getReference(IntegrationEntity::class, $integrationId[0]['id']);
-                $integrationEntity->setLastSyncDate(new \DateTime());
+                $integrationEntity->setLastSyncDate(new DateTime());
                 $integrationEntity->setInternalEntity('lead-converted');
                 $integrationEntities[] = $integrationEntity;
                 unset($leadsToUpdateInZ[$email]);
@@ -1000,15 +1019,15 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param Lead|array $lead
-     * @param array      $config
      */
-    public function pushLead($lead, $config = []): array|bool
+    public function pushLead($lead, array $config = []): array|bool
     {
         $config  = $this->mergeConfigToFeatureSettings($config);
         $zObject = 'Leads';
 
         $fieldsToUpdateInZoho       = isset($config['update_mautic']) ? array_keys($config['update_mautic'], 0) : [];
         $availableFields            = $this->getAvailableLeadFields(['feature_settings' => ['objects' => ['Leads', 'Contacts']]]);
+        $fieldsToUpdate             = [];
         $fieldsToUpdate['Leads']    = array_values(array_intersect(array_keys($availableFields['Leads']), $fieldsToUpdateInZoho));
         $fieldsToUpdate['Contacts'] = array_values(array_intersect(array_keys($availableFields['Contacts']), $fieldsToUpdateInZoho));
         $fieldsToUpdate['Leads']    = array_intersect_key($config['leadFields'], array_flip($fieldsToUpdate['Leads']));
@@ -1055,14 +1074,14 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 return true;
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->logIntegrationError($e);
         }
 
         return false;
     }
 
-    public function getBlankFieldsToUpdate($fields, $sfRecord, $objectFields, $config)
+    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config): array
     {
         // check if update blank fields is selected
         if (isset($config['updateBlanks']) && isset($config['updateBlanks'][0]) && 'updateBlanks' == $config['updateBlanks'][0]) {
@@ -1089,11 +1108,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array $response
-     *
-     * @throws \MauticPlugin\MauticCrmBundle\Api\Zoho\Exception\MatchingKeyNotFoundException
+     * @throws MatchingKeyNotFoundException
      */
-    private function consumeResponse($response, string $zObject, bool $createIntegrationEntity = false, ?Mapper $mapper = null): int
+    private function consumeResponse(array $response, string $zObject, bool $createIntegrationEntity = false, ?Mapper $mapper = null): int
     {
         $rows = $response;
         if (isset($rows['data'][0])) {
@@ -1134,10 +1151,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return $failed;
     }
 
-    /**
-     * @param string $searchValue
-     */
-    private function getExistingRecord(string $seachColumn, $searchValue, string $object = 'Leads'): array
+    private function getExistingRecord(string $seachColumn, string $searchValue, string $object = 'Leads'): array
     {
         $availableFields = $this->getAvailableLeadFields(['feature_settings' => ['objects' => ['Leads', 'Contacts']]]);
         $records         = $this->getApiHelper()->getSearchRecords($seachColumn, $searchValue, $object);
@@ -1154,7 +1168,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array<mixed, mixed> $fields
+     * @param array<mixed, mixed>  $fields
+     * @param array<string, mixed> $data
      */
     private function parseZohoRecord(array $data, array $fields): array
     {
@@ -1176,9 +1191,6 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return $parsedData;
     }
 
-    /**
-     * @param int $counter
-     */
     private function updateContactInZoho(Mapper $mapper, string $object, int|float &$counter, int &$errorCounter): void
     {
         $response     = $this->getApiHelper()->updateLead($mapper->getArray(), $object);
@@ -1187,9 +1199,6 @@ final class ZohoIntegration extends CrmAbstractIntegration
         $errorCounter += $failed;
     }
 
-    /**
-     * @param int $counter
-     */
     private function createContactInZoho(Mapper $mapper, string $object, int|float &$counter, int &$errorCounter): void
     {
         $response     = $this->getApiHelper()->createLead($mapper->getArray(), $object);
@@ -1200,14 +1209,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param array $objects
-     *
-     * @return array
      */
-    protected function cleanPriorityFields($fieldsToUpdate, $objects = null)
+    protected function cleanPriorityFields(array $fieldsToUpdate, $objects = null): array
     {
-        if (null === $objects) {
-            $objects = ['Leads', 'Contacts'];
-        }
+        $objects ??= ['Leads', 'Contacts'];
 
         if (isset($fieldsToUpdate['leadFields'])) {
             // Pass in the whole config
@@ -1222,16 +1227,11 @@ final class ZohoIntegration extends CrmAbstractIntegration
     /**
      * @param array $fields
      * @param array $keys
-     * @param mixed $object
-     *
-     * @return array
      */
-    public function prepareFieldsForSync($fields, $keys, $object = null)
+    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
     {
         $leadFields = [];
-        if (null === $object) {
-            $object = 'Leads';
-        }
+        $object ??= 'Leads';
 
         $objects = (!is_array($object)) ? [$object] : $object;
         if (is_string($object) && 'Accounts' === $object) {
@@ -1244,9 +1244,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         }
 
         foreach ($objects as $obj) {
-            if (!isset($leadFields[$obj])) {
-                $leadFields[$obj] = [];
-            }
+            $leadFields[$obj] ??= [];
 
             foreach ($keys as $key) {
                 $leadFields[$obj][$key] = $fields[$key];

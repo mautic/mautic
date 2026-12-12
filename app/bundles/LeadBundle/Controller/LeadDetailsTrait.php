@@ -2,7 +2,7 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -16,6 +16,28 @@ trait LeadDetailsTrait
 {
     private RequestStack $requestStack;
 
+    private LeadEventLogRepository $leadEventLogRepository;
+
+    private LeadModel $leadDetailsLeadModel;
+
+    private AuditLogModel $leadDetailsAuditLogModel;
+
+    #[Required]
+    public function autowireLeadDetailsTrait(
+        RequestStack $requestStack,
+        LeadModel $leadDetailsLeadModel,
+        LeadEventLogRepository $leadEventLogRepository,
+        AuditLogModel $leadDetailsAuditLogModel,
+    ): void {
+        $this->requestStack = $requestStack;
+        $this->leadDetailsLeadModel     = $leadDetailsLeadModel;
+        $this->leadEventLogRepository = $leadEventLogRepository;
+        $this->leadDetailsAuditLogModel = $leadDetailsAuditLogModel;
+    }
+
+    /**
+     * @param Lead[] $leads
+     */
     protected function getAllEngagements(array $leads, ?array $filters = null, ?array $orderBy = null, int $page = 1, $limit = 25): array
     {
         $session = $this->requestStack->getCurrentRequest()->getSession();
@@ -59,9 +81,7 @@ trait LeadDetailsTrait
         foreach ($leads as $lead) {
             //  if (!$lead->getEmail()) continue; // discard contacts without email
 
-            /** @var LeadModel $model */
-            $model       = $this->getModel('lead');
-            $engagements = $model->getEngagements($lead, $filters, $orderBy, $page, $limit);
+            $engagements = $this->leadDetailsLeadModel->getEngagements($lead, $filters, $orderBy, $page, $limit);
             $events      = $engagements['events'];
             $types       = $engagements['types'];
 
@@ -79,7 +99,8 @@ trait LeadDetailsTrait
 
         $result['maxPages'] = ($limit <= 0) ? 1 : round(ceil($result['total'] / $limit));
 
-        usort($result['events'], [$this, 'cmp']); // sort events by
+        // sort events by
+        usort($result['events'], $this->cmp(...));
 
         // now all events are merged, let's limit to   $limit
         array_splice($result['events'], $limit);
@@ -92,33 +113,29 @@ trait LeadDetailsTrait
     /**
      * Makes sure that the event filter array is in the right format.
      *
-     * @param mixed $filters
-     *
-     * @return array
+     * @param mixed[]|string|false $filters
      *
      * @throws \InvalidArgumentException if not an array
      */
-    public function sanitizeEventFilter($filters)
+    public function sanitizeEventFilter(array|string|false $filters): array
     {
         if (!is_array($filters)) {
             throw new \InvalidArgumentException('filters parameter must be an array');
         }
 
-        if (!isset($filters['search'])) {
-            $filters['search'] = '';
-        }
+        $filters['search'] ??= '';
 
-        if (!isset($filters['includeEvents'])) {
-            $filters['includeEvents'] = [];
-        }
+        $filters['includeEvents'] ??= [];
 
-        if (!isset($filters['excludeEvents'])) {
-            $filters['excludeEvents'] = [];
-        }
+        $filters['excludeEvents'] ??= [];
 
         return $filters;
     }
 
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
     private function cmp(array $a, array $b): int
     {
         return $b['timestamp'] <=> $a['timestamp'];
@@ -170,9 +187,7 @@ trait LeadDetailsTrait
         $lineChart  = new LineChart(null, $fromDate, $toDate);
         $chartQuery = new ChartQuery($this->doctrine->getConnection(), $fromDate, $toDate);
 
-        /** @var LeadModel $model */
-        $model       = $this->getModel('lead');
-        $engagements = $model->getEngagementCount($lead, $fromDate, $toDate, 'm', $chartQuery);
+        $engagements = $this->leadDetailsLeadModel->getEngagementCount($lead, $fromDate, $toDate, 'm', $chartQuery);
         $lineChart->setDataset($this->translator->trans('mautic.lead.graph.line.all_engagements'), $engagements['byUnit']);
 
         $pointStats = $chartQuery->fetchSumTimeData('lead_points_change_log', 'date_added', ['lead_id' => $lead->getId()], 'delta');
@@ -182,7 +197,7 @@ trait LeadDetailsTrait
     }
 
     /**
-     * @return mixed[]
+     * @return array<string, mixed>
      */
     protected function getAuditlogs(Lead $lead, ?array $filters = null, ?array $orderBy = null, int $page = 1, int $limit = 25): array
     {
@@ -212,10 +227,8 @@ trait LeadDetailsTrait
         }
 
         // Audit Log
-        /** @var AuditLogModel $auditlogModel */
-        $auditlogModel = $this->getModel('core.auditlog');
         /** @var AuditLogRepository $repo */
-        $repo     = $auditlogModel->getRepository();
+        $repo     = $this->leadDetailsAuditLogModel->getRepository();
         $logCount = $repo->getAuditLogsCount($lead, $filters);
         $logs     = $repo->getAuditLogs($lead, $filters, $orderBy, $page, $limit);
 
@@ -274,14 +287,14 @@ trait LeadDetailsTrait
                 $session->get('mautic.lead.'.$lead->getId().'.timeline.orderbydir'),
             ];
         }
-        /** @var LeadModel $model */
-        $model = $this->getModel('lead');
 
-        return $model->getEngagements($lead, $filters, $orderBy, $page, $limit);
+        return $this->leadDetailsLeadModel->getEngagements($lead, $filters, $orderBy, $page, $limit);
     }
 
     /**
      * Get an array with engagements and points of a contact.
+     *
+     * @return array{engagements: array<string, mixed>, points: array<string, mixed>}
      */
     protected function getStatsCount(Lead $lead, ?\DateTime $fromDate = null, ?\DateTime $toDate = null): array
     {
@@ -293,11 +306,9 @@ trait LeadDetailsTrait
             $toDate = new \DateTime();
         }
 
-        /** @var LeadModel $model */
-        $model       = $this->getModel('lead');
         $chartQuery  = new ChartQuery($this->doctrine->getConnection(), $fromDate, $toDate);
 
-        $engagements = $model->getEngagementCount($lead, $fromDate, $toDate, 'm', $chartQuery);
+        $engagements = $this->leadDetailsLeadModel->getEngagementCount($lead, $fromDate, $toDate, 'm', $chartQuery);
         $pointStats  = $chartQuery->fetchSumTimeData('lead_points_change_log', 'date_added', ['lead_id' => $lead->getId()], 'delta');
 
         return [
@@ -309,26 +320,24 @@ trait LeadDetailsTrait
     /**
      * Get an array to create company's engagements graph.
      *
-     * @param array $contacts
+     * @return array{engagements: list<float|int>, points: list<float|int>}
      */
-    protected function getCompanyEngagementData($contacts): array
+    protected function getCompanyEngagementData(array $contacts): array
     {
         $engagements = [0, 0, 0, 0, 0, 0];
         $points      = [0, 0, 0, 0, 0, 0];
         foreach ($contacts as $contact) {
-            /** @var LeadModel $model */
-            $model = $this->getModel('lead.lead');
 
             if (!isset($contact['lead_id'])) {
                 continue;
             }
 
-            $lead = $model->getEntity($contact['lead_id']);
+            $lead = $this->leadDetailsLeadModel->getEntity($contact['lead_id']);
 
             if (!$lead instanceof Lead) {
                 continue;
             }
-            $model->getRepository()->refetchEntity($lead);
+            $this->leadDetailsLeadModel->getRepository()->refetchEntity($lead);
             $engagementsData = $this->getStatsCount($lead);
 
             $engagements = array_map(fn ($a, $b): float|int => $a + $b, $engagementsData['engagements']['byUnit'], $engagements);
@@ -367,21 +376,11 @@ trait LeadDetailsTrait
     protected function getScheduledCampaignEvents(Lead $lead): array
     {
         // Upcoming events from Campaign Bundle
-        /** @var \Mautic\CampaignBundle\Entity\LeadEventLogRepository $leadEventLogRepository */
-        $leadEventLogRepository = $this->doctrine->getManager()->getRepository(LeadEventLog::class);
-
-        return $leadEventLogRepository->getUpcomingEvents(
+        return $this->leadEventLogRepository->getUpcomingEvents(
             [
                 'lead'      => $lead,
                 'eventType' => ['action', 'condition'],
             ]
         );
-    }
-
-    #[Required]
-    public function setRequestStackLeadDetailsTrait(
-        RequestStack $requestStack,
-    ): void {
-        $this->requestStack = $requestStack;
     }
 }

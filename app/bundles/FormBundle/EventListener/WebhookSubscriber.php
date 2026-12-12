@@ -8,27 +8,21 @@ use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\FormEvents;
 use Mautic\WebhookBundle\Event\WebhookBuilderEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
-use Mautic\WebhookBundle\WebhookEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class WebhookSubscriber implements EventSubscriberInterface
+final readonly class WebhookSubscriber
 {
     public function __construct(
         private WebhookModel $webhookModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            WebhookEvents::WEBHOOK_ON_BUILD => ['onWebhookBuild', 0],
-            FormEvents::FORM_ON_SUBMIT      => ['onFormSubmit', 0],
-        ];
-    }
-
     /**
      * Add event triggers and actions.
      */
+    #[AsEventListener(
+        event: WebhookBuilderEvent::class,
+    )]
     public function onWebhookBuild(WebhookBuilderEvent $event): void
     {
         // add checkbox to the webhook form for new leads
@@ -41,6 +35,9 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         $event->addEvent(FormEvents::FORM_ON_SUBMIT, $formSubmit);
     }
 
+    #[AsEventListener(
+        event: SubmissionEvent::class,
+    )]
     public function onFormSubmit(SubmissionEvent $event): void
     {
         $this->webhookModel->queueWebhooksByType(

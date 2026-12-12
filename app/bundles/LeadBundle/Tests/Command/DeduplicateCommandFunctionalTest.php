@@ -10,6 +10,8 @@ use Mautic\LeadBundle\Command\DeduplicateCommand;
 use Mautic\LeadBundle\Deduplicate\ContactDeduper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
 
 final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 {
@@ -26,10 +28,9 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
     public function testDeduplicateCommandWithUniqueEmail(): void
     {
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
-        /** @var ContactDeduper $contactDeduper */
-        $contactDeduper = self::getContainer()->get(ContactDeduper::class);
+        $contactDeduper = $this->getService(ContactDeduper::class);
 
         $this->assertSame(0, $contactRepository->count([]), 'Some contacts were forgotten to remove from other tests');
 
@@ -54,9 +55,9 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
     public function testDeduplicateCommandWithAnotherUniqueFieldAndAnd(): void
     {
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
-        $fieldRepository = $this->em->getRepository(LeadField::class);
+        $fieldRepository = $this->getService(LeadFieldRepository::class);
 
         $this->assertSame(0, $contactRepository->count([]), 'Some contacts were forgotten to remove from other tests');
 
@@ -86,9 +87,9 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
     public function testDeduplicateCommandWithAnotherUniqueFieldAndOr(): void
     {
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
-        $fieldRepository = $this->em->getRepository(LeadField::class);
+        $fieldRepository = $this->getService(LeadFieldRepository::class);
 
         $this->assertSame(0, $contactRepository->count([]), 'Some contacts were forgotten to remove from other tests');
 

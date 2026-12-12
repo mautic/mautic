@@ -9,6 +9,7 @@ use kamermans\OAuth2\OAuth2Middleware;
 use kamermans\OAuth2\Persistence\TokenPersistenceInterface as KamermansTokenPersistenceInterface;
 use kamermans\OAuth2\Signer\AccessToken\SignerInterface as AccessTokenSigner;
 use kamermans\OAuth2\Signer\ClientCredentials\SignerInterface;
+use kamermans\OAuth2\Utils\Collection;
 use Mautic\IntegrationsBundle\Auth\Provider\Oauth2ThreeLegged\Credentials\CodeInterface;
 use Mautic\IntegrationsBundle\Auth\Provider\Oauth2ThreeLegged\Credentials\CredentialsInterface;
 use Mautic\IntegrationsBundle\Auth\Provider\Oauth2ThreeLegged\Credentials\RedirectUriInterface;
@@ -24,7 +25,7 @@ final class HttpFactoryTest extends TestCase
 {
     public function testType(): void
     {
-        $this->assertSame('oauth2_three_legged', (new HttpFactory())->getAuthType());
+        $this->assertSame('oauth2_three_legged', new HttpFactory()->getAuthType());
     }
 
     public function testMissingAuthorizationUrlThrowsException(): void
@@ -53,7 +54,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testMissingTokenUrlThrowsException(): void
@@ -82,7 +83,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testBaseURISetOnBaseUriAwareCredentials(): void
@@ -129,7 +130,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        $client = (new HttpFactory())->getClient($credentials);
+        $client = new HttpFactory()->getClient($credentials);
         /**
          * Even though the method getConfig is deprecated it won't get deprecated
          * https://github.com/guzzle/guzzle/issues/3114#issuecomment-1627228395.
@@ -164,7 +165,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testMissingClientSecretThrowsException(): void
@@ -193,7 +194,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testInstantiatedClientIsReturned(): void
@@ -256,7 +257,7 @@ final class HttpFactoryTest extends TestCase
     {
         $credentials = $this->getCredentials();
 
-        $client = (new HttpFactory())->getClient($credentials);
+        $client = new HttpFactory()->getClient($credentials);
 
         $middleware = $this->extractMiddleware($client);
 
@@ -264,6 +265,7 @@ final class HttpFactoryTest extends TestCase
         $grantType           = $this->getProperty($reflectedMiddleware, $middleware, 'grantType');
 
         $reflectedGrantType = new \ReflectionClass($grantType);
+        /** @var Collection $reauthConfig */
         $reauthConfig       = $this->getProperty($reflectedGrantType, $grantType, 'config');
 
         $expectedConfig = [
@@ -289,7 +291,7 @@ final class HttpFactoryTest extends TestCase
             ->method('getCredentialsSigner')
             ->willReturn($signerInterface);
 
-        $client              = (new HttpFactory())->getClient($credentials, $clientCredentialSigner);
+        $client              = new HttpFactory()->getClient($credentials, $clientCredentialSigner);
         $middleware          = $this->extractMiddleware($client);
         $reflectedMiddleware = new \ReflectionClass($middleware);
         $this->assertSame($signerInterface, $this->getProperty($reflectedMiddleware, $middleware, 'clientCredentialsSigner'));
@@ -299,7 +301,7 @@ final class HttpFactoryTest extends TestCase
             ->method('getTokenPersistence')
             ->willReturn($kamermansTokenPersistence);
 
-        $client              = (new HttpFactory())->getClient($credentials, $tokenPersistence);
+        $client              = new HttpFactory()->getClient($credentials, $tokenPersistence);
         $middleware          = $this->extractMiddleware($client);
         $reflectedMiddleware = new \ReflectionClass($middleware);
         $this->assertSame($kamermansTokenPersistence, $this->getProperty($reflectedMiddleware, $middleware, 'tokenPersistence'));
@@ -309,7 +311,7 @@ final class HttpFactoryTest extends TestCase
             ->method('getTokenSigner')
             ->willReturn($accessTokenSigner);
 
-        $client              = (new HttpFactory())->getClient($credentials, $tokenPersistence);
+        $client              = new HttpFactory()->getClient($credentials, $tokenPersistence);
         $middleware          = $this->extractMiddleware($client);
         $reflectedMiddleware = new \ReflectionClass($middleware);
         $this->assertSame($accessTokenSigner, $this->getProperty($reflectedMiddleware, $middleware, 'accessTokenSigner'));

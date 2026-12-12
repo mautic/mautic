@@ -10,12 +10,10 @@ use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
 use Mautic\LeadBundle\EventListener\TimelineEventLogTrait;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\SmsBundle\Event\ReplyEvent;
-use Mautic\SmsBundle\SmsEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class ReplySubscriber implements EventSubscriberInterface
+final class ReplySubscriber
 {
     use TimelineEventLogTrait;
 
@@ -25,14 +23,9 @@ final class ReplySubscriber implements EventSubscriberInterface
         $this->eventLogRepository = $eventLogRepository;
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            SmsEvents::ON_REPLY              => ['onReply', 0],
-            LeadEvents::TIMELINE_ON_GENERATE => 'onTimelineGenerate',
-        ];
-    }
-
+    #[AsEventListener(
+        event: ReplyEvent::class,
+    )]
     public function onReply(ReplyEvent $event): void
     {
         $message = $event->getMessage();
@@ -55,6 +48,7 @@ final class ReplySubscriber implements EventSubscriberInterface
         $event->setEventLog($log);
     }
 
+    #[AsEventListener(event: LeadTimelineEvent::class)]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         $this->addEvents(

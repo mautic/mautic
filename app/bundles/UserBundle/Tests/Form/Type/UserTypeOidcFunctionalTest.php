@@ -6,6 +6,7 @@ namespace Mautic\UserBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\OidcSubjectId;
+use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 
@@ -15,8 +16,6 @@ use Mautic\UserBundle\Entity\User;
  */
 final class UserTypeOidcFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['open_id_is_enabled'] = 1;
@@ -42,7 +41,7 @@ final class UserTypeOidcFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('This value is too long', (string) $this->client->getResponse()->getContent());
 
         $this->em->clear();
-        $subjectId = $this->em->getRepository(OidcSubjectId::class)->findOneBy(['user' => $userId]);
+        $subjectId = $this->getService(OidcSubjectIdRepository::class)->findOneBy(['user' => $userId]);
 
         $this->assertNotInstanceOf(OidcSubjectId::class, $subjectId, 'Subject ID should NOT be saved when validation fails');
     }
@@ -67,7 +66,7 @@ final class UserTypeOidcFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('The email entered is invalid', (string) $this->client->getResponse()->getContent());
 
         $this->em->clear();
-        $subjectId = $this->em->getRepository(OidcSubjectId::class)->findOneBy(['user' => $userId]);
+        $subjectId = $this->getService(OidcSubjectIdRepository::class)->findOneBy(['user' => $userId]);
 
         $this->assertNotInstanceOf(OidcSubjectId::class, $subjectId, 'OIDC subject ID should NOT be saved when form is invalid');
     }
@@ -91,7 +90,7 @@ final class UserTypeOidcFunctionalTest extends MauticMysqlTestCase
 
         $this->em->clear();
 
-        $subjectId = $this->em->getRepository(OidcSubjectId::class)->findOneBy(['user' => $userId]);
+        $subjectId = $this->getService(OidcSubjectIdRepository::class)->findOneBy(['user' => $userId]);
 
         $this->assertInstanceOf(OidcSubjectId::class, $subjectId, 'OIDC subject ID should be saved when form is valid');
         $this->assertSame('valid-oidc-id-123', $subjectId->getSubjectID());

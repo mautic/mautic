@@ -9,6 +9,9 @@ use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Mapper\Category as Catego
 
 final class CategoryMapper
 {
+    /**
+     * @var array<string, array<string, bool|string>>
+     */
     private static array $mappings = [
         Category::ANTISPAM       => ['permanent' => false, 'bounce_type' => Type::BLOCKED],
         Category::AUTOREPLY      => ['permanent' => false, 'bounce_type' => Type::AUTOREPLY],
@@ -35,7 +38,7 @@ final class CategoryMapper
     /**
      * @throws CategoryNotFound
      */
-    public static function map($category): CategoryObject
+    public static function map(string $category): CategoryObject
     {
         if (!isset(self::$mappings[$category])) {
             throw new CategoryNotFound();

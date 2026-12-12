@@ -13,13 +13,9 @@ final class ObjectDAO
      */
     private array $fields = [];
 
-    /**
-     * @param string $object
-     * @param mixed  $objectId
-     */
     public function __construct(
-        private $object,
-        private $objectId,
+        private readonly string $object,
+        private readonly int|string|null $objectId,
         private ?\DateTimeInterface $changeDateTime = null,
     ) {
     }
@@ -43,18 +39,12 @@ final class ObjectDAO
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getObjectId()
+    public function getObjectId(): int|string|null
     {
         return $this->objectId;
     }
 
-    /**
-     * @return string
-     */
-    public function getObject()
+    public function getObject(): string
     {
         return $this->object;
     }

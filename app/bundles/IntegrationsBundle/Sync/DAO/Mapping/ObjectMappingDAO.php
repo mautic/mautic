@@ -6,11 +6,11 @@ namespace Mautic\IntegrationsBundle\Sync\DAO\Mapping;
 
 final class ObjectMappingDAO
 {
-    public const SYNC_TO_MAUTIC       = 'mautic';
+    public const string SYNC_TO_MAUTIC       = 'mautic';
 
-    public const SYNC_TO_INTEGRATION  = 'integration';
+    public const string SYNC_TO_INTEGRATION  = 'integration';
 
-    public const SYNC_BIDIRECTIONALLY = 'bidirectional';
+    public const string SYNC_BIDIRECTIONALLY = 'bidirectional';
 
     private array $internalIdMapping = [];
 
@@ -27,13 +27,7 @@ final class ObjectMappingDAO
     ) {
     }
 
-    /**
-     * @param string $internalField
-     * @param string $integrationField
-     * @param string $direction
-     * @param bool   $isRequired
-     */
-    public function addFieldMapping($internalField, $integrationField, $direction = self::SYNC_BIDIRECTIONALLY, $isRequired = false): self
+    public function addFieldMapping(string $internalField, string $integrationField, string $direction = self::SYNC_BIDIRECTIONALLY, bool $isRequired = false): self
     {
         $this->fieldMappings[] = new FieldMappingDAO(
             $this->internalObjectName,
@@ -65,11 +59,9 @@ final class ObjectMappingDAO
     }
 
     /**
-     * @param mixed $integrationObjectId
-     *
      * @return mixed|null
      */
-    public function getMappedInternalObjectId($integrationObjectId)
+    public function getMappedInternalObjectId(int|string $integrationObjectId)
     {
         if (array_key_exists($integrationObjectId, $this->integrationIdMapping)) {
             return $this->integrationIdMapping[$integrationObjectId];

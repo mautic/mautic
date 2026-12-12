@@ -1,27 +1,30 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ReportBundle\Scheduler\EventListener;
 
-use Mautic\ReportBundle\Event\ReportEvent;
-use Mautic\ReportBundle\ReportEvents;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Scheduler\Model\SchedulerPlanner;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class ReportSchedulerSubscriber implements EventSubscriberInterface
+final readonly class ReportSchedulerSubscriber
 {
     public function __construct(
         private SchedulerPlanner $schedulerPlanner,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onReportSave(EntityPostSave $event): void
     {
-        return [ReportEvents::REPORT_POST_SAVE => ['onReportSave', 0]];
-    }
-
-    public function onReportSave(ReportEvent $event): void
-    {
-        $report = $event->getReport();
+        $report = $event->getEntity();
+        if (!$report instanceof Report) {
+            return;
+        }
 
         $this->schedulerPlanner->computeScheduler($report);
     }

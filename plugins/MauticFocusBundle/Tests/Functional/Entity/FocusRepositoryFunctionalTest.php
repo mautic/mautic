@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class FocusRepositoryFunctionalTest extends MauticMysqlTestCase
 {
     private FocusModel $focusModel;
+
     private FocusRepository $focusRepository;
 
     protected function setUp(): void

@@ -5,68 +5,49 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
+#[ORM\Entity(repositoryClass: ListLeadRepository::class)]
+#[ORM\Table(name: 'lead_lists_leads')]
+#[ORM\Index(name: 'manually_removed', columns: ['manually_removed'])]
+#[ORM\Index(name: 'lead_id_lists_id_removed', columns: ['lead_id', 'leadlist_id', 'manually_removed'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class ListLead
 {
-    /**
-     * @var string
-     */
-    public const TABLE_NAME = 'lead_lists_leads';
+    public const string TABLE_NAME = 'lead_lists_leads';
 
     /**
      * @var LeadList
      */
+    #[ORM\Id]
+    #[ORM\ManyToOne(targetEntity: LeadList::class, inversedBy: 'leads')]
+    #[ORM\JoinColumn(name: 'leadlist_id', nullable: false, onDelete: 'CASCADE')]
     private $list;
 
     /**
      * @var Lead
      */
+    #[ORM\Id]
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
     private $lead;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'manually_removed', type: 'boolean')]
     private $manuallyRemoved = false;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'manually_added', type: 'boolean')]
     private $manuallyAdded = false;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('lead_lists_leads')
-            ->setCustomRepositoryClass(ListLeadRepository::class);
-
-        $builder->createManyToOne('list', 'LeadList')
-            ->isPrimaryKey()
-            ->inversedBy('leads')
-            ->addJoinColumn('leadlist_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->addLead(false, 'CASCADE', true);
-
-        $builder->addDateAdded();
-
-        $builder->createField('manuallyRemoved', 'boolean')
-            ->columnName('manually_removed')
-            ->build();
-
-        $builder->createField('manuallyAdded', 'boolean')
-            ->columnName('manually_added')
-            ->build();
-
-        $builder->addIndex(['manually_removed'], 'manually_removed');
-        $builder->addIndex(['lead_id', 'leadlist_id', 'manually_removed'], 'lead_id_lists_id_removed');
-    }
 
     /**
      * @return \DateTimeInterface
@@ -92,10 +73,7 @@ class ListLead
         return $this->lead;
     }
 
-    /**
-     * @param mixed $lead
-     */
-    public function setLead($lead): void
+    public function setLead(Lead $lead): void
     {
         $this->lead = $lead;
     }
@@ -108,10 +86,7 @@ class ListLead
         return $this->list;
     }
 
-    /**
-     * @param LeadList $leadList
-     */
-    public function setList($leadList): void
+    public function setList(LeadList $leadList): void
     {
         $this->list = $leadList;
     }
@@ -124,10 +99,7 @@ class ListLead
         return $this->manuallyRemoved;
     }
 
-    /**
-     * @param bool $manuallyRemoved
-     */
-    public function setManuallyRemoved($manuallyRemoved): void
+    public function setManuallyRemoved(bool $manuallyRemoved): void
     {
         $this->manuallyRemoved = $manuallyRemoved;
     }
@@ -148,10 +120,7 @@ class ListLead
         return $this->manuallyAdded;
     }
 
-    /**
-     * @param bool $manuallyAdded
-     */
-    public function setManuallyAdded($manuallyAdded): void
+    public function setManuallyAdded(bool $manuallyAdded): void
     {
         $this->manuallyAdded = $manuallyAdded;
     }

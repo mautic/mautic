@@ -6,19 +6,19 @@ namespace Mautic\FormBundle\Helper;
 
 use Mautic\FormBundle\Model\FormModel;
 
-class PropertiesAccessor
+final readonly class PropertiesAccessor
 {
     public function __construct(
-        private readonly FormModel $formModel,
+        private FormModel $formModel,
     ) {
     }
 
     /**
-     * @param mixed[] $field
+     * @param array<string, mixed> $field
      *
      * @return mixed[]
      */
-    public function getProperties(array $field)
+    public function getProperties(array $field): array
     {
         $hasContactFieldMapped = !empty($field['mappedField']) && !empty($field['mappedObject']) && 'contact' === $field['mappedObject'];
         if ('country' === $field['type'] || ($hasContactFieldMapped && !empty($field['properties']['syncList']))) {
@@ -83,7 +83,7 @@ class PropertiesAccessor
      *
      * @return mixed[]
      */
-    private function getOptionsListFromProperties(array $properties)
+    private function getOptionsListFromProperties(array $properties): array
     {
         if (!empty($properties['list']['list'])) {
             return $properties['list']['list'];

@@ -11,6 +11,7 @@ Variables
 - currentRoute
 #}
 {% extends '@MauticCore/Default/content.html.twig' %}
+{% set focusMode = true %}
 
 {% block mauticContent %}leadImport{% endblock %}
 
@@ -18,13 +19,24 @@ Variables
 {{ 'mautic.lead.import.leads'|trans({'%object%': objectName|trans}) }}
 {% endblock %}
 
+{% block actions %}
+  {% if not complete %}
+    {{- include('@MauticCore/Helper/page_actions.html.twig', {
+        'routeBase': 'import',
+        'langVar': 'lead.import',
+        'templateButtons': {'close': true},
+        'closeUrl': path(indexRoute, indexRouteParams),
+    }) -}}
+  {% endif %}
+{% endblock %}
+
 {% block content %}
-{% set object = app.request.get('object', 'contacts') %}
+{% set object = app.request.attributes.all()['object'] ?? app.request.query.all()['object'] ?? app.request.request.all()['object'] ?? 'contacts' %}
 {% set objectName = objectName|trans %}
 {% set id = complete ? 'leadImportProgressComplete' : 'leadImportProgress' %}
 {% set header = complete ? 'mautic.lead.import.success' : 'mautic.lead.import.donotleave' %}
 
-<div class="row ma-24 animation--slide-in-right" id="{{ id }}">
+<div class="row m-24 animation--slide-in-right" id="{{ id }}">
     <div class="col-sm-offset-3 col-sm-6 text-center">
         <div class="row mb-24">
             {% if not complete %}
@@ -84,7 +96,7 @@ Variables
             </div>
             <div class="panel-body">
                 {% if complete %}
-                <h4 class="mb-16 text-start fw-sb">{{ 'mautic.lead.segments.contacts.imported_database'|trans }}</h4>
+                <h4 class="mb-16 text-start fw-semibold">{{ 'mautic.lead.segments.contacts.imported_database'|trans }}</h4>
                 <div class="row-no-gutters justify-content-between align-items-center mb-12">
                     <span class="d-flex align-items-center gap-5"><i class="ri-add-box-fill ri-lg"></i>{{'mautic.lead.import.stats.created'|trans}}</span>
                     {% include '@MauticCore/Helper/_tag.html.twig' with {

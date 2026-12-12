@@ -9,7 +9,7 @@ trait OperatorListTrait
     /**
      * @var array<string, array<string, array<int, string>>>
      */
-    protected $typeOperators = [
+    protected array $typeOperators = [
         'text' => [
             'include' => [
                 OperatorOptions::EQUAL_TO,
@@ -126,17 +126,11 @@ trait OperatorListTrait
     ];
 
     /**
-     * @deprecated to be removed in Mautic 3. Use FilterOperatorProvider::getAllOperators() instead.
-     *
-     * @param string|null $operator
-     *
-     * @return array<string,array<string,string>>|array<string,string>
+     * @return array<string,array<string,string>>
      */
-    public function getFilterExpressionFunctions($operator = null)
+    protected function getFilterOperators(): array
     {
-        $operatorOption = OperatorOptions::getFilterExpressionFunctions();
-
-        return (null === $operator) ? $operatorOption : $operatorOption[$operator];
+        return OperatorOptions::getFilterExpressionFunctions();
     }
 
     /**
@@ -145,7 +139,7 @@ trait OperatorListTrait
      *
      * @return mixed[]
      */
-    public function getOperatorsForFieldType($type = null, $overrideHiddenTypes = [])
+    public function getOperatorsForFieldType($type = null, array $overrideHiddenTypes = []): array
     {
         static $processedTypes = [];
 
@@ -174,16 +168,16 @@ trait OperatorListTrait
     }
 
     /**
-     * @param mixed[] $definition
-     * @param mixed[] $overrideHiddenOperators
+     * @param array<string, mixed> $definition
+     * @param mixed[]              $overrideHiddenOperators
      *
      * @return mixed[]
      */
-    public function getOperatorChoiceList(array $definition, $overrideHiddenOperators = []): array
+    public function getOperatorChoiceList(array $definition, array $overrideHiddenOperators = []): array
     {
         static $operatorChoices = [];
         if (empty($operatorChoices)) {
-            $operatorList    = $this->getFilterExpressionFunctions();
+            $operatorList    = $this->getFilterOperators();
             $operatorChoices = [];
             foreach ($operatorList as $operator => $def) {
                 if (empty($def['hide']) || in_array($operator, $overrideHiddenOperators)) {

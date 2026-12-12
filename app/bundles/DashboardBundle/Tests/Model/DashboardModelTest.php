@@ -14,9 +14,10 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\DashboardBundle\Entity\Widget;
 use Mautic\DashboardBundle\Entity\WidgetRepository;
-use Mautic\DashboardBundle\Event\WidgetDetailEvent;
+use Mautic\DashboardBundle\Event\GenerateWidgetDetailEvent;
 use Mautic\DashboardBundle\Factory\WidgetDetailEventFactory;
 use Mautic\DashboardBundle\Model\DashboardModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -25,6 +26,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DashboardModelTest extends TestCase
 {
     private MockObject&CoreParametersHelper $coreParametersHelper;
@@ -88,10 +90,10 @@ final class DashboardModelTest extends TestCase
     {
         $widget    = new Widget();
         $exception = new \RuntimeException('DB connection failed — secret host: db.internal');
-        $event     = $this->createStub(WidgetDetailEvent::class);
+        $event     = $this->createStub(GenerateWidgetDetailEvent::class);
 
         $widgetEventFactory = $this->createMock(WidgetDetailEventFactory::class);
-        $widgetEventFactory->method('create')->willReturn($event);
+        $widgetEventFactory->method('createGenerate')->willReturn($event);
 
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
         $dispatcher->expects($this->once())

@@ -5,17 +5,11 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\EventListener;
 
 use Mautic\UserBundle\Security\OIDC\RegisterScopesEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class OidcScopesSubscriber implements EventSubscriberInterface
+final class OidcScopesSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            RegisterScopesEvent::class => ['registerScopes', 0],
-        ];
-    }
-
+    #[AsEventListener(event: RegisterScopesEvent::class)]
     public function registerScopes(RegisterScopesEvent $event): void
     {
         $event->addScopes(['openid', 'email', 'profile']);

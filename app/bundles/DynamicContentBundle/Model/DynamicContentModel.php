@@ -10,18 +10,13 @@ use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Model\TranslationModelTrait;
 use Mautic\CoreBundle\Model\VariantModelTrait;
-use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Entity\DynamicContentRepository;
 use Mautic\DynamicContentBundle\Entity\Stat;
 use Mautic\DynamicContentBundle\Entity\StatRepository;
-use Mautic\DynamicContentBundle\Event\DynamicContentEvent;
 use Mautic\DynamicContentBundle\Form\Type\DynamicContentType;
 use Mautic\LeadBundle\Entity\Lead;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -29,10 +24,15 @@ use Symfony\Contracts\Service\Attribute\Required;
  *
  * @implements AjaxLookupModelInterface<DynamicContent>
  */
-class DynamicContentModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
+final class DynamicContentModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
 {
     use VariantModelTrait;
     use TranslationModelTrait;
+
+    public static function getName(): string
+    {
+        return 'dynamicContent.dynamicContent';
+    }
 
     private StatRepository $statRepository;
 
@@ -62,16 +62,10 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
         return $this->dynamicContentRepository;
     }
 
-    public function getStatRepository(): StatRepository
-    {
-        return $this->statRepository;
-    }
-
     /**
-     * @param object $entity
-     * @param bool   $unlock
+     * @param DynamicContent $entity
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         parent::saveEntity($entity, $unlock);
 
@@ -87,8 +81,12 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
         return parent::getEntity($id);
     }
 
-    public function checkEntityBySlotName(string $slotName, ?string $type = null, string $typeCondition = '=',
-        ?int $skipId = null): bool
+    public function checkEntityBySlotName(
+        string $slotName,
+        ?string $type = null,
+        string $typeCondition = '=',
+        ?int $skipId = null
+    ): bool
     {
         $qb = $this->em->getConnection()->createQueryBuilder();
 
@@ -116,12 +114,12 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
     }
 
     /**
-     * @param string|null $action
-     * @param array       $options
+     * @param DynamicContent|array<string, mixed> $entity
+     * @param string|null    $action
      *
      * @throws \InvalidArgumentException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof DynamicContent) {
             throw new \InvalidArgumentException('Entity must be of class DynamicContent');
@@ -131,7 +129,7 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
             $options['action'] = $action;
         }
 
-        return $formFactory->create(DynamicContentType::class, $entity, $options);
+        return $this->formFactory->create(DynamicContentType::class, $entity, $options);
     }
 
     public function setSlotContentForLead(DynamicContent $dwc, Lead $lead, $slot): void
@@ -143,7 +141,7 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
                 'lead_id'            => $lead->getId(),
                 'dynamic_content_id' => $dwc->getId(),
                 'slot'               => ':slot',
-                'date_added'         => $qb->expr()->literal((new \DateTime())->format('Y-m-d H:i:s')),
+                'date_added'         => $qb->expr()->literal(new \DateTime()->format('Y-m-d H:i:s')),
             ])->setParameter('slot', $slot);
 
         $qb->executeStatement();
@@ -154,7 +152,7 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
      *
      * @return array<string, mixed>|false
      */
-    public function getSlotContentForLead(string $slot, array|Lead|null $lead)
+    public function getSlotContentForLead(string $slot, array|Lead|null $lead): array|false
     {
         if (!$lead) {
             return [];
@@ -169,7 +167,7 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
             ->leftJoin('dc', MAUTIC_TABLE_PREFIX.'dynamic_content_lead_data', 'dcld', 'dcld.dynamic_content_id = dc.id')
             ->andWhere($qb->expr()->eq('dcld.slot', ':slot'))
             ->andWhere($qb->expr()->eq('dcld.lead_id', ':lead_id'))
-            ->andWhere($qb->expr()->eq('dc.is_published', 1))
+            ->andWhere($qb->expr()->eq('dc.is_published', '1'))
             ->setParameter('slot', $slot)
             ->setParameter('lead_id', $id)
             ->orderBy('dcld.date_added', 'DESC')
@@ -212,49 +210,9 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof DynamicContent) {
-            throw new MethodNotAllowedHttpException(['Dynamic Content']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = DynamicContentEvents::PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = DynamicContentEvents::POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = DynamicContentEvents::PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = DynamicContentEvents::POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new DynamicContentEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Joins the page table and limits created_by to currently logged in user.
      */
-    public function limitQueryToCreator(QueryBuilder &$q): void
+    public function limitQueryToCreator(QueryBuilder $q): void
     {
         $q->join('t', MAUTIC_TABLE_PREFIX.'dynamic_content', 'd', 'd.id = t.dynamic_content_id')
             ->andWhere('d.created_by = :userId')
@@ -264,11 +222,11 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
     /**
      * Get line chart data of hits.
      *
-     * @param ?string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string  $dateFormat
-     * @param bool    $canViewOthers
+     * @param ?string              $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $flag = null;
 
@@ -306,12 +264,6 @@ class DynamicContentModel extends FormModel implements AjaxLookupModelInterface,
         return $chart->render();
     }
 
-    /**
-     * @param string|array<int, string> $filter
-     * @param array<string, mixed>      $options
-     *
-     * @return mixed[]
-     */
     public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         $results = [];

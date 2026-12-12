@@ -18,13 +18,14 @@ use Mautic\IntegrationsBundle\Auth\Provider\AuthCredentialsInterface;
 use Mautic\IntegrationsBundle\Auth\Provider\AuthProviderInterface;
 use Mautic\IntegrationsBundle\Exception\InvalidCredentialsException;
 use Mautic\IntegrationsBundle\Exception\PluginNotConfiguredException;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * Factory for building HTTP clients using basic auth.
  */
 final class HttpFactory implements AuthProviderInterface
 {
-    public const NAME = 'api_key';
+    public const string NAME = 'api_key';
 
     /**
      * Cache of initialized clients.
@@ -79,37 +80,33 @@ final class HttpFactory implements AuthProviderInterface
         return $credentials instanceof HeaderCredentialsInterface || $credentials instanceof ParameterCredentialsInterface;
     }
 
-    private function credentialsAreConfigured(AuthCredentialsInterface $credentials): bool
+    private function credentialsAreConfigured(HeaderCredentialsInterface|ParameterCredentialsInterface $credentials): bool
     {
         return !empty($credentials->getApiKey());
     }
 
-    private function getHeaderClient(): ClientInterface
+    private function getHeaderClient(): Client
     {
-        return new Client(
-            [
-                'headers' => [$this->credentials->getKeyName() => $this->credentials->getApiKey()],
-            ]
-        );
+        return new Client([
+            'headers' => [$this->credentials->getKeyName() => $this->credentials->getApiKey()],
+        ]);
     }
 
-    private function getParameterClient(): ClientInterface
+    private function getParameterClient(): Client
     {
         $handler = new HandlerStack();
         $handler->setHandler(new CurlHandler());
 
         $handler->unshift(
             Middleware::mapRequest(
-                fn (Request $request): \Psr\Http\Message\RequestInterface => $request->withUri(
+                fn (Request $request): RequestInterface => $request->withUri(
                     Uri::withQueryValue($request->getUri(), $this->credentials->getKeyName(), $this->credentials->getApiKey())
                 )
             )
         );
 
-        return new Client(
-            [
-                'handler' => $handler,
-            ]
-        );
+        return new Client([
+            'handler' => $handler,
+        ]);
     }
 }

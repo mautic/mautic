@@ -6,6 +6,7 @@ use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\PointBundle\Helper\PointGroupSearchScopeProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class GroupController extends AbstractStandardFormController
 {
@@ -24,10 +25,24 @@ final class GroupController extends AbstractStandardFormController
         return 'point.group';
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, PointGroupSearchScopeProvider $pointGroupSearchScopeProvider, $page = 1): Response
+    #[Route(
+        path: '/s/points/groups/{objectAction}/{objectId}',
+        name: 'mautic_point.group_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/points/groups/{page}',
+        name: 'mautic_point.group_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, PointGroupSearchScopeProvider $pointGroupSearchScopeProvider, int $page = 1): Response
     {
         $this->indexSearchScopes = $pointGroupSearchScopeProvider->getScopes();
 
@@ -36,11 +51,10 @@ final class GroupController extends AbstractStandardFormController
 
     /**
      * @param array<string, mixed> $args
-     * @param string               $action
      *
      * @return array<string, mixed>
      */
-    protected function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         if ('index' === $action && null !== $this->indexSearchScopes) {
             $args['viewParameters']['searchScopes'] = $this->indexSearchScopes;
@@ -61,10 +75,9 @@ final class GroupController extends AbstractStandardFormController
     /**
      * Generates edit form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
+     * @param int $objectId
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         return parent::editStandard($request, $objectId, $ignorePost);
     }

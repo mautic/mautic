@@ -9,9 +9,11 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Services\SegmentDependencyTreeFactory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\RouterInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SegmentDependencyTreeFactoryTest extends TestCase
 {
     public function testInaccessibleChildrenAndDescendantsAreOmittedFromTheFormattedTree(): void
@@ -50,8 +52,8 @@ final class SegmentDependencyTreeFactoryTest extends TestCase
             static fn (string $ownPermission, string $otherPermission, int $ownerId): bool => in_array($ownerId, [10, 20], true)
         );
 
-        $tree = (new SegmentDependencyTreeFactory($router, $repository, $permissions))->buildTree($root);
-        $formatted = (new JsPlumbFormatter())->format($tree);
+        $tree = new SegmentDependencyTreeFactory($router, $repository, $permissions)->buildTree($root);
+        $formatted = new JsPlumbFormatter()->format($tree);
 
         $this->assertSame([
             [
@@ -94,7 +96,7 @@ final class SegmentDependencyTreeFactoryTest extends TestCase
     /**
      * @param int[] $segmentIds
      *
-     * @return array<string, mixed>
+     * @return array{type: string, properties: array{filter: int[]}}
      */
     private function leadListFilter(array $segmentIds): array
     {

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\EventListener;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
-use Mautic\CampaignBundle\Event\CampaignEvent;
 use Mautic\CampaignBundle\Event\ExecutedEvent;
 use Mautic\CampaignBundle\Event\FailedEvent;
 use Mautic\CampaignBundle\Event\NotifyOfFailureEvent;
@@ -19,14 +17,18 @@ use Mautic\CampaignBundle\Event\NotifyOfUnpublishEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 use Mautic\CampaignBundle\EventListener\CampaignEventSubscriber;
 use Mautic\CampaignBundle\Model\CampaignModel;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignEventSubscriberTest extends TestCase
 {
     private CampaignEventSubscriber $fixture;
@@ -86,7 +88,7 @@ final class CampaignEventSubscriberTest extends TestCase
             ->method('resetFailedCountsForEventsInCampaign')
             ->with($campaign);
 
-        $this->fixture->onCampaignPreSave(new CampaignEvent($campaign));
+        $this->fixture->onCampaignPreSave(new EntityPreSave($campaign));
     }
 
     public function testEventFailedCountsDoesNotGetResetOnCampaignUnPublish(): void
@@ -100,7 +102,7 @@ final class CampaignEventSubscriberTest extends TestCase
         $this->eventRepo->expects($this->never())
             ->method('resetFailedCountsForEventsInCampaign');
 
-        $this->fixture->onCampaignPreSave(new CampaignEvent($campaign));
+        $this->fixture->onCampaignPreSave(new EntityPreSave($campaign));
     }
 
     public function testEventFailedCountsDoesNotGetResetWhenPublishedStateIsNotChanged(): void
@@ -110,7 +112,7 @@ final class CampaignEventSubscriberTest extends TestCase
         $this->eventRepo->expects($this->never())
             ->method('resetFailedCountsForEventsInCampaign');
 
-        $this->fixture->onCampaignPreSave(new CampaignEvent($campaign));
+        $this->fixture->onCampaignPreSave(new EntityPreSave($campaign));
     }
 
     public function testNewPublishedCampaignGetsPublishUpWithoutSeconds(): void
@@ -118,7 +120,7 @@ final class CampaignEventSubscriberTest extends TestCase
         $campaign = new Campaign();
         $campaign->setIsPublished(true);
 
-        $this->fixture->onCampaignPreSave(new CampaignEvent($campaign));
+        $this->fixture->onCampaignPreSave(new EntityPreSave($campaign));
 
         $this->assertInstanceOf(\DateTimeInterface::class, $campaign->getPublishUp());
         $this->assertSame('00', $campaign->getPublishUp()->format('s'));
@@ -131,31 +133,20 @@ final class CampaignEventSubscriberTest extends TestCase
             ->with(42, 42)
             ->willReturn(false);
 
-        $mockLead     = $this->createMock(Lead::class);
-        $mockLead
-            ->method('getId')
-            ->willReturn(42);
-        $mockCampaign = $this->createMock(Campaign::class);
-        $mockCampaign->expects($this->once())
-            ->method('getLeads')
-            ->willReturn(new ArrayCollection(range(0, 99)));
+        $mockLead = new Lead();
+        $mockLead->setId(42);
 
-        $mockEvent = $this->createMock(Event::class);
-        $mockEvent->expects($this->once())
-            ->method('getCampaign')
-            ->willReturn($mockCampaign);
-        $mockEvent
-            ->method('getId')
-            ->willReturn(42);
+        $mockCampaign  = new Campaign();
+        $campaignLeads = new \ReflectionProperty($mockCampaign, 'leads');
+        $campaignLeads->setValue($mockCampaign, new ArrayCollection(range(0, 99)));
 
-        $mockEventLog = $this->createMock(LeadEventLog::class);
-        $mockEventLog->expects($this->once())
-            ->method('getEvent')
-            ->willReturn($mockEvent);
+        $mockEvent = new Event();
+        $mockEvent->setCampaign($mockCampaign);
+        ReflectionHelper::setEntityId($mockEvent, 42);
 
-        $mockEventLog
-            ->method('getLead')
-            ->willReturn($mockLead);
+        $mockEventLog = new LeadEventLog();
+        $mockEventLog->setEvent($mockEvent);
+        $mockEventLog->setLead($mockLead);
 
         $this->eventRepo->expects($this->once())
             ->method('getFailedCountLeadEvent')
@@ -170,7 +161,7 @@ final class CampaignEventSubscriberTest extends TestCase
 
         $this->eventDispatcherMock->expects($this->once())
             ->method('hasListeners')
-            ->with(CampaignEvents::ON_CAMPAIGN_FAILURE_NOTIFY)
+            ->with(NotifyOfFailureEvent::class)
             ->willReturn(true);
 
         $this->eventDispatcherMock->expects($this->once())
@@ -189,35 +180,21 @@ final class CampaignEventSubscriberTest extends TestCase
             ->with(42, 42)
             ->willReturn(false);
 
-        $mockLead     = $this->createMock(Lead::class);
-        $mockLead
-            ->method('getId')
-            ->willReturn(42);
-        $mockCampaign = $this->createMock(Campaign::class);
-        $mockCampaign->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(true);
+        $mockLead = new Lead();
+        $mockLead->setId(42);
 
-        $mockCampaign->expects($this->once())
-            ->method('getLeads')
-            ->willReturn(new ArrayCollection(range(0, 99)));
+        $mockCampaign = new Campaign();
+        $mockCampaign->setIsPublished(true);
+        $campaignLeads = new \ReflectionProperty($mockCampaign, 'leads');
+        $campaignLeads->setValue($mockCampaign, new ArrayCollection(range(0, 99)));
 
-        $mockEvent = $this->createMock(Event::class);
-        $mockEvent->expects($this->once())
-            ->method('getCampaign')
-            ->willReturn($mockCampaign);
-        $mockEvent
-            ->method('getId')
-            ->willReturn(42);
+        $mockEvent = new Event();
+        $mockEvent->setCampaign($mockCampaign);
+        ReflectionHelper::setEntityId($mockEvent, 42);
 
-        $mockEventLog = $this->createMock(LeadEventLog::class);
-        $mockEventLog->expects($this->once())
-            ->method('getEvent')
-            ->willReturn($mockEvent);
-
-        $mockEventLog
-            ->method('getLead')
-            ->willReturn($mockLead);
+        $mockEventLog = new LeadEventLog();
+        $mockEventLog->setEvent($mockEvent);
+        $mockEventLog->setLead($mockLead);
 
         $this->eventRepo->expects($this->once())
             ->method('getFailedCountLeadEvent')
@@ -233,8 +210,8 @@ final class CampaignEventSubscriberTest extends TestCase
         $this->eventDispatcherMock->expects($this->exactly(2))
             ->method('hasListeners')
             ->willReturnMap([
-                [CampaignEvents::ON_CAMPAIGN_FAILURE_NOTIFY, true],
-                [CampaignEvents::ON_CAMPAIGN_UNPUBLISH_NOTIFY, true],
+                [NotifyOfFailureEvent::class, true],
+                [NotifyOfUnpublishEvent::class, true],
             ]);
 
         $this->eventDispatcherMock->expects($this->exactly(2))
@@ -255,23 +232,16 @@ final class CampaignEventSubscriberTest extends TestCase
 
     public function testOnEventExecutedDecreaseTheCounter(): void
     {
-        $mockEventLog = $this->createMock(LeadEventLog::class);
-
         $lead = new Lead();
         $lead->setId(42);
 
-        $eventMock = $this->createMock(Event::class);
-        $eventMock
-            ->method('getId')
-            ->willReturn(42);
+        $eventMock = new Event();
+        $eventMock->setCampaign(new Campaign());
+        ReflectionHelper::setEntityId($eventMock, 42);
 
-        $mockEventLog->expects($this->once())
-            ->method('getEvent')
-            ->willReturn($eventMock);
-
-        $mockEventLog
-            ->method('getLead')
-            ->willReturn($lead);
+        $mockEventLog = new LeadEventLog();
+        $mockEventLog->setEvent($eventMock);
+        $mockEventLog->setLead($lead);
 
         $this->leadEventLogRepositoryMock->expects($this->once())
             ->method('isLastFailed')
@@ -294,23 +264,16 @@ final class CampaignEventSubscriberTest extends TestCase
 
     public function testOnEventExecutedForDeletedContacts(): void
     {
-        $mockEventLog = $this->createMock(LeadEventLog::class);
-
         $lead            = new Lead();
         $lead->deletedId = 10;
 
-        $eventMock = $this->createMock(Event::class);
-        $eventMock
-            ->method('getId')
-            ->willReturn(1);
+        $eventMock = new Event();
+        $eventMock->setCampaign(new Campaign());
+        ReflectionHelper::setEntityId($eventMock, 1);
 
-        $mockEventLog->expects($this->once())
-            ->method('getEvent')
-            ->willReturn($eventMock);
-
-        $mockEventLog->expects($this->once())
-            ->method('getLead')
-            ->willReturn($lead);
+        $mockEventLog = new LeadEventLog();
+        $mockEventLog->setEvent($eventMock);
+        $mockEventLog->setLead($lead);
 
         $this->leadEventLogRepositoryMock->expects($this->once())
             ->method('isLastFailed')
@@ -333,21 +296,21 @@ final class CampaignEventSubscriberTest extends TestCase
 
     public function testOnFailedEventGeneratesOneUnPublishNotificationAndEmail(): void
     {
-        // Set up mocks
-        $leadEventLogMock = $this->createMock(LeadEventLog::class);
-        $eventMock        = $this->createMock(Event::class);
-        $leadEventLogMock->expects($this->once())->method('getEvent')->willReturn($eventMock);
-        $leadMock = $this->createMock(Lead::class);
-        $leadEventLogMock->expects($this->once())->method('getLead')->willReturn($leadMock);
+        // Set up entities; campaign is already unpublished
+        $campaignMock = new Campaign();
+        $campaignMock->setIsPublished(false);
 
-        // Set up campaign mock with isPublished returning false to simulate campaign already unpublished
-        $campaignMock = $this->createMock(Campaign::class);
-        $campaignMock->expects($this->once())->method('isPublished')->willReturn(false);
-        $eventMock->method('getCampaign')->willReturn($campaignMock);
+        $eventMock = new Event();
+        $eventMock->setCampaign($campaignMock);
+        ReflectionHelper::setEntityId($eventMock, 1);
 
-        // Mock behavior for threshold calculations
-        $leadMock->method('getId')->willReturn(1);
-        $eventMock->method('getId')->willReturn(1);
+        $leadMock = new Lead();
+        $leadMock->setId(1);
+
+        $leadEventLogMock = new LeadEventLog();
+        $leadEventLogMock->setEvent($eventMock);
+        $leadEventLogMock->setLead($leadMock);
+
         $this->eventRepo->expects($this->once())->method('getFailedCountLeadEvent')
             ->with(1, 1)->willReturn(101);
         $this->leadEventLogRepositoryMock->expects($this->once())->method('isLastFailed')
@@ -356,13 +319,14 @@ final class CampaignEventSubscriberTest extends TestCase
             ->with($eventMock)->willReturn(35);
 
         // Set up leads collection
-        $totalLeads = array_fill(0, 100, new Lead());
-        $campaignMock->expects($this->once())->method('getLeads')->willReturn(new ArrayCollection($totalLeads));
+        $totalLeads    = array_fill(0, 100, new Lead());
+        $leadsProperty = new \ReflectionProperty($campaignMock, 'leads');
+        $leadsProperty->setValue($campaignMock, new ArrayCollection($totalLeads));
 
         // Expect failure notification to be dispatched
         $this->eventDispatcherMock->expects($this->once())
             ->method('hasListeners')
-            ->with(CampaignEvents::ON_CAMPAIGN_FAILURE_NOTIFY)
+            ->with(NotifyOfFailureEvent::class)
             ->willReturn(true);
 
         $this->eventDispatcherMock->expects($this->once())

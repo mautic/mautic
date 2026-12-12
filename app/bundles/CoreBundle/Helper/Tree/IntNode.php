@@ -46,16 +46,19 @@ final class IntNode implements NodeInterface
         $this->children[] = $child;
     }
 
-    public function addParam(string $key, $value): void
+    public function addParam(string $key, ?string $value): void
     {
         $this->params[$key] = $value;
     }
 
-    public function getParam(string $key, $default = null)
+    public function getParam(string $key, ?string $default = null)
     {
         return $this->params[$key] ?? $default;
     }
 
+    /**
+     * @return NodeInterface[]
+     */
     public function getChildrenArray(): array
     {
         return $this->children;

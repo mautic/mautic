@@ -2,10 +2,14 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
+use DateInterval;
+use DateTime;
+use DateTimeInterface;
+use DateTimeZone;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadRepository as CampaignLeadRepository;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ConditionEvent;
 use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -13,12 +17,14 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\EmailBundle\Helper\UrlMatcher;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Exception\ImportFailedException;
 use Mautic\LeadBundle\Form\Type\AddToCompanyActionType;
 use Mautic\LeadBundle\Form\Type\CampaignConditionLeadPageHitType;
@@ -49,12 +55,14 @@ use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Provider\FilterOperatorProvider;
 use Mautic\LeadBundle\Segment\OperatorOptions;
+use Mautic\PointBundle\Entity\Group;
+use Mautic\PointBundle\Entity\GroupContactScoreRepository;
 use Mautic\PointBundle\Model\PointGroupModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class CampaignSubscriber implements EventSubscriberInterface
+final class CampaignSubscriber
 {
-    public const ACTION_LEAD_CHANGE_OWNER = 'lead.changeowner';
+    public const string ACTION_LEAD_CHANGE_OWNER = 'lead.changeowner';
 
     private ?array $fields = null;
 
@@ -63,6 +71,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
         private readonly LeadModel $leadModel,
         private readonly FieldModel $leadFieldModel,
         private readonly CompanyModel $companyModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
         private readonly CampaignModel $campaignModel,
         private readonly CoreParametersHelper $coreParametersHelper,
         private readonly DoNotContact $doNotContact,
@@ -71,35 +80,20 @@ final class CampaignSubscriber implements EventSubscriberInterface
         private readonly LeadListRepository $leadListRepository,
         private readonly LeadRepository $leadRepository,
         private readonly LeadFieldRepository $leadFieldRepository,
+        private readonly TagRepository $tagRepository,
+        private readonly CampaignLeadRepository $campaignLeadRepository,
+        private readonly GroupContactScoreRepository $groupContactScoreRepository,
+        private readonly LeadDeviceRepository $leadDeviceRepository,
+        private readonly CompanyLeadRepository $companyLeadRepository,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD      => ['onCampaignBuild', 0],
-            LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION => [
-                ['onCampaignTriggerActionChangePoints', 0],
-                ['onCampaignTriggerActionChangeLists', 1],
-                ['onCampaignTriggerActionUpdateTags', 3],
-                ['onCampaignTriggerActionAddToCompany', 4],
-                ['onCampaignTriggerActionChangeCompanyScore', 4],
-                ['onCampaignTriggerActionChangeOwner', 7],
-                ['onCampaignTriggerActionUpdateCompany', 8],
-                ['onCampaignTriggerActionSetManipulator', 100],
-            ],
-            LeadEvents::ON_CAMPAIGN_BATCH_ACTION => [
-                ['onCampaignTriggerActionUpdateLead', 0],
-            ],
-            LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION => [
-                ['onCampaignTriggerCondition', 0],
-            ],
-        ];
     }
 
     /**
      * Add event triggers and actions.
      */
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function onCampaignBuild(CampaignBuilderEvent $event): void
     {
         // Add actions
@@ -107,7 +101,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.changepoints',
             'description' => 'mautic.lead.lead.events.changepoints_descr',
             'formType'    => PointActionType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.changepoints', $action);
 
@@ -115,7 +109,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.changelist',
             'description' => 'mautic.lead.lead.events.changelist_descr',
             'formType'    => ListActionType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.changelist', $action);
 
@@ -133,7 +127,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'description' => 'mautic.lead.lead.events.updatecompany_descr',
             'formType'    => UpdateCompanyActionType::class,
             'formTheme'   => '@MauticLead/FormTheme/ActionUpdateCompany/_updatecompany_action_widget.html.twig',
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.updatecompany', $action);
 
@@ -141,7 +135,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.changetags',
             'description' => 'mautic.lead.lead.events.changetags_descr',
             'formType'    => ModifyLeadTagsType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.changetags', $action);
 
@@ -149,7 +143,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.addtocompany',
             'description' => 'mautic.lead.lead.events.addtocompany_descr',
             'formType'    => AddToCompanyActionType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.addtocompany', $action);
 
@@ -157,7 +151,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.changeowner',
             'description' => 'mautic.lead.lead.events.changeowner_descr',
             'formType'    => ChangeOwnerType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction(self::ACTION_LEAD_CHANGE_OWNER, $action);
 
@@ -165,7 +159,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             'label'       => 'mautic.lead.lead.events.changecompanyscore',
             'description' => 'mautic.lead.lead.events.changecompanyscore_descr',
             'formType'    => CompanyChangeScoreActionType::class,
-            'eventName'   => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
+            'batchEventName' => LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
         ];
         $event->addAction('lead.scorecontactscompanies', $action);
 
@@ -270,75 +264,87 @@ final class CampaignSubscriber implements EventSubscriberInterface
         $event->addCondition('lead.points', $trigger);
     }
 
-    public function onCampaignTriggerActionChangePoints(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+    )]
+    public function onCampaignTriggerActionChangePoints(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.changepoints')) {
             return;
         }
 
-        $lead              = $event->getLead();
-        $points            = $event->getConfig()['points'];
-        $somethingHappened = false;
+        $campaignEvent       = $event->getEvent();
+        $config              = $campaignEvent->getProperties();
+        $points              = $config['points'];
+        $pointGroupId        = $config['group'] ?? null;
+        $pointGroup          = $pointGroupId ? $this->groupModel->getEntity($pointGroupId) : null;
+        $pointsLogActionName = "{$campaignEvent->getId()}: {$campaignEvent->getName()}";
+        $pointsLogEventName  = "{$campaignEvent->getCampaign()->getId()}: {$campaignEvent->getCampaign()->getName()}";
 
-        if (null !== $lead && !empty($points)) {
-            $pointsLogActionName      = "{$event->getEvent()['id']}: {$event->getEvent()['name']}";
-            $pointsLogEventName       = "{$event->getEvent()['campaign']['id']}: {$event->getEvent()['campaign']['name']}";
-            $pointGroupId             = $event->getConfig()['group'] ?? null;
-            $pointGroup               = $pointGroupId ? $this->groupModel->getEntity($pointGroupId) : null;
+        foreach ($event->getPending() as $log) {
+            $lead = $log->getLead();
 
-            if ($pointGroup instanceof \Mautic\PointBundle\Entity\Group) {
-                $this->groupModel->adjustPoints($lead, $pointGroup, $points);
-            } else {
-                $lead->adjustPoints($points);
+            if (null !== $lead && !empty($points)) {
+                if ($pointGroup instanceof Group) {
+                    $this->groupModel->adjustPoints($lead, $pointGroup, $points);
+                } else {
+                    $lead->adjustPoints($points);
+                }
+
+                // add a lead point change log
+                $pointsChangeLog = new PointsChangeLog();
+                $pointsChangeLog->setDelta($points);
+                $pointsChangeLog->setLead($lead);
+                $pointsChangeLog->setType('campaign');
+                $pointsChangeLog->setEventName($pointsLogEventName);
+                $pointsChangeLog->setActionName($pointsLogActionName);
+                // No IP for a form submitter Mautic doesn't track
+                $pointsChangeLog->setIpAddress($this->ipLookupHelper->isVisitorUntracked() ? null : $this->ipLookupHelper->getIpAddress());
+                $pointsChangeLog->setDateAdded(new DateTime());
+                if ($pointGroup instanceof Group) {
+                    $pointsChangeLog->setGroup($pointGroup);
+                }
+                $lead->addPointsChangeLog($pointsChangeLog);
+
+                $this->leadModel->saveEntity($lead);
             }
 
-            // add a lead point change log
-            $log = new PointsChangeLog();
-            $log->setDelta($points);
-            $log->setLead($lead);
-            $log->setType('campaign');
-            $log->setEventName($pointsLogEventName);
-            $log->setActionName($pointsLogActionName);
-            // No IP for a form submitter Mautic doesn't track
-            $log->setIpAddress($this->ipLookupHelper->isVisitorUntracked() ? null : $this->ipLookupHelper->getIpAddress());
-            $log->setDateAdded(new \DateTime());
-            if ($pointGroup) {
-                $log->setGroup($pointGroup);
-            }
-            $lead->addPointsChangeLog($log);
-
-            $this->leadModel->saveEntity($lead);
-            $somethingHappened = true;
+            $event->pass($log);
         }
-
-        $event->setResult($somethingHappened);
     }
 
-    public function onCampaignTriggerActionChangeLists(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 1
+    )]
+    public function onCampaignTriggerActionChangeLists(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.changelist')) {
             return;
         }
 
-        $addTo      = $event->getConfig()['addToLists'];
-        $removeFrom = $event->getConfig()['removeFromLists'];
+        $config     = $event->getEvent()->getProperties();
+        $addTo      = $config['addToLists'];
+        $removeFrom = $config['removeFromLists'];
 
-        $lead              = $event->getLead();
-        $somethingHappened = false;
+        foreach ($event->getPending() as $log) {
+            $lead = $log->getLead();
 
-        if (!empty($addTo)) {
-            $this->leadModel->addToLists($lead, $addTo);
-            $somethingHappened = true;
+            if (!empty($addTo)) {
+                $this->leadModel->addToLists($lead, $addTo);
+            }
+
+            if (!empty($removeFrom)) {
+                $this->leadModel->removeFromLists($lead, $removeFrom);
+            }
+
+            $event->pass($log);
         }
-
-        if (!empty($removeFrom)) {
-            $this->leadModel->removeFromLists($lead, $removeFrom);
-            $somethingHappened = true;
-        }
-
-        $event->setResult($somethingHappened);
     }
 
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+    )]
     public function onCampaignTriggerActionUpdateLead(PendingEvent $event): void
     {
         $values = $event->getEvent()->getProperties();
@@ -380,7 +386,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             $event->fail($log, $e->getMessage());
         }
 
-        foreach ($values as $alias => &$value) {
+        foreach ($values as $alias => $value) {
             if (isset($fields[$alias]) && 'boolean' === $fields[$alias]['type'] && 0 === $value) {
                 // 0 is interpreted as 'don't change the bool field' instead of setting it to false, so we change the field manually in this step
                 $lead->addUpdatedField($alias, 0);
@@ -392,167 +398,205 @@ final class CampaignSubscriber implements EventSubscriberInterface
         $event->pass($log);
     }
 
-    public function onCampaignTriggerActionChangeOwner(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 7
+    )]
+    public function onCampaignTriggerActionChangeOwner(PendingEvent $event): void
     {
         if (!$event->checkContext(self::ACTION_LEAD_CHANGE_OWNER)) {
             return;
         }
 
-        $lead = $event->getLead();
-        $data = $event->getConfig();
+        $data = $event->getEvent()->getProperties();
         if (empty($data['owner'])) {
+            $event->passAll();
+
             return;
         }
 
-        $this->leadModel->updateLeadOwner($lead, $data['owner']);
-
-        $event->setResult(true);
+        foreach ($event->getPending() as $log) {
+            $this->leadModel->updateLeadOwner($log->getLead(), $data['owner']);
+            $event->pass($log);
+        }
     }
 
-    public function onCampaignTriggerActionUpdateTags(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 3
+    )]
+    public function onCampaignTriggerActionUpdateTags(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.changetags')) {
             return;
         }
 
-        $config = $event->getConfig();
-        $lead   = $event->getLead();
-
+        $config     = $event->getEvent()->getProperties();
         $addTags    = (!empty($config['add_tags'])) ? $config['add_tags'] : [];
         $removeTags = (!empty($config['remove_tags'])) ? $config['remove_tags'] : [];
 
-        $this->leadModel->modifyTags($lead, $addTags, $removeTags);
-
-        $event->setResult(true);
+        foreach ($event->getPending() as $log) {
+            $this->leadModel->modifyTags($log->getLead(), $addTags, $removeTags);
+            $event->pass($log);
+        }
     }
 
-    public function onCampaignTriggerActionAddToCompany(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 4
+    )]
+    public function onCampaignTriggerActionAddToCompany(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.addtocompany')) {
             return;
         }
 
-        $company = $event->getConfig()['company'];
-        $lead    = $event->getLead();
+        $company = $event->getEvent()->getProperties()['company'];
 
-        if (!empty($company)) {
-            $this->leadModel->addToCompany($lead, $company);
+        foreach ($event->getPending() as $log) {
+            if (!empty($company)) {
+                $this->leadModel->addToCompany($log->getLead(), $company);
+            }
+
+            $event->pass($log);
         }
     }
 
-    public function onCampaignTriggerActionChangeCompanyScore(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 4
+    )]
+    public function onCampaignTriggerActionChangeCompanyScore(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.scorecontactscompanies')) {
             return;
         }
 
-        $score = $event->getConfig()['score'];
-        $lead  = $event->getLead();
+        $score = $event->getEvent()->getProperties()['score'];
 
-        if (!$this->leadModel->scoreContactsCompany($lead, $score)) {
-            $event->setFailed('mautic.lead.no_company');
+        foreach ($event->getPending() as $log) {
+            if (!$this->leadModel->scoreContactsCompany($log->getLead(), $score)) {
+                $event->fail($log, 'mautic.lead.no_company');
 
-            return;
+                continue;
+            }
+
+            $event->pass($log);
         }
-
-        $event->setResult(true);
     }
 
-    public function onCampaignTriggerActionUpdateCompany(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 8
+    )]
+    public function onCampaignTriggerActionUpdateCompany(PendingEvent $event): void
     {
         if (!$event->checkContext('lead.updatecompany')) {
             return;
         }
 
-        $lead    = $event->getLead();
-        $company = $lead->getPrimaryCompany();
-        $config  = $event->getConfig();
+        $config = $event->getEvent()->getProperties();
 
-        if (empty($company['id'])) {
-            return;
+        foreach ($event->getPending() as $log) {
+            $lead    = $log->getLead();
+            $company = $lead->getPrimaryCompany();
+
+            if (empty($company['id'])) {
+                $event->pass($log);
+
+                continue;
+            }
+
+            $primaryCompany = $this->companyModel->getEntity($company['id']);
+
+            if (isset($config['companyname']) && $primaryCompany->getName() != $config['companyname']) {
+                [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($config, $lead);
+                $companyChangeLog                      = null;
+                if ($leadAdded) {
+                    $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
+                } elseif ($companyEntity instanceof Company) {
+                    $this->companyModel->setFieldValues($companyEntity, $config);
+                    $this->companyModel->saveEntity($companyEntity);
+                }
+
+                if (!empty($company)) {
+                    // Save after the lead in for new leads created
+                    /** @var Company $companyEntity */
+                    $this->companyModel->addLeadToCompany($companyEntity, $lead);
+                    $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
+                }
+
+                if (null !== $companyChangeLog) {
+                    $this->companyLeadRepository->detachEntity($companyChangeLog);
+                }
+            } else {
+                $this->companyModel->setFieldValues($primaryCompany, $config, false);
+                $this->companyModel->saveEntity($primaryCompany);
+            }
+
+            $event->pass($log);
         }
-
-        $primaryCompany =  $this->companyModel->getEntity($company['id']);
-
-        if (isset($config['companyname']) && $primaryCompany->getName() != $config['companyname']) {
-            [$company, $leadAdded, $companyEntity] = IdentifyCompanyHelper::identifyLeadsCompany($config, $lead, $this->companyModel);
-            $companyChangeLog                      = null;
-            if ($leadAdded) {
-                $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
-            } elseif ($companyEntity instanceof Company) {
-                $this->companyModel->setFieldValues($companyEntity, $config);
-                $this->companyModel->saveEntity($companyEntity);
-            }
-
-            if (!empty($company)) {
-                // Save after the lead in for new leads created
-                $this->companyModel->addLeadToCompany($companyEntity, $lead);
-                $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
-            }
-
-            if (null !== $companyChangeLog) {
-                $this->companyModel->getCompanyLeadRepository()->detachEntity($companyChangeLog);
-            }
-        } else {
-            $this->companyModel->setFieldValues($primaryCompany, $config, false);
-            $this->companyModel->saveEntity($primaryCompany);
-        }
-
-        $event->setResult(true);
     }
 
-    public function onCampaignTriggerCondition(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION,
+    )]
+    public function onCampaignTriggerCondition(ConditionEvent $event): void
     {
         $lead   = $event->getLead();
         $result = false;
 
         if (!$lead || !$lead->getId()) {
-            $event->setResult(false);
+            $event->fail();
 
             return;
         }
 
         if ($event->checkContext('lead.device')) {
-            $result = $this->validateContactDevice($event, $lead, $this->leadModel->getDeviceRepository());
+            $result = $this->validateContactDevice($event, $lead);
         } elseif ($event->checkContext('lead.tags')) {
-            $tagRepo = $this->leadModel->getTagRepository();
-            $result  = $tagRepo->checkLeadByTags($lead, $event->getConfig()['tags']);
+            $result = $this->tagRepository->checkLeadByTags($lead, $event->getEvent()->getProperties()['tags']);
         } elseif ($event->checkContext('lead.segments')) {
-            $result = $this->leadListRepository->checkLeadSegmentsByIds($lead, $event->getConfig()['segments']);
+            $result = $this->leadListRepository->checkLeadSegmentsByIds($lead, $event->getEvent()->getProperties()['segments']);
         } elseif ($event->checkContext('lead.stages')) {
-            $result   = $this->leadRepository->isContactInOneOfStages($lead, $event->getConfig()['stages']);
+            $result   = $this->leadRepository->isContactInOneOfStages($lead, $event->getEvent()->getProperties()['stages']);
         } elseif ($event->checkContext('lead.owner')) {
-            $result = $this->leadRepository->checkLeadOwner($lead, $event->getConfig()['owner']);
+            $result = $this->leadRepository->checkLeadOwner($lead, $event->getEvent()->getProperties()['owner']);
         } elseif ($event->checkContext('lead.attached')) {
             $result = $this->onCampaignTriggerConditionContactAdded($event);
         } elseif ($event->checkContext('lead.campaigns')) {
-            $result = $this->campaignModel->getCampaignLeadRepository()->checkLeadInCampaigns($lead, $event->getConfig());
+            $result = $this->campaignLeadRepository->checkLeadInCampaigns($lead, $event->getEvent()->getProperties());
         } elseif ($event->checkContext('lead.field_value')) {
-            if ('date' === $event->getConfig()['operator']) {
+            if ('date' === $event->getEvent()->getProperties()['operator']) {
                 // Set the date in system timezone since this is triggered by cron
-                $triggerDate = new \DateTime('now',
-                    new \DateTimeZone($this->coreParametersHelper->getDefaultTimezone()));
-                $interval    = substr($event->getConfig()['value'], 1); // remove 1st character + or -
+                $triggerDate = new DateTime(
+                    'now',
+                    new DateTimeZone($this->coreParametersHelper->getDefaultTimezone())
+                );
+                $interval    = substr($event->getEvent()->getProperties()['value'], 1); // remove 1st character + or -
 
-                if (str_contains($event->getConfig()['value'], '+P')) { // add date
-                    $triggerDate->add(new \DateInterval($interval)); // add the today date with interval
+                if (str_contains($event->getEvent()->getProperties()['value'], '+P')) { // add date
+                    $triggerDate->add(new DateInterval($interval)); // add the today date with interval
                     $result = $this->compareDateValue($lead, $event, $triggerDate);
-                } elseif (str_contains($event->getConfig()['value'], '-P')) { // subtract date
-                    $triggerDate->sub(new \DateInterval($interval)); // subtract the today date with interval
+                } elseif (str_contains($event->getEvent()->getProperties()['value'], '-P')) { // subtract date
+                    $triggerDate->sub(new DateInterval($interval)); // subtract the today date with interval
                     $result = $this->compareDateValue($lead, $event, $triggerDate);
-                } elseif ('anniversary' === $event->getConfig()['value']) {
+                } elseif ('anniversary' === $event->getEvent()->getProperties()['value']) {
                     /**
                      * note: currently mautic campaign only one time execution
                      * ( to integrate with: recursive campaign (future)).
                      */
                     $result = $this->leadFieldRepository->compareDateMonthValue(
-                        $lead->getId(), $event->getConfig()['field'], $triggerDate);
+                        $lead->getId(),
+                        $event->getEvent()->getProperties()['field'],
+                        $triggerDate
+                    );
                 }
             } else {
                 $operators = OperatorOptions::getFilterExpressionFunctions();
-                $field     = $event->getConfig()['field'];
-                $value     = $event->getConfig()['value'] ?? '';
-                $operator  = $event->getConfig()['operator'];
+                $field     = $event->getEvent()->getProperties()['field'];
+                $value     = $event->getEvent()->getProperties()['value'] ?? '';
+                $operator  = $event->getEvent()->getProperties()['operator'];
                 $fields    = $this->getFields($lead);
 
                 $fieldType  = '';
@@ -560,10 +604,10 @@ final class CampaignSubscriber implements EventSubscriberInterface
                 if (isset($fields[$field])) {
                     $fieldType  = $fields[$field]['type'];
                     // Keep regex values unchanged so they are evaluated as patterns
-                    // Otherwise CustomFieldHelper::fieldValueTransfomer would attempt to parse
+                    // Otherwise CustomFieldHelper::fieldValueTransformer would attempt to parse
                     // the regex as a DateTime string, which would throw an error
                     if (!in_array($operator, [OperatorOptions::REGEXP, OperatorOptions::NOT_REGEXP])) {
-                        $fieldValue = CustomFieldHelper::fieldValueTransfomer($fields[$field], $value);
+                        $fieldValue = CustomFieldHelper::fieldValueTransformer($fields[$field], $value);
                     }
                 }
 
@@ -582,20 +626,17 @@ final class CampaignSubscriber implements EventSubscriberInterface
                         $operators[$operator]['expr']
                     );
 
-                    $log = $event->getLogEntry();
-                    if (null !== $log) {
-                        $log->setMetadata([
-                            'comparisonValue' => $fieldValue,
-                            'operator'        => $operators[$event->getConfig()['operator']]['expr'],
-                            'value'           => $value,
-                            'field'           => $field,
-                        ]);
-                    }
+                    $event->getLog()->setMetadata([
+                        'comparisonValue' => $fieldValue,
+                        'operator'        => $operators[$event->getEvent()->getProperties()['operator']]['expr'],
+                        'value'           => $value,
+                        'field'           => $field,
+                    ]);
                 }
             }
         } elseif ($event->checkContext('lead.dnc')) {
-            $channels  = $event->getConfig()['channels'];
-            $reason    = $event->getConfig()['reason'] ?? null;
+            $channels  = $event->getEvent()->getProperties()['channels'];
+            $reason    = $event->getEvent()->getProperties()['reason'] ?? null;
             foreach ($channels as $channel) {
                 $isLeadDNC = $this->doNotContact->isContactable($lead, $channel);
                 if (!empty($reason)) {
@@ -613,10 +654,10 @@ final class CampaignSubscriber implements EventSubscriberInterface
                 }
             }
         } elseif ($event->checkContext('lead.pageHit')) {
-            $startDate = $event->getConfig()['startDate'] ?? null;
-            $endDate   = $event->getConfig()['endDate'] ?? null;
-            $page      = $event->getConfig()['page'] ?? null;
-            $url       = $event->getConfig()['page_url'] ?? null;
+            $startDate = $event->getEvent()->getProperties()['startDate'] ?? null;
+            $endDate   = $event->getEvent()->getProperties()['endDate'] ?? null;
+            $page      = $event->getEvent()->getProperties()['page'] ?? null;
+            $url       = $event->getEvent()->getProperties()['page_url'] ?? null;
 
             $filter = [
                 'search'        => '',
@@ -628,14 +669,14 @@ final class CampaignSubscriber implements EventSubscriberInterface
 
             if ($startDate) {
                 if (!is_a($startDate, 'DateTime')) {
-                    $startDate = new \DateTime($startDate);
+                    $startDate = new DateTime($startDate);
                 }
                 $filter['dateFrom'] = $startDate;
             }
 
             if ($endDate) {
                 if (!is_a($endDate, 'DateTime')) {
-                    $endDate = new \DateTime($endDate);
+                    $endDate = new DateTime($endDate);
                 }
                 $filter['dateTo'] = $endDate->modify('+1 minutes');
             }
@@ -646,7 +687,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             ];
 
             $leadTimeline       = $this->leadModel->getEngagements($lead, $filter, $orderby, 1, 255, false);
-            $totalSpentTime     = $event->getConfig()['accumulative_time'] ?? null;
+            $totalSpentTime     = $event->getEvent()->getProperties()['accumulative_time'] ?? null;
             $eventsLeadTimeline = $leadTimeline[0]['events'] ?? null;
             if (!empty($eventsLeadTimeline)) {
                 foreach ($eventsLeadTimeline as $eventLeadTimeline) {
@@ -658,15 +699,19 @@ final class CampaignSubscriber implements EventSubscriberInterface
                         $pageUrl = html_entity_decode($pageHitUrl);
                         if (UrlMatcher::hasMatch([$url], $pageUrl)) {
                             if ($hit['dateLeft'] && $totalSpentTime) {
-                                $realTotalSpentTime = (new \DateTime($hit['dateLeft']->format('Y-m-d H:i')))->getTimestamp() -
-                                    (new \DateTime($hit['dateHit']->format('Y-m-d H:i')))->getTimestamp();
+                                /** @var DateTimeInterface $dateLeft */
+                                $dateLeft = $hit['dateLeft'];
+                                /** @var DateTimeInterface $dateHit */
+                                $dateHit            = $hit['dateHit'];
+                                $realTotalSpentTime = new DateTime($dateLeft->format('Y-m-d H:i'))->getTimestamp() -
+                                    new DateTime($dateHit->format('Y-m-d H:i'))->getTimestamp();
                                 if ($realTotalSpentTime >= $totalSpentTime) {
-                                    $event->setResult(true);
+                                    $event->pass();
 
                                     return;
                                 }
                             } elseif (!$totalSpentTime) {
-                                $event->setResult(true);
+                                $event->pass();
 
                                 return;
                             }
@@ -675,15 +720,19 @@ final class CampaignSubscriber implements EventSubscriberInterface
 
                     if (!empty($page) && (int) $page === (int) $pageId) {
                         if ($hit['dateLeft'] && $totalSpentTime) {
-                            $realTotalSpentTime = (new \DateTime($hit['dateLeft']->format('Y-m-d H:i')))->getTimestamp() -
-                                (new \DateTime($hit['dateHit']->format('Y-m-d H:i')))->getTimestamp();
+                            /** @var DateTimeInterface $dateLeft */
+                            $dateLeft = $hit['dateLeft'];
+                            /** @var DateTimeInterface $dateHit */
+                            $dateHit            = $hit['dateHit'];
+                            $realTotalSpentTime = new DateTime($dateLeft->format('Y-m-d H:i'))->getTimestamp() -
+                                new DateTime($dateHit->format('Y-m-d H:i'))->getTimestamp();
                             if ($realTotalSpentTime >= $totalSpentTime) {
-                                $event->setResult(true);
+                                $event->pass();
 
                                 return;
                             }
                         } elseif (!$totalSpentTime) {
-                            $event->setResult(true);
+                            $event->pass();
 
                             return;
                         }
@@ -692,35 +741,42 @@ final class CampaignSubscriber implements EventSubscriberInterface
             }
         } elseif ($event->checkContext('lead.points')) {
             $operators    = $this->filterOperatorProvider->getAllOperators();
-            $group        = $event->getConfig()['group'] ?? null;
-            $score        = $event->getConfig()['score'];
-            $operatorExpr = $operators[$event->getConfig()['operator']]['expr'];
+            $group        = $event->getEvent()->getProperties()['group'] ?? null;
+            $score        = $event->getEvent()->getProperties()['score'];
+            $operatorExpr = $operators[$event->getEvent()->getProperties()['operator']]['expr'];
 
             if ($group) {
-                $result = $this->leadModel->getGroupContactScoreRepository()->compareScore(
-                    $lead->getId(), $group, $score, $operatorExpr,
+                $result = $this->groupContactScoreRepository->compareScore(
+                    $lead->getId(),
+                    $group,
+                    $score,
+                    $operatorExpr,
                 );
             } else {
                 $result = $this->leadFieldRepository->compareValue(
-                    $lead->getId(), 'points', $score, $operatorExpr
+                    $lead->getId(),
+                    'points',
+                    $score,
+                    $operatorExpr
                 );
             }
         }
 
-        $event->setResult($result);
+        if ($result) {
+            $event->pass();
+        } else {
+            $event->fail();
+        }
     }
 
     /**
      * @throws \Exception
      */
-    /**
-     * @phpstan-ignore-next-line
-     */
-    public function onCampaignTriggerConditionContactAdded(CampaignExecutionEvent $event): bool
+    public function onCampaignTriggerConditionContactAdded(ConditionEvent $event): bool
     {
-        $campaign = $this->campaignModel->getEntity($event->getEvent()['campaign']['id']);
+        $campaign = $this->campaignModel->getEntity($event->getEvent()->getCampaign()->getId());
 
-        $campaignExecutionEventConfig = $event->getConfig();
+        $campaignExecutionEventConfig = $event->getEvent()->getProperties();
 
         $timestamp              = $campaignExecutionEventConfig['timestamp'] ?? null;
         $operator               = $campaignExecutionEventConfig['operator'] ?? null;
@@ -735,8 +791,8 @@ final class CampaignSubscriber implements EventSubscriberInterface
         $publishUp        = $campaign->getPublishUp();
         $dateAdded        = $campaign->getDateAdded();
 
-        $objEffectiveDate = ($publishUp instanceof \DateTime) ? $publishUp : $dateAdded;
-        if (!$objEffectiveDate instanceof \DateTime) {
+        $objEffectiveDate = ($publishUp instanceof DateTime) ? $publishUp : $dateAdded;
+        if (!$objEffectiveDate instanceof DateTime) {
             return false;
         }
 
@@ -751,49 +807,55 @@ final class CampaignSubscriber implements EventSubscriberInterface
 
         $duration = 'P'.$timeNotation.$triggerInterval.$triggerIntervalUnit;
 
-        $interval         = new \DateInterval($duration);
+        $interval         = new DateInterval($duration);
         $objEffectiveDate = clone $objEffectiveDate;
         $objEffectiveDate->add($interval);
 
-        $now    = new \DateTime();
+        $now    = new DateTime();
         if (OperatorOptions::LESS_THAN == $operator) {
-            $result = ($now < $objEffectiveDate);
-        } else {
-            $result = ($now > $objEffectiveDate);
+            return $now < $objEffectiveDate;
         }
 
-        return $result;
+        return $now > $objEffectiveDate;
     }
 
-    public function onCampaignTriggerActionSetManipulator(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 100
+    )]
+    public function onCampaignTriggerActionSetManipulator(PendingEvent $event): void
     {
-        $lead = $event->getLead();
+        // Cross-cutting listener: runs first (priority 100) and only mutates the leads.
+        // It intentionally does not pass()/fail() any log, leaving that to the matching action handler.
+        $campaignEvent = $event->getEvent();
+        $campaign      = $campaignEvent->getCampaign();
 
-        if (!$lead instanceof Lead) {
-            return;
+        foreach ($event->getPending() as $log) {
+            $lead = $log->getLead();
+
+            if (!$lead instanceof Lead) {
+                continue;
+            }
+
+            $lead->setManipulator(
+                new LeadManipulator(
+                    'campaign',
+                    'trigger-action',
+                    $campaignEvent->getId(),
+                    sprintf('%s (%s)', $campaignEvent->getName(), $campaign->getName())
+                )
+            );
         }
-
-        $campaign      = $event->getLogEntry()->getCampaign();
-        $campaignEvent = $event->getLogEntry()->getEvent();
-
-        $lead->setManipulator(
-            new LeadManipulator(
-                'campaign',
-                'trigger-action',
-                $campaignEvent->getId(),
-                sprintf('%s (%s)', $campaignEvent->getName(), $campaign->getName())
-            )
-        );
     }
 
     /**
      * Function to compare date value.
      */
-    private function compareDateValue(Lead $lead, CampaignExecutionEvent $event, \DateTime $triggerDate): bool
+    private function compareDateValue(Lead $lead, ConditionEvent $event, DateTime $triggerDate): bool
     {
         return $this->leadFieldRepository->compareDateValue(
             $lead->getId(),
-            $event->getConfig()['field'],
+            $event->getEvent()->getProperties()['field'],
             $triggerDate->format('Y-m-d')
         );
     }
@@ -812,15 +874,15 @@ final class CampaignSubscriber implements EventSubscriberInterface
     /**
      * It returns true if contact device matches
      * device specified in the
-     * CampaignExecutionEvent's settings.
+     * ConditionEvent's settings.
      */
-    private function validateContactDevice(CampaignExecutionEvent $campaignExecutionEvent, Lead $contact, LeadDeviceRepository $leadDeviceRepository): bool // @phpstan-ignore parameter.deprecatedClass
+    private function validateContactDevice(ConditionEvent $campaignExecutionEvent, Lead $contact): bool
     {
-        $campaignExecutionEventConfig = $campaignExecutionEvent->getConfig();
+        $campaignExecutionEventConfig = $campaignExecutionEvent->getEvent()->getProperties();
         $deviceType                   = empty($campaignExecutionEventConfig['device_type']) ? null : $campaignExecutionEventConfig['device_type'];
         $deviceBrands                 = empty($campaignExecutionEventConfig['device_brand']) ? null : $campaignExecutionEventConfig['device_brand'];
         $deviceOs                     = empty($campaignExecutionEventConfig['device_os']) ? null : $campaignExecutionEventConfig['device_os'];
 
-        return !empty($leadDeviceRepository->getDevice($contact, $deviceType, $deviceBrands, null, $deviceOs));
+        return !empty($this->leadDeviceRepository->getDevice($contact, $deviceType, $deviceBrands, null, $deviceOs));
     }
 }

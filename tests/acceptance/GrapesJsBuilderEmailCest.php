@@ -8,9 +8,13 @@ use Page\Acceptance\EmailsPage;
 final class GrapesJsBuilderEmailCest
 {
     private const EDITED_CONTENT = 'GrapesJS email recovery content';
+
     private const EMAIL_FORM = 'form[name="emailform"]';
+
     private const VALIDATION_MODAL_BODY = '.gjs-mdl-dialog .panel-body';
+
     private const ACTIVE_BUILDER = '.builder.builder-active';
+
     private const EDITABLE_CONTENT = '[contenteditable="true"]';
 
     public function _before(AcceptanceTester $I): void
@@ -139,7 +143,8 @@ mQuery(excluded)
     .trigger('chosen:updated');
 
 return true;
-JS,
+JS
+,
             [$segmentName]
         );
 

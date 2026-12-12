@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\PointBundle\Model;
 
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Model\FormModel as CommonFormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\LeadBundle\Entity\Lead;
@@ -12,18 +13,20 @@ use Mautic\PointBundle\Entity\GroupContactScore;
 use Mautic\PointBundle\Entity\GroupRepository;
 use Mautic\PointBundle\Event as Events;
 use Mautic\PointBundle\Form\Type\GroupType;
-use Mautic\PointBundle\PointGroupEvents;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends CommonFormModel<Group>
  */
-class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
+final class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'point.group';
+    }
+
     private GroupRepository $groupRepository;
 
     #[Required]
@@ -38,19 +41,29 @@ class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
         return $this->groupRepository;
     }
 
+    /**
+     * @param array<mixed> $args
+     *
+     * @return array<int, Group>|Paginator<Group>
+     */
+    public function getEntities(array $args = []): iterable
+    {
+        return parent::getEntities($args);
+    }
+
     public function getPermissionBase(): string
     {
         return 'point:groups';
     }
 
     /**
-     * @param object               $entity
-     * @param string|null          $action
-     * @param array<string,string> $options
+     * @param Group|array<string, mixed> $entity
+     * @param string|null                $action
+     * @param array<string,string>       $options
      *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Group) {
             throw new MethodNotAllowedHttpException(['Group']);
@@ -60,7 +73,7 @@ class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(GroupType::class, $entity, $options);
+        return $this->formFactory->create(GroupType::class, $entity, $options);
     }
 
     /**
@@ -75,44 +88,6 @@ class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Group) {
-            throw new MethodNotAllowedHttpException(['Group']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = PointGroupEvents::GROUP_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = PointGroupEvents::GROUP_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = PointGroupEvents::GROUP_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = PointGroupEvents::GROUP_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new Events\GroupEvent($entity);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 
     public function adjustPoints(Lead $contact, Group $group, int $points, string $operator = Lead::POINTS_ADD): Lead
@@ -142,7 +117,7 @@ class PointGroupModel extends CommonFormModel implements GlobalSearchInterface
         $this->em->flush();
 
         $scoreChangeEvent = new Events\GroupScoreChangeEvent($contactScore, $oldScore, $newScore);
-        $this->dispatcher->dispatch($scoreChangeEvent, PointGroupEvents::SCORE_CHANGE);
+        $this->dispatcher->dispatch($scoreChangeEvent);
 
         return $contact;
     }

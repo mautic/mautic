@@ -15,7 +15,7 @@ use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
@@ -26,6 +26,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 #[CoversClass(TrackableModel::class)]
+#[AllowMockObjectsWithoutExpectations]
 final class TrackableModelTest extends TestCase
 {
     #[TestDox('Test that content is detected as HTML')]
@@ -138,10 +139,10 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         if (null !== $useMap) {
-            $emailContent = $this->generateContent($url, 'html', false, $useMap);
+            $emailContent = $this->generateContent($url, 'html', $useMap);
         } else {
-            $emailContent = $this->generateContent($url, 'html', false, true)
-                .$this->generateContent($url, 'html', false, false);
+            $emailContent = $this->generateContent($url, 'html', true)
+                .$this->generateContent($url, 'html', false);
         }
 
         [$content, $trackables] = $model->parseContentForTrackables(
@@ -163,6 +164,7 @@ final class TrackableModelTest extends TestCase
         $this->assertCount(1, $trackables);
 
         // Assert that the URL redirect equals $url
+        /** @var non-empty-array<string, Trackable> $trackables */
         $redirect = $trackables[$match[0]]->getRedirect();
         $this->assertEquals(str_replace('&amp;', '&', $url), $redirect->getUrl());
     }
@@ -175,10 +177,10 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         if (null !== $useMap) {
-            $emailContent = $this->generateContent($url, 'html', false, $useMap);
+            $emailContent = $this->generateContent($url, 'html', $useMap);
         } else {
-            $emailContent = $this->generateContent($url, 'html', false, true)
-                .$this->generateContent($url, 'html', false, false);
+            $emailContent = $this->generateContent($url, 'html', true)
+                .$this->generateContent($url, 'html', false);
         }
 
         [$content, $trackables] = $model->parseContentForTrackables(
@@ -200,6 +202,7 @@ final class TrackableModelTest extends TestCase
         $this->assertCount(1, $trackables);
 
         // Assert that the URL redirect equals $url
+        /** @var non-empty-array<string, Trackable> $trackables */
         $redirect = $trackables[$match[0]]->getRedirect();
         $this->assertEquals($url, $redirect->getUrl());
     }
@@ -212,10 +215,10 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         if (null !== $useMap) {
-            $emailContent = $this->generateContent($url, 'html', false, $useMap);
+            $emailContent = $this->generateContent($url, 'html', $useMap);
         } else {
-            $emailContent = $this->generateContent($url, 'html', false, true)
-                .$this->generateContent($url, 'html', false, false);
+            $emailContent = $this->generateContent($url, 'html', true)
+                .$this->generateContent($url, 'html', false);
         }
 
         [$content, $trackables] = $model->parseContentForTrackables(
@@ -417,6 +420,7 @@ final class TrackableModelTest extends TestCase
         $this->assertArrayHasKey('{trackable='.$match[1].'}', $trackables);
 
         $this->assertCount(1, $trackables);
+        /** @var non-empty-array<string, Trackable> $trackables */
         $this->assertEquals('{contactfield=website|https://mautic.org}', $trackables[$trackableKey]->getRedirect()->getUrl());
     }
 
@@ -460,10 +464,10 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         if (null !== $useMap) {
-            $emailContent = $this->generateContent($url, 'html', false, $useMap);
+            $emailContent = $this->generateContent($url, 'html', $useMap);
         } else {
-            $emailContent = $this->generateContent($url, 'html', false, true)
-                .$this->generateContent($url, 'html', false, false);
+            $emailContent = $this->generateContent($url, 'html', true)
+                .$this->generateContent($url, 'html', false);
         }
 
         [$content, $trackables] = $model->parseContentForTrackables(
@@ -495,10 +499,10 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         if (null !== $useMap) {
-            $emailContent = $this->generateContent($urls, 'html', false, $useMap);
+            $emailContent = $this->generateContent($urls, 'html', $useMap);
         } else {
-            $emailContent = $this->generateContent($urls, 'html', false, true)
-                .$this->generateContent($urls, 'html', false, false);
+            $emailContent = $this->generateContent($urls, 'html', true)
+                .$this->generateContent($urls, 'html', false);
         }
 
         [$content, $trackables] = $model->parseContentForTrackables(
@@ -538,7 +542,10 @@ final class TrackableModelTest extends TestCase
 
         // Only the root URL should be tracked; the do-not-track URL must be absent.
         $this->assertCount(1, $trackables);
-        $this->assertSame($trackedUrl, reset($trackables)->getRedirect()->getUrl());
+        $trackable = reset($trackables);
+        $this->assertInstanceOf(Trackable::class, $trackable);
+        $redirect = $trackable->getRedirect();
+        $this->assertSame($trackedUrl, $redirect->getUrl());
 
         // The do-not-track link href must remain exactly as authored.
         $this->assertStringContainsString(sprintf('href="%s"', $doNotTrackUrl), (string) $processedContent);
@@ -572,7 +579,10 @@ final class TrackableModelTest extends TestCase
         );
 
         $this->assertCount(1, $trackables);
-        $this->assertSame('https://example.com/', reset($trackables)->getRedirect()->getUrl());
+        $trackable = reset($trackables);
+        $this->assertInstanceOf(Trackable::class, $trackable);
+        $redirect = $trackable->getRedirect();
+        $this->assertSame('https://example.com/', $redirect->getUrl());
         $this->assertSame($excludedContent, $processedContent[1]);
     }
 
@@ -600,7 +610,7 @@ final class TrackableModelTest extends TestCase
         $model = $this->getModel();
 
         [$content, $trackables] = $model->parseContentForTrackables(
-            '<style> .mf-modal { background-image: url(\'https://www.mautic.org/wp-content/uploads/2014/08/iTunesArtwork.png\'); } </style>',
+            "<style> .mf-modal { background-image: url('https://www.mautic.org/wp-content/uploads/2014/08/iTunesArtwork.png'); } </style>",
             [],
             'email',
             1
@@ -677,6 +687,46 @@ TEXT;
         $this->assertNotNull($token);
 
         $this->assertSame(str_replace('{contactfield=website}', $token, $plainText), $content[1]);
+    }
+
+    #[DataProvider('provideHrefWithSurroundingWhitespace')]
+    #[TestDox('Test that href with spaces and newlines around the URL is replaced by a trackable token')]
+    public function testHrefWithSurroundingWhitespaceIsReplaced(string $html, string $quote): void
+    {
+        $model = $this->getModel();
+
+        [$content, $trackables] = $model->parseContentForTrackables($html, [], 'email', 1);
+
+        $this->assertCount(1, $trackables);
+        $token = array_key_first($trackables);
+        /** @var non-empty-array<string, Trackable> $trackables */
+        $this->assertSame('https://mautic.org', $trackables[$token]->getRedirect()->getUrl());
+        $this->assertSame('Ahoy <i>{contactfield=email}</i><a href='.$quote.$token.$quote.'>Mautic</a>', $content);
+    }
+
+    /**
+     * @return \Generator<string, array{string, string}>
+     */
+    public static function provideHrefWithSurroundingWhitespace(): \Generator
+    {
+        $variantQuotes   = ['single quote' => "'", 'double quote' => '"'];
+        $variantSpaces   = ['no space' => '$', 'start space' => ' $', 'end space' => '$ ', 'both spaces' => ' $ '];
+        $variantNewlines = ['no newlines' => '$', 'start \r\n' => "\r\n$", 'end \r\n' => "$\r\n", 'both \r\n' => "\r\n$\r\n", 'start \n' => "\n$", 'end \n' => "$\n", 'both \n' => "\n$\n"];
+
+        foreach ($variantQuotes as $quotesName => $variantQuote) {
+            foreach ($variantSpaces as $spaceName => $variantSpace) {
+                foreach ($variantNewlines as $newLineName => $variantNewline) {
+                    $href = $variantQuote
+                        .str_replace('$', str_replace('$', 'https://mautic.org', $variantSpace), $variantNewline)
+                        .$variantQuote;
+
+                    yield $quotesName.', '.$spaceName.', '.$newLineName => [
+                        'Ahoy <i>{contactfield=email}</i><a href='.$href.'>Mautic</a>',
+                        $variantQuote,
+                    ];
+                }
+            }
+        }
     }
 
     /**
@@ -756,7 +806,7 @@ TEXT;
     /**
      * @param array<int, string>|string $urls
      */
-    protected function generateContent($urls, string $type, bool $doNotTrack = false, bool $useMap = false): string
+    protected function generateContent(array|string $urls, string $type, bool $useMap = false): string
     {
         $content = '';
         if (!is_array($urls)) {
@@ -765,17 +815,15 @@ TEXT;
 
         foreach ($urls as $url) {
             if ('html' === $type) {
-                $dnc = ($doNotTrack) ? ' mautic:disable-tracking' : '';
-
                 if ($useMap) {
                     $content .= <<<CONTENT
     ABC123 321ABC
-    ABC123 <map><area href="{$url}"{$dnc} alt="alt" /></map> 321ABC
+    ABC123 <map><area href="{$url}" alt="alt" /></map> 321ABC
 CONTENT;
                 } else {
                     $content .= <<<CONTENT
     ABC123 321ABC
-    ABC123 <a href="{$url}"{$dnc}>{$url}</a> 321ABC
+    ABC123 <a href="{$url}">{$url}</a> 321ABC
 CONTENT;
                 }
             } else {

@@ -4,12 +4,13 @@ namespace Mautic\EmailBundle\Controller;
 
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Model\EmailModel;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class EmailGraphStatsController extends AbstractController
 {
@@ -23,23 +24,28 @@ final class EmailGraphStatsController extends AbstractController
      *
      * @throws \Exception
      */
+    #[Route(
+        path: '/s/emails-graph-stats/{objectId}/{isVariant}/{dateFrom}/{dateTo}',
+        name: 'mautic_email_graph_stats',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function viewAction(
         Request $request,
         EmailModel $model,
-        FormFactoryInterface $formFactory,
         CorePermissions $security,
         $objectId,
         $isVariant,
         $dateFrom = null,
         $dateTo = null,
     ): Response {
-        /** @var \Mautic\EmailBundle\Entity\Email $email */
+        /** @var Email $email */
         $email = $model->getEntity($objectId);
 
         // Init the date range filter form
         $dateRangeValues = ['date_from' => $dateFrom, 'date_to' => $dateTo];
         $action          = $this->generateUrl('mautic_email_action', ['objectAction' => 'view', 'objectId' => $objectId]);
-        $dateRangeForm   = $formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
+        $dateRangeForm   = $this->createForm(DateRangeType::class, $dateRangeValues, ['action' => $action]);
 
         if (null === $email || !$security->hasEntityAccess(
             'email:emails:viewown',

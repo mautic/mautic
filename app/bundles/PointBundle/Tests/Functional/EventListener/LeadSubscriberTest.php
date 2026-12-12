@@ -7,9 +7,11 @@ namespace Mautic\PointBundle\Tests\Functional\EventListener;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\PointBundle\Entity\LeadPointLog;
+use Mautic\PointBundle\Entity\LeadPointLogRepository;
 use Mautic\PointBundle\Entity\LeadTriggerLog;
+use Mautic\PointBundle\Entity\LeadTriggerLogRepository;
 use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
@@ -24,12 +26,12 @@ final class LeadSubscriberTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->model = self::getContainer()->get(PointModel::class);
+        $this->model = $this->getService(PointModel::class);
     }
 
     public function testLeadPointLogUpdateLead(): void
     {
-        $this->assertEmpty($this->em->getRepository(LeadPointLog::class)->findAll());
+        $this->assertEmpty($this->getService(LeadPointLogRepository::class)->findAll());
 
         $contactA = $this->createLead('one@example.com');
         $contactB = $this->createLead('two@example.com');
@@ -45,21 +47,20 @@ final class LeadSubscriberTest extends MauticMysqlTestCase
         $this->createLeadPointLog($pointRead, $contactB, $ipAddress);
         $this->createLeadPointLog($pointOpen, $contactA, $ipAddress);
 
-        $this->assertCount(3, $this->em->getRepository(LeadPointLog::class)->findAll());
+        $this->assertCount(3, $this->getService(LeadPointLogRepository::class)->findAll());
 
-        $leadMergeEvent = new LeadMergeEvent($contactA, $contactB);
+        $leadMergeEvent = new LeadPostMergeEvent($contactA, $contactB);
 
-        /** @var LeadSubscriber $subscriber */
-        $subscriber = self::getContainer()->get(LeadSubscriber::class);
+        $subscriber = $this->getService(LeadSubscriber::class);
 
         $subscriber->onLeadMerge($leadMergeEvent);
 
-        $this->assertCount(2, $this->em->getRepository(LeadPointLog::class)->findAll());
+        $this->assertCount(2, $this->getService(LeadPointLogRepository::class)->findAll());
     }
 
     public function testLeadTriggerLogUpdateLead(): void
     {
-        $this->assertEmpty($this->em->getRepository(LeadTriggerLog::class)->findAll());
+        $this->assertEmpty($this->getService(LeadTriggerLogRepository::class)->findAll());
 
         $contactA = $this->createLead('one@example.com');
         $contactB = $this->createLead('two@example.com');
@@ -80,16 +81,15 @@ final class LeadSubscriberTest extends MauticMysqlTestCase
         $this->createLeadTriggerLog($triggerEventOne, $contactB, $ipAddress);
         $this->createLeadTriggerLog($triggerEventTwo, $contactA, $ipAddress);
 
-        $this->assertCount(3, $this->em->getRepository(LeadTriggerLog::class)->findAll());
+        $this->assertCount(3, $this->getService(LeadTriggerLogRepository::class)->findAll());
 
-        $leadMergeEvent = new LeadMergeEvent($contactA, $contactB);
+        $leadMergeEvent = new LeadPostMergeEvent($contactA, $contactB);
 
-        /** @var LeadSubscriber $subscriber */
-        $subscriber = self::getContainer()->get(LeadSubscriber::class);
+        $subscriber = $this->getService(LeadSubscriber::class);
 
         $subscriber->onLeadMerge($leadMergeEvent);
 
-        $this->assertCount(2, $this->em->getRepository(LeadTriggerLog::class)->findAll());
+        $this->assertCount(2, $this->getService(LeadTriggerLogRepository::class)->findAll());
     }
 
     private function createLead(string $email): Lead

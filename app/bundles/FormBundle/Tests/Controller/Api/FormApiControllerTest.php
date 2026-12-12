@@ -4,23 +4,24 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Controller\Api;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class FormApiControllerTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     /**
      * @param array<string, mixed> $formData
      */
     #[DataProvider('formDataProvider')]
+    #[ResetDatabase]
     public function testCreateFormWithFieldsAndActions(array $formData, int $expectedStatusCode): void
     {
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/forms/new',
             $formData,
         );
@@ -64,12 +65,13 @@ final class FormApiControllerTest extends MauticMysqlTestCase
      * @param array<string, mixed> $updateData
      */
     #[DataProvider('updateFormDataProvider')]
+    #[ResetDatabase]
     public function testUpdateFormWithFieldsAndActions(array $initialFormData, array $updateData): void
     {
         $form = $this->createForm($initialFormData);
 
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/forms/'.$form->getId().'/edit',
             $updateData,
         );
@@ -113,7 +115,7 @@ final class FormApiControllerTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/forms/new',
             $formData,
         );
@@ -151,7 +153,7 @@ final class FormApiControllerTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/forms/new',
             $formData,
         );
@@ -159,6 +161,7 @@ final class FormApiControllerTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
     }
 
+    #[ResetDatabase]
     public function testUpdateFormRemovesUnspecifiedFieldsOnPut(): void
     {
         // Create form with multiple fields
@@ -187,7 +190,7 @@ final class FormApiControllerTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/forms/'.$form->getId().'/edit',
             $updateData,
         );
@@ -271,7 +274,7 @@ final class FormApiControllerTest extends MauticMysqlTestCase
         // If fields are provided, create them through the API to properly test the preSaveEntity method
         if (isset($data['fields'])) {
             $this->client->request(
-                'PUT',
+                Request::METHOD_PUT,
                 '/api/forms/'.$form->getId().'/edit',
                 [
                     'name'   => $form->getName(),

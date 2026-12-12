@@ -30,12 +30,15 @@ final class PointActionUrlHitType extends AbstractType
         ]);
 
         $builder->add('page_hits', IntegerType::class, [
-            'label'      => 'mautic.page.hits',
-            'label_attr' => ['class' => 'form-label'],
-            'required'   => false,
-            'attr'       => [
-                'class'   => 'form-control',
+            'label'        => 'mautic.page.hits',
+            'label_attr'   => ['class' => 'form-label'],
+            'required'     => false,
+            'block_prefix' => 'quantity_stepper',
+            'attr'         => [
                 'tooltip' => 'mautic.page.point.action.form.page.hits.descr',
+                'min'     => 0,
+                'digits'  => 4,
+                'size'    => 'sm',
             ],
         ]);
 
@@ -105,14 +108,16 @@ final class PointActionUrlHitType extends AbstractType
             );
         };
 
-        $builder->addEventListener(FormEvents::PRE_SET_DATA,
+        $builder->addEventListener(
+            FormEvents::PRE_SET_DATA,
             function (FormEvent $event) use ($formModifier): void {
                 $data = $event->getData();
                 $formModifier($event->getForm(), $data);
             }
         );
 
-        $builder->addEventListener(FormEvents::PRE_SUBMIT,
+        $builder->addEventListener(
+            FormEvents::PRE_SUBMIT,
             function (FormEvent $event) use ($formModifier): void {
                 $data = $event->getData();
                 $formModifier($event->getForm(), $data);

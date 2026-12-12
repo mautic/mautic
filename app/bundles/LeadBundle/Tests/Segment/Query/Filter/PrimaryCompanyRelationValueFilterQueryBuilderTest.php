@@ -43,11 +43,11 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel1 LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp1', (string) $debugOutput);
-        $this->assertStringContainsString('(rel1.lead_id = l.id) AND (rel1.is_primary = 1)', (string) $debugOutput);
-        $this->assertStringContainsString('((cmp1.company_name IS NULL) OR (cmp1.company_name', (string) $debugOutput);
-        $this->assertStringContainsString('(EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel1 LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp1 ON cmp1.id = rel1.company_id WHERE', (string) $debugOutput);
-        $this->assertStringContainsString('OR (NOT EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel2 WHERE (rel2.lead_id = l.id) AND (rel2.is_primary = 1))', (string) $debugOutput);
+        $this->assertStringContainsString('EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel1 LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp1', $debugOutput);
+        $this->assertStringContainsString('(rel1.lead_id = l.id) AND (rel1.is_primary = 1)', $debugOutput);
+        $this->assertStringContainsString('((cmp1.company_name IS NULL) OR (cmp1.company_name', $debugOutput);
+        $this->assertStringContainsString('(EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel1 LEFT JOIN '.MAUTIC_TABLE_PREFIX.'companies cmp1 ON cmp1.id = rel1.company_id WHERE', $debugOutput);
+        $this->assertStringContainsString('OR (NOT EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel2 WHERE (rel2.lead_id = l.id) AND (rel2.is_primary = 1))', $debugOutput);
     }
 
     public function testApplyQueryAppliesNotEmptyOperatorCondition(): void
@@ -66,7 +66,7 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('WHERE (rel1.lead_id = l.id) AND (rel1.is_primary = 1) AND ((cmp1.company_name IS NOT NULL) AND (cmp1.company_name', (string) $debugOutput);
+        $this->assertStringContainsString('WHERE (rel1.lead_id = l.id) AND (rel1.is_primary = 1) AND ((cmp1.company_name IS NOT NULL) AND (cmp1.company_name', $debugOutput);
     }
 
     public function testApplyQueryAppliesNotEqualOperatorWithNullCondition(): void
@@ -85,8 +85,8 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('((cmp1.company_name IS NULL) OR (cmp1.company_name', (string) $debugOutput);
-        $this->assertStringContainsString(')', (string) $debugOutput);
+        $this->assertStringContainsString('((cmp1.company_name IS NULL) OR (cmp1.company_name', $debugOutput);
+        $this->assertStringContainsString(')', $debugOutput);
     }
 
     public function testApplyQueryAppliesStartsWithOperator(): void
@@ -104,7 +104,7 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString("(cmp1.company_name LIKE 'Acme')", (string) $debugOutput);
+        $this->assertStringContainsString("(cmp1.company_name LIKE 'Acme')", $debugOutput);
     }
 
     public function testApplyQueryAppliesGtOperator(): void
@@ -117,12 +117,12 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
             'cmp1'
         );
 
-        $filter = $this->createFilter('gt', 5);
+        $filter = $this->createFilter('gt', '5');
         $this->queryBuilder->applyQuery($queryBuilder, $filter);
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('(cmp1.company_name > 5)', (string) $debugOutput);
+        $this->assertStringContainsString("(cmp1.company_name > '5')", $debugOutput);
     }
 
     public function testApplyQueryAppliesNotInOperatorAndMissingRelationHandling(): void
@@ -142,9 +142,9 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString('(cmp1.company_name NOT IN (1, 2)', (string) $debugOutput);
-        $this->assertStringContainsString('cmp1.company_name IS NULL', (string) $debugOutput);
-        $this->assertStringContainsString('OR (NOT EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel2 WHERE (rel2.lead_id = l.id) AND (rel2.is_primary = 1))', (string) $debugOutput);
+        $this->assertStringContainsString('(cmp1.company_name NOT IN (1, 2)', $debugOutput);
+        $this->assertStringContainsString('cmp1.company_name IS NULL', $debugOutput);
+        $this->assertStringContainsString('OR (NOT EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel2 WHERE (rel2.lead_id = l.id) AND (rel2.is_primary = 1))', $debugOutput);
     }
 
     public function testApplyQueryAppliesNegatedMultiselectOperator(): void
@@ -170,8 +170,8 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString("NOT cmp1.company_name REGEXP 'alpha'", (string) $debugOutput);
-        $this->assertStringContainsString("NOT cmp1.company_name REGEXP 'beta'", (string) $debugOutput);
+        $this->assertStringContainsString("NOT cmp1.company_name REGEXP 'alpha'", $debugOutput);
+        $this->assertStringContainsString("NOT cmp1.company_name REGEXP 'beta'", $debugOutput);
     }
 
     public function testApplyQueryHandlesEmptyNegatedMultiselectValue(): void
@@ -193,7 +193,7 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
         ]);
         $this->queryBuilder->applyQuery($queryBuilder, $filter);
 
-        $this->assertStringContainsString('(1 = 1)', (string) $queryBuilder->getDebugOutput());
+        $this->assertStringContainsString('(1 = 1)', $queryBuilder->getDebugOutput());
     }
 
     public function testApplyQuerySupportsEqualOperator(): void
@@ -211,8 +211,8 @@ final class PrimaryCompanyRelationValueFilterQueryBuilderTest extends AbstractRe
 
         $debugOutput = $queryBuilder->getDebugOutput();
 
-        $this->assertStringContainsString("cmp1.company_name = 'Acme'", (string) $debugOutput);
-        $this->assertStringNotContainsString('OR NOT EXISTS', (string) $debugOutput);
+        $this->assertStringContainsString("cmp1.company_name = 'Acme'", $debugOutput);
+        $this->assertStringNotContainsString('OR NOT EXISTS', $debugOutput);
     }
 
     public function testApplyQueryThrowsOnUnsupportedOperator(): void

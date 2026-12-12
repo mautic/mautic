@@ -13,16 +13,16 @@ use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-#[AsDoctrineListener(Events::postPersist)]
-#[AsDoctrineListener(Events::postUpdate)]
-#[AsDoctrineListener(Events::postRemove)]
+#[AsDoctrineListener(event: Events::postPersist)]
+#[AsDoctrineListener(event: Events::postUpdate)]
+#[AsDoctrineListener(event: Events::postRemove)]
 final readonly class CacheInvalidateSubscriber
 {
-    private const ACTION_PERSIST = 'persist';
+    private const string ACTION_PERSIST = 'persist';
 
-    private const ACTION_UPDATE  = 'update';
+    private const string ACTION_UPDATE  = 'update';
 
-    private const ACTION_REMOVE  = 'remove';
+    private const string ACTION_REMOVE  = 'remove';
 
     public function __construct(
         #[Autowire(service: 'doctrine.orm.default_configuration')]
@@ -69,11 +69,8 @@ final readonly class CacheInvalidateSubscriber
             return;
         }
 
-        $cache = clone $cache;
-
         foreach ($namespacesToDelete as $namespace) {
-            $cache->setNamespace($namespace);
-            $cache->deleteAll();
+            ResultCacheHelper::getNamespacedCache($cache, $namespace)->clear();
         }
     }
 

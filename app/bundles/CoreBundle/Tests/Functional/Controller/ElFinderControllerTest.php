@@ -7,6 +7,7 @@ namespace Mautic\CoreBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
@@ -39,7 +40,7 @@ final class ElFinderControllerTest extends MauticMysqlTestCase
     #[DataProvider('dataUrls')]
     public function testElfinderWithInsufficientPermissionsForNonAdmin(string $url): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'sales']);
+        $user = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'sales']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -58,11 +59,9 @@ final class ElFinderControllerTest extends MauticMysqlTestCase
 
     private function createUserWithPermissions(array $permissions): User
     {
-        $roleModel = self::getContainer()->get(RoleModel::class);
-        $this->assertInstanceOf(RoleModel::class, $roleModel);
+        $roleModel = $this->getService(RoleModel::class);
 
-        $hasherFactory = self::getContainer()->get(PasswordHasherFactoryInterface::class);
-        $this->assertInstanceOf(PasswordHasherFactoryInterface::class, $hasherFactory);
+        $hasherFactory = $this->getService(PasswordHasherFactoryInterface::class);
 
         $role = new Role();
         $role->setName('Test role');

@@ -2,11 +2,10 @@
 
 namespace Mautic\EmailBundle\EventListener;
 
-use Doctrine\ORM\ORMException;
-use Mautic\CampaignBundle\CampaignEvents;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\DecisionEvent;
 use Mautic\CampaignBundle\Event\EventPreview;
 use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException;
@@ -15,6 +14,7 @@ use Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException;
 use Mautic\CampaignBundle\Executioner\Exception\NoContactsFoundException;
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\StatRepository;
@@ -31,10 +31,10 @@ use Mautic\EmailBundle\Model\SendEmailToUser;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Entity\Hit;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class CampaignSubscriber implements EventSubscriberInterface
+final readonly class CampaignSubscriber
 {
     public function __construct(
         private EmailModel $emailModel,
@@ -46,21 +46,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD        => ['onCampaignBuild', 0],
-            EventPreview::class                      => ['onEventPreviewRequest', 0],
-            EmailEvents::EMAIL_ON_OPEN               => ['onEmailOpen', 0],
-            EmailEvents::ON_CAMPAIGN_BATCH_ACTION    => [
-                ['onCampaignTriggerActionSendEmailToContact', 0],
-                ['onCampaignTriggerActionSendEmailToUser', 1],
-            ],
-            EmailEvents::ON_CAMPAIGN_TRIGGER_DECISION => ['onCampaignTriggerDecision', 0],
-            EmailEvents::EMAIL_ON_REPLY               => ['onEmailReply', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function onCampaignBuild(CampaignBuilderEvent $event): void
     {
         $event->addDecision(
@@ -141,6 +129,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: EventPreview::class,
+    )]
     public function onEventPreviewRequest(EventPreview $eventPreview): void
     {
         if ($eventPreview->isType('email.send')) {
@@ -164,11 +155,14 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
      * @throws CannotProcessEventException
      * @throws NotSchedulableException
      */
+    #[AsEventListener(
+        event: EmailOpenEvent::class,
+    )]
     public function onEmailOpen(EmailOpenEvent $event): void
     {
         $email = $event->getEmail();
 
-        if (null !== $email) {
+        if ($email instanceof Email) {
             $this->realTimeExecutioner->execute('email.open', $email, 'email', $email->getId());
         }
     }
@@ -181,64 +175,69 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
      * @throws LogPassedAndFailedException
      * @throws NotSchedulableException
      */
+    #[AsEventListener(
+        event: EmailReplyEvent::class,
+    )]
     public function onEmailReply(EmailReplyEvent $event): void
     {
         $email = $event->getEmail();
-        if (null !== $email) {
+        if ($email instanceof Email) {
             $this->realTimeExecutioner->execute('email.reply', $email, 'email', $email->getId());
         }
     }
 
-    public function onCampaignTriggerDecision(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: EmailEvents::ON_CAMPAIGN_TRIGGER_DECISION,
+    )]
+    public function onCampaignTriggerDecision(DecisionEvent $event): void
     {
         /** @var Email $eventDetails */
-        $eventDetails = $event->getEventDetails();
-        $eventParent  = $event->getEvent()['parent'];
-        $eventConfig  = $event->getConfig();
+        $eventDetails = $event->getPassthrough();
+        $eventParent  = $event->getEvent()->getParent();
+        $eventConfig  = $event->getEvent()->getProperties();
 
         if (null == $eventDetails) {
-            $event->setResult(false);
-
             return;
         }
 
         // check to see if the parent event is a "send email" event and that it matches the current email opened or clicked
-        if (!empty($eventParent) && 'email.send' === $eventParent['type']) {
+        if (null !== $eventParent && 'email.send' === $eventParent->getType()) {
             // click decision
             if ($event->checkContext('email.click')) {
                 /** @var Hit $hit */
                 $hit = $eventDetails;
-                if (in_array((int) $eventParent['properties']['email'], $eventDetails->getEmail()->getRelatedEntityIds())) {
+                if (in_array((int) $eventParent->getProperties()['email'], $eventDetails->getEmail()->getRelatedEntityIds())) {
                     if (!empty($eventConfig['urls']['list'])) {
                         $limitToUrls = (array) $eventConfig['urls']['list'];
                         if (UrlMatcher::hasMatch($limitToUrls, $hit->getUrl())) {
-                            $event->setResult(true);
+                            $event->setAsApplicable();
 
                             return;
                         }
                     } else {
-                        $event->setResult(true);
+                        $event->setAsApplicable();
 
                         return;
                     }
                 }
-                $event->setResult(false);
 
                 return;
             }
             if ($event->checkContext('email.open')) {
-                $event->setResult(in_array((int) $eventParent['properties']['email'], $eventDetails->getRelatedEntityIds()));
+                if (in_array((int) $eventParent->getProperties()['email'], $eventDetails->getRelatedEntityIds())) {
+                    $event->setAsApplicable();
+                }
 
                 return;
             }
             if ($event->checkContext('email.reply')) {
-                $event->setResult(in_array((int) $eventParent['properties']['email'], $eventDetails->getRelatedEntityIds()));
+                if (in_array((int) $eventParent->getProperties()['email'], $eventDetails->getRelatedEntityIds())) {
+                    $event->setAsApplicable();
+                }
 
                 return;
             }
         }
-
-        $event->setResult(false);
     }
 
     /**
@@ -247,6 +246,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
      * @throws ORMException
      * @throws NoContactsFoundException
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_CAMPAIGN_BATCH_ACTION,
+    )]
     public function onCampaignTriggerActionSendEmailToContact(PendingEvent $event): void
     {
         if (!$event->checkContext('email.send')) {
@@ -264,7 +266,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         $emailId = (int) $config['email'];
         $email   = $this->emailModel->getEntity($emailId);
 
-        if (!$email || !$email->isPublished()) {
+        if (!$email instanceof Email || !$email->isPublished()) {
             $event->passAllWithError($this->translator->trans('mautic.email.campaign.event.failure_missing_email'));
 
             return;
@@ -290,7 +292,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         $contacts        = $event->getContacts();
         $contactIds      = $event->getContactIds();
         $credentialArray = [];
-        $emailCategory   = $email->getCategory() ? $email->getCategory()->getId() : null;
+        $emailCategory   = $email->getCategory() instanceof Category ? $email->getCategory()->getId() : null;
 
         foreach ($contacts as $logId => $contact) {
             $leadCredentials                      = $contact->getProfileFields();
@@ -333,15 +335,14 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         }
 
         if (MailHelper::EMAIL_TYPE_MARKETING == $type) {
-            $statRepository = $this->emailModel->getStatRepository();
             // Determine if this lead has received the email before and if so, don't send it again
-            $stats = $statRepository->getSentCountForContacts($contactIds, $emailId);
+            $stats = $this->statRepository->getSentCountForContacts($contactIds, $emailId);
 
             // Merge stats from variant children
             foreach ($email->getVariantChildren() as $child) {
                 $stats = array_merge(
                     $stats,
-                    $statRepository->getSentCountForContacts($contactIds, $child->getId())
+                    $this->statRepository->getSentCountForContacts($contactIds, $child->getId())
                 );
             }
 
@@ -384,6 +385,10 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     /**
      * @throws ORMException
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_CAMPAIGN_BATCH_ACTION,
+        priority: 1
+    )]
     public function onCampaignTriggerActionSendEmailToUser(PendingEvent $event): void
     {
         if (!$event->checkContext('email.send.to.user')) {

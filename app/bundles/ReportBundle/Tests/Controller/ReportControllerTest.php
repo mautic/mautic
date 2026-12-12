@@ -28,7 +28,7 @@ final class ReportControllerTest extends MauticMysqlTestCase
      */
     public function testIndexRouteSupportsIsMineSearch(): void
     {
-        $currentUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $currentUser = $this->getContainer()->get(\Mautic\UserBundle\Entity\UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $currentUser);
 
         $ownedReport = new Report();

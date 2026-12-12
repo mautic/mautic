@@ -15,12 +15,12 @@ use Mautic\UserBundle\Entity\UserRepository;
  */
 final readonly class ThemeFavoritesHelper
 {
-    public const PREFERENCE_KEY = 'theme_favorites';
+    public const string PREFERENCE_KEY = 'theme_favorites';
 
     /**
      * Theme types that support favorites.
      */
-    public const TYPES = ['email', 'page'];
+    public const array TYPES = ['email', 'page'];
 
     public function __construct(
         private UserHelper $userHelper,

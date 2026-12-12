@@ -1,40 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Tests\Unit\Doctrine;
 
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Types\ConversionException;
 use Doctrine\DBAL\Types\Type;
 use Mautic\CoreBundle\Doctrine\Type\ArrayType;
+use Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassDeprecatedOnWakeup;
+use Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassWithoutDeclaredProperty;
+use Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassWithPrivateProperty;
+use Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassWithProtectedProperty;
+use Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassWithPublicProperty;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\ReferenceValueDAO;
+use PHPUnit\Framework\TestCase;
 
-final class ExampleClassWithPrivateProperty
+final class ArrayTypeTest extends TestCase
 {
-    /**
-     * @phpstan-ignore-next-line
-     */
-    private string $test = 'value';
-}
-
-final class ExampleClassWithProtectedProperty
-{
-    /**
-     * @phpstan-ignore-next-line
-     */
-    private string $test = 'value';
-}
-
-final class ExampleClassWithPublicProperty
-{
-    /**
-     * @phpstan-ignore-next-line
-     */
-    public $test = 'value';
-}
-
-final class ArrayTypeTest extends \PHPUnit\Framework\TestCase
-{
-    public const MAUTIC_ARRAY_TYPE_NAME = 'mautic-array-type';
+    public const string MAUTIC_ARRAY_TYPE_NAME = 'mautic-array-type';
 
     private Type $arrayType;
 
@@ -85,7 +69,7 @@ final class ArrayTypeTest extends \PHPUnit\Framework\TestCase
     {
         $result = $this->arrayType->convertToDatabaseValue([new ExampleClassWithPublicProperty()], $this->platform);
         $this->assertEquals(
-            'a:1:{i:0;O:68:"Mautic\CoreBundle\Tests\Unit\Doctrine\ExampleClassWithPublicProperty":1:{s:4:"test";s:5:"value";}}',
+            'a:1:{i:0;O:75:"Mautic\CoreBundle\Tests\Unit\Doctrine\Source\ExampleClassWithPublicProperty":1:{s:4:"test";s:5:"value";}}',
             $result
         );
     }
@@ -172,5 +156,48 @@ final class ArrayTypeTest extends \PHPUnit\Framework\TestCase
             ],
             $result
         );
+    }
+
+    /**
+     * DBAL let deprecations through rather than turning them into a conversion failure.
+     * Throwing on one discards the whole stored array, unrelated values included.
+     */
+    public function testGivenUserDeprecationDuringUnserializeWhenConvertsToPHPValueThenKeepsTheArray(): void
+    {
+        $array = serialize([
+            'before' => 'kept',
+            'object' => new ExampleClassDeprecatedOnWakeup(),
+            'after'  => 'also kept',
+        ]);
+
+        $result = $this->arrayType->convertToPHPValue($array, $this->platform);
+
+        $this->assertEquals(
+            [
+                'before' => 'kept',
+                'object' => new ExampleClassDeprecatedOnWakeup(),
+                'after'  => 'also kept',
+            ],
+            $result
+        );
+    }
+
+    /**
+     * The realistic trigger: since PHP 8.2 unserializing a property the class no longer
+     * declares raises E_DEPRECATED for the dynamic property.
+     */
+    public function testGivenDynamicPropertyDeprecationWhenConvertsToPHPValueThenKeepsTheArray(): void
+    {
+        $class = ExampleClassWithoutDeclaredProperty::class;
+        $array = sprintf(
+            'a:2:{s:6:"before";s:4:"kept";s:6:"object";O:%d:"%s":1:{s:7:"removed";s:5:"value";}}',
+            strlen($class),
+            $class
+        );
+
+        $result = $this->arrayType->convertToPHPValue($array, $this->platform);
+
+        $this->assertIsArray($result);
+        $this->assertSame('kept', $result['before'] ?? null);
     }
 }

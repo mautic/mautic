@@ -21,6 +21,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -47,7 +48,7 @@ final class PointApiController extends CommonApiController
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
-        private LeadModel $leadModel,
+        private readonly LeadModel $leadModel,
         PointModel $pointModel,
     ) {
         $this->model            = $pointModel;
@@ -62,6 +63,12 @@ final class PointApiController extends CommonApiController
     /**
      * Return array of available point action types.
      */
+    #[Route(
+        path: '/api/points/actions/types',
+        name: 'mautic_api_getpointactiontypes',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getPointActionTypesAction(): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':view', $this->permissionBase.':viewown'])) {
@@ -77,11 +84,17 @@ final class PointApiController extends CommonApiController
     /**
      * Subtract points from a lead.
      *
-     * @param int    $leadId
      * @param string $operator
      * @param int    $delta
      */
-    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, $leadId, $operator, $delta): Response
+    #[Route(
+        path: '/api/contacts/{leadId}/points/{operator}/{delta}',
+        name: 'mautic_api_adjustcontactpoints',
+        requirements: ['leadId' => '\d+', 'delta' => '-?\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, int|string $leadId, $operator, $delta): Response
     {
         $lead = $this->checkLeadAccess($leadId, 'edit');
         if ($lead instanceof Response) {
@@ -102,7 +115,7 @@ final class PointApiController extends CommonApiController
      *
      * @param int $delta
      */
-    protected function logApiPointChange(Request $request, IpLookupHelper $ipLookupHelper, $lead, $delta, $operator): void
+    protected function logApiPointChange(Request $request, IpLookupHelper $ipLookupHelper, object $lead, $delta, $operator): void
     {
         $ip         = $ipLookupHelper->getIpAddress();
         $eventName  = InputHelper::clean($request->request->get('eventName', $this->translator->trans('mautic.lead.lead.submitaction.operator_'.$operator)));

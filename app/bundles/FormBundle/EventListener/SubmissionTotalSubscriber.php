@@ -8,16 +8,15 @@ use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\SubmissionEvent;
-use Mautic\FormBundle\FormEvents;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * Keeps the submission totals that the form's stats are built from. A submission counts once it has gone through,
  * unless aggregate analytics are off or it was sent from the form's preview in Mautic.
  */
-final readonly class SubmissionTotalSubscriber implements EventSubscriberInterface
+final readonly class SubmissionTotalSubscriber
 {
     public function __construct(
         private SubmissionTotalRepository $submissionTotalRepository,
@@ -26,13 +25,9 @@ final readonly class SubmissionTotalSubscriber implements EventSubscriberInterfa
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            FormEvents::FORM_ON_SUBMIT => ['onFormSubmit', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: SubmissionEvent::class,
+    )]
     public function onFormSubmit(SubmissionEvent $event): void
     {
         if (!$this->aggregateAnalyticsHelper->isEnabled()) {

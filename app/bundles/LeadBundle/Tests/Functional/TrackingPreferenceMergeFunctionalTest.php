@@ -7,7 +7,7 @@ namespace Mautic\LeadBundle\Tests\Functional;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Entity\TrackingPreference;
+use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -51,7 +51,7 @@ final class TrackingPreferenceMergeFunctionalTest extends MauticMysqlTestCase
         $winner = $this->em->find(Lead::class, $winnerId);
         $this->assertInstanceOf(Lead::class, $winner);
         $this->assertSame($allowsAfterMerge, $helper->allowsActivityTracking($winner));
-        $this->assertSame($hasChoice, $this->em->getRepository(TrackingPreference::class)->count(['lead' => $winnerId]) > 0);
+        $this->assertSame($hasChoice, $this->getService(TrackingPreferenceRepository::class)->count(['lead' => $winnerId]) > 0);
     }
 
     private function createContact(string $email): Lead

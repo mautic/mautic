@@ -23,8 +23,10 @@ final class Version20211209022550Test extends TestCase
             'lead:lists' => [],
         ]);
 
-        $roleModel = new class($role) {
-            public function __construct(private readonly Role $role)
+        $roleModel = new readonly class($role) {
+            public function __construct(
+                private Role $role
+            )
             {
             }
 

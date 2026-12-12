@@ -4,63 +4,66 @@ namespace Mautic\DashboardBundle\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: WidgetRepository::class)]
+#[ORM\Table(name: 'widgets')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Widget extends FormEntity
 {
     /**
      * @var int
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var int
      */
+    #[ORM\Column(type: Types::INTEGER)]
     private $width;
 
     /**
      * @var int
      */
+    #[ORM\Column(type: Types::INTEGER)]
     private $height;
 
     /**
      * @var int|null
      */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
     private $ordering;
 
     /**
      * @var string
      */
+    #[NotBlank(message: 'mautic.core.type.required')]
+    #[ORM\Column(type: Types::STRING, length: 191)]
     private $type;
 
     /**
      * @var array
      */
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $params = [];
 
-    /**
-     * @var string
-     */
-    private $template;
+    private ?string $template = null;
 
-    /**
-     * @var string
-     */
-    private $errorMessage;
+    private ?string $errorMessage = null;
 
-    /**
-     * @var bool
-     */
-    private $cached = false;
+    private bool $cached = false;
 
     /**
      * @var int
@@ -70,37 +73,16 @@ class Widget extends FormEntity
     /**
      * @var int|null (minutes)
      */
+    #[ORM\Column(name: 'cache_timeout', type: Types::INTEGER, nullable: true)]
     private $cacheTimeout;
 
-    /**
-     * @var array
-     */
-    private $templateData = [];
+    private array $templateData = [];
 
     public function __clone()
     {
         $this->id = null;
 
         parent::__clone();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-        $builder->setTable('widgets');
-        $builder->setCustomRepositoryClass(WidgetRepository::class);
-        $builder->addIdColumns('name', false);
-        $builder->addField('type', Types::STRING);
-        $builder->addField('width', Types::INTEGER);
-        $builder->addField('height', Types::INTEGER);
-        $builder->addNullableField('cacheTimeout', Types::INTEGER, 'cache_timeout');
-        $builder->addNullableField('ordering', Types::INTEGER);
-        $builder->addNullableField('params', Types::ARRAY);
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('type', new NotBlank(message: 'mautic.core.type.required'));
     }
 
     /**
@@ -143,12 +125,9 @@ class Widget extends FormEntity
         return $this->type;
     }
 
-    /**
-     * @param int $width
-     */
-    public function setWidth($width): static
+    public function setWidth(int $width): static
     {
-        $this->width = (int) $width;
+        $this->width = $width;
         $this->isChanged('width', $this->width);
 
         return $this;
@@ -162,12 +141,9 @@ class Widget extends FormEntity
         return $this->width;
     }
 
-    /**
-     * @param int $height
-     */
-    public function setHeight($height): static
+    public function setHeight(int $height): static
     {
-        $this->height = (int) $height;
+        $this->height = $height;
         $this->isChanged('height', $this->height);
 
         return $this;
@@ -200,10 +176,7 @@ class Widget extends FormEntity
         return $this->height;
     }
 
-    /**
-     * @param int $ordering
-     */
-    public function setOrdering($ordering): static
+    public function setOrdering(?int $ordering): static
     {
         $this->ordering = (int) $ordering;
         $this->isChanged('ordering', $this->ordering);
@@ -219,10 +192,7 @@ class Widget extends FormEntity
         return $this->ordering;
     }
 
-    /**
-     * @return array
-     */
-    public function getParams()
+    public function getParams(): array
     {
         return $this->params;
     }
@@ -235,10 +205,7 @@ class Widget extends FormEntity
         return $this;
     }
 
-    /**
-     * @param string $template
-     */
-    public function setTemplate($template): static
+    public function setTemplate(?string $template): static
     {
         $this->isChanged('template', $template);
         $this->template = $template;
@@ -246,18 +213,12 @@ class Widget extends FormEntity
         return $this;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getTemplate()
+    public function getTemplate(): ?string
     {
         return $this->template;
     }
 
-    /**
-     * @return array
-     */
-    public function getTemplateData()
+    public function getTemplateData(): array
     {
         return $this->templateData;
     }
@@ -270,30 +231,22 @@ class Widget extends FormEntity
         return $this;
     }
 
-    /**
-     * @param string $errorMessage
-     */
-    public function setErrorMessage($errorMessage): static
+    public function setErrorMessage(string $errorMessage): static
     {
         $this->errorMessage = $errorMessage;
 
         return $this;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getErrorMessage()
+    public function getErrorMessage(): ?string
     {
         return $this->errorMessage;
     }
 
     /**
      * Set cached flag.
-     *
-     * @param bool $cached
      */
-    public function setCached($cached): static
+    public function setCached(bool $cached): static
     {
         $this->cached = $cached;
 
@@ -302,10 +255,8 @@ class Widget extends FormEntity
 
     /**
      * Get cached.
-     *
-     * @return bool
      */
-    public function isCached()
+    public function isCached(): bool
     {
         return $this->cached;
     }
@@ -328,6 +279,9 @@ class Widget extends FormEntity
         return $this->loadTime;
     }
 
+    /**
+     * @return array<string, int|string|mixed[]|null>
+     */
     public function toArray(): array
     {
         return [

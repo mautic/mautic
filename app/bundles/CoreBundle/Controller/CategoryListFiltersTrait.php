@@ -13,7 +13,9 @@ trait CategoryListFiltersTrait
     private CategoryModel $categoryModel;
 
     #[Required]
-    public function autowireCategoryListFiltersTrait(CategoryModel $categoryModel): void
+    public function autowireCategoryListFiltersTrait(
+        CategoryModel $categoryModel
+    ): void
     {
         $this->categoryModel = $categoryModel;
     }
@@ -100,7 +102,7 @@ trait CategoryListFiltersTrait
     private function getCurrentCategoryListFilters(Request $request, string $sessionKey): array
     {
         $currentFilters = $this->normalizeCategoryFilters($request->getSession()->get($sessionKey, []));
-        $updatedFilters = $request->get('filters', false);
+        $updatedFilters = $request->attributes->all()['filters'] ?? $request->query->all()['filters'] ?? $request->request->all()['filters'] ?? false;
 
         if (!$updatedFilters) {
             $filters = $currentFilters;

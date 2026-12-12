@@ -11,8 +11,6 @@ use Symfony\Component\HttpKernel\KernelInterface;
 
 final class ConfigSubscriberTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['config_allowed_parameters'] = [
@@ -48,7 +46,7 @@ final class ConfigSubscriberTest extends MauticMysqlTestCase
     private function getConfigPath(): string
     {
         /** @var \AppKernel $kernel */
-        $kernel = self::getContainer()->get(KernelInterface::class);
+        $kernel = $this->getService(KernelInterface::class);
 
         return $kernel->getLocalConfigFile();
     }

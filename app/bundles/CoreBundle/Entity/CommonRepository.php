@@ -5,20 +5,29 @@ namespace Mautic\CoreBundle\Entity;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\ExpressionBuilder;
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Types\Types;
-use Doctrine\ORM\Mapping\ClassMetadataInfo;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping\MappingException;
+use Doctrine\ORM\Proxy\DefaultProxyClassNameResolver;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\Query\Expr;
 use Doctrine\ORM\Query\Expr\Andx;
+use Doctrine\ORM\Query\Expr\Comparison;
+use Doctrine\ORM\Query\Expr\Composite;
+use Doctrine\ORM\Query\Expr\Func;
+use Doctrine\ORM\Query\Expr\Join;
+use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Cache\ResultCacheHelper;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Doctrine\Paginator\SimplePaginator;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
@@ -33,7 +42,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @extends ServiceEntityRepository<T>
  */
-class CommonRepository extends ServiceEntityRepository
+abstract class CommonRepository extends ServiceEntityRepository
 {
     /**
      * @param class-string<T>|null $entityFQCN
@@ -45,10 +54,8 @@ class CommonRepository extends ServiceEntityRepository
 
     /**
      * Stores the parsed columns and their negate status for addAdvancedSearchWhereClause().
-     *
-     * @var array
      */
-    protected $advancedFilterCommands = [];
+    protected array $advancedFilterCommands = [];
 
     /**
      * @var User|null
@@ -70,11 +77,8 @@ class CommonRepository extends ServiceEntityRepository
 
     /**
      * @param string $alias
-     * @param object $entity
-     *
-     * @return mixed
      */
-    public function checkUniqueAlias($alias, $entity = null)
+    public function checkUniqueAlias($alias, ?object $entity = null): int
     {
         $q = $this->createQueryBuilder('e')
             ->select('count(e.id) as aliascount')
@@ -94,7 +98,8 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Examines the arguments passed to getEntities and converts ORM properties to dBAL column names.
      *
-     * @param string $entityClass
+     * @param string               $entityClass
+     * @param array<string, mixed> $args
      */
     public function convertOrmProperties($entityClass, array $args): array
     {
@@ -134,13 +139,13 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * @param class-string $className
      *
-     * @throws \Doctrine\ORM\Mapping\MappingException
+     * @throws MappingException
      * @throws \Exception
      */
-    public function createFromArray($className, &$data): object
+    public function createFromArray(string $className, array &$data): object
     {
         $entity        = new $className();
-        $meta          = $this->_em->getClassMetadata($className);
+        $meta          = $this->getEntityManager()->getClassMetadata($className);
         $ormProperties = $this->getBaseColumns($className, true);
 
         foreach ($ormProperties as $property => $dbCol) {
@@ -149,7 +154,7 @@ class CommonRepository extends ServiceEntityRepository
 
                 if ($v && $meta->hasAssociation($property)) {
                     $map = $meta->getAssociationMapping($property);
-                    $v   = $this->_em->getRepository($map['targetEntity'])->find($v);
+                    $v   = $this->getEntityManager()->getRepository($map['targetEntity'])->find($v);
                     if (empty($v)) {
                         throw new \Exception('Associate data not found');
                     }
@@ -169,10 +174,8 @@ class CommonRepository extends ServiceEntityRepository
 
     /**
      * Delete an array of entities.
-     *
-     * @param array $entities
      */
-    public function deleteEntities($entities): void
+    public function deleteEntities(array $entities): void
     {
         // iterate over the results so the events are dispatched on each delete
         $batchSize = 20;
@@ -181,25 +184,24 @@ class CommonRepository extends ServiceEntityRepository
             $this->deleteEntity($entity, false);
 
             if (0 === ++$i % $batchSize) {
-                $this->_em->flush();
+                $this->getEntityManager()->flush();
             }
         }
-        $this->_em->flush();
+        $this->getEntityManager()->flush();
     }
 
     /**
      * Delete an entity through the repository.
      *
-     * @param object $entity
-     * @param bool   $flush  true by default; use false if persisting in batches
+     * @param bool $flush true by default; use false if persisting in batches
      */
-    public function deleteEntity($entity, $flush = true): void
+    public function deleteEntity(object $entity, bool $flush = true): void
     {
         // delete entity
-        $this->_em->remove($entity);
+        $this->getEntityManager()->remove($entity);
 
         if ($flush) {
-            $this->_em->flush();
+            $this->getEntityManager()->flush();
         }
     }
 
@@ -210,10 +212,7 @@ class CommonRepository extends ServiceEntityRepository
         }
     }
 
-    /**
-     * @param object $entity
-     */
-    public function detachEntity($entity): void
+    public function detachEntity(object $entity): void
     {
         $this->getEntityManager()->detach($entity);
     }
@@ -223,7 +222,7 @@ class CommonRepository extends ServiceEntityRepository
         if ($this->getEntityManager()->contains($entity)) {
             $this->getEntityManager()->detach($entity);
 
-            $metadata         = $this->getEntityManager()->getClassMetadata(ClassUtils::getClass($entity));
+            $metadata         = $this->getEntityManager()->getClassMetadata(DefaultProxyClassNameResolver::getClass($entity));
             $identifierValues = $metadata->getIdentifierValues($entity);
             if (count($identifierValues) > 1) {
                 throw new \RuntimeException('Multiple identifiers are not supported.');
@@ -233,10 +232,7 @@ class CommonRepository extends ServiceEntityRepository
         }
     }
 
-    /**
-     * @return mixed|null
-     */
-    public function findOneBySlugs($alias, $catAlias = null, $lang = null)
+    public function findOneBySlugs($alias, $catAlias = null, $lang = null): ?object
     {
         try {
             $q = $this->createQueryBuilder($this->getTableAlias())
@@ -300,11 +296,8 @@ class CommonRepository extends ServiceEntityRepository
      * Gets the properties of an ORM entity.
      *
      * @param string $entityClass
-     * @param bool   $returnColumnNames
-     *
-     * @return array
      */
-    public function getBaseColumns($entityClass, $returnColumnNames = false)
+    public function getBaseColumns($entityClass, bool $returnColumnNames = false): array
     {
         static $baseCols = [true => [], false => []];
 
@@ -316,7 +309,7 @@ class CommonRepository extends ServiceEntityRepository
                 $baseCols[false][$entityClass] = $metadata->getFieldNames();
 
                 foreach ($metadata->getAssociationMappings() as $field => $association) {
-                    if (in_array($association['type'], [ClassMetadataInfo::ONE_TO_ONE, ClassMetadataInfo::MANY_TO_ONE])) {
+                    if (in_array($association['type'], [ClassMetadata::ONE_TO_ONE, ClassMetadata::MANY_TO_ONE])) {
                         $baseCols[true][$entityClass][]  = $association['joinColumns'][0]['name'];
                         $baseCols[false][$entityClass][] = $field;
                     }
@@ -349,16 +342,17 @@ class CommonRepository extends ServiceEntityRepository
      *
      * @param array<string,mixed> $args
      *
-     * @return object[]|array<int,mixed>|iterable<object>|\Doctrine\ORM\Internal\Hydration\IterableResult<object>|Paginator<object>|SimplePaginator<mixed>
+     * @return iterable<T>|Paginator<T>|SimplePaginator<T>
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $alias = $this->getTableAlias();
 
         if (isset($args['qb'])) {
+            /** @var QueryBuilder $q */
             $q = $args['qb'];
         } else {
-            $q = $this->_em
+            $q = $this->getEntityManager()
                 ->createQueryBuilder()
                 ->select($alias)
                 ->from($this->getEntityName(), $alias, "{$alias}.id");
@@ -380,7 +374,7 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         if (isset($args['hydration_mode'])) {
-            $hydrationMode = constant('\\Doctrine\\ORM\\Query::'.strtoupper($args['hydration_mode']));
+            $hydrationMode = \Doctrine\ORM\Query::{strtoupper($args['hydration_mode'])};
             $query->setHydrationMode($hydrationMode);
         } else {
             $hydrationMode = Query::HYDRATE_OBJECT;
@@ -429,46 +423,41 @@ class CommonRepository extends ServiceEntityRepository
         return $entity;
     }
 
-    /**
-     * @return ExpressionBuilder
-     */
-    public function getExpressionBuilder()
+    public function getExpressionBuilder(): ExpressionBuilder
     {
-        if (null === $this->expressionBuilder) {
-            $this->expressionBuilder = new ExpressionBuilder();
-        }
+        $this->expressionBuilder ??= new ExpressionBuilder();
 
         return $this->expressionBuilder;
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     * @param array<mixed>                  $filter
+     * @param array<mixed> $filter
+     *
+     * @return array{mixed, array<mixed>}
      */
-    public function getFilterExpr($q, array $filter, ?string $unique = null): array
+    public function getFilterExpr(QueryBuilder|DbalQueryBuilder $q, array $filter, ?string $unique = null): array
     {
         $unique    = ($unique) ?: $this->generateRandomParameterName();
         $parameter = [];
 
         if (isset($filter['group'])) {
-            $expr = $q->expr()->orX();
+            $orParts = [];
             foreach ($filter['group'] as $orGroup) {
-                $groupExpr = $q->expr()->andX();
+                $andParts = [];
                 foreach ($orGroup as $subFilter) {
                     [$subExpr, $subParameters] = $this->getFilterExpr($q, $subFilter);
 
-                    // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-                    $groupExpr->add($subExpr);
+                    $this->appendExpression($andParts, $subExpr);
                     if (!empty($subParameters)) {
                         $parameter = array_merge($parameter, $subParameters);
                     }
                 }
-                // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-                $expr->add($groupExpr);
+                $this->appendExpression($orParts, $this->createCompositeExpression($q, 'and', $andParts));
             }
+            $expr = $this->createCompositeExpression($q, 'or', $orParts);
         } elseif (str_contains($filter['column'], ',')) {
             $columns      = explode(',', $filter['column']);
-            $expr         = $q->expr()->orX();
+            $orParts      = [];
             $setParameter = false;
             foreach ($columns as $c) {
                 $subFilter           = $filter;
@@ -480,9 +469,9 @@ class CommonRepository extends ServiceEntityRepository
                     $setParameter = true;
                 }
 
-                // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-                $expr->add($subExpr);
+                $this->appendExpression($orParts, $subExpr);
             }
+            $expr = $this->createCompositeExpression($q, 'or', $orParts);
             if ($setParameter) {
                 $parameter = [$unique => $filter['value']];
             }
@@ -582,7 +571,7 @@ class CommonRepository extends ServiceEntityRepository
         $alias ??= $this->getTableAlias();
 
         if ($setNowParameter) {
-            $now = (new DateTimeHelper(new \DateTime(), 'Y-m-d H:i:s', 'local'))->toUtcString();
+            $now = new DateTimeHelper(new \DateTime(), 'Y-m-d H:i:s', 'local')->toUtcString();
             $q->setParameter('now', $now);
         }
 
@@ -611,36 +600,16 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @deprecated use getPublishedByDateOrmExpression() or getPublishedByDateDbalExpression()
-     *
-     * @return Andx|CompositeExpression
-     */
-    public function getPublishedByDateExpression(
-        QueryBuilder|DbalQueryBuilder $q,
-        ?string $alias = null,
-        bool $setNowParameter = true,
-        bool $setTrueParameter = true,
-        bool $allowNullForPublishedUp = true,
-    ) {
-        if ($q instanceof QueryBuilder) {
-            return $this->getPublishedByDateOrmExpression($q, $alias, $setNowParameter, $setTrueParameter, $allowNullForPublishedUp);
-        }
-
-        return $this->getPublishedByDateDbalExpression($q, $alias, $setNowParameter, $setTrueParameter, $allowNullForPublishedUp);
-    }
-
-    /**
      * Get an array of rows from one table using DBAL.
      *
-     * @param int $start
-     * @param int $limit
+     * @return array{total: mixed, results: list<array<string, mixed>>}
      */
-    public function getRows($start = 0, $limit = 100, array $order = [], array $where = [], ?array $select = null, array $allowedJoins = []): array
+    public function getRows(int $start = 0, int $limit = 100, array $order = [], array $where = [], ?array $select = null, array $allowedJoins = []): array
     {
         $alias    = $this->getTableAlias();
         $metadata = $this->getClassMetadata();
         $table    = $metadata->getTableName();
-        $q        = $this->_em->getConnection()->createQueryBuilder();
+        $q        = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(*)')
             ->from($table, $alias);
@@ -663,8 +632,7 @@ class CommonRepository extends ServiceEntityRepository
             $selectString = $alias.'.*';
         }
 
-        $q->resetQueryPart('select')
-            ->select($selectString)
+        $q->select($selectString)
             ->setFirstResult($start)
             ->setMaxResults($limit);
 
@@ -683,12 +651,10 @@ class CommonRepository extends ServiceEntityRepository
      *
      * @param int    $id
      * @param string $column
-     *
-     * @return string|null
      */
-    public function getValue($id, $column)
+    public function getValue($id, $column): mixed
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select($this->getTableAlias().'.'.$column)
             ->from($this->getClassMetadata()->getTableName(), $this->getTableAlias())
             ->where($this->getTableAlias().'.id = :id')
@@ -722,14 +688,14 @@ class CommonRepository extends ServiceEntityRepository
      */
     public function getSimpleList(?CompositeExpression $expr = null, array $parameters = [], $labelColumn = null, $valueColumn = 'id', $extraColumns = null, $limit = 0): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $alias = $prefix = $this->getTableAlias();
         if (!empty($prefix)) {
             $prefix .= '.';
         }
 
-        $tableName = $this->_em->getClassMetadata($this->getEntityName())->getTableName();
+        $tableName = $this->getEntityManager()->getClassMetadata($this->getEntityName())->getTableName();
 
         $class      = '\\'.$this->getClassName();
         $reflection = new \ReflectionClass(new $class());
@@ -748,7 +714,7 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         foreach ($parameters as $key => $value) {
-            $q->setParameter($key, $value, is_array($value) ? ArrayParameterType::STRING : null);
+            $q->setParameter($key, $value, is_array($value) ? ArrayParameterType::STRING : ParameterType::STRING);
         }
 
         // Published only
@@ -818,10 +784,8 @@ class CommonRepository extends ServiceEntityRepository
 
     /**
      * Returns entity table name.
-     *
-     * @return string
      */
-    public function getTableName()
+    public function getTableName(): string
     {
         return $this->getClassMetadata()->getTableName();
     }
@@ -833,7 +797,7 @@ class CommonRepository extends ServiceEntityRepository
      *
      * @param TObject[]|ArrayCollection<int, TObject> $entities
      */
-    public function saveEntities($entities): void
+    public function saveEntities(iterable $entities): void
     {
         // iterate over the results so the events are dispatched on each delete
         $batchSize = 20;
@@ -852,10 +816,9 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Save an entity through the repository.
      *
-     * @param object $entity
-     * @param bool   $flush  true by default; use false if persisting in batches
+     * @param bool $flush true by default; use false if persisting in batches
      */
-    public function saveEntity($entity, $flush = true): void
+    public function saveEntity(object $entity, bool $flush = true): void
     {
         $this->getEntityManager()->persist($entity);
 
@@ -974,13 +937,11 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Validate array for one order by condition.
      *
-     * @param array $clause ['col' => 'column_a', 'dir' => 'ASC']
-     *
-     * @return array
+     * @param array<string, mixed> $clause ['col' => 'column_a', 'dir' => 'ASC']
      *
      * @throws \InvalidArgumentException
      */
-    protected function validateOrderByClause($clause)
+    protected function validateOrderByClause(array $clause): array
     {
         $msg = '"%s" is missing in the order by clause array.';
         if (empty($clause['col'])) {
@@ -1000,7 +961,7 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Validate the array for one where condition.
      *
-     * @param array $clause ['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']
+     * @param array<string, mixed> $clause ['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']
      *
      * @throws \InvalidArgumentException
      */
@@ -1032,12 +993,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $qb
-     * @param \StdClass|mixed[]             $filters
-     *
-     * @return mixed[]
+     * @return array{Orx|Andx|CompositeExpression|null, array<mixed>}
      */
-    protected function addAdvancedSearchWhereClause($qb, $filters): array
+    protected function addAdvancedSearchWhereClause(QueryBuilder|DbalQueryBuilder $qb, \stdClass $filters): array
     {
         $parseFilters = [];
         if (isset($filters->root[0])) {
@@ -1056,21 +1014,17 @@ class CommonRepository extends ServiceEntityRepository
             $type = 'and';
         }
 
-        $parameters  = [];
-        $expressions = $qb->expr()->{"{$type}X"}();
+        $parameters = [];
+        $parts      = [];
 
         if ($parseFilters) {
-            $this->parseSearchFilters($parseFilters, $qb, $expressions, $parameters);
+            $this->parseSearchFilters($parseFilters, $qb, $parts, $parameters);
         }
 
-        return [$expressions, $parameters];
+        return [$this->createCompositeExpression($qb, $type, $parts), $parameters];
     }
 
-    /**
-     * @param QueryBuilder|DbalQueryBuilder $qb
-     * @param \StdClass                     $filter
-     */
-    protected function addCatchAllWhereClause($qb, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|DbalQueryBuilder $qb, \stdClass $filter): array
     {
         foreach (['name', 'title'] as $column) {
             if ($this->getClassMetadata()->hasField($column)) {
@@ -1093,27 +1047,26 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Unique handling for $filter->not since dbal does not support the not() function with it's QueryBuilder.
      *
-     * @param QueryBuilder $q
-     * @param object       $filter
+     * @return array{Orx|Andx|CompositeExpression|null, non-empty-array<string, mixed>}
      */
-    protected function addDbalCatchAllWhereClause(&$q, $filter, array $columns): array
+    protected function addDbalCatchAllWhereClause(QueryBuilder|DbalQueryBuilder &$q, \stdClass $filter, array $columns): array
     {
         $unique = $this->generateRandomParameterName(); // ensure that the string has a unique parameter identifier
         $string = ($filter->strict) ? $filter->string : "{$filter->string}";
         if ($filter->not) {
-            $xFunc    = 'andX';
+            $type     = 'and';
             $exprFunc = 'notLike';
         } else {
-            $xFunc    = 'orX';
+            $type     = 'or';
             $exprFunc = 'like';
         }
-        $expr = $q->expr()->{$xFunc}();
 
+        $parts = [];
         foreach ($columns as $column) {
-            $expr->add(
-                $q->expr()->{$exprFunc}($column, ":{$unique}")
-            );
+            $parts[] = $q->expr()->{$exprFunc}($column, ":{$unique}");
         }
+
+        $expr = $this->createCompositeExpression($q, $type, $parts);
 
         return [
             $expr,
@@ -1122,10 +1075,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     * @param \StdClass                     $filter
+     * @return array{mixed, array<mixed>}
      */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|TrackingQueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command = $filter->command;
         $expr    = false;
@@ -1133,7 +1085,7 @@ class CommonRepository extends ServiceEntityRepository
         switch ($command) {
             case $this->translator->trans('mautic.core.searchcommand.ids'):
             case $this->translator->trans('mautic.core.searchcommand.ids', [], null, 'en_US'):
-                $expr = $this->getIdsExpr($q, $filter);
+                $expr = $this->getIdsExpr($queryBuilder, $filter);
                 break;
         }
 
@@ -1144,10 +1096,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder $q
-     * @param object       $filter
+     * @return array{CompositeExpression|Orx|Andx|Func|null, non-empty-array<string, mixed>}
      */
-    protected function addStandardCatchAllWhereClause(&$q, $filter, array $columns): array
+    protected function addStandardCatchAllWhereClause(QueryBuilder|TrackingQueryBuilder $q, \stdClass $filter, array $columns): array
     {
         $unique = $this->generateRandomParameterName(); // ensure that the string has a unique parameter identifier
         $string = $filter->string;
@@ -1158,30 +1109,25 @@ class CommonRepository extends ServiceEntityRepository
             }
         }
 
-        $ormQb = true;
+        $ormQb = $q instanceof QueryBuilder;
 
-        if ($q instanceof QueryBuilder) {
-            $xFunc    = 'orX';
+        if ($ormQb || !$filter->not) {
+            $type     = 'or';
             $exprFunc = 'like';
         } else {
-            $ormQb = false;
-            if ($filter->not) {
-                $xFunc    = 'andX';
-                $exprFunc = 'notLike';
-            } else {
-                $xFunc    = 'orX';
-                $exprFunc = 'like';
-            }
+            // DBAL's expression builder has no not(), so the negation is carried by the comparison
+            $type     = 'and';
+            $exprFunc = 'notLike';
         }
 
-        $expr = $q->expr()->{$xFunc}();
+        $parts = [];
         foreach ($columns as $col) {
-            $expr->add(
-                $q->expr()->{$exprFunc}($col, ":{$unique}")
-            );
+            $parts[] = $q->expr()->{$exprFunc}($col, ":{$unique}");
         }
 
-        if ($filter->not) {
+        $expr = $this->createCompositeExpression($q, $type, $parts);
+
+        if ($ormQb && $filter->not) {
             $expr = $q->expr()->not($expr);
         }
 
@@ -1192,52 +1138,51 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param DbalQueryBuilder|QueryBuilder $q
-     * @param \StdClass                     $filter
+     * @return array{Func|Comparison|Orx|CompositeExpression|string|bool, array<string, mixed>}
      */
-    protected function addStandardSearchCommandWhereClause(&$q, $filter): array
+    protected function addStandardSearchCommandWhereClause(QueryBuilder|TrackingQueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command         = $filter->command;
         $unique          = $this->generateRandomParameterName();
         $returnParameter = true; // returning a parameter that is not used will lead to a Doctrine error
         $expr            = false;
         $prefix          = $this->getTableAlias();
-        $isDbalQB        = $q instanceof DbalQueryBuilder;
+        $isDbalQB        = $queryBuilder instanceof DbalQueryBuilder;
 
         switch ($command) {
             case $this->translator->trans('mautic.core.searchcommand.ispublished'):
             case $this->translator->trans('mautic.core.searchcommand.ispublished', [], null, 'en_US'):
                 $column          = $isDbalQB ? 'is_published' : 'isPublished';
-                $expr            = $q->expr()->eq("{$prefix}.{$column}", ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq("{$prefix}.{$column}", ":{$unique}");
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans('mautic.core.searchcommand.isunpublished'):
             case $this->translator->trans('mautic.core.searchcommand.isunpublished', [], null, 'en_US'):
                 $column          = $isDbalQB ? 'is_published' : 'isPublished';
-                $expr            = $q->expr()->eq("{$prefix}.{$column}", ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq("{$prefix}.{$column}", ":{$unique}");
                 $forceParameters = [$unique => false];
                 break;
             case $this->translator->trans('mautic.core.searchcommand.isuncategorized'):
             case $this->translator->trans('mautic.core.searchcommand.isuncategorized', [], null, 'en_US'):
-                $expr = $q->expr()->orX(
-                    $q->expr()->isNull("{$prefix}.category"),
-                    $q->expr()->eq("{$prefix}.category", $q->expr()->literal(''))
-                );
+                $expr = $this->createCompositeExpression($queryBuilder, 'or', [
+                    $queryBuilder->expr()->isNull("{$prefix}.category"),
+                    $queryBuilder->expr()->eq("{$prefix}.category", $queryBuilder->expr()->literal('')),
+                ]);
                 $returnParameter = false;
                 break;
             case $this->translator->trans('mautic.core.searchcommand.ismine'):
             case $this->translator->trans('mautic.core.searchcommand.ismine', [], null, 'en_US'):
                 $column          = $isDbalQB ? 'created_by' : 'createdBy';
-                $expr            = $q->expr()->eq("{$prefix}.{$column}", ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq("{$prefix}.{$column}", ":{$unique}");
                 $forceParameters = [$unique => $this->currentUser->getId()];
                 break;
             case $this->translator->trans('mautic.core.searchcommand.category'):
             case $this->translator->trans('mautic.core.searchcommand.category', [], null, 'en_US'):
                 // Find the category prefix
-                $joins     = $q->getDQLPart('join');
+                $joins     = $queryBuilder->getDQLPart('join');
                 $catPrefix = false;
                 foreach ($joins as $joinStatements) {
-                    /** @var Query\Expr\Join $join */
+                    /** @var Join $join */
                     foreach ($joinStatements as $join) {
                         if (str_contains($join->getJoin(), '.category')) {
                             $catPrefix = $join->getAlias();
@@ -1251,18 +1196,18 @@ class CommonRepository extends ServiceEntityRepository
                 if (false === $catPrefix) {
                     $catPrefix = 'c';
                 }
-                $expr           = $q->expr()->like("{$catPrefix}.alias", ":{$unique}");
+                $expr           = $queryBuilder->expr()->like("{$catPrefix}.alias", ":{$unique}");
                 $filter->strict = true;
                 break;
             case $this->translator->trans('mautic.core.searchcommand.ids'):
             case $this->translator->trans('mautic.core.searchcommand.ids', [], null, 'en_US'):
-                $expr            = $this->getIdsExpr($q, $filter);
+                $expr            = $this->getIdsExpr($queryBuilder, $filter);
                 $returnParameter = false;
                 break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -1283,21 +1228,50 @@ class CommonRepository extends ServiceEntityRepository
         return [$expr, $parameters];
     }
 
-    protected function appendExpression($appendTo, $expr)
+    /**
+     * Collect an expression for later assembly.
+     *
+     * DBAL 4 made CompositeExpression immutable - add() is gone, and with() returns a new
+     * instance - and it cannot represent an empty composite at all. So the parts are
+     * gathered in a list and the composite is built once, by createCompositeExpression().
+     *
+     * @param array<int, mixed> $parts
+     */
+    protected function appendExpression(array &$parts, mixed $expr): void
     {
-        if ($expr instanceof CompositeExpression || $expr instanceof Query\Expr\Composite) {
+        if ($expr instanceof CompositeExpression || $expr instanceof Composite) {
             if ($expr->count()) {
-                $appendTo->add($expr);
+                $parts[] = $expr;
             }
         } elseif (!empty($expr)) {
-            $appendTo->add($expr);
+            $parts[] = $expr;
         }
     }
 
     /**
-     * @param QueryBuilder $q
+     * Build an AND/OR composite of the given parts, for whichever query builder is in use.
+     *
+     * Returns null when there is nothing to combine: ORM's Andx/Orx tolerate being empty,
+     * but DBAL 4's CompositeExpression requires at least one part.
+     *
+     * @param array<int, mixed> $parts
      */
-    protected function buildClauses($q, array $args): bool
+    protected function createCompositeExpression(QueryBuilder|DbalQueryBuilder $qb, string $type, array $parts): null|Orx|Andx|CompositeExpression
+    {
+        if ([] === $parts) {
+            return null;
+        }
+
+        $expr = $qb->expr();
+
+        if ($expr instanceof Expr) {
+            return 'or' === $type ? $expr->orX(...$parts) : $expr->andX(...$parts);
+        }
+
+        return 'or' === $type ? CompositeExpression::or(...$parts) : CompositeExpression::and(...$parts);
+    }
+
+    protected function buildClauses(QueryBuilder|DbalQueryBuilder $q, array $args): bool
     {
         $this->buildSelectClause($q, $args);
         $this->buildIndexByClause($q, $args);
@@ -1313,7 +1287,9 @@ class CommonRepository extends ServiceEntityRepository
         $joinAdded = false;
         foreach ($associations as $property => $association) {
             $subJoinAdded  = false;
-            $targetMetdata = $this->_em->getRepository($association['targetEntity'])->getClassMetadata();
+            $targetEntity  = $association['targetEntity'];
+            \assert(is_string($targetEntity) && class_exists($targetEntity));
+            $targetMetdata = $this->getEntityManager()->getClassMetadata($targetEntity);
             if ($propertyAllowedJoins = preg_grep('/^'.$property.'\..*/', $allowed)) {
                 foreach ($propertyAllowedJoins as $key => $join) {
                     $propertyAllowedJoins[$key] = str_replace($property.'.', '', $join);
@@ -1345,7 +1321,10 @@ class CommonRepository extends ServiceEntityRepository
         return $joinAdded;
     }
 
-    protected function buildIndexByClause($q, array $args)
+    /**
+     * @param array<string, mixed> $args
+     */
+    protected function buildIndexByClause(QueryBuilder|DbalQueryBuilder $q, array $args)
     {
         if (!empty($args['index_by'])) {
             if (is_array($args['index_by'])) {
@@ -1362,9 +1341,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param array<string, mixed> $args
      */
-    protected function buildLimiterClauses($q, array $args): void
+    protected function buildLimiterClauses(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         $start = array_key_exists('start', $args) ? $args['start'] : 0;
         $limit = array_key_exists('limit', $args) ? $args['limit'] : 0;
@@ -1376,9 +1355,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param array<string, mixed> $args
      */
-    protected function buildOrderByClause($q, array $args): void
+    protected function buildOrderByClause(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         $orderBy = array_key_exists('orderBy', $args) ? $args['orderBy'] : '';
 
@@ -1391,9 +1370,11 @@ class CommonRepository extends ServiceEntityRepository
                 $q->addOrderBy($order[0], $order[1]);
             }
         } else {
+            // ORM 3 validates the direction and rejects ""; null means ascending, which is
+            // what an absent orderByDir used to fall through to.
             $orderByDir = $this->sanitize(
                 array_key_exists('orderByDir', $args) ? $args['orderByDir'] : ''
-            );
+            ) ?: null;
             // add direction after each column
             $parts = explode(',', $orderBy);
             foreach ($parts as $order) {
@@ -1407,10 +1388,9 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Build order by from an array.
      *
-     * @param QueryBuilder|DbalQueryBuilder $query
-     * @param array                         $clauses [['col' => 'column_a', 'dir' => 'ASC']]
+     * @param array $clauses [['col' => 'column_a', 'dir' => 'ASC']]
      */
-    protected function buildOrderByClauseFromArray($query, array $clauses): void
+    protected function buildOrderByClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses): void
     {
         foreach ($clauses as $clause) {
             $clause = $this->validateOrderByClause($clause);
@@ -1420,9 +1400,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param array<string, mixed> $args
      */
-    protected function buildSelectClause($q, array $args)
+    protected function buildSelectClause(QueryBuilder|TrackingQueryBuilder $q, array $args)
     {
         $isOrm = $q instanceof QueryBuilder;
         if (isset($args['select'])) {
@@ -1439,9 +1419,7 @@ class CommonRepository extends ServiceEntityRepository
                     $alias = $this->getTableAlias();
                 }
 
-                if (!isset($selects[$alias])) {
-                    $selects[$alias] = [];
-                }
+                $selects[$alias] ??= [];
 
                 $selects[$alias][] = $select;
             }
@@ -1466,7 +1444,13 @@ class CommonRepository extends ServiceEntityRepository
 
             if ([] !== $partials) {
                 $newSelect = implode(', ', $partials);
-                $select    = ($isOrm) ? $q->getDQLPart('select') : $q->getQueryPart('select');
+                // $q is an ORM builder or Mautic's tracking DBAL builder; only the latter
+                // exposes query parts, so the assertion belongs on that branch alone.
+                if ($isOrm) {
+                    $select = $q->getDQLPart('select');
+                } else {
+                    $select = $q->getQueryPart('select');
+                }
                 if ($isOrm) {
                     $q->select($newSelect);
                 } else {
@@ -1493,9 +1477,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param array<string, mixed> $args
      */
-    protected function buildWhereClause($q, array $args)
+    protected function buildWhereClause(QueryBuilder|DbalQueryBuilder $q, array $args)
     {
         $filter                    = array_key_exists('filter', $args) ? $args['filter'] : '';
         $filterHelper              = new SearchStringHelper();
@@ -1506,20 +1490,18 @@ class CommonRepository extends ServiceEntityRepository
         $this->advancedFilterCommands = [];
         $advancedFilterStrings        = [];
         $queryParameters              = [];
-        $queryExpression              = $q->expr()->andX();
+        $queryExpressionParts         = [];
 
         if (isset($args['ids'])) {
             $ids   = array_map(intval(...), $args['ids']);
             $param = $this->generateRandomParameterName();
-            // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-            $queryExpression->add(
+            $queryExpressionParts[] = (
                 $q->expr()->in($this->getTableAlias().'.id', ':'.$param)
             );
             $q->setParameter($param, $ids, ArrayParameterType::INTEGER);
         } elseif (!empty($args['ownedBy'])) {
             $param = $this->generateRandomParameterName();
-            // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-            $queryExpression->add(
+            $queryExpressionParts[] = (
                 $q->expr()->in($this->getTableAlias().'.'.$args['ownedBy'][0], ':'.$param)
             );
             $q->setParameter($param, array_map(strval(...), $args['ownedBy'][1]), ArrayParameterType::STRING);
@@ -1536,9 +1518,8 @@ class CommonRepository extends ServiceEntityRepository
                     if (is_array($criteria)) {
                         // defined columns with keys of column, expr, value
                         foreach ($criteria as $criterion) {
-                            if ($criterion instanceof Query\Expr || $criterion instanceof CompositeExpression) {
-                                // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-                                $queryExpression->add($criterion);
+                            if ($criterion instanceof Expr || $criterion instanceof CompositeExpression) {
+                                $queryExpressionParts[] = $criterion;
 
                                 if (isset($criterion->parameters) && is_array($criterion->parameters)) {
                                     $queryParameters = array_merge($queryParameters, $criterion->parameters);
@@ -1546,8 +1527,7 @@ class CommonRepository extends ServiceEntityRepository
                                 }
                             } elseif (is_array($criterion)) {
                                 [$expr, $parameters] = $this->getFilterExpr($q, $criterion);
-                                // @phpstan-ignore-next-line $q accepts ORM and DBAL QueryBuilder; add() is deprecated only on DBAL CompositeExpression, not on ORM Andx
-                                $queryExpression->add($expr);
+                                $this->appendExpression($queryExpressionParts, $expr);
                                 if (is_array($parameters)) {
                                     $queryParameters = array_merge($queryParameters, $parameters);
                                 }
@@ -1579,7 +1559,7 @@ class CommonRepository extends ServiceEntityRepository
                 $this->advancedFilterCommands = $advancedFilters->commands;
 
                 [$expr, $parameters] = $this->addAdvancedSearchWhereClause($q, $advancedFilters);
-                $this->appendExpression($queryExpression, $expr);
+                $this->appendExpression($queryExpressionParts, $expr);
 
                 if (is_array($parameters)) {
                     $queryParameters = array_merge($queryParameters, $parameters);
@@ -1588,7 +1568,8 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         // parse the filter if set
-        if ($queryExpression->count()) {
+        $queryExpression = $this->createCompositeExpression($q, 'and', $queryExpressionParts);
+        if (null !== $queryExpression) {
             $q->andWhere($queryExpression);
         }
 
@@ -1604,36 +1585,57 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $query
-     * @param array                         $clauses [['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']]
+     * @param array $clauses [['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']]
      */
-    protected function buildWhereClauseFromArray($query, array $clauses, $expr = null)
+    protected function buildWhereClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses, ?Composite $expr = null)
     {
+        $parts = $this->buildWhereClausePartsFromArray($query, $clauses);
+
+        if (null === $expr) {
+            foreach ($parts as $part) {
+                $query->andWhere($part);
+            }
+
+            return;
+        }
+
+        // An ORM composite handed in by a caller. DBAL's is immutable, so it never arrives here.
+        foreach ($parts as $part) {
+            $expr->add($part);
+        }
+    }
+
+    /**
+     * Turns the clauses into expressions rather than applying them, so a composite can be
+     * built from the finished list - DBAL 4's is immutable and cannot be added to.
+     *
+     * @param array<int|string, mixed> $clauses
+     *
+     * @return array<int, mixed>
+     */
+    private function buildWhereClausePartsFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses): array
+    {
+        $parts       = [];
         $columnValue = ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'like', 'notLike', 'in', 'notIn', 'between', 'notBetween'];
         $justColumn  = ['isNull', 'isNotNull', 'isEmpty', 'isNotEmpty'];
         $andOr       = ['andX', 'orX'];
 
         foreach ($clauses as $clause) {
             if (!empty($clause['internal']) && 'formula' === $clause['expr']) {
-                $whereClause = array_key_exists('value', $clause) ? $clause['value'] : $clause['val'];
-                if ($expr) {
-                    $expr->add($whereClause);
-                } else {
-                    $query->andWhere($whereClause);
-                }
+                $parts[] = array_key_exists('value', $clause) ? $clause['value'] : $clause['val'];
 
                 continue;
             }
 
             if (in_array($clause['expr'], $andOr)) {
-                $composite = $query->expr()->{$clause['expr']}();
-                $this->buildWhereClauseFromArray($query, $clause['val'], $composite);
-
-                if (null === $expr) {
-                    $query->andWhere($composite);
-                } else {
-                    $expr->add($composite);
-                }
+                $this->appendExpression(
+                    $parts,
+                    $this->createCompositeExpression(
+                        $query,
+                        'andX' === $clause['expr'] ? 'and' : 'or',
+                        $this->buildWhereClausePartsFromArray($query, $clause['val'])
+                    )
+                );
             } else {
                 $clause = $this->validateWhereClause($clause);
                 $column = (!str_contains($clause['col'], '.')) ? $this->getTableAlias().'.'.$clause['col'] : $clause['col'];
@@ -1655,15 +1657,15 @@ class CommonRepository extends ServiceEntityRepository
                     case 'isEmpty':
                     case 'isNotEmpty':
                         if ('isEmpty' === $clause['expr']) {
-                            $whereClause = $query->expr()->orX(
+                            $whereClause = $this->createCompositeExpression($query, 'or', [
                                 $query->expr()->eq($column, $query->expr()->literal('')),
-                                $query->expr()->isNull($column)
-                            );
+                                $query->expr()->isNull($column),
+                            ]);
                         } else {
-                            $whereClause = $query->expr()->andX(
+                            $whereClause = $this->createCompositeExpression($query, 'and', [
                                 $query->expr()->neq($column, $query->expr()->literal('')),
-                                $query->expr()->isNotNull($column)
-                            );
+                                $query->expr()->isNotNull($column),
+                            ]);
                         }
                         break;
                     case 'in':
@@ -1695,14 +1697,12 @@ class CommonRepository extends ServiceEntityRepository
                 }
 
                 if ($whereClause) {
-                    if ($expr) {
-                        $expr->add($whereClause);
-                    } else {
-                        $query->andWhere($whereClause);
-                    }
+                    $parts[] = $whereClause;
                 }
             }
         }
+
+        return $parts;
     }
 
     /**
@@ -1722,21 +1722,22 @@ class CommonRepository extends ServiceEntityRepository
         return 'par'.$value;
     }
 
+    /**
+     * @return array<string[]>
+     */
     protected function getDefaultOrder(): array
     {
         return [];
     }
 
-    /**
-     * @return mixed
-     */
-    protected function getIdsExpr(&$q, $filter)
+    protected function getIdsExpr(QueryBuilder|DbalQueryBuilder $queryBuilder, \stdClass $filter): Func|string|false
     {
         if ($ids = array_map(intval(...), explode(',', $filter->string))) {
             $parameterName = $this->generateRandomParameterName();
-            $q->setParameter($parameterName, $ids, ArrayParameterType::INTEGER);
+            $queryBuilder->setParameter($parameterName, $ids, ArrayParameterType::INTEGER);
 
-            return $q->expr()->in($this->getTableAlias().'.id', ':'.$parameterName);
+            return $queryBuilder->expr()
+                ->in($this->getTableAlias().'.id', ':'.$parameterName);
         }
 
         return false;
@@ -1777,12 +1778,11 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param \StdClass                     $parseFilters
-     * @param QueryBuilder|DbalQueryBuilder $qb
+     * @param array<int, mixed>   $expressions
      */
-    protected function parseSearchFilters($parseFilters, $qb, $expressions, &$parameters)
+    protected function parseSearchFilters(\stdClass|array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$expressions, array &$parameters)
     {
-        foreach ($parseFilters as $f) { /** @phpstan-ignore-line we are iterating over StdClass. We should refactor this into a collection of DTO objects in M6 */
+        foreach ($parseFilters as $f) {
             [$expr, $params] = $this->getSearchFilterExpression($qb, $f);
 
             if ([] !== $params) {
@@ -1794,11 +1794,9 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $qb
-     *
      * @return array{0: mixed, 1: array<mixed>}
      */
-    private function getSearchFilterExpression($qb, \stdClass $filter): array
+    private function getSearchFilterExpression(QueryBuilder|DbalQueryBuilder $qb, \stdClass $filter): array
     {
         if ($filter->missingValue ?? false) {
             return [$qb->expr()->eq(1, 0), []];
@@ -1830,11 +1828,8 @@ class CommonRepository extends ServiceEntityRepository
 
     /**
      * Sanitizes a string to alphanum plus characters in the second argument.
-     *
-     * @param string $sqlAttr
-     * @param array  $allowedCharacters
      */
-    protected function sanitize($sqlAttr, $allowedCharacters = []): string
+    protected function sanitize(string $sqlAttr, array $allowedCharacters = []): string
     {
         return InputHelper::alphanum($sqlAttr, false, null, $allowedCharacters);
     }

@@ -8,9 +8,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class RestrictionHelper
 {
-    public const MODE_REMOVE = 'remove';
+    public const string MODE_REMOVE = 'remove';
 
-    public const MODE_MASK   = 'mask';
+    public const string MODE_MASK   = 'mask';
 
     /**
      * @var string[]
@@ -31,9 +31,7 @@ final readonly class RestrictionHelper
      */
     public function applyRestrictions(FormInterface $childType, FormInterface $parentType, ?array $restrictedFields = null): void
     {
-        if (null === $restrictedFields) {
-            $restrictedFields = $this->restrictedFields;
-        }
+        $restrictedFields ??= $this->restrictedFields;
 
         $fieldName = $childType->getName();
         if (array_key_exists($fieldName, $restrictedFields)) {

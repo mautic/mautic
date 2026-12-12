@@ -8,11 +8,9 @@ final class StatDAO
 {
     private array $stats = [];
 
-    public function addStat($key, $value): static
+    public function addStat($key, int $value): static
     {
-        if (!isset($this->stats[$key])) {
-            $this->stats[$key] = 0;
-        }
+        $this->stats[$key] ??= 0;
 
         $this->stats[$key] += $value;
 

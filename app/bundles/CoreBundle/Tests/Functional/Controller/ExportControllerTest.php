@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Functional\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\ReportBundle\Entity\Report;
@@ -14,19 +15,16 @@ use Mautic\UserBundle\Entity\User;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class ExportControllerTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback   = false;
-
     protected bool $authenticateApi = true;
 
-    public const PERMISSION_LEAD_EXPORT     = 'lead:export:enable';
+    public const string PERMISSION_LEAD_EXPORT     = 'lead:export:enable';
 
-    public const PERMISSION_FORM_EXPORT     = 'form:export:enable';
+    public const string PERMISSION_FORM_EXPORT     = 'form:export:enable';
 
-    public const PERMISSION_REPORT_EXPORT   = 'report:export:enable';
+    public const string PERMISSION_REPORT_EXPORT   = 'report:export:enable';
 
     public function testContactExportAction(): void
     {
@@ -42,6 +40,7 @@ final class ExportControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
     }
 
+    #[ResetDatabase]
     public function testFormExportAction(): void
     {
         $permissions = [
@@ -81,10 +80,10 @@ final class ExportControllerTest extends MauticMysqlTestCase
         ];
         $report->setColumns($coulmns);
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         $this->assertResponseIsSuccessful();
 
         $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'');
@@ -144,8 +143,7 @@ final class ExportControllerTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername('john.doe');
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
         $user->setRole($role);
 
@@ -168,10 +166,11 @@ final class ExportControllerTest extends MauticMysqlTestCase
                     'type'      => 'text',
                 ],
                 [
-                    'label'     => 'email',
-                    'alias'     => 'email',
-                    'type'      => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'email',
+                    'alias'        => 'email',
+                    'type'         => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label'     => 'description',
@@ -211,7 +210,7 @@ final class ExportControllerTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/forms/new', $formPayload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $formPayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);

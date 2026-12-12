@@ -2,42 +2,38 @@
 
 namespace MauticPlugin\MauticFocusBundle\Entity;
 
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
  * @extends CommonRepository<Focus>
  */
-class FocusRepository extends CommonRepository
+final class FocusRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
-    private const STYLE_COMMANDS = [
+
+    private const array STYLE_COMMANDS = [
         'mautic.focus.focus.searchcommand.stylebar'          => 'bar',
         'mautic.focus.focus.searchcommand.stylemodal'        => 'modal',
         'mautic.focus.focus.searchcommand.stylenotification' => 'notification',
         'mautic.focus.focus.searchcommand.stylefullpage'     => 'page',
     ];
 
-    /**
-     * @return array
-     */
-    public function findByForm($formId)
+    public function findByForm(int $formId): array
     {
         return $this->findBy(
             [
-                'form' => (int) $formId,
+                'form' => $formId,
             ]
         );
     }
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $alias = $this->getTableAlias();
 
-        $q = $this->_em
-            ->createQueryBuilder()
-            ->select($alias)
-            ->from(Focus::class, $alias, $alias.'.id');
+        $q = $this->createQueryBuilder($alias, $alias.'.id');
 
         if (empty($args['iterable_mode'])) {
             $q->leftJoin($alias.'.category', 'c');
@@ -48,20 +44,14 @@ class FocusRepository extends CommonRepository
         return parent::getEntities($args);
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, ['f.name', 'f.website']);
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, ['f.name', 'f.website']);
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $standardSearchParameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $standardSearchParameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $standardSearchParameters];
         }
@@ -73,14 +63,14 @@ class FocusRepository extends CommonRepository
 
         $styleValue = $this->getStyleValueFromCommand($command);
         if (null !== $styleValue) {
-            $expr = $q->expr()->eq('f.style', ":$unique");
+            $expr = $queryBuilder->expr()->eq('f.style', ":{$unique}");
             if ($filter->not) {
-                $expr = $q->expr()->not($expr);
+                $expr = $queryBuilder->expr()->not($expr);
             }
             $forceParameters = [$unique => $styleValue];
         } elseif ($this->isTranslatedCommand($command, ['mautic.project.searchcommand.name'])) {
             return $this->handleProjectFilter(
-                $this->_em->getConnection()->createQueryBuilder(),
+                $this->getEntityManager()->getConnection()->createQueryBuilder(),
                 'focus_id',
                 'focus_projects_xref',
                 $this->getTableAlias(),
@@ -106,14 +96,8 @@ class FocusRepository extends CommonRepository
      */
     private function isTranslatedCommand(string $command, array $translationKeys): bool
     {
-        foreach ($translationKeys as $key) {
-            if ($command === $this->translator->trans($key)
-                || $command === $this->translator->trans($key, [], null, 'en_US')) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($translationKeys, fn(string $key): bool => $command === $this->translator->trans($key)
+            || $command === $this->translator->trans($key, [], null, 'en_US'));
     }
 
     private function getStyleValueFromCommand(string $command): ?string
@@ -155,10 +139,7 @@ class FocusRepository extends CommonRepository
         return 'f';
     }
 
-    /**
-     * @return array
-     */
-    public function getFocusList($currentId)
+    public function getFocusList(): array
     {
         $q = $this->createQueryBuilder('f');
         $q->select('partial f.{id, name, description}')->orderBy('f.name');

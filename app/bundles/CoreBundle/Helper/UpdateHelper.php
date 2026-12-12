@@ -14,11 +14,12 @@ use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckError;
 use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckResult;
 use Mautic\CoreBundle\Release\Metadata;
 use Monolog\Logger;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Helper class for fetching update data.
  */
-class UpdateHelper
+final class UpdateHelper
 {
     private readonly string $phpVersion;
 
@@ -42,9 +43,9 @@ class UpdateHelper
     /**
      * Fetches a download package from the remote server.
      *
-     * @param string $package
+     * @return array{error: bool, message?: string}
      */
-    public function fetchPackage($package): array
+    public function fetchPackage(string $package): array
     {
         // GET the update data
         try {
@@ -78,9 +79,9 @@ class UpdateHelper
     /**
      * Retrieves the update data from our home server.
      *
-     * @param bool $overrideCache
+     * @return array{error: bool, message?: string, version?: string, announcement?: string, package?: string, stability?: string, checkedTime?: int, metadata?: Metadata}
      */
-    public function fetchData($overrideCache = false): array
+    public function fetchData(bool $overrideCache = false): array
     {
         $cacheFile       = $this->pathsHelper->getSystemPath('cache').'/lastUpdateCheck.txt';
         $updateStability = $this->coreParametersHelper->get('update_stability');
@@ -110,7 +111,7 @@ class UpdateHelper
                 'message' => 'mautic.core.updater.error.fetching.updates',
             ];
         } catch (RequestException $exception) {
-            if ($exception->getResponse() instanceof \Psr\Http\Message\ResponseInterface) {
+            if ($exception->getResponse() instanceof ResponseInterface) {
                 $this->logger->error(
                     sprintf(
                         'UPDATE CHECK: Could not fetch a release list: %s (%s)',
@@ -235,7 +236,7 @@ class UpdateHelper
 
             $this->client->request('POST', $statUrl, $options);
         } catch (RequestException $exception) {
-            if ($exception->getResponse() instanceof \Psr\Http\Message\ResponseInterface) {
+            if ($exception->getResponse() instanceof ResponseInterface) {
                 $this->logger->error(
                     sprintf(
                         'STAT UPDATE: Error communicating with the stat server: %s (%s)',

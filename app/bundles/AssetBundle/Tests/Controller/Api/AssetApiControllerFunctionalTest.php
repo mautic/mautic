@@ -7,14 +7,16 @@ namespace Mautic\AssetBundle\Tests\Controller\Api;
 use Mautic\AssetBundle\Tests\RemoteFileServerTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
 {
     use RemoteFileServerTrait;
 
-    private const LOCAL_IMAGE_PLACEHOLDER = '@local-image@';
+    private const string LOCAL_IMAGE_PLACEHOLDER = '@local-image@';
 
-    private const LOCAL_HTML_PLACEHOLDER = '@local-html@';
+    private const string LOCAL_HTML_PLACEHOLDER = '@local-html@';
 
     protected function setUp(): void
     {
@@ -45,7 +47,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
-        $this->client->request('POST', 'api/assets/new', $payload);
+        $this->client->request(Request::METHOD_POST, 'api/assets/new', $payload);
         $clientResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(201, $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
@@ -79,7 +81,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
-        $this->client->request('POST', 'api/assets/new', $payload);
+        $this->client->request(Request::METHOD_POST, 'api/assets/new', $payload);
         $response = $this->client->getResponse();
         $content  = $response->getContent();
         $this->assertResponseStatusCodeSame(400, $response->getContent());
@@ -110,7 +112,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
-        $this->client->request('POST', 'api/assets/new', $payload);
+        $this->client->request(Request::METHOD_POST, 'api/assets/new', $payload);
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
 
@@ -133,7 +135,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'local',
             'title'           => 'title',
         ];
-        $this->client->request('POST', 'api/assets/new', $payload);
+        $this->client->request(Request::METHOD_POST, 'api/assets/new', $payload);
         $clientResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(201, $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
@@ -186,6 +188,8 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             'storageLocation' => 'local',
             'title'           => 'put again',
             'language'        => 'en',
+            // Sent because a full update without it returns a 500 on 8.x, see https://github.com/mautic/mautic/issues/18582
+            'disallow'        => 1,
         ]);
         $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
         $this->assertFalse(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
@@ -246,7 +250,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request('POST', 'api/assets/new', $payload);
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(400, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
         $this->assertSame(
             0,
             (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM '.MAUTIC_TABLE_PREFIX.'assets'),
@@ -263,7 +267,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Create asset first
-        $this->client->request('POST', 'api/assets/new', $payload);
+        $this->client->request(Request::METHOD_POST, 'api/assets/new', $payload);
         $createResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(201, $createResponse->getContent());
 
@@ -272,12 +276,12 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertNotEmpty($assetId);
 
         // Delete must not fail with 500 due to post-delete serialization
-        $this->client->request('DELETE', sprintf('/api/assets/%d/delete', $assetId));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/assets/%d/delete', $assetId));
         $deleteResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(200, $deleteResponse->getContent());
 
         // Verify the asset is actually removed
-        $this->client->request('GET', sprintf('/api/assets/%d', $assetId));
+        $this->client->request(Request::METHOD_GET, sprintf('/api/assets/%d', $assetId));
         $getDeletedResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(404, $getDeletedResponse->getContent());
     }

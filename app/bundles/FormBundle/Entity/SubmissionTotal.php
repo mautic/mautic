@@ -6,7 +6,6 @@ namespace Mautic\FormBundle\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
 /**
  * How many times a form was submitted in an hour. These totals are aggregate analytics: they only ever grow,
@@ -14,36 +13,29 @@ use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
  *
  * Not final because Doctrine generates a proxy for every entity.
  */
+#[ORM\Entity(repositoryClass: SubmissionTotalRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\UniqueConstraint(name: 'form_submission_totals_form_hour', columns: ['form_id', 'hour'])]
 class SubmissionTotal
 {
-    public const TABLE_NAME = 'form_submission_totals';
+    public const string TABLE_NAME = 'form_submission_totals';
 
+    #[ORM\Id]
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private ?int $id = null;
 
+    #[ORM\Column(name: 'total', type: Types::INTEGER)]
     private int $total = 0;
 
     public function __construct(
+        #[ORM\ManyToOne(targetEntity: Form::class)]
+        #[ORM\JoinColumn(name: 'form_id', nullable: false, onDelete: 'CASCADE')]
         private readonly Form $form,
-        private readonly \DateTimeImmutable $hour,
-    ) {
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
+        #[ORM\Column(name: 'hour', type: Types::DATETIME_IMMUTABLE)]
+        private readonly \DateTimeImmutable $hour
+    )
     {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(SubmissionTotalRepository::class)
-            ->addUniqueConstraint(['form_id', 'hour'], 'form_submission_totals_form_hour');
-
-        $builder->addId();
-
-        $builder->createManyToOne('form', Form::class)
-            ->addJoinColumn('form_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->addNamedField('hour', Types::DATETIME_IMMUTABLE, 'hour');
-        $builder->addNamedField('total', Types::INTEGER, 'total');
     }
 
     public function getId(): ?int

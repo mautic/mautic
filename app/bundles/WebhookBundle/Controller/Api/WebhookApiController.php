@@ -17,6 +17,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -65,9 +66,8 @@ final class WebhookApiController extends CommonApiController
      * @param Webhook              $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit'): void
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): void
     {
         $eventsToKeep = [];
 
@@ -87,6 +87,12 @@ final class WebhookApiController extends CommonApiController
         }
     }
 
+    #[Route(
+        path: '/api/hooks/triggers',
+        name: 'mautic_api_webhookevents',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getTriggersAction(): Response
     {
         return $this->handleView(

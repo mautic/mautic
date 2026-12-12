@@ -11,6 +11,7 @@ use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Services\PeakInteractionTimer;
 use Mautic\PageBundle\Entity\HitRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +32,7 @@ final class TestablePeakInteractionTimer extends PeakInteractionTimer
     }
 }
 
+#[AllowMockObjectsWithoutExpectations]
 final class PeakInteractionTimerTest extends TestCase
 {
     private MockObject&CoreParametersHelper $coreParametersHelperMock;
@@ -115,9 +117,9 @@ final class PeakInteractionTimerTest extends TestCase
     public function testGetDefaultOptimalTime(string $currentDate, string $expectedDate, ?string $contactTimezone = null): void
     {
         $contactTimezone = $contactTimezone ?: $this->defaultTimezone;
-        $contactMock     = $this->createMock(Lead::class);
+        $contactMock     = new Lead();
         if ($contactTimezone) {
-            $contactMock->method('getTimezone')->willReturn($contactTimezone);
+            $contactMock->setTimezone($contactTimezone);
         }
 
         $this->statRepositoryMock->method('getLeadStats')->willReturn([]);
@@ -135,7 +137,7 @@ final class PeakInteractionTimerTest extends TestCase
         $optimalTime = $testableTimer->getOptimalTime($contactMock);
 
         // Assert that the returned DateTimeInterface is in the contact's timezone
-        $this->assertSame($contactTimezone ?: $this->defaultTimezone, $optimalTime->getTimezone()->getName(), 'The optimal time should be in the contact\'s timezone.');
+        $this->assertSame($contactTimezone ?: $this->defaultTimezone, $optimalTime->getTimezone()->getName(), "The optimal time should be in the contact's timezone.");
         $this->assertSame($expectedDate, $optimalTime->format('Y-m-d H:i:s'));
     }
 
@@ -161,9 +163,9 @@ final class PeakInteractionTimerTest extends TestCase
     public function testGetDefaultOptimalTimeAndDay(string $currentDate, string $expectedDate, ?string $contactTimezone = null): void
     {
         $contactTimezone = $contactTimezone ?: $this->defaultTimezone;
-        $contactMock     = $this->createMock(Lead::class);
+        $contactMock     = new Lead();
         if ($contactTimezone) {
-            $contactMock->method('getTimezone')->willReturn($contactTimezone);
+            $contactMock->setTimezone($contactTimezone);
         }
 
         $this->statRepositoryMock->method('getLeadStats')->willReturn([]);
@@ -181,7 +183,7 @@ final class PeakInteractionTimerTest extends TestCase
         $optimalTimeAndDay = $testableTimer->getOptimalTimeAndDay($contactMock);
 
         // Assert that the returned DateTimeInterface is in the contact's timezone
-        $this->assertSame($contactTimezone ?: $this->defaultTimezone, $optimalTimeAndDay->getTimezone()->getName(), 'The optimal time and day should be in the contact\'s timezone.');
+        $this->assertSame($contactTimezone ?: $this->defaultTimezone, $optimalTimeAndDay->getTimezone()->getName(), "The optimal time and day should be in the contact's timezone.");
 
         // Assert that the date and time are as expected
         $this->assertSame($expectedDate, $optimalTimeAndDay->format('Y-m-d H:i:s'), 'The optimal time and day should match the expected value.');
@@ -219,7 +221,7 @@ final class PeakInteractionTimerTest extends TestCase
     #[DataProvider('getOptimalTimeDataProvider')]
     public function testGetOptimalTime(string $currentDate, string $expectedDate, array $emailReads, array $pageHits, array $formSubmissions): void
     {
-        $contactMock = $this->createStub(Lead::class);
+        $contactMock = new Lead();
 
         $this->statRepositoryMock
             ->method('getLeadStats')
@@ -315,7 +317,7 @@ final class PeakInteractionTimerTest extends TestCase
     #[DataProvider('getOptimalTimeAndDayDataProvider')]
     public function testGetOptimalTimeAndDay(string $currentDate, string $expectedDate, array $emailReads, array $pageHits, array $formSubmissions): void
     {
-        $contactMock = $this->createStub(Lead::class);
+        $contactMock = new Lead();
 
         $this->statRepositoryMock
             ->method('getLeadStats')

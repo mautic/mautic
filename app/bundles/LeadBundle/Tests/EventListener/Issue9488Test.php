@@ -12,6 +12,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class Issue9488Test extends MauticMysqlTestCase
@@ -46,8 +47,7 @@ final class Issue9488Test extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository          = $this->em->getRepository(Lead::class);
+        $leadRepository          = $this->getService(LeadRepository::class);
         $this->contactRepository = $leadRepository;
     }
 
@@ -86,11 +86,11 @@ final class Issue9488Test extends MauticMysqlTestCase
     }
 
     /**
-     * @return int[]
+     * @return array{int, int, int}
      */
     private function createContacts(): array
     {
-        $this->client->request('POST', '/api/contacts/batch/new', $this->contacts);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $this->contacts);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
 

@@ -8,15 +8,17 @@ use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Tests\Traits\CreateEntityTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class UserControllerFunctionalTest extends MauticMysqlTestCase
 {
     use CreateEntityTrait;
 
-    private const HISTORICAL_ACTOR = 'Historical actor';
+    private const string HISTORICAL_ACTOR = 'Historical actor';
 
     protected function setUp(): void
     {
@@ -28,7 +30,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditGetPage(): void
     {
-        $this->client->request('GET', '/s/users/edit/1');
+        $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
         $this->assertResponseIsSuccessful();
     }
 
@@ -65,7 +67,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     public function testEditPageWithUnmatchedActivity(string $object, string $action): void
     {
         // Non-empty profile values prevent unrelated users matching empty audit details.
-        foreach ($this->em->getRepository(User::class)->findAll() as $user) {
+        foreach ($this->getService(UserRepository::class)->findAll() as $user) {
             $user->setFirstName('Existing');
             $user->setLastName('User');
             $user->setPosition('Existing position');
@@ -113,7 +115,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testRedirectNonExistingUser(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/00000');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/00000');
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Users', $crawler->filter('h1')->text());
         $this->assertStringContainsString('User not found with', $crawler->filter('#flashes')->text());
@@ -121,7 +123,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditActionFormSubmissionValid(): void
     {
-        $crawler                 = $this->client->request('GET', '/s/users/edit/1');
+        $crawler                 = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
         $buttonCrawlerNode       = $crawler->selectButton('Save & Close');
         $form                    = $buttonCrawlerNode->form();
         $form['user[firstName]'] = 'test';
@@ -134,7 +136,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditActionFormSubmissionInvalid(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/1');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
 
         $form = $crawler->selectButton('Save')->form([
             'user[firstName]'               => '',
@@ -181,7 +183,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testIndexIncludesInviteForm(): void
     {
-        $crawler = $this->client->request('GET', '/s/users');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users');
 
         $this->assertResponseIsSuccessful();
         $this->assertGreaterThan(0, $crawler->filter('#invite-user-form')->count());
@@ -190,7 +192,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     #[DataProvider('neverLoggedInSearchProvider')]
     public function testNeverLoggedInQuickFilterShowsUsersWithoutLastLogin(string $query): void
     {
-        $admin = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $admin = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $admin);
         $adminRole = $admin->getRole();
         $this->assertInstanceOf(Role::class, $adminRole);
@@ -231,7 +233,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testInviteActionShowsForm(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/invite');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/invite');
 
         $this->assertResponseIsSuccessful();
         $this->assertGreaterThan(0, $crawler->filter('#invite-user-form')->count());
@@ -239,7 +241,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testInviteActionReturnsInvalidForm(): void
     {
-        $this->client->request('POST', '/s/users/invite');
+        $this->client->request(Request::METHOD_POST, '/s/users/invite');
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('name="user_invite"', (string) $this->client->getResponse()->getContent());
@@ -251,7 +253,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     #[DataProvider('dataNewUserForPasswordField')]
     public function testNewUserForPasswordField(array $data, string $message): void
     {
-        $crawler = $this->client->request('GET', '/s/users/new');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/new');
 
         $formData = [
             'user[firstName]' => 'John',
@@ -310,7 +312,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     #[DataProvider('dataForEditUserForPasswordField')]
     public function testEditUserForPasswordField(array $data, string $message): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/1');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
 
         $form = $crawler->selectButton('Save')->form($data);
 
@@ -384,7 +386,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('User');
         $user->setPassword('password');
         $user->setRole($role);
-        $user->setLastLogin('2024-02-22 10:30:00');
+        $user->setLastLogin(new \DateTime('2024-02-22 10:30:00'));
 
         return $user;
     }

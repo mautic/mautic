@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class EmailImportExportSubscriberFunctionalTest extends MauticMysqlTestCase
@@ -17,7 +18,7 @@ final class EmailImportExportSubscriberFunctionalTest extends MauticMysqlTestCas
     protected function setUp(): void
     {
         parent::setUp();
-        $this->dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $this->dispatcher = $this->getService(EventDispatcherInterface::class);
     }
 
     public function testExportEmailWithNullParentReferences(): void
@@ -196,7 +197,7 @@ final class EmailImportExportSubscriberFunctionalTest extends MauticMysqlTestCas
 
         $this->em->clear();
 
-        $imported = $this->em->getRepository(Email::class)->findOneBy(['uuid' => $exported['uuid']]);
+        $imported = $this->getService(EmailRepository::class)->findOneBy(['uuid' => $exported['uuid']]);
         $this->assertInstanceOf(Email::class, $imported);
 
         $this->assertSame($email->getCustomHtml(), $imported->getCustomHtml());

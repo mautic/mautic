@@ -12,14 +12,12 @@ use Mautic\PointBundle\Entity\GroupContactScoreRepository;
 
 final class GroupScoreRepositoryFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private GroupContactScoreRepository $repository;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = self::getContainer()->get(GroupContactScoreRepository::class);
+        $this->repository = $this->getService(GroupContactScoreRepository::class);
     }
 
     public function testCompareScore(): void

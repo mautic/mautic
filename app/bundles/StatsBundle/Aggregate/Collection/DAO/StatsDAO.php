@@ -16,14 +16,9 @@ final class StatsDAO
      */
     private array $years = [];
 
-    /**
-     * @return YearStat
-     */
-    public function getYear($year)
+    public function getYear(int $year): YearStat
     {
-        if (!isset($this->years[$year])) {
-            $this->years[$year] = new YearStat($year);
-        }
+        $this->years[$year] ??= new YearStat($year);
 
         return $this->years[$year];
     }

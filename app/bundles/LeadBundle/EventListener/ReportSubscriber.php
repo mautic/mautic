@@ -9,9 +9,9 @@ use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\Chart\PieChart;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\CompanyRepository;
+use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Model\CompanyReportData;
 use Mautic\LeadBundle\Model\FieldModel;
-use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Report\DncReportService;
 use Mautic\LeadBundle\Report\FieldsBuilder;
 use Mautic\ReportBundle\Event\ColumnCollectEvent;
@@ -19,29 +19,29 @@ use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportDataEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
-use Mautic\ReportBundle\ReportEvents;
 use Mautic\StageBundle\Model\StageModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ReportSubscriber implements EventSubscriberInterface
+final class ReportSubscriber
 {
-    public const CONTEXT_LEADS                     = 'leads';
+    public const string CONTEXT_LEADS                     = 'leads';
 
-    public const CONTEXT_LEAD_POINT_LOG            = 'lead.pointlog';
+    public const string CONTEXT_LEAD_POINT_LOG            = 'lead.pointlog';
 
-    public const CONTEXT_CONTACT_ATTRIBUTION_MULTI = 'contact.attribution.multi';
+    public const string CONTEXT_CONTACT_ATTRIBUTION_MULTI = 'contact.attribution.multi';
 
-    public const CONTEXT_CONTACT_ATTRIBUTION_FIRST = 'contact.attribution.first';
+    public const string CONTEXT_CONTACT_ATTRIBUTION_FIRST = 'contact.attribution.first';
 
-    public const CONTEXT_CONTACT_ATTRIBUTION_LAST  = 'contact.attribution.last';
+    public const string CONTEXT_CONTACT_ATTRIBUTION_LAST  = 'contact.attribution.last';
 
-    public const CONTEXT_CONTACT_FREQUENCYRULES    = 'contact.frequencyrules';
+    public const string CONTEXT_CONTACT_FREQUENCYRULES    = 'contact.frequencyrules';
 
-    public const CONTEXT_CONTACT_MESSAGE_FREQUENCY = 'contact.message.frequency';
+    public const string CONTEXT_CONTACT_MESSAGE_FREQUENCY = 'contact.message.frequency';
 
-    public const CONTEXT_COMPANIES                 = 'companies';
+    public const string CONTEXT_COMPANIES                 = 'companies';
 
-    public const GROUP_CONTACTS = 'contacts';
+    public const string GROUP_CONTACTS = 'contacts';
 
     /**
      * @var string[]
@@ -65,7 +65,7 @@ final class ReportSubscriber implements EventSubscriberInterface
     private ?array $channelActions = null;
 
     public function __construct(
-        private readonly LeadModel $leadModel,
+        private readonly PointsChangeLogRepository $pointsChangeLogRepository,
         private readonly FieldModel $fieldModel,
         private readonly StageModel $stageModel,
         private readonly EventCollector $eventCollector,
@@ -78,20 +78,12 @@ final class ReportSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ReportEvents::REPORT_ON_BUILD          => ['onReportBuilder', 0],
-            ReportEvents::REPORT_ON_GENERATE       => ['onReportGenerate', 0],
-            ReportEvents::REPORT_ON_GRAPH_GENERATE => ['onReportGraphGenerate', 0],
-            ReportEvents::REPORT_ON_DISPLAY        => ['onReportDisplay', 0],
-            ReportEvents::REPORT_ON_COLUMN_COLLECT => ['onReportColumnCollect', 0],
-        ];
-    }
-
     /**
      * Add available tables and columns to the report builder lookup.
      */
+    #[AsEventListener(
+        event: ReportBuilderEvent::class,
+    )]
     public function onReportBuilder(ReportBuilderEvent $event): void
     {
         if (!$event->checkContext($this->leadContexts) && !$event->checkContext($this->companyContexts)) {
@@ -195,6 +187,9 @@ final class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGeneratorEvent::class,
+    )]
     public function onReportGenerate(ReportGeneratorEvent $event): void
     {
         if (!$event->checkContext($this->leadContexts) && !$event->checkContext($this->companyContexts)) {
@@ -273,7 +268,7 @@ final class ReportSubscriber implements EventSubscriberInterface
             case self::CONTEXT_CONTACT_ATTRIBUTION_MULTI:
             case self::CONTEXT_CONTACT_ATTRIBUTION_FIRST:
             case self::CONTEXT_CONTACT_ATTRIBUTION_LAST:
-                $localDateTriggered = 'CONVERT_TZ(log.date_triggered,\'UTC\',\''.date_default_timezone_get().'\')';
+                $localDateTriggered = "CONVERT_TZ(log.date_triggered,'UTC','".date_default_timezone_get()."')";
                 $event->applyDateFilters($qb, 'attribution_date', 'l', true);
                 $qb->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
                     ->join('l', MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log', 'l.id = log.lead_id')
@@ -283,9 +278,9 @@ final class ReportSubscriber implements EventSubscriberInterface
                     ->andWhere(
                         $qb->expr()->and(
                             $qb->expr()->eq('e.event_type', $qb->expr()->literal('decision')),
-                            $qb->expr()->eq('log.is_scheduled', 0),
+                            $qb->expr()->eq('log.is_scheduled', '0'),
                             $qb->expr()->isNotNull('l.attribution'),
-                            $qb->expr()->neq('l.attribution', 0),
+                            $qb->expr()->neq('l.attribution', '0'),
                             $qb->expr()->lte("DATE({$localDateTriggered})", 'DATE(l.attribution_date)')
                         )
                     );
@@ -379,6 +374,9 @@ final class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGraphEvent::class,
+    )]
     public function onReportGraphGenerate(ReportGraphEvent $event): void
     {
         if (!$event->checkContext([
@@ -392,11 +390,12 @@ final class ReportSubscriber implements EventSubscriberInterface
 
         $graphs       = $event->getRequestedGraphs();
         $qb           = $event->getQueryBuilder();
-        $pointLogRepo = $this->leadModel->getPointLogRepository();
 
         foreach ($graphs as $g) {
             $queryBuilder = clone $qb;
             $options      = $event->getOptions($g);
+            /** @var TranslatorInterface $translator */
+            $translator = $options['translator'];
             /** @var ChartQuery $chartQuery */
             $chartQuery    = clone $options['chartQuery'];
             $attributionQb = clone $queryBuilder;
@@ -432,22 +431,22 @@ final class ReportSubscriber implements EventSubscriberInterface
                     $groupBy = str_replace('mautic.lead.graph.pie.attribution_', '', $g);
                     switch ($groupBy) {
                         case 'stages':
-                            $attributionQb->select('CONCAT_WS(\':\', ss.id, ss.name) as slice, l.attribution as contact_attribution')
+                            $attributionQb->select("CONCAT_WS(':', ss.id, ss.name) as slice, l.attribution as contact_attribution")
                                 ->groupBy('l.id, ss.id');
                             break;
                         case 'campaigns':
                             $attributionQb->select(
-                                'CONCAT_WS(\':\', c.id, c.name) as slice, l.attribution as contact_attribution'
+                                "CONCAT_WS(':', c.id, c.name) as slice, l.attribution as contact_attribution"
                             )
                                 ->groupBy('l.id, c.id');
                             break;
                         case 'actions':
-                            $attributionQb->select('SUBSTRING_INDEX(e.type, \'.\', -1) as slice, l.attribution as contact_attribution')
-                                ->groupBy('l.id, SUBSTRING_INDEX(e.type, \'.\', -1)');
+                            $attributionQb->select("SUBSTRING_INDEX(e.type, '.', -1) as slice, l.attribution as contact_attribution")
+                                ->groupBy("l.id, SUBSTRING_INDEX(e.type, '.', -1)");
                             break;
                         case 'channels':
-                            $attributionQb->select('SUBSTRING_INDEX(e.type, \'.\', 1) as slice, l.attribution as contact_attribution')
-                                ->groupBy('l.id, SUBSTRING_INDEX(e.type, \'.\', 1)');
+                            $attributionQb->select("SUBSTRING_INDEX(e.type, '.', 1) as slice, l.attribution as contact_attribution")
+                                ->groupBy("l.id, SUBSTRING_INDEX(e.type, '.', 1)");
                             break;
                     }
 
@@ -480,15 +479,15 @@ final class ReportSubscriber implements EventSubscriberInterface
 
                 case 'mautic.lead.graph.line.leads':
                     $chart          = new LineChart(null, $options['dateFrom'], $options['dateTo']);
-                    $parametersKeys = array_keys($queryBuilder->getParameters() ?? []);
+                    $parametersKeys = array_keys($queryBuilder->getParameters());
                     $leadListFilter = preg_grep('/leadlistid/', $parametersKeys);
                     $tablePrefix    = $leadListFilter ? 's' : 'l';
                     $chartQuery->modifyTimeDataQuery($queryBuilder, 'date_added', $tablePrefix);
                     $leads = $chartQuery->loadAndBuildTimeData($queryBuilder);
-                    $chart->setDataset($options['translator']->trans('mautic.lead.all.leads'), $leads);
+                    $chart->setDataset($translator->trans('mautic.lead.all.leads'), $leads);
                     $queryBuilder->andwhere($qb->expr()->isNotNull('l.date_identified'));
                     $identified = $chartQuery->loadAndBuildTimeData($queryBuilder);
-                    $chart->setDataset($options['translator']->trans('mautic.lead.identified'), $identified);
+                    $chart->setDataset($translator->trans('mautic.lead.identified'), $identified);
                     $data         = $chart->render();
                     $data['name'] = $g;
                     $event->setGraph($g, $data);
@@ -498,7 +497,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                     $chart = new LineChart(null, $options['dateFrom'], $options['dateTo']);
                     $chartQuery->modifyTimeDataQuery($queryBuilder, 'date_added', 'lp');
                     $leads = $chartQuery->loadAndBuildTimeData($queryBuilder);
-                    $chart->setDataset($options['translator']->trans('mautic.lead.graph.line.points'), $leads);
+                    $chart->setDataset($translator->trans('mautic.lead.graph.line.points'), $leads);
                     $data         = $chart->render();
                     $data['name'] = $g;
                     $event->setGraph($g, $data);
@@ -510,7 +509,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                         ->orderBy('points', 'DESC');
                     $limit                  = 10;
                     $offset                 = 0;
-                    $items                  = $pointLogRepo->getMostPoints($queryBuilder, $limit, $offset);
+                    $items                  = $this->pointsChangeLogRepository->getMostPoints($queryBuilder, $limit, $offset);
                     $graphData              = [];
                     $graphData['data']      = $items;
                     $graphData['name']      = $g;
@@ -526,7 +525,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                     $limit  = 10;
                     $offset = 0;
 
-                    $items                  = $pointLogRepo->getMostLeads($queryBuilder, $limit, $offset);
+                    $items                  = $this->pointsChangeLogRepository->getMostLeads($queryBuilder, $limit, $offset);
                     $graphData              = [];
                     $graphData['data']      = $items;
                     $graphData['name']      = $g;
@@ -541,7 +540,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                     $limit  = 10;
                     $offset = 0;
 
-                    $items                  = $pointLogRepo->getMostLeads($queryBuilder, $limit, $offset);
+                    $items                  = $this->pointsChangeLogRepository->getMostLeads($queryBuilder, $limit, $offset);
                     $graphData              = [];
                     $graphData['data']      = $items;
                     $graphData['name']      = $g;
@@ -555,7 +554,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                         ->orderBy('events', 'DESC');
                     $limit                  = 10;
                     $offset                 = 0;
-                    $items                  = $pointLogRepo->getMostPoints($queryBuilder, $limit, $offset);
+                    $items                  = $this->pointsChangeLogRepository->getMostPoints($queryBuilder, $limit, $offset);
                     $graphData              = [];
                     $graphData['data']      = $items;
                     $graphData['name']      = $g;
@@ -569,7 +568,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                         ->orderBy('actions', 'DESC');
                     $limit                  = 10;
                     $offset                 = 0;
-                    $items                  = $pointLogRepo->getMostPoints($queryBuilder, $limit, $offset);
+                    $items                  = $this->pointsChangeLogRepository->getMostPoints($queryBuilder, $limit, $offset);
                     $graphData              = [];
                     $graphData['data']      = $items;
                     $graphData['name']      = $g;
@@ -587,7 +586,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                         }
                         $companyCount += $count['companies'];
                     }
-                    $chart->setDataset($options['translator']->trans('mautic.lead.all.companies'), $companyCount);
+                    $chart->setDataset($translator->trans('mautic.lead.all.companies'), $companyCount);
                     $event->setGraph(
                         $g,
                         [
@@ -601,7 +600,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                     $chart = new LineChart(null, $options['dateFrom'], $options['dateTo']);
                     $chartQuery->modifyTimeDataQuery($queryBuilder, 'date_added', 'comp');
                     $companies = $chartQuery->loadAndBuildTimeData($queryBuilder);
-                    $chart->setDataset($options['translator']->trans('mautic.lead.all.companies'), $companies);
+                    $chart->setDataset($translator->trans('mautic.lead.all.companies'), $companies);
                     $data         = $chart->render();
                     $data['name'] = $g;
                     $event->setGraph($g, $data);
@@ -616,7 +615,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                         }
                         $companyCount += $count['companies'];
                     }
-                    $chart->setDataset($options['translator']->trans('mautic.lead.all.companies'), $companyCount);
+                    $chart->setDataset($translator->trans('mautic.lead.all.companies'), $companyCount);
                     $event->setGraph(
                         $g,
                         [
@@ -651,6 +650,9 @@ final class ReportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: ColumnCollectEvent::class,
+    )]
     public function onReportColumnCollect(ColumnCollectEvent $event): void
     {
         if ('company' === $event->getObject()) {
@@ -780,6 +782,9 @@ final class ReportSubscriber implements EventSubscriberInterface
         $event->addTable(self::CONTEXT_CONTACT_FREQUENCYRULES, $data, self::GROUP_CONTACTS);
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     */
     private function injectAttributionReportData(ReportBuilderEvent $event, array $columns, array $filters, string $type): void
     {
         $attributionColumns = [
@@ -809,13 +814,13 @@ final class ReportSubscriber implements EventSubscriberInterface
             ],
             'channel' => [
                 'alias'   => 'channel',
-                'formula' => 'SUBSTRING_INDEX(e.type, \'.\', 1)',
+                'formula' => "SUBSTRING_INDEX(e.type, '.', 1)",
                 'label'   => 'mautic.lead.report.attribution.channel',
                 'type'    => 'string',
             ],
             'channel_action' => [
                 'alias'   => 'channel_action',
-                'formula' => 'SUBSTRING_INDEX(e.type, \'.\', -1)',
+                'formula' => "SUBSTRING_INDEX(e.type, '.', -1)",
                 'label'   => 'mautic.lead.report.attribution.channel_action',
                 'type'    => 'string',
             ],
@@ -903,6 +908,9 @@ final class ReportSubscriber implements EventSubscriberInterface
         $event->addTable($context, $data, self::GROUP_CONTACTS);
     }
 
+    #[AsEventListener(
+        event: ReportDataEvent::class,
+    )]
     public function onReportDisplay(ReportDataEvent $event): void
     {
         $data = $event->getData();

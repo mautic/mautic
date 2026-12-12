@@ -20,7 +20,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class DeleteLeadListsCommand extends Command
 {
-    public const COMMAND_NAME = 'mautic:segment:delete';
+    public const string COMMAND_NAME = 'mautic:segment:delete';
 
     public function __construct(
         private readonly ListModel $listModel,
@@ -58,7 +58,7 @@ final class DeleteLeadListsCommand extends Command
         // All soft deleted segments
         $prefix = $this->leadListRepository->getTableAlias();
 
-        /** @var \Doctrine\ORM\Internal\Hydration\IterableResult $leadLists */
+        /** @var iterable<LeadList> $leadLists */
         $leadLists = $this->leadListRepository->getEntities([
             'filter' => [
                 'force' => [

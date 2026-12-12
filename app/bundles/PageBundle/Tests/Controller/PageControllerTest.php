@@ -35,8 +35,7 @@ final class PageControllerTest extends MauticMysqlTestCase
             'template' => 'blank',
         ];
 
-        /** @var PageModel $model */
-        $model = self::getContainer()->get(PageModel::class);
+        $model = $this->getService(PageModel::class);
         $page  = new Page();
         $page->setTitle($pageData['title'])
             ->setTemplate($pageData['template']);
@@ -65,7 +64,7 @@ final class PageControllerTest extends MauticMysqlTestCase
         $this->logoutUser();
         $this->connection->insert($this->prefix.'pages', [
             'is_published' => true,
-            'date_added'   => (new \DateTime())->format('Y-m-d H:i:s'),
+            'date_added'   => new \DateTime()->format('Y-m-d H:i:s'),
             'title'        => 'Page:Page:LandingPageTracking',
             'alias'        => 'page-page-landingPageTracking',
             'template'     => 'blank',
@@ -78,7 +77,7 @@ final class PageControllerTest extends MauticMysqlTestCase
         ]);
         $leadsBeforeTest   = $this->connection->fetchAllAssociative('SELECT `id` FROM `'.$this->prefix.'leads`;');
         $leadIdsBeforeTest = array_column($leadsBeforeTest, 'id');
-        $this->client->request('GET', '/page-page-landingPageTracking');
+        $this->client->request(Request::METHOD_GET, '/page-page-landingPageTracking');
         $this->assertResponseIsSuccessful();
 
         $sql = 'SELECT `id` FROM `'.$this->prefix.'leads`';
@@ -88,11 +87,13 @@ final class PageControllerTest extends MauticMysqlTestCase
         $newLeads = $this->connection->fetchAllAssociative($sql);
         $this->assertCount(1, $newLeads);
         $leadId        = reset($newLeads)['id'];
-        $leadEventLogs = $this->connection->fetchAllAssociative('
+        $leadEventLogs = $this->connection->fetchAllAssociative(
+            '
           SELECT `id`, `action`
           FROM `'.$this->prefix.'lead_event_log`
           WHERE `lead_id` = :leadId
-          AND `bundle` = "page" AND `object` = "page";', ['leadId' => $leadId]
+          AND `bundle` = "page" AND `object` = "page";',
+            ['leadId' => $leadId]
         );
         $this->assertCount(1, $leadEventLogs);
         $this->assertSame('created_contact', reset($leadEventLogs)['action']);
@@ -105,7 +106,7 @@ final class PageControllerTest extends MauticMysqlTestCase
     {
         $this->connection->insert($this->prefix.'pages', [
             'is_published' => true,
-            'date_added'   => (new \DateTime())->format('Y-m-d H:i:s'),
+            'date_added'   => new \DateTime()->format('Y-m-d H:i:s'),
             'title'        => 'Page:Page:LandingPageTrackingSecondVisit',
             'alias'        => 'page-page-landingPageTrackingSecondVisit',
             'template'     => 'blank',
@@ -117,7 +118,7 @@ final class PageControllerTest extends MauticMysqlTestCase
         ]);
         $leadsBeforeTest   = $this->connection->fetchAllAssociative('SELECT `id` FROM `'.$this->prefix.'leads`;');
         $leadIdsBeforeTest = array_column($leadsBeforeTest, 'id');
-        $this->client->request('GET', '/page-page-landingPageTrackingSecondVisit');
+        $this->client->request(Request::METHOD_GET, '/page-page-landingPageTrackingSecondVisit');
         $this->assertResponseIsSuccessful();
         $sql = 'SELECT `id` FROM `'.$this->prefix.'leads`';
         if ([] !== $leadIdsBeforeTest) {
@@ -126,21 +127,25 @@ final class PageControllerTest extends MauticMysqlTestCase
         $newLeadsAfterFirstVisit = $this->connection->fetchAllAssociative($sql);
         $this->assertCount(1, $newLeadsAfterFirstVisit);
         $leadId                   = reset($newLeadsAfterFirstVisit)['id'];
-        $eventLogsAfterFirstVisit = $this->connection->fetchAllAssociative('
+        $eventLogsAfterFirstVisit = $this->connection->fetchAllAssociative(
+            '
           SELECT `id`, `action`
           FROM `'.$this->prefix.'lead_event_log`
           WHERE `lead_id` = :leadId
-          AND `bundle` = "page" AND `object` = "page";', ['leadId' => $leadId]
+          AND `bundle` = "page" AND `object` = "page";',
+            ['leadId' => $leadId]
         );
         $this->assertCount(1, $eventLogsAfterFirstVisit);
         $this->assertSame('created_contact', reset($eventLogsAfterFirstVisit)['action']);
-        $this->client->request('GET', '/page-page-landingPageTrackingSecondVisit');
+        $this->client->request(Request::METHOD_GET, '/page-page-landingPageTrackingSecondVisit');
         $this->assertResponseIsSuccessful();
-        $eventLogsAfterSecondVisit = $this->connection->fetchAllAssociative('
+        $eventLogsAfterSecondVisit = $this->connection->fetchAllAssociative(
+            '
           SELECT `id`, `action`
           FROM `'.$this->prefix.'lead_event_log`
           WHERE `lead_id` = :leadId
-          AND `bundle` = "page" AND `object` = "page";', ['leadId' => $leadId]
+          AND `bundle` = "page" AND `object` = "page";',
+            ['leadId' => $leadId]
         );
         $this->assertCount(1, $eventLogsAfterSecondVisit);
         $this->assertSame(reset($eventLogsAfterFirstVisit)['id'], reset($eventLogsAfterSecondVisit)['id']);
@@ -156,11 +161,11 @@ final class PageControllerTest extends MauticMysqlTestCase
         $timestamp  = \time();
         $page       = $this->createTestPage();
 
-        $this->client->request('GET', "/{$page->getAlias()}?utm_source=linkedin&utm_medium=social&utm_campaign=mautic&utm_content=".$timestamp);
+        $this->client->request(Request::METHOD_GET, "/{$page->getAlias()}?utm_source=linkedin&utm_medium=social&utm_campaign=mautic&utm_content=".$timestamp);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
 
-        $allUtmTags = self::getContainer()->get(UtmTagRepository::class)->getEntities();
+        $allUtmTags = $this->getService(UtmTagRepository::class)->getEntities();
         $this->assertNotCount(0, $allUtmTags);
 
         foreach ($allUtmTags as $utmTag) {
@@ -199,11 +204,10 @@ final class PageControllerTest extends MauticMysqlTestCase
      */
     public function testViewActionPage(): void
     {
-        $this->client->request('GET', '/s/pages/view/'.$this->id);
+        $this->client->request(Request::METHOD_GET, '/s/pages/view/'.$this->id);
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
-        /** @var PageModel $model */
-        $model                  = self::getContainer()->get(PageModel::class);
+        $model                  = $this->getService(PageModel::class);
         $page                   = $model->getEntity($this->id);
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $this->assertInstanceOf(Page::class, $page);
@@ -215,7 +219,7 @@ final class PageControllerTest extends MauticMysqlTestCase
      */
     public function testNewActionPage(): void
     {
-        $this->client->request('GET', '/s/pages/new/');
+        $this->client->request(Request::METHOD_GET, '/s/pages/new/');
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
     }
@@ -223,7 +227,7 @@ final class PageControllerTest extends MauticMysqlTestCase
     /* Get landing page's submissions list */
     public function testListLandingPageSubmissions(): void
     {
-        $this->client->request('GET', 's/pages/results/'.$this->id);
+        $this->client->request(Request::METHOD_GET, 's/pages/results/'.$this->id);
         $clientResponse         = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
@@ -276,8 +280,7 @@ final class PageControllerTest extends MauticMysqlTestCase
 
     public function testSavePageAliasWithUnderscores(): void
     {
-        /** @var PageModel $pageModel */
-        $pageModel = self::getContainer()->get(PageModel::class);
+        $pageModel = $this->getService(PageModel::class);
 
         $parentPage = new Page();
         $parentPage->setTitle('This is My Page');

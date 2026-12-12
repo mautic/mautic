@@ -16,7 +16,7 @@ final class Version20261015121426 extends AbstractMauticMigration
 {
     public function postUp(Schema $schema): void
     {
-        if ((new ArgvInput())->hasParameterOption('--dry-run')) {
+        if (new ArgvInput()->hasParameterOption('--dry-run')) {
             return;
         }
 

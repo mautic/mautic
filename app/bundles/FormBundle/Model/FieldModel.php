@@ -6,24 +6,22 @@ use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Model\FormModel as CommonFormModel;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\FieldRepository;
-use Mautic\FormBundle\Event\FormFieldEvent;
 use Mautic\FormBundle\Form\Type\FieldType;
-use Mautic\FormBundle\FormEvents;
 use Mautic\LeadBundle\Model\FieldModel as LeadFieldModel;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends CommonFormModel<Field>
  */
-class FieldModel extends CommonFormModel
+final class FieldModel extends CommonFormModel
 {
-    protected LeadFieldModel $leadFieldModel;
+    public static function getName(): string
+    {
+        return 'form.field';
+    }
 
     private RequestStack $requestStack;
 
@@ -38,7 +36,6 @@ class FieldModel extends CommonFormModel
         ColumnSchemaHelper $columnSchemaHelper,
         FieldRepository $fieldRepository,
     ): void {
-        $this->leadFieldModel     = $leadFieldModel;
         $this->requestStack       = $requestStack;
         $this->columnSchemaHelper = $columnSchemaHelper;
         $this->fieldRepository    = $fieldRepository;
@@ -50,19 +47,18 @@ class FieldModel extends CommonFormModel
     }
 
     /**
-     * @param object|array<mixed> $entity
-     * @param string|null         $action
-     * @param array               $options
+     * @param Field|array<string, mixed> $entity
+     * @param string|null                $action
      *
      * @return FormInterface<mixed>
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if ($action) {
             $options['action'] = $action;
         }
 
-        return $formFactory->create(FieldType::class, $entity, $options);
+        return $this->formFactory->create(FieldType::class, $entity, $options);
     }
 
     public function getRepository(): FieldRepository
@@ -87,7 +83,7 @@ class FieldModel extends CommonFormModel
     /**
      * Get the fields saved in session.
      */
-    public function getSessionFields($formId): array
+    public function getSessionFields(int|string $formId): array
     {
         $fields = $this->getSession()->get('mautic.form.'.$formId.'.fields.modified', []);
         $remove = $this->getSession()->get('mautic.form.'.$formId.'.fields.deleted', []);
@@ -123,45 +119,6 @@ class FieldModel extends CommonFormModel
         $aliases[] = $testAlias;
 
         return $testAlias;
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Field) {
-            throw new MethodNotAllowedHttpException(['Form']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = FormEvents::FIELD_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = FormEvents::FIELD_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = FormEvents::FIELD_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = FormEvents::FIELD_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new FormFieldEvent($entity, $isNew);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 
     /**

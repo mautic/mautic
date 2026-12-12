@@ -6,9 +6,7 @@ namespace Mautic\LeadBundle\Tests\Command;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\UpdateCompanyNameOnLeadsCommand;
-use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyRepository;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Tests\TestEntityCreationTrait;
 
@@ -16,15 +14,11 @@ final class UpdateCompanyNameOnLeadsCommandFunctionalTest extends MauticMysqlTes
 {
     use TestEntityCreationTrait;
 
-    protected $useCleanupRollback = false;
-
     public function testUpdateCompanies(): void
     {
-        /** @var CompanyRepository $companyRepository */
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getService(CompanyRepository::class);
 
-        /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
         $contact1 = $this->createContact();
         $contact2 = $this->createContact();
@@ -54,7 +48,7 @@ final class UpdateCompanyNameOnLeadsCommandFunctionalTest extends MauticMysqlTes
 
         $this->assertSame($companyRepository->getEntity($company1->getId())->getName(), $contactRepository->getEntity($contact1->getId())->getCompany(), 'Company name is updated on leads.');
         $this->assertSame($companyRepository->getEntity($company1->getId())->getName(), $contactRepository->getEntity($contact2->getId())->getCompany(), 'Company name is updated on leads.');
-        $this->assertSame($companyRepository->getEntity($company2->getId())->getName(), $contactRepository->getEntity($contact3->getId())->getCompany(), 'Company name is not updated and remains same as it\'s primary company');
+        $this->assertSame($companyRepository->getEntity($company2->getId())->getName(), $contactRepository->getEntity($contact3->getId())->getCompany(), "Company name is not updated and remains same as it's primary company");
 
         $this->updateCompanyName($companyRepository->getEntity($company2->getId()));
 
@@ -63,6 +57,6 @@ final class UpdateCompanyNameOnLeadsCommandFunctionalTest extends MauticMysqlTes
 
         $this->assertSame($companyRepository->getEntity($company2->getId())->getName(), $contactRepository->getEntity($contact3->getId())->getCompany(), 'Company name is updated on leads.');
         $this->assertSame($companyRepository->getEntity($company2->getId())->getName(), $contactRepository->getEntity($contact4->getId())->getCompany(), 'Company name is updated on leads.');
-        $this->assertSame($companyRepository->getEntity($company1->getId())->getName(), $contactRepository->getEntity($contact1->getId())->getCompany(), 'Company name is not updated and remains same as it\'s primary company');
+        $this->assertSame($companyRepository->getEntity($company1->getId())->getName(), $contactRepository->getEntity($contact1->getId())->getCompany(), "Company name is not updated and remains same as it's primary company");
     }
 }

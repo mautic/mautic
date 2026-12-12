@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Model;
 
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
@@ -21,26 +23,22 @@ use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\CompanyRepository;
-use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\FrequencyRuleRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadCategoryRepository;
-use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadEventLog;
-use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\MergeRecordRepository;
-use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Entity\StagesChangeLogRepository;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Entity\TagRepository;
-use Mautic\LeadBundle\Entity\UtmTagRepository;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\Event\SaveBatchLeadsEvent;
+use Mautic\LeadBundle\Event\LeadPostBatchSaveEvent;
 use Mautic\LeadBundle\Exception\ImportFailedException;
+use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
-use Mautic\LeadBundle\LeadEvents;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\IpAddressModel;
@@ -50,14 +48,15 @@ use Mautic\LeadBundle\Tests\Fixtures\Model\LeadModelStub;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Mautic\PointBundle\Entity\GroupContactScoreRepository;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\Provider\UserProvider;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactory;
@@ -66,7 +65,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 
-final class LeadModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class LeadModelTest extends TestCase
 {
     private MockObject|RequestStack $requestStack;
 
@@ -74,6 +74,11 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
      * @var MockObject&FieldModel
      */
     private MockObject $fieldModelMock;
+
+    /**
+     * @var MockObject&FieldList
+     */
+    private MockObject $fieldListMock;
 
     /**
      * @var MockObject&FieldsWithUniqueIdentifier
@@ -145,6 +150,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
         $this->requestStack             = new RequestStack([new Request()]);
         $this->fieldModelMock                   = $this->createMock(FieldModel::class);
+        $this->fieldListMock                    = $this->createMock(FieldList::class);
         $this->fieldsWithUniqueIdentifier       = $this->createMock(FieldsWithUniqueIdentifier::class);
         $this->companyModelMock                 = $this->createMock(CompanyModel::class);
         $this->channelListHelperMock            = new ChannelListHelper($this->createStub(EventDispatcherInterface::class), $this->createStub(Translator::class));
@@ -168,6 +174,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(ListModel::class),
             $this->createStub(FormFactory::class),
             $this->companyModelMock,
+            new IdentifyCompanyHelper($this->companyModelMock, $this->companyLeadRepositoryMock),
             $this->createStub(CategoryModel::class),
             $this->channelListHelperMock,
             $this->coreParametersHelperMock,
@@ -184,28 +191,21 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             $this->userHelperMock,
             $this->createStub(LoggerInterface::class),
             $this->leadRepositoryMock,
-            $this->createStub(TagRepository::class), // $tagRepository
-            $this->createStub(PointsChangeLogRepository::class), // $pointsChangeLogRepository
-            $this->createStub(UtmTagRepository::class), // $utmTagRepository
-            $this->createStub(LeadDeviceRepository::class), // $leadDeviceRepository
-            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
-            $this->createStub(FrequencyRuleRepository::class), // $frequencyRuleRepository
+            $this->createStub(TagRepository::class),
+            $this->createStub(FrequencyRuleRepository::class),
             $this->stagesChangeLogRepositoryMock,
-            $this->createStub(LeadCategoryRepository::class), // $leadCategoryRepository
-            $this->createStub(MergeRecordRepository::class), // $mergeRecordRepository
-            $this->createStub(LeadListRepository::class), // $leadListRepository
-            $this->createStub(GroupContactScoreRepository::class), // $groupContactScoreRepository
+            $this->createStub(LeadCategoryRepository::class),
+            $this->createStub(MergeRecordRepository::class),
+            $this->createStub(LeadListRepository::class),
             $this->stageRepositoryMock,
-            $this->createStub(UserRepository::class), // $userRepository
+            $this->createStub(UserRepository::class),
             $this->companyLeadRepositoryMock,
-            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
-            $this->createStub(StatRepository::class), // $statRepository
-            $this->createStub(CompanyRepository::class), // $companyRepository
+            $this->createStub(StatRepository::class),
+            $this->createStub(CompanyRepository::class),
+            $this->fieldListMock,
         );
 
         $this->setSecurity($this->leadModel);
-
-        $this->companyModelMock->method('getCompanyLeadRepository')->willReturn($this->companyLeadRepositoryMock);
     }
 
     public function testIpLookupDoesNotAddCompanyIfConfiguredSo(): void
@@ -291,7 +291,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
     public function testCheckForDuplicateContact(): void
     {
-        $this->fieldModelMock->expects($this->once())
+        $this->fieldListMock->expects($this->once())
             ->method('getFieldList')
             ->with(false, false, ['isPublished' => true, 'object' => 'lead'])
             ->willReturn(['email' => 'Email', 'firstname' => 'First Name']);
@@ -322,7 +322,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
     public function testCheckForDuplicateContactForOnlyPubliclyUpdatable(): void
     {
-        $this->fieldModelMock->expects($this->once())
+        $this->fieldListMock->expects($this->once())
             ->method('getFieldList')
             ->with(false, false, ['isPublished' => true, 'object' => 'lead', 'isPubliclyUpdatable' => true])
             ->willReturn(['email' => 'Email']);
@@ -348,6 +348,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
         [$contact, $fields] = $mockLeadModel->checkForDuplicateContact(['email' => 'john@doe.com', 'firstname' => 'John'], true, true);
         $this->assertEquals(['email' => 'Email'], $mockLeadModel->getAvailableLeadFields());
+        /** @var Lead $contact */
         $this->assertEquals('john@doe.com', $contact->getEmail());
         $this->assertNull($contact->getFirstname());
         $this->assertEquals(['email' => 'john@doe.com'], $fields);
@@ -412,6 +413,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
     {
         $mockLeadModel = $this->createMockLeadModelStub(['saveEntity', 'checkForDuplicateContact', 'modifyTags']);
         ReflectionHelper::setValue($mockLeadModel, 'leadFieldModel', $this->fieldModelMock);
+        ReflectionHelper::setValue($mockLeadModel, 'fieldList', $this->fieldListMock);
         $this->setupMockLeadModelForImport($mockLeadModel);
 
         $mockLeadModel->expects($this->once())->method('checkForDuplicateContact')->willReturn(new Lead());
@@ -431,6 +433,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
         $mockLeadModel = $this->createMockLeadModelStub(['saveEntity', 'getEntity']);
         ReflectionHelper::setValue($mockLeadModel, 'leadFieldModel', $this->fieldModelMock);
+        ReflectionHelper::setValue($mockLeadModel, 'fieldList', $this->fieldListMock);
         $this->setupMockLeadModelForImport($mockLeadModel);
 
         $mockLeadModel->expects($this->once())->method('getEntity')->willReturn($lead);
@@ -444,10 +447,8 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $lead = new Lead();
         $lead->setId(1);
         $lead->setFields(['all' => 'sth']);
-        $stageMock = $this->createMock(Stage::class);
-        $stageMock
-            ->method('getId')
-            ->willReturn(1);
+        $stageMock = new Stage();
+        ReflectionHelper::setEntityId($stageMock, 1);
         $data = ['stage' => $stageMock];
 
         $this->stagesChangeLogRepositoryMock->expects($this->once())
@@ -497,47 +498,35 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
     {
         $this->mockGetLeadRepository();
 
-        $contact     = $this->createMock(Lead::class);
+        $contact     = new Lead();
+        $contact->setEmail('contact@example.com');
+        $contact->setNewlyCreated(true);
         $manipulator = new LeadManipulator('lead', 'import', 333);
-
-        $contact->expects($this->exactly(2))
-            ->method('getIpAddresses')
-            ->willReturn([]);
-
-        $contact->expects($this->exactly(2))
-            ->method('isNewlyCreated')
-            ->willReturn(true);
-
-        $contact->expects($this->exactly(2))
-            ->method('getManipulator')
-            ->willReturn($manipulator);
-
-        $contact->expects($this->exactly(2))
-            ->method('getUpdatedFields')
-            ->willReturn([]);
-
-        $contact->expects($this->once())
-            ->method('addEventLog')
-            ->with($this->callback(function (LeadEventLog $leadEventLog) use ($contact): true {
-                $this->assertSame($contact, $leadEventLog->getLead());
-                $this->assertSame('identified_contact', $leadEventLog->getAction());
-                $this->assertSame('lead', $leadEventLog->getBundle());
-                $this->assertSame('import', $leadEventLog->getObject());
-                $this->assertSame(333, $leadEventLog->getObjectId());
-
-                return true;
-            }));
+        $contact->setManipulator($manipulator);
 
         $this->fieldModelMock->expects($this->exactly(1))
             ->method('getFieldListWithProperties')
             ->willReturn([]);
 
-        $this->fieldModelMock->expects($this->once())
+        $this->fieldListMock->expects($this->once())
             ->method('getFieldList')
             ->willReturn([]);
 
         $this->leadModel->saveEntity($contact);
         $this->leadModel->saveEntity($contact);
+
+        $eventLogReflection = new \ReflectionProperty($contact, 'eventLog');
+        /** @var Collection<int, LeadEventLog> $eventLogs */
+        $eventLogs = $eventLogReflection->getValue($contact);
+        $this->assertCount(1, $eventLogs);
+
+        /** @var LeadEventLog $leadEventLog */
+        $leadEventLog = $eventLogs->first();
+        $this->assertSame($contact, $leadEventLog->getLead());
+        $this->assertSame('identified_contact', $leadEventLog->getAction());
+        $this->assertSame('lead', $leadEventLog->getBundle());
+        $this->assertSame('import', $leadEventLog->getObject());
+        $this->assertSame(333, $leadEventLog->getObjectId());
     }
 
     public function testImportHtmlFields(): void
@@ -557,7 +546,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $this->userHelperMock->method('getUser')
             ->willReturn(new User());
 
-        $this->fieldModelMock->method('getFieldList')
+        $this->fieldListMock->method('getFieldList')
             ->willReturn([$fields]);
 
         $this->fieldModelMock->expects($this->atLeastOnce())
@@ -603,10 +592,6 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             $leadCompanies[] = ['company_id' => $i];
         }
 
-        $this->companyModelMock->expects($this->once())
-            ->method('getCompanyLeadRepository')
-            ->willReturn($this->companyLeadRepositoryMock);
-
         $this->companyLeadRepositoryMock->expects($this->once())
             ->method('getCompaniesByLeadId')
             ->with($lead->getId())
@@ -648,7 +633,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             /**
              * @return \ArrayIterator<int,array{label: string, alias: string, isPublished: bool, id: int, object: string, group: string, type: string}>
              */
-            public function getIterator()
+            public function getIterator(): \Traversable
             {
                 return new \ArrayIterator([
                     4 => ['label' => 'Email', 'alias' => 'email', 'isPublished' => true, 'id' => 4, 'object' => 'lead', 'group' => 'basic', 'type' => 'email'],
@@ -669,7 +654,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $action = 'post_batch_save';
 
         // Lead Model that provides access to dispatchBatchEvent
-        $leadModel = new class($this->requestStack, $this->createStub(IpLookupHelper::class), $this->createStub(PathsHelper::class), $this->createStub(IntegrationHelper::class), $this->fieldModelMock, $this->fieldsWithUniqueIdentifier, $this->createStub(ListModel::class), $this->createStub(FormFactory::class), $this->companyModelMock, $this->createStub(CategoryModel::class), $this->channelListHelperMock, $this->coreParametersHelperMock, $this->emailValidatorMock, $this->createStub(UserProvider::class), $this->createStub(ContactTracker::class), $this->createStub(DeviceTracker::class), $this->createStub(IpAddressModel::class), $this->entityManagerMock, $this->createStub(CorePermissions::class), $this->dispatcherMock, $this->createStub(UrlGeneratorInterface::class), $this->translator, $this->userHelperMock, $this->createStub(LoggerInterface::class), $this->leadRepositoryMock, $this->createStub(TagRepository::class), $this->createStub(PointsChangeLogRepository::class), $this->createStub(UtmTagRepository::class), $this->createStub(LeadDeviceRepository::class), $this->createStub(LeadEventLogRepository::class), $this->createStub(FrequencyRuleRepository::class), $this->stagesChangeLogRepositoryMock, $this->createStub(LeadCategoryRepository::class), $this->createStub(MergeRecordRepository::class), $this->createStub(LeadListRepository::class), $this->createStub(GroupContactScoreRepository::class), $this->stageRepositoryMock, $this->createStub(UserRepository::class), $this->companyLeadRepositoryMock, $this->createStub(DoNotContactRepository::class), $this->createStub(StatRepository::class), $this->createStub(CompanyRepository::class)) extends LeadModel {
+        $leadModel = new class($this->requestStack, $this->createStub(IpLookupHelper::class), $this->createStub(PathsHelper::class), $this->createStub(IntegrationHelper::class), $this->fieldModelMock, $this->fieldsWithUniqueIdentifier, $this->createStub(ListModel::class), $this->createStub(FormFactory::class), $this->companyModelMock, new IdentifyCompanyHelper($this->companyModelMock, $this->companyLeadRepositoryMock), $this->createStub(CategoryModel::class), $this->channelListHelperMock, $this->coreParametersHelperMock, $this->emailValidatorMock, $this->createStub(UserProvider::class), $this->createStub(ContactTracker::class), $this->createStub(DeviceTracker::class), $this->createStub(IpAddressModel::class), $this->entityManagerMock, $this->createStub(CorePermissions::class), $this->dispatcherMock, $this->createStub(UrlGeneratorInterface::class), $this->translator, $this->userHelperMock, $this->createStub(LoggerInterface::class), $this->leadRepositoryMock, $this->createStub(TagRepository::class), $this->createStub(FrequencyRuleRepository::class), $this->stagesChangeLogRepositoryMock, $this->createStub(LeadCategoryRepository::class), $this->createStub(MergeRecordRepository::class), $this->createStub(LeadListRepository::class), $this->stageRepositoryMock, $this->createStub(UserRepository::class), $this->companyLeadRepositoryMock, $this->createStub(StatRepository::class), $this->createStub(CompanyRepository::class), $this->fieldListMock) extends LeadModel {
             /**
              * @param array<mixed> $leads
              */
@@ -679,24 +664,22 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $leadEvent1 =  new LeadEvent($leadsParams[0]['entity'], $leadsParams[0]['isNew']);
-        $leadEvent1->setEntityManager($this->entityManagerMock);
+        $leadEvent1 =  new EntityPostSave($leadsParams[0]['entity'], $leadsParams[0]['isNew']);
 
-        $leadEvent2 =  new LeadEvent($leadsParams[1]['entity'], $leadsParams[1]['isNew']);
-        $leadEvent2->setEntityManager($this->entityManagerMock);
+        $leadEvent2 =  new EntityPostSave($leadsParams[1]['entity'], $leadsParams[1]['isNew']);
 
-        $event = new SaveBatchLeadsEvent([
+        $event = new LeadPostBatchSaveEvent([
             $leadEvent1,
             $leadEvent2,
         ]);
 
         $this->dispatcherMock->expects($this->once())
             ->method('hasListeners')
-            ->with(LeadEvents::LEAD_POST_BATCH_SAVE)
+            ->with(LeadPostBatchSaveEvent::class)
             ->willReturn(true);
         $this->dispatcherMock->expects($this->once())
             ->method('dispatch')
-            ->with($event, LeadEvents::LEAD_POST_BATCH_SAVE)
+            ->with($event)
             ->willReturn($event);
 
         $leadModel->dispatchBatchEventForTest($action, $leadsParams);
@@ -718,7 +701,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
     /**
      * Creates and configures a mock UserHelper with a User.
      */
-    private function createMockUserHelper(): UserHelper&MockObject
+    private function createMockUserHelper(): UserHelper
     {
         /** @var UserHelper&MockObject $mockUserModel */
         $mockUserModel = $this->createMock(UserHelper::class);
@@ -777,6 +760,8 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
 
     /**
      * Creates a mock LeadModel for duplicate contact tests.
+     *
+     * @return MockObject&LeadModel
      */
     private function createMockLeadModelForDuplicateTest(): MockObject
     {
@@ -790,6 +775,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
             ->willReturn($this->leadRepositoryMock);
 
         ReflectionHelper::setValue($mockLeadModel, 'leadFieldModel', $this->fieldModelMock);
+        ReflectionHelper::setValue($mockLeadModel, 'fieldList', $this->fieldListMock);
         ReflectionHelper::setValue($mockLeadModel, 'fieldsWithUniqueIdentifier', $this->fieldsWithUniqueIdentifier);
 
         return $mockLeadModel;
@@ -824,7 +810,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $this->userHelperMock->method('getUser')
             ->willReturn(new User());
 
-        $this->fieldModelMock->method('getFieldList')
+        $this->fieldListMock->method('getFieldList')
             ->willReturn([]);
 
         $this->fieldModelMock->expects($this->atLeastOnce())
@@ -888,12 +874,70 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         ];
     }
 
+    #[DataProvider('xssTagPayloadsProvider')]
+    public function testModifyTagsSanitizesXssPayload(string $payload, ?string $expectedSanitized): void
+    {
+        $lead = new Lead();
+
+        $this->leadModel->modifyTags($lead, $payload, null, false);
+
+        $tagNames = array_map(fn (Tag $tag): ?string => $tag->getTag(), $lead->getTags()->getValues());
+        $this->assertSame(null === $expectedSanitized ? [] : [$expectedSanitized], $tagNames);
+    }
+
+    /**
+     * @return \Iterator<string, array{string, string|null}>
+     */
+    public static function xssTagPayloadsProvider(): \Iterator
+    {
+        yield 'Basic script tag' => [
+            '<script>alert(1)</script>',
+            'alert(1)',
+        ];
+        yield 'Script tag with attributes' => [
+            '<script src="http://example.com/evil.js"></script>',
+            null,
+        ];
+        yield 'Encoded script tag' => [
+            '&#60;script&#62;alert(1)&#60;/script&#62;',
+            'alert(1)',
+        ];
+        yield 'On-event handler' => [
+            '<img src="x" onerror="alert(1)">',
+            null,
+        ];
+        yield 'JavaScript protocol in URL' => [
+            '<a href="javascript:alert(1)">Click me</a>',
+            'Click me',
+        ];
+        yield 'SVG with embedded script' => [
+            '<svg><script>alert(1)</script></svg>',
+            'alert(1)',
+        ];
+        yield 'CSS expression' => [
+            '<div style="background:url(javascript:alert(1))">',
+            null,
+        ];
+        yield 'Malformed tag' => [
+            '<img """><script>alert("XSS")</script>"<',
+            'alert("XSS")"',
+        ];
+        yield 'Malformed tag2' => [
+            '<IMG SRC="jav&#x09;ascript:alert(\'XSS\');">',
+            null,
+        ];
+        yield 'Unicode escape' => [
+            '<script>\u0061lert(1)</script>',
+            '\u0061lert(1)',
+        ];
+    }
+
     /**
      * Sets up common field model mocks for IP lookup tests.
      */
     private function setupFieldModelForIpLookupTest(): void
     {
         $this->fieldModelMock->method('getFieldListWithProperties')->willReturn([]);
-        $this->fieldModelMock->method('getFieldList')->willReturn([]);
+        $this->fieldListMock->method('getFieldList')->willReturn([]);
     }
 }

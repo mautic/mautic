@@ -6,7 +6,8 @@ namespace Mautic\LeadBundle\Tests\EventListener;
 
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
-use Mautic\LeadBundle\Event\ContactExportSchedulerEvent;
+use Mautic\LeadBundle\Event\ContactExportEmailSentEvent;
+use Mautic\LeadBundle\Event\ContactExportScheduledEvent;
 use Mautic\LeadBundle\EventListener\ContactExportSchedulerNotificationSubscriber;
 use Mautic\LeadBundle\Notification\ContactExportAdminNotification;
 use Mautic\UserBundle\Entity\Role;
@@ -20,7 +21,7 @@ final class ContactExportSchedulerNotificationSubscriberTest extends TestCase
     {
         $requestingUser = $this->createUser(10, 'Requester User', 'requester@example.com');
 
-        $contactExportScheduler = (new ContactExportScheduler())
+        $contactExportScheduler = new ContactExportScheduler()
             ->setUser($requestingUser)
             ->setScheduledDateTime(new \DateTimeImmutable('2026-05-12 10:30:00 +00:00'))
             ->setData(['fileType' => 'csv']);
@@ -36,14 +37,14 @@ final class ContactExportSchedulerNotificationSubscriberTest extends TestCase
                 // Intentionally bypass the parent constructor because this test double only records notifications.
             }
 
-            public function addNotification($message, $type = null, $isRead = false, $header = null, $iconClass = null, ?\DateTime $datetime = null, ?User $user = null, ?string $deduplicateValue = null, ?\DateTime $deduplicateDateTimeFrom = null): void
+            public function addNotification($message, $type = null, bool $isRead = false, $header = null, $iconClass = null, ?\DateTime $datetime = null, ?User $user = null, ?string $deduplicateValue = null, ?\DateTime $deduplicateDateTimeFrom = null): void
             {
                 $this->notifications[] = func_get_args();
             }
         };
 
         $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')
+        $translator->expects($this->once())->method('trans')
             ->with('mautic.lead.export.being.prepared', ['%user_email%' => 'requester@example.com'])
             ->willReturn('Requester notification for requester@example.com');
 
@@ -53,7 +54,7 @@ final class ContactExportSchedulerNotificationSubscriberTest extends TestCase
             ->with($contactExportScheduler);
 
         $subscriber = new ContactExportSchedulerNotificationSubscriber($notificationModel, $translator, $contactExportAdminNotification);
-        $subscriber->onContactExportScheduled(new ContactExportSchedulerEvent($contactExportScheduler));
+        $subscriber->onContactExportScheduled(new ContactExportScheduledEvent($contactExportScheduler));
 
         $this->assertCount(1, $notificationModel->notifications);
         $this->assertSame('Requester notification for requester@example.com', $notificationModel->notifications[0][0]);
@@ -67,7 +68,7 @@ final class ContactExportSchedulerNotificationSubscriberTest extends TestCase
     {
         $requestingUser = $this->createUser(10, 'Requester User', 'requester@example.com');
 
-        $contactExportScheduler = (new ContactExportScheduler())
+        $contactExportScheduler = new ContactExportScheduler()
             ->setUser($requestingUser)
             ->setScheduledDateTime(new \DateTimeImmutable('2026-05-12 10:30:00 +00:00'))
             ->setData(['fileType' => 'csv']);
@@ -81,7 +82,7 @@ final class ContactExportSchedulerNotificationSubscriberTest extends TestCase
             ->with($contactExportScheduler);
 
         $subscriber = new ContactExportSchedulerNotificationSubscriber($notificationModel, $translator, $contactExportAdminNotification);
-        $subscriber->onContactExportEmailSent(new ContactExportSchedulerEvent($contactExportScheduler));
+        $subscriber->onContactExportEmailSent(new ContactExportEmailSentEvent($contactExportScheduler));
     }
 
     private function createUser(int $id, string $name, string $email): User

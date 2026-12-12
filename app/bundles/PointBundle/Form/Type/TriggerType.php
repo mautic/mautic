@@ -35,6 +35,9 @@ final class TriggerType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['description' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('point', $options));
 
+        /** @var Trigger $trigger */
+        $trigger = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
@@ -70,17 +73,21 @@ final class TriggerType extends AbstractType
             'points',
             NumberType::class,
             [
-                'label'      => 'mautic.point.trigger.form.points',
-                'label_attr' => ['class' => 'form-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
+                'label'        => 'mautic.point.trigger.form.points',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
                     'tooltip' => 'mautic.point.trigger.form.points_descr',
+                    'digits'  => 7,
+                    'size'    => 'sm',
+                    'step'    => 1,
                 ],
                 'required' => false,
             ]
         );
 
-        $color = $options['data']->getColor();
+        $color = $trigger->getColor();
 
         $builder->add(
             'color',
@@ -118,9 +125,9 @@ final class TriggerType extends AbstractType
             ]
         );
 
-        if (!empty($options['data']) && $options['data']->getId()) {
+        if (!empty($options['data']) && $trigger->getId()) {
             $readonly = !$this->security->isGranted('point:triggers:publish');
-            $data     = $options['data']->isPublished(false);
+            $data     = $trigger->isPublished(false);
         } elseif (!$this->security->isGranted('point:triggers:publish')) {
             $readonly = true;
             $data     = false;

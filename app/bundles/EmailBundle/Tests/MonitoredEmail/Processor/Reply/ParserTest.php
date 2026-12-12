@@ -8,8 +8,9 @@ use Mautic\EmailBundle\MonitoredEmail\Exception\ReplyNotFound;
 use Mautic\EmailBundle\MonitoredEmail\Message;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Reply\Parser;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-final class ParserTest extends \PHPUnit\Framework\TestCase
+final class ParserTest extends TestCase
 {
     #[TestDox('Test that an email is found inside a feedback report')]
     public function testThatReplyIsDetectedThroughTrackingPixel(): void
@@ -23,7 +24,7 @@ BODY;
 
         $replyEmail = $parser->parse();
 
-        $this->assertEquals('123abc', $replyEmail->getStatHash());
+        $this->assertSame('123abc', $replyEmail->getStatHash());
     }
 
     #[TestDox('Test that an email is found inside a feedback report')]
@@ -38,7 +39,7 @@ BODY;
 
         $replyEmail = $parser->parse();
 
-        $this->assertEquals('5c897694957a7581067884', $replyEmail->getStatHash());
+        $this->assertSame('5c897694957a7581067884', $replyEmail->getStatHash());
     }
 
     #[TestDox('Test that an exeption is thrown if the hash is not found')]

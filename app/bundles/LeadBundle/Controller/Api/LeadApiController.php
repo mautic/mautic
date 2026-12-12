@@ -37,6 +37,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -63,21 +64,21 @@ final class LeadApiController extends CommonApiController
         FormFactoryInterface $formFactory,
         DoNotContactModel $doNotContactModel,
         AppVersion $appVersion,
-        private ContactMerger $contactMerger,
-        private UserHelper $userHelper,
-        private IpLookupHelper $ipLookupHelper,
+        private readonly ContactMerger $contactMerger,
+        private readonly UserHelper $userHelper,
+        private readonly IpLookupHelper $ipLookupHelper,
         RequestStack $requestStack,
         ManagerRegistry $doctrine,
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
-        private CampaignModel $campaignModel,
-        private FieldModel $leadFieldModel,
+        private readonly CampaignModel $campaignModel,
+        private readonly FieldModel $leadFieldModel,
         LeadModel $leadModel,
-        private StageModel $stageModel,
-        private UserModel $userModel,
-        private DeviceModel $deviceModel,
-        private NoteModel $noteModel,
+        private readonly StageModel $stageModel,
+        private readonly UserModel $userModel,
+        private readonly DeviceModel $deviceModel,
+        private readonly NoteModel $noteModel,
     ) {
         $this->doNotContactModel = $doNotContactModel;
 
@@ -93,6 +94,12 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of users for lead owner edits.
      */
+    #[Route(
+        path: '/api/contacts/list/owners',
+        name: 'mautic_api_getcontactowners',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getOwnersAction(Request $request): Response
     {
         if (!$this->security->isGranted(
@@ -105,7 +112,7 @@ final class LeadApiController extends CommonApiController
 
         $filter  = $request->query->get('filter');
         $limit   = $request->query->get('limit');
-        $start   = $request->query->get('start');
+        $start   = $request->query->getInt('start');
         $users   = $this->model->getLookupResults('user', $filter, $limit, $start);
         $view    = $this->view($users, Response::HTTP_OK);
         $context = $view->getContext()->setGroups(['userList']);
@@ -163,6 +170,12 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of custom fields.
      */
+    #[Route(
+        path: '/api/contacts/list/fields',
+        name: 'mautic_api_getcontactfields',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getFieldsAction(): Response
     {
         if (!$this->security->isGranted(['lead:leads:editown', 'lead:leads:editother'], 'MATCH_ONE')) {
@@ -194,7 +207,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of notes on a specific lead.
      */
-    public function getNotesAction(Request $request, $id): Response
+    #[Route(
+        path: '/api/contacts/{id}/notes',
+        name: 'mautic_api_getcontactnotes',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getNotesAction(Request $request, int $id): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -246,7 +266,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of devices on a specific lead.
      */
-    public function getDevicesAction(Request $request, $id): Response
+    #[Route(
+        path: '/api/contacts/{id}/devices',
+        name: 'mautic_api_getcontactdevices',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getDevicesAction(Request $request, int $id): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -298,7 +325,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of contact segments the contact is in.
      */
-    public function getListsAction($id): Response
+    #[Route(
+        path: '/api/contacts/{id}/segments',
+        name: 'mautic_api_getcontactssegments',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getListsAction(int $id): Response
     {
         $entity = $this->model->getEntity($id);
         if (null !== $entity) {
@@ -334,7 +368,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of contact companies the contact is in.
      */
-    public function getCompaniesAction($id): Response
+    #[Route(
+        path: '/api/contacts/{id}/companies',
+        name: 'mautic_api_getcontactscompanies',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getCompaniesAction(int $id): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -362,7 +403,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of campaigns the lead is part of.
      */
-    public function getCampaignsAction($id): Response
+    #[Route(
+        path: '/api/contacts/{id}/campaigns',
+        name: 'mautic_api_getcontactcampaigns',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getCampaignsAction(int $id): Response
     {
         $entity = $this->model->getEntity($id);
         if (null !== $entity) {
@@ -403,7 +451,14 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of contact events.
      */
-    public function getActivityAction(Request $request, $id): Response
+    #[Route(
+        path: '/api/contacts/{id}/activity',
+        name: 'mautic_api_getcontactevents',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getActivityAction(Request $request, int $id): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -421,6 +476,12 @@ final class LeadApiController extends CommonApiController
     /**
      * Obtains a list of contact events.
      */
+    #[Route(
+        path: '/api/contacts/activity',
+        name: 'mautic_api_getcontactsevents',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getAllActivityAction(Request $request, $lead = null): Response
     {
         $canViewOwn    = $this->security->isGranted('lead:leads:viewown');
@@ -431,9 +492,9 @@ final class LeadApiController extends CommonApiController
         }
 
         $filters = $this->sanitizeEventFilter(InputHelper::clean($request->query->all()['filters'] ?? $request->request->all()['filters'] ?? []));
-        $limit   = (int) $request->get('limit', 25);
-        $page    = (int) $request->get('page', 1);
-        $order   = InputHelper::clean($request->get('order', ['timestamp', 'DESC']));
+        $limit   = (int) ($request->attributes->all()['limit'] ?? $request->query->all()['limit'] ?? $request->request->all()['limit'] ?? 25);
+        $page    = (int) ($request->attributes->all()['page'] ?? $request->query->all()['page'] ?? $request->request->all()['page'] ?? 1);
+        $order   = InputHelper::clean($request->attributes->all()['order'] ?? $request->query->all()['order'] ?? $request->request->all()['order'] ?? ['timestamp', 'DESC']);
 
         [$events, $serializerGroups] = $this->model->getEngagements($lead, $filters, $order, $page, $limit, false);
 
@@ -447,9 +508,16 @@ final class LeadApiController extends CommonApiController
     /**
      * Adds a DNC to the contact.
      */
-    public function addDncAction(Request $request, $id, $channel): Response
+    #[Route(
+        path: '/api/contacts/{id}/dnc/{channel}/add',
+        name: 'mautic_api_dncaddcontact',
+        requirements: ['id' => '\d+'],
+        defaults: ['channel' => 'email', '_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addDncAction(Request $request, int $id, $channel): Response
     {
-        $entity = $this->model->getEntity((int) $id);
+        $entity = $this->model->getEntity($id);
 
         if (null === $entity) {
             return $this->notFound();
@@ -487,9 +555,16 @@ final class LeadApiController extends CommonApiController
     /**
      * Removes a DNC from the contact.
      */
-    public function removeDncAction($id, $channel): Response
+    #[Route(
+        path: '/api/contacts/{id}/dnc/{channel}/remove',
+        name: 'mautic_api_dncremovecontact',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function removeDncAction(int $id, $channel): Response
     {
-        $entity = $this->model->getEntity((int) $id);
+        $entity = $this->model->getEntity($id);
 
         if (null === $entity) {
             return $this->notFound();
@@ -514,10 +589,9 @@ final class LeadApiController extends CommonApiController
      * Add/Remove a UTM Tagset to/from the contact.
      *
      * @param int              $id
-     * @param string           $method
      * @param array<mixed>|int $data
      */
-    protected function applyUtmTagsAction($id, $method, $data): Response
+    protected function applyUtmTagsAction($id, string $method, $data): Response
     {
         $entity = $this->model->getEntity((int) $id);
 
@@ -536,7 +610,7 @@ final class LeadApiController extends CommonApiController
             return $this->badRequest();
         }
 
-        if ('removeUtmTags' == $method) {
+        if ('removeUtmTags' === $method) {
             $view = $this->view(
                 [
                     'recordFound'        => $result,
@@ -552,10 +626,15 @@ final class LeadApiController extends CommonApiController
 
     /**
      * Adds a UTM Tagset to the contact.
-     *
-     * @param int $id
      */
-    public function addUtmTagsAction(Request $request, $id): Response
+    #[Route(
+        path: '/api/contacts/{id}/utm/add',
+        name: 'mautic_api_utmcreateevent',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addUtmTagsAction(Request $request, int $id): Response
     {
         return $this->applyUtmTagsAction($id, 'addUTMTags', $request->request->all());
     }
@@ -563,10 +642,16 @@ final class LeadApiController extends CommonApiController
     /**
      * Remove a UTM Tagset for the contact.
      *
-     * @param int $id
      * @param int $utmid
      */
-    public function removeUtmTagsAction($id, $utmid): Response
+    #[Route(
+        path: '/api/contacts/{id}/utm/{utmid}/remove',
+        name: 'mautic_api_utmremoveevent',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function removeUtmTagsAction(int $id, $utmid): Response
     {
         return $this->applyUtmTagsAction($id, 'removeUtmTags', (int) $utmid);
     }
@@ -576,12 +661,12 @@ final class LeadApiController extends CommonApiController
      *
      * @return object
      */
-    public function getNewEntity(array $params)
+    protected function getNewEntity(array $params)
     {
         return $this->model->checkForDuplicateContact($params);
     }
 
-    protected function prepareParametersForBinding(Request $request, $parameters, $entity, $action)
+    protected function prepareParametersForBinding(Request $request, array $parameters, object $entity, string $action): array
     {
         // Unset the tags from params to avoid a validation error
         if (isset($parameters['tags'])) {
@@ -609,9 +694,8 @@ final class LeadApiController extends CommonApiController
      * @param Lead                 $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         if ('edit' === $action) {
             // Merge existing duplicate contact based on unique fields if exist
@@ -721,6 +805,8 @@ final class LeadApiController extends CommonApiController
 
         $isPostOrPatch = 'POST' === $this->requestStack->getCurrentRequest()->getMethod() || 'PATCH' === $this->requestStack->getCurrentRequest()->getMethod();
         $this->setCustomFieldValues($entity, $form, $parameters, $isPostOrPatch);
+
+        return null;
     }
 
     /**

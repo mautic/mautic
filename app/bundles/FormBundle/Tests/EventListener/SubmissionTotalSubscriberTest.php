@@ -10,8 +10,8 @@ use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\EventListener\SubmissionTotalSubscriber;
-use Mautic\FormBundle\FormEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 
 final class SubmissionTotalSubscriberTest extends MauticMysqlTestCase
@@ -39,7 +39,9 @@ final class SubmissionTotalSubscriberTest extends MauticMysqlTestCase
 
     public function testListensToTheSubmitEvent(): void
     {
-        $this->assertArrayHasKey(FormEvents::FORM_ON_SUBMIT, SubmissionTotalSubscriber::getSubscribedEvents());
+        $attributes = new \ReflectionMethod(SubmissionTotalSubscriber::class, 'onFormSubmit')->getAttributes(AsEventListener::class);
+        $this->assertCount(1, $attributes);
+        $this->assertSame(SubmissionEvent::class, $attributes[0]->newInstance()->event);
     }
 
     /**

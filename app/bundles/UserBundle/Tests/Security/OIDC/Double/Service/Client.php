@@ -15,10 +15,14 @@ final class Client implements ClientInterface
 {
     public static ?RedirectResponse $authenticateResponse = null;
 
-    /** @var array<string, mixed> */
+    /**
+     * @var array<string, mixed>
+     */
     public static array $verifiedClaimsResponse = [];
 
-    /** @var array<string, mixed> */
+    /**
+     * @var array<string, mixed>
+     */
     public static array $userInfoResponse = [];
 
     public static string $mappingFieldResponse = 'sub';

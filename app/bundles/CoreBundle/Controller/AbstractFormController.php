@@ -4,22 +4,35 @@ namespace Mautic\CoreBundle\Controller;
 
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Model\FormModel;
+use Mautic\FormBundle\Helper\FormFieldHelper;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Form;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractFormController extends CommonController
 {
     protected ?string $permissionBase = null;
 
-    /**
-     * @param string $objectModel
-     *
-     * @return RedirectResponse
-     */
-    public function unlockAction(Request $request, $objectId, $objectModel)
+    protected FormFactoryInterface $formFactory;
+
+    protected FormFieldHelper $fieldHelper;
+
+    #[Required]
+    public function autowireAbstractFormController(
+        FormFactoryInterface $formFactory,
+        FormFieldHelper $fieldHelper
+    ): void
+    {
+        $this->formFactory = $formFactory;
+        $this->fieldHelper = $fieldHelper;
+    }
+
+    public function unlockAction(Request $request, $objectId, string $objectModel): RedirectResponse
     {
         $model                = $this->getModel($objectModel);
         $entity               = $model->getEntity($objectId);
@@ -32,7 +45,7 @@ abstract class AbstractFormController extends CommonController
             }
 
             $currentUrl = $request->getUri();
-            $returnUrl  = urldecode($request->get('returnUrl'));
+            $returnUrl  = urldecode($request->attributes->all()['returnUrl'] ?? $request->query->all()['returnUrl'] ?? $request->request->all()['returnUrl'] ?? null);
 
             if (!filter_var($returnUrl, FILTER_VALIDATE_URL)) {
                 $returnUrl = $this->generateUrl('mautic_dashboard_index');
@@ -48,7 +61,7 @@ abstract class AbstractFormController extends CommonController
             $this->addFlashMessage(
                 'mautic.core.action.entity.unlocked',
                 [
-                    '%name%' => htmlspecialchars(urldecode($request->get('name')), ENT_QUOTES, 'UTF-8'),
+                    '%name%' => htmlspecialchars(urldecode($request->attributes->all()['name'] ?? $request->query->all()['name'] ?? $request->request->all()['name'] ?? null), ENT_QUOTES, 'UTF-8'),
                 ]
             );
 
@@ -61,23 +74,20 @@ abstract class AbstractFormController extends CommonController
     /**
      * Returns view to index with a locked out message.
      *
-     * @param array  $postActionVars
-     * @param object $entity
-     * @param string $model
      * @param bool   $batch          Flag if a batch action is being performed
-     *
-     * @return ($batch is true ? array : \Symfony\Component\HttpFoundation\JsonResponse|RedirectResponse)
+     * @return ($batch is true ? array : JsonResponse|RedirectResponse)
      */
-    protected function isLocked($postActionVars, $entity, $model, $batch = false)
+    protected function isLocked(array $postActionVars, object $entity, string $modelName, bool $batch = false)
     {
         $date                   = $entity->getCheckedOut();
         $postActionVars         = $this->refererPostActionVars($postActionVars);
         $returnUrl              = $postActionVars['returnUrl'] ?? null;
         $override               = '';
 
-        $modelClass             = $this->getModel($model);
-        $nameFunction           = $modelClass->getNameGetter();
-        $this->permissionBase   = $modelClass->getPermissionBase();
+        /** @var FormModel $model */
+        $model             = $this->getModel($modelName);
+        $nameFunction           = $model->getNameGetter();
+        $this->permissionBase   = $model->getPermissionBase();
 
         if ($this->canEdit($entity)) {
             $override = $this->translator->trans(
@@ -87,7 +97,7 @@ abstract class AbstractFormController extends CommonController
                         'mautic_core_form_action',
                         [
                             'objectAction' => 'unlock',
-                            'objectModel'  => $model,
+                            'objectModel'  => $modelName,
                             'objectId'     => $entity->getId(),
                             'returnUrl'    => $returnUrl,
                             'name'         => urlencode($entity->{$nameFunction}()),
@@ -108,7 +118,7 @@ abstract class AbstractFormController extends CommonController
                     [
                         'objectAction' => 'contact',
                         'objectId'     => $entity->getCheckedOutBy(),
-                        'entity'       => $model,
+                        'entity'       => $modelName,
                         'id'           => $entity->getId(),
                         'subject'      => 'locked',
                         'returnUrl'    => $returnUrl,
@@ -173,11 +183,9 @@ abstract class AbstractFormController extends CommonController
      * Decide if current user can edit or can edit specific entity if entity is provided
      * For BC, if permissionBase property is not set, it allow to edit only to administrators.
      *
-     * @param object $entity
-     *
      * @return bool
      */
-    protected function canEdit($entity = null)
+    protected function canEdit(?object $entity = null)
     {
         if ($this->permissionBase) {
             $permissionBase = $this->permissionBase;
@@ -220,9 +228,9 @@ abstract class AbstractFormController extends CommonController
     /**
      * generate $postActionVars with respect to available referer.
      *
-     * @return array
+     * @param array<string, mixed> $vars
      */
-    protected function refererPostActionVars($vars)
+    protected function refererPostActionVars(array $vars): array
     {
         $request = $this->getCurrentRequest();
         if (empty($request->server->get('HTTP_REFERER'))) {
@@ -249,6 +257,9 @@ abstract class AbstractFormController extends CommonController
         return $vars;
     }
 
+    /**
+     * @param string[] $elements
+     */
     protected function getFormButton(FormInterface $form, array $elements): ClickableInterface
     {
         foreach ($elements as $element) {
@@ -270,12 +281,6 @@ abstract class AbstractFormController extends CommonController
      */
     protected function isAnyOfButtonsClicked(FormInterface $form, array $names): bool
     {
-        foreach ($names as $name) {
-            if ($this->isButtonClicked($form, $name)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($names, fn (string $name): bool => $this->isButtonClicked($form, $name));
     }
 }

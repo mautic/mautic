@@ -15,7 +15,9 @@ use Mautic\InstallBundle\Configurator\Step\CheckStep;
 use Mautic\InstallBundle\Install\InstallService;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 use Symfony\Component\Validator\ConstraintViolationInterface;
@@ -23,7 +25,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class InstallServiceTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class InstallServiceTest extends TestCase
 {
     /**
      * @var MockObject&Configurator
@@ -417,7 +420,7 @@ final class InstallServiceTest extends \PHPUnit\Framework\TestCase
                 chmod($this->tempDir.'/var', 0700);
             }
 
-            (new Filesystem())->remove($this->tempDir);
+            new Filesystem()->remove($this->tempDir);
         }
 
         $this->tempDir = null;

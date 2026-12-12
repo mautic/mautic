@@ -13,7 +13,7 @@ final class Version20261029120000 extends PreUpAssertionMigration
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->hasTable($this->getPrefixedTableName(TrackingPreference::TABLE_NAME)),
+            fn (Schema $schema): bool => $schema->hasTable($this->getPrefixedTableName(TrackingPreference::TABLE_NAME)),
             'Table '.TrackingPreference::TABLE_NAME.' already exists'
         );
     }
@@ -36,7 +36,7 @@ final class Version20261029120000 extends PreUpAssertionMigration
         $table->addColumn('allowed', 'boolean');
         $table->addColumn('source', 'string', ['length' => 191, 'notnull' => false]);
         $table->addColumn('date_modified', 'datetime_immutable');
-        $table->setPrimaryKey(['id']);
+        $this->setPrimaryKey($table, ['id']);
         $table->addIndex(['lead_id'], $this->generatePropertyName(TrackingPreference::TABLE_NAME, 'idx', ['lead_id']));
         $table->addUniqueIndex(['lead_id', 'purpose'], 'unique_lead_purpose');
         $table->addForeignKeyConstraint(

@@ -15,14 +15,14 @@ use Mautic\ReportBundle\Model\ReportExporter;
 use Mautic\ReportBundle\Model\ReportExportOptions;
 use Mautic\ReportBundle\Model\ReportFileWriter;
 use Mautic\ReportBundle\Model\ScheduleModel;
-use Mautic\ReportBundle\ReportEvents;
 use Mautic\ReportBundle\Scheduler\Enum\SchedulerEnum;
 use Mautic\ReportBundle\Scheduler\Option\ExportOption;
 use Mautic\ReportBundle\Tests\Fixtures;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class ReportExporterTest extends \PHPUnit\Framework\TestCase
+final class ReportExporterTest extends TestCase
 {
     public function testProcessExport(): void
     {
@@ -91,20 +91,20 @@ final class ReportExporterTest extends \PHPUnit\Framework\TestCase
                 $invocationCount = $invokedCount->numberOfInvocations();
                 if (0 < $invocationCount && $invocationCount <= 6) {
                     $this->assertSame($report1, $report);
-                    $this->assertEquals((new \DateTime())->setTime(0, 0), $exportOptions->getDateFrom());
-                    $this->assertEquals((new \DateTime('yesterday'))->setTime(23, 59, 59), $exportOptions->getDateTo());
+                    $this->assertEquals(new \DateTime()->setTime(0, 0), $exportOptions->getDateFrom());
+                    $this->assertEquals(new \DateTime('yesterday')->setTime(23, 59, 59), $exportOptions->getDateTo());
                 }
 
                 if (6 < $invocationCount && $invocationCount <= 12) {
                     $this->assertSame($report2, $report);
-                    $this->assertEquals((new \DateTime())->setTime(0, 0), $exportOptions->getDateFrom());
-                    $this->assertEquals((new \DateTime('yesterday'))->setTime(23, 59, 59), $exportOptions->getDateTo());
+                    $this->assertEquals(new \DateTime()->setTime(0, 0), $exportOptions->getDateFrom());
+                    $this->assertEquals(new \DateTime('yesterday')->setTime(23, 59, 59), $exportOptions->getDateTo());
                 }
 
                 if (12 < $invocationCount && $invocationCount <= 18) {
                     $this->assertSame($reportNow, $report);
-                    $this->assertEquals((new \DateTime())->setTime(0, 0)->sub(new \DateInterval('P10Y')), $exportOptions->getDateFrom());
-                    $this->assertEquals((new \DateTime('yesterday'))->setTime(23, 59, 59), $exportOptions->getDateTo());
+                    $this->assertEquals(new \DateTime()->setTime(0, 0)->sub(new \DateInterval('P10Y')), $exportOptions->getDateFrom());
+                    $this->assertEquals(new \DateTime('yesterday')->setTime(23, 59, 59), $exportOptions->getDateTo());
                 }
 
                 return $reportDataResult;
@@ -119,12 +119,11 @@ final class ReportExporterTest extends \PHPUnit\Framework\TestCase
         $matcher = $this->atLeast(3);
 
         $eventDispatcher->expects($matcher)
-            ->method('dispatch')->willReturnCallback(function (ReportScheduleSendEvent|JobExtendTimeEvent $event, ?string $eventName) use ($matcher, $scheduler1, $scheduler2, $schedulerNow): JobExtendTimeEvent|\Mautic\ReportBundle\Event\ReportScheduleSendEvent {
+            ->method('dispatch')->willReturnCallback(function (ReportScheduleSendEvent|JobExtendTimeEvent $event) use ($matcher, $scheduler1, $scheduler2, $schedulerNow): JobExtendTimeEvent|ReportScheduleSendEvent {
                 if ($event instanceof JobExtendTimeEvent) {
                     return $event;
                 }
 
-                $this->assertSame(ReportEvents::REPORT_SCHEDULE_SEND, $eventName);
                 $this->assertSame('my-path', $event->getFile());
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame($event->getScheduler(), $scheduler1);
