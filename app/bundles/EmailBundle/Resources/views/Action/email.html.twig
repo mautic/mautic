@@ -5,12 +5,12 @@
         <!-- Email to send to contact -->
         {% set email = getEntity('Mautic\\EmailBundle\\Entity\\Email', action.properties.email) %}
         {% if email %}
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 'tags': [{
                     'label': email.name,
-                    'icon': 'ri-mail-line',
+                    'renderIcon': 'ri-mail-line',
+                    'href': path('mautic_email_action', {'objectAction': 'view', 'objectId': action.properties.email }),
                     'attributes': {
-                        'href': path('mautic_email_action', {'objectAction': 'view', 'objectId': action.properties.email }),
                         'target': '_blank'
                     }
                 }]
@@ -22,12 +22,12 @@
         <!-- Email to send to user -->
         {% set email = getEntity('Mautic\\EmailBundle\\Entity\\Email', action.properties.useremail.email) %}
         {% if email %}
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 'tags': [{
                     'label': email.name,
-                    'icon': 'ri-mail-line',
+                    'renderIcon': 'ri-mail-line',
+                    'href': path('mautic_email_action', {'objectAction': 'view', 'objectId': action.properties.useremail.email }),
                     'attributes': {
-                        'href': path('mautic_email_action', {'objectAction': 'view', 'objectId': action.properties.useremail.email }),
                         'target': '_blank'
                     }
                 }]
@@ -41,21 +41,21 @@
         {% for user in users %}
             {% if user.firstName is defined %}
                 {% if securityIsGranted('user:users:edit') %}
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         'tags': [{
                             'label': user.firstName,
-                            'icon': 'ri-account-circle-line',
+                            'renderIcon': 'ri-account-circle-line',
+                            'href': path('mautic_user_action', {'objectAction': 'edit', 'objectId': user.id }),
                             'attributes': {
-                                'href': path('mautic_user_action', {'objectAction': 'edit', 'objectId': user.id }),
                                 'target': '_blank'
                             }
                         }]
                     } %}
                 {% else %}
-                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                    {% include '@MauticCore/Components/tag.html.twig' with {
                         'tags': [{
                             'label': user.firstName,
-                            'icon': 'ri-account-circle-line',
+                            'renderIcon': 'ri-account-circle-line',
                         }]
                     } %}
                 {% endif %}

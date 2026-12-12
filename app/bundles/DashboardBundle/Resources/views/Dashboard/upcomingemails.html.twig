@@ -12,17 +12,16 @@
                         <span class="text-secondary">
                             {{ email.event_name }}
                             {{'mautic.core.send.email.to'|trans|lower}}
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: email.lead_name ?: ('mautic.lead.lead'|trans ~ ' #' ~ email.lead_id),
                                         variant: 'tertiary',
                                         size: 'xs',
                                         href: path('mautic_contact_action', {'objectAction': 'view', 'objectId': email.lead_id}),
+                                        className: 'pe-12 ps-12 fs-12 ms-3',
                                         attributes: {
-                                            'data-toggle': 'ajax',
-                                            'class': 'pe-12 ps-12 fs-12 ms-3'
-                                        }
+                                            'data-toggle': 'ajax',}
                                     }
                                 ]
                             } %}

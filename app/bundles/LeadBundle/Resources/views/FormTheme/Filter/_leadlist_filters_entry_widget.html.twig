@@ -53,30 +53,26 @@
             </div>
             <div class="pe-0 float-end">
                 <div class="segment-button btn-group d-flex justify-content-end float-end" role="group">
-                    {% include '@MauticCore/Helper/button.html.twig' with {
+                    {% include '@MauticCore/Components/button.html.twig' with {
                         buttons: [
                             {
                                 label: 'mautic.lead_list.filter.label.clonefilter',
                                 variant: 'ghost',
-                                icon_only: true,
+                                iconOnly: true,
                                 size: 'sm',
-                                icon: 'ri-file-copy-line',
+                                renderIcon: 'ri-file-copy-line',
                                 href: 'javascript: void(0);',
-                                attributes: {
-                                'class': 'copy-filter-group',
-                            },
+                                className: 'copy-filter-group',
                             },
                             {
                                 label: 'mautic.lead_list.filter.label.removefilter',
                                 variant: 'ghost',
-                                icon_only: true,
+                                iconOnly: true,
                                 size: 'sm',
                                 danger: 'true',
-                                icon: 'ri-delete-bin-line',
+                                renderIcon: 'ri-delete-bin-line',
                                 href: 'javascript: void(0);',
-                                attributes: {
-                                'class': 'remove-selected',
-                            },
+                                className: 'remove-selected',
                             }
                         ]
                     } %}

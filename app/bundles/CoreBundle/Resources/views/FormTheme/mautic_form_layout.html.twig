@@ -87,7 +87,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     <div class="form-group col-xs-12{{ feedbackClass }}">
         {% include '@MauticCore/Components/checkbox.html.twig' with {
             required: form.vars.required,
-            items: [{ id: form.vars.id, name: form.vars.full_name, value: form.vars.value, checked: form.vars.checked, disabled: form.vars.disabled, label: form.vars.label is null ? form.vars.name|humanize : form.vars.label, label_html: form.vars.label_html, translation_domain: form.vars.translation_domain, label_translation_parameters: form.vars.label_translation_parameters, attributes: form.vars.attr }]
+            items: [{ id: form.vars.id, name: form.vars.full_name, value: form.vars.value, checked: form.vars.checked, disabled: form.vars.disabled, label: form.vars.translation_domain is same as(false) ? (form.vars.label is null ? form.vars.name|humanize : form.vars.label) : (form.vars.label is null ? form.vars.name|humanize : form.vars.label)|trans(form.vars.label_translation_parameters, form.vars.translation_domain), labelHtml: form.vars.label_html, className: (form.vars.attr).class|default(''), attributes: (form.vars.attr)|filter((value, name) => name != 'class') }]
         } only %}
         {{ form_errors(form) }}
     </div>
@@ -132,7 +132,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
             {% set checkboxItems = [] %}
             {% for child in form.children %}
                 {% do child.setRendered() %}
-                {% set checkboxItems = checkboxItems|merge([{ id: child.vars.id, name: child.vars.full_name, value: child.vars.value, checked: child.vars.checked, disabled: child.vars.disabled, label: child.vars.label, label_html: child.vars.label_html, translation_domain: child.vars.translation_domain, label_translation_parameters: child.vars.label_translation_parameters, attributes: attr|merge(child.vars.attr) }]) %}
+                {% set checkboxItems = checkboxItems|merge([{ id: child.vars.id, name: child.vars.full_name, value: child.vars.value, checked: child.vars.checked, disabled: child.vars.disabled, label: child.vars.translation_domain is same as(false) ? child.vars.label : child.vars.label|trans(child.vars.label_translation_parameters, child.vars.translation_domain), labelHtml: child.vars.label_html, className: (attr|merge(child.vars.attr)).class|default(''), attributes: (attr|merge(child.vars.attr))|filter((value, name) => name != 'class') }]) %}
             {% endfor %}
             {% include '@MauticCore/Components/checkbox.html.twig' with { items: checkboxItems } only %}
             {% else %}

@@ -10,15 +10,15 @@
         <div class="toolbar--action-list d-flex flex-wrap flex-md-nowrap">
             {{ include('@MauticCore/Helper/toolbar_bulk_actions.html.twig', bulk_actions|default({})) }}
             <span class="toolbar--batch-summary__divider">|</span>
-            {% include '@MauticCore/Helper/button.html.twig' with {
+            {% include '@MauticCore/Components/button.html.twig' with {
                 buttons: [
                     {
                         label: 'mautic.core.form.cancel',
                         variant: 'primary',
                         size: 'lg',
+                        type: 'button',
+                        className: 'rounded-0',
                         attributes: {
-                            'type': 'button',
-                            'class': 'rounded-0',
                             'data-toggle': 'cancel-checkall'
                         }
                     }

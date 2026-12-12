@@ -29,7 +29,7 @@
 			variant: 'fluid',
 			id: 'username',
 			name: '_username',
-			labelText: 'mautic.user.auth.form.loginusername',
+			label: 'mautic.user.auth.form.loginusername',
 			value: last_username|default(''),
 			wrapperClass: 'form-group',
 			attributes: {required: 'required', autofocus: 'autofocus'}
@@ -38,7 +38,7 @@
 			variant: 'fluid',
 			id: 'password',
 			name: '_password',
-			labelText: 'mautic.core.password',
+			label: 'mautic.core.password',
 			wrapperClass: 'form-group mb-16',
 			link: {href: path('mautic_user_passwordreset'), label: 'mautic.user.user.passwordreset.link'},
 			attributes: {required: 'required'}
@@ -46,21 +46,21 @@
 		<div class="mb-16 ps-16">
 			{% include '@MauticCore/Components/checkbox.html.twig' with {
 				inline: true,
-				items: [{ id: 'remember_me', name: '_remember_me', value: 'on', label: 'mautic.user.auth.form.rememberme' }]
+				items: [{ id: 'remember_me', name: '_remember_me', value: 'on', label: 'mautic.user.auth.form.rememberme'|trans }]
 			} only %}
 		</div>
 
 		<input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate')|escape }}"/>
 		<div class="mt-24 ps-16 row-no-gutters justify-content-end">
 			<div class="col-xs-6">
-				{% include '@MauticCore/Helper/button.html.twig' with {
+				{% include '@MauticCore/Components/button.html.twig' with {
 					buttons: [{
 						label: 'mautic.user.auth.form.loginbtn',
 						variant: 'primary',
 						size: 'xl',
 						wide: true,
-						icon: 'ri-arrow-right-line',
-						attributes: {type: 'submit', id: 'form-loginbtn'}
+						renderIcon: 'ri-arrow-right-line',
+						type: 'submit', id: 'form-loginbtn'
 					}]
 				} only %}
 			</div>

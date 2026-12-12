@@ -38,11 +38,11 @@
                                             <span> {{ 'mautic.lead.import.start.instructions.sample.description'|trans }}</span>
                                         </div>
                                         <div class="col-md-4 align-items-end justify-content-center">
-                                            {% include '@MauticCore/Helper/button.html.twig' with {
+                                            {% include '@MauticCore/Components/button.html.twig' with {
                                                 'buttons': [
                                                     {
                                                         'label': 'mautic.core.download',
-                                                        'icon': 'ri-download-line',
+                                                        'renderIcon': 'ri-download-line',
                                                         'variant': 'tertiary',
                                                         'size': 'sm',
                                                         'href': '/app/bundles/LeadBundle/Assets/contacts_sample.csv',
@@ -56,14 +56,14 @@
                                     </div>
                                 </div>
                             {% endset %}
-                            {% include '@MauticCore/Helper/accordion.html.twig' with {
+                            {% include '@MauticCore/Components/accordion.html.twig' with {
                                 'items': [
                                     {
-                                        'title': 'mautic.lead.import.csv_settings',
+                                        'heading': 'mautic.lead.import.csv_settings',
                                         'content': sampleContent
                                     }
                                 ]
-                            } %}
+                            } only %}
                         </div>
                         {{ form_end(form) }}
                     </div>
@@ -71,12 +71,12 @@
             </div>
             {% if securityIsGranted('lead:lists:create') %}
                 {% include '@MauticCore/Components/card.html.twig' with {
-                    'type': 'feature',
+                    'variant': 'feature',
                     'image': {
                         'src': 'app/bundles/LeadBundle/Assets/images/google-deepmind-KdjO4qoBb3E-unsplash.jpg',
                         'alt': 'mautic.lead.import.segment.card.image.alt'|trans
                     },
-                    'ctaType': 'new tab',
+                    cta: {destinationType: 'new tab'},
                     'heading': 'mautic.lead.import.segment.card.heading'|trans,
                     'href': path('mautic_segment_action', {'objectAction': 'new'}),
                     'attributes': {

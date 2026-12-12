@@ -1,0 +1,92 @@
+{% for tag in tags %}
+    {% set variant = tag.variant|default('read-only') %}
+    {% set color = tag.color|default('gray') %}
+    {% set renderIcon = tag.renderIcon|default('') %}
+    {% set attributes = tag.attributes|default({}) %}
+    {% set iconOnly = tag.iconOnly|default(false) %}
+    {% set size = tag.size|default('md') %}
+    {% set onDismiss = tag.onDismiss|default('') %}
+
+    {# ID generation #}
+    {% if tag.id is defined %}
+        {% set id = tag.id %}
+    {% elseif tag.label %}
+        {% set parts = tag.label|split('.') %}
+        {% if parts|length >= 2 %}
+            {% set id = parts|slice(-2, 2)|join('-')|replace({' ': '-'})|lower %}
+        {% else %}
+            {% set id = 'tag-' ~ (tag.label|replace({' ': '-', '.' : '-'})|lower) %}
+        {% endif %}
+    {% else %}
+        {% set id = 'tag-' ~ random() %}
+    {% endif %}
+
+    {% set translatedLabel = tag.label|trans|purify %}
+    {% set classes = ['label', 'label-' ~ color] %}
+
+    {% if iconOnly %}
+        {% set classes = classes|merge(['label-icon']) %}
+    {% endif %}
+
+    {# Merge additional classes #}
+    {% if tag.className is defined %}
+        {% set classes = tag.className is iterable ? classes|merge(tag.className) : classes|merge([tag.className]) %}
+    {% endif %}
+
+    {% set otherAttributes = attributes|filter((v, k) => k not in ['class', 'id', 'href']) %}
+    {% set truncatedLabel = translatedLabel %}
+    {% set labelTooltip = '' %}
+    {% if translatedLabel|striptags|length > 27 %}
+        {% set truncatedLabel = translatedLabel|slice(0,24) ~ '...' %}
+        {% set labelTooltip = translatedLabel|striptags %}
+    {% endif %}
+
+    {# Wrapper element switching logic #}
+    {% set wrapperTag = tag.href is defined and tag.href is not null ? 'a' : 'div' %}
+    <{{ wrapperTag }} id="{{ id }}" class="{{ classes|join(' ') }}" aria-label="{{ translatedLabel|striptags }}" size="{{ size }}"
+        {% if wrapperTag == 'a' %} href="{{ tag.href }}" {% endif %}
+        {% for attrKey, attrValue in otherAttributes %}
+            {{ attrKey }}="{{ attrValue }}"
+        {% endfor %}>
+
+        {% if iconOnly %}
+            <i class="{{ renderIcon }}" aria-hidden="true" focusable="false" title="{{ translatedLabel|striptags }}" data-bs-toggle="tooltip" tooltip-placement="top"></i>
+        {% else %}
+            {% if variant == 'dismissible' %}
+                {% if renderIcon %}
+                    <i class="{{ renderIcon }}" aria-hidden="true" focusable="false"></i>
+                {% endif %}
+                <span aria-hidden="true" {% if labelTooltip %} title="{{ labelTooltip }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
+                    {{ truncatedLabel|raw }}
+                </span>
+                <button type="button" class="label-close" onclick="{{ onDismiss|default('') }}" aria-label="{{ 'mautic.core.dismiss'|trans }}" title="{{ 'mautic.core.dismiss'|trans }}" data-bs-toggle="tooltip" tooltip-placement="top">
+                    <i class="ri-close-line" aria-hidden="true" focusable="false"></i>
+                </button>
+
+            {% elseif variant == 'read-only' %}
+                {% if renderIcon %}
+                    <i class="{{ renderIcon }}" aria-hidden="true" focusable="false"></i>
+                {% endif %}
+                <span aria-hidden="true" {% if labelTooltip %} title="{{ labelTooltip }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
+                    {{ truncatedLabel|raw }}
+                </span>
+
+            {% elseif variant == 'selectable' %}
+                <button type="button" aria-pressed="false" title="{{ labelTooltip ?: translatedLabel|striptags }}">
+                    {% if renderIcon %}
+                        <i class="{{ renderIcon }}" aria-hidden="true" focusable="false"></i>
+                    {% endif %}
+                    <span aria-hidden="true">{{ truncatedLabel|raw }}</span>
+                </button>
+
+            {% else %}
+                {% if renderIcon %}
+                    <i class="{{ renderIcon }}" aria-hidden="true" focusable="false"></i>
+                {% endif %}
+                <span aria-hidden="true" {% if labelTooltip %} title="{{ labelTooltip }}"{% endif %}>
+                    {{ truncatedLabel|raw }}
+                </span>
+            {% endif %}
+        {% endif %}
+    </{{ wrapperTag }}>
+{% endfor %}

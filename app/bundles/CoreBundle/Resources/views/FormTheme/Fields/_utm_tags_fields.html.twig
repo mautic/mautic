@@ -5,13 +5,13 @@
     {% endfor %}
 {% endset %}
 <div class="row">
-{% include '@MauticCore/Helper/accordion.html.twig' with {
+{% include '@MauticCore/Components/accordion.html.twig' with {
     'items': [
         {
             'id': 'UTM',
-            'title': 'mautic.email.utm_tags',
+            'heading': 'mautic.email.utm_tags',
             'content': utmTagsContent,
         }
     ]
-} %}
+} only %}
 </div>

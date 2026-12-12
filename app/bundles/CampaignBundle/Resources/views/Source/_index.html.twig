@@ -16,7 +16,7 @@
 
 {% if update is not defined or update is empty %}
   <div class="campaign-event-buttons position-absolute hide">
-    {% include '@MauticCore/Helper/button.html.twig' with {
+    {% include '@MauticCore/Components/button.html.twig' with {
       buttons: [
           {
               href: path('mautic_campaignsource_action', {
@@ -25,17 +25,16 @@
                   'sourceType': sourceType
               }),
               variant: 'secondary',
-              icon: 'ri-edit-line',
+              renderIcon: 'ri-edit-line',
               size: 'xs',
-              icon_only: true,
+              iconOnly: true,
               label: 'mautic.campaign.event.edit.btn.tooltip'|trans,
+              className: 'btn-edit',
               attributes: {
                   'data-toggle': 'ajaxmodal',
                   'data-prevent-dismiss': 'true',
                   'data-target': '#CampaignEventModal',
-                  'data-method': 'POST',
-                  'class': 'btn-edit'
-              }
+                  'data-method': 'POST',}
           },
           {
               href: path('mautic_campaignsource_action', {
@@ -45,18 +44,17 @@
               }),
               variant: 'primary',
               danger: true,
-              icon: 'ri-close-line',
+              renderIcon: 'ri-close-line',
               size: 'xs',
-              icon_only: true,
+              iconOnly: true,
               label: 'mautic.campaign.event.remove.btn.tooltip'|trans,
+              className: 'btn-delete',
               attributes: {
                   'data-toggle': 'ajax',
                   'data-target': 'CampaignEvent_' ~ sourceType,
                   'data-ignore-formexit': 'true',
                   'data-method': 'POST',
-                  'data-hide-loadingbar': 'true',
-                  'class': 'btn-delete'
-              }
+                  'data-hide-loadingbar': 'true',}
           }
       ]
   } %}

@@ -10,15 +10,15 @@
         </div>
         <div class="col-xs-12 col-md-3 col-lg-2 align-top">
           {% if permissions['create'] %}
-              {% include '@MauticCore/Helper/button.html.twig' with {
+              {% include '@MauticCore/Components/button.html.twig' with {
                   buttons: [
                       {
                           label: 'mautic.lead.add.note',
                           variant: 'primary',
-                          icon: 'ri-add-line',
+                          renderIcon: 'ri-add-line',
                           href: path('mautic_contactnote_action', {'leadId': lead.id, 'objectAction': 'new'}),
+                          className: 'btn-leadnote-add float-end',
                           attributes: {
-                              'class': 'btn-leadnote-add float-end',
                               'data-toggle': 'ajaxmodal',
                               'data-target': '#MauticSharedModal',
                               'data-header': 'mautic.lead.note.header.new'|trans

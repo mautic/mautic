@@ -87,15 +87,15 @@
                             {% endif %}
                             <h3 id="learning" class="pt-24 mb-5">{{ 'mautic.user.config.title.experience_and_learning'|trans }}</h3>
                             <div class="text-secondary small pb-24">{{ 'mautic.user.config.title.experience_and_learning.description'|trans }}</div>
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: 'mautic.user.config.title.experience_and_learning.reset_dismissed',
                                         variant: 'tertiary',
                                         size: 'sm',
-                                        icon: 'ri-refresh-line',
+                                        renderIcon: 'ri-refresh-line',
                                         danger: true,
-                                        onclick: 'Mautic.resetDismissedElements()',
+                                        onClick: 'Mautic.resetDismissedElements()',
                                     }
                                 ]
                             } %}
@@ -126,7 +126,7 @@
                             <h3 class="pt-24">
                                 {{ 'mautic.user.account.appearance.theme_preferences'|trans }}
                                 {% include '@MauticCore/Components/toggletip.html.twig' with {
-                                    title: 'mautic.user.account.appearance.theme_preferences.popover.title',
+                                    heading: 'mautic.user.account.appearance.theme_preferences.popover.title',
                                     content: 'mautic.user.account.appearance.theme_preferences.popover.content',
                                 } %}
                             </h3>

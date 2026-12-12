@@ -7,14 +7,14 @@
             {% set category = getEntity('Mautic\\CategoryBundle\\Entity\\Category', action.properties.category) %}
             {% set categoryName = category ? category.title : '' %}
 
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 tags: [
                     {
                         label: 'mautic.form.field.asset.use_category'|trans({'%category_name%': categoryName}),
-                        icon: 'ri-folder-line',
+                        renderIcon: 'ri-folder-line',
                         color: 'warm-gray',
-                        attributes: {
                         href: path('mautic_asset_index'),
+                        attributes: {
                         'target': '_blank'
                     }
                     }
@@ -24,16 +24,14 @@
             <!-- Specific asset selected -->
             {% set asset = getEntity('Mautic\\AssetBundle\\Entity\\Asset', action.properties.asset) %}
             {% if asset %}
-                {% include '@MauticCore/Helper/_tag.html.twig' with {
+                {% include '@MauticCore/Components/tag.html.twig' with {
                     tags: [
                         {
                             label: asset.title,
-                            icon: 'ri-file-line',
+                            renderIcon: 'ri-file-line',
                             color: 'warm-gray',
-                            attributes: securityIsGranted('asset:assets:viewother') ? {
-                            href: path('mautic_asset_action', {'objectAction': 'view', 'objectId': asset.id}),
-                            'target': '_blank'
-                        } : {}
+                            href: securityIsGranted('asset:assets:viewother') ? path('mautic_asset_action', {'objectAction': 'view', 'objectId': asset.id}) : null,
+                            attributes: securityIsGranted('asset:assets:viewother') ? {'target': '_blank'} : {}
                         }
                     ]
                 } %}

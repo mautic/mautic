@@ -197,13 +197,13 @@
                 <div class="row">
                     {% set submissionLimitAccordion = {
                         'id': 'submission_limit',
-                        'title': 'mautic.form.submission.limit_settings',
+                        'heading': 'mautic.form.submission.limit_settings',
                         'content': form_row(form.submissionLimit) ~ form_row(form.submissionLimitMessage)
                     } %}
 
-                    {{ include('@MauticCore/Helper/accordion.html.twig', {
+                    {{ include('@MauticCore/Components/accordion.html.twig', {
                         'items': [submissionLimitAccordion]
-                    }) }}
+                    }, with_context: false) }}
 
                 </div>
           </div>

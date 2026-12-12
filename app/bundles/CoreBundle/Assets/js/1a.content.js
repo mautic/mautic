@@ -408,7 +408,7 @@ Mautic.onPageLoad = function (container, response, inModal) {
 
     mQuery(container + " *[data-copy]").off('click.copy').on('click.copy', function (event) {
         event.preventDefault();
-        Mautic.copyToClipboard(mQuery(this).data('copy'));
+        Mautic.copyToClipboard(this.getAttribute('data-copy'));
     });
 
     mQuery(container + " input[data-toggle='color']").each(function() {
@@ -2492,11 +2492,7 @@ Mautic.processCsvContactExport = function (route) {
  * @param {string} text
  */
 Mautic.copyToClipboard = function (text) {
-    const textArea = document.createElement('textarea');
-    textArea.innerHTML = text;
-    const decodedText = textArea.value || textArea.innerText;
-
-    navigator.clipboard.writeText(decodedText).then(function () {
+    navigator.clipboard.writeText(text).then(function () {
         const message = Mautic.translate('mautic.core.notice.copiedtoclipboard');
         const flashMessage = Mautic.addInfoFlashMessage(message);
         Mautic.setFlashes(flashMessage);

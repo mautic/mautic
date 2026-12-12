@@ -10,18 +10,16 @@
                 <div class="panel-title notification notification-title">
                     <h6 class="fw-semibold d-flex justify-content-between align-items-center">{{ 'mautic.core.notifications'|trans }}
                         {% if notifications is not empty %}
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: 'mautic.core.notifications.clearall',
                                         variant: 'ghost',
                                         size: 'xs',
-                                        icon_only: true,
-                                        icon: 'ri-delete-bin-2-line',
-                                        attributes: {
-                                            'class': 'float-end',
-                                        },
-                                        onclick: 'Mautic.clearNotification(0);'
+                                        iconOnly: true,
+                                        renderIcon: 'ri-delete-bin-2-line',
+                                        className: 'float-end',
+                                        onClick: 'Mautic.clearNotification(0);'
                                     }
                                 ]
                             } %}

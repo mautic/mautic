@@ -144,9 +144,8 @@
                           {% set tokenText = item.object == 'user' ? '{ownerfield=' ~ item.alias ~ '}' : '{contactfield=' ~ item.alias ~ '}' %}
                           {% include '@MauticCore/Components/code-snippet.html.twig' with {
                               variant: 'inline',
-                              innerText: tokenText,
-                              copyText: tokenText,
-                              copyButtonDescription: 'mautic.lead.field.copy_token'
+                              text: tokenText,
+                              copyButtonLabel: 'mautic.lead.field.copy_token'
                           } %}
                       </td>
                       <td class="visible-md visible-lg">{{ ('mautic.'~item.object~'.'~item.object)|trans }}</td>

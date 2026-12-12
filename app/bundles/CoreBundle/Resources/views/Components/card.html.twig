@@ -14,48 +14,48 @@
     'call': 'ri-phone-line'
 } %}
 
-{% set type = type|default('default') %}
-{% set aspectRatio = aspectRatio|default(type == 'link' ? '2:1' : '4:3') %}
-{% set ctaType = ctaType|default('local') %}
+{% set variant = variant|default('default') %}
+{% set aspectRatio = aspectRatio|default(variant == 'link' ? '2:1' : '4:3') %}
+{% set destinationType = cta.destinationType|default('local') %}
 
-{% set common_image_content %}
+{% set imageContent %}
     {% if image is defined %}
         <div class="card__image-wrapper d-flex">
-            <img class="image__img {% if type == 'static' or type == 'default' %}as-4-3{% endif %}" src="{{ asset(image.src) }}" alt="{{ image.alt|trans }}">
+            <img class="image__img {% if variant == 'static' or variant == 'default' %}as-4-3{% endif %}" src="{{ asset(image.src) }}" alt="{{ image.alt|trans }}">
         </div>
     {% endif %}
 {% endset %}
 
-{% set common_eyebrow_content %}
+{% set eyebrowContent %}
     {% if eyebrow is defined %}
         <div class="card__eyebrow-wrapper type-label-02 text-secondary mb-8">{{ eyebrow|trans }}</div>
     {% endif %}
 {% endset %}
 
-{% set common_heading_content %}
+{% set headingContent %}
     {% if heading is defined %}
         <div class="card__heading-wrapper">
-            <h3 class="card-heading {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type == 'feature--large' %}mb-32{% elseif type != 'pictogram' and type != 'link' %}mb-64{% endif %}">{{ heading|trans }}</h3>
+            <h3 class="card-heading {% if variant == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ variant == 'link' ? '2' : '3' }}{% endif %} {% if variant == 'feature--large' %}mb-32{% elseif variant != 'pictogram' and variant != 'link' %}mb-64{% endif %}">{{ heading|trans }}</h3>
         </div>
     {% endif %}
 {% endset %}
 
-{% set common_copy_content %}
+{% set copyContent %}
     {% if copy is defined %}
-        <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
+        <div class="card__copy type-body-02 pe-32 mb-32 {% if variant == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
     {% endif %}
 {% endset %}
 
-{% set common_tags_content %}
+{% set tagsContent %}
     {% if tags is defined %}
         <div class="mt-16">
-            {% include '@MauticCore/Helper/_tag.html.twig' with {'tags': tags} %}
+            {% include '@MauticCore/Components/tag.html.twig' with {'tags': tags} %}
         </div>
     {% endif %}
 {% endset %}
 
-{% set common_pictogram_content %}
-    {% if type == 'pictogram' and pictogram is defined %}
+{% set pictogramContent %}
+    {% if variant == 'pictogram' and pictogram is defined %}
         <div class="card__pictogram-wrapper mt-auto">
             {% include '@MauticCore/Components/pictogram.html.twig' with {'pictogram': pictogram, 'size': 48} %}
         </div>
@@ -63,154 +63,154 @@
 {% endset %}
 
     {# === STATIC TYPE === #}
-    {% if type == 'static' %}
+    {% if variant == 'static' %}
         {% set cardContent %}
-            {{ common_image_content }}
+            {{ imageContent }}
             <div class="card__wrapper" aspect-ratio="{{ aspectRatio }}">
                 <div class="card__content">
-                    {{ common_eyebrow_content }}
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
-                    {{ common_tags_content }}
+                    {{ eyebrowContent }}
+                    {{ headingContent }}
+                    {{ copyContent }}
+                    {{ tagsContent }}
                     <div class="card__footer-wrapper">
                         {% if cta is defined %}
-                            {% include '@MauticCore/Helper/button.html.twig' with {'buttons': [cta|merge({'variant': 'link', 'icon': 'ri-arrow-right-line', 'attributes': {'class': 'type-body-02'}})]} %}
+                            {% include '@MauticCore/Components/button.html.twig' with {'buttons': [cta|merge({'variant': 'link', 'renderIcon': 'ri-arrow-right-line', 'className': 'type-body-02'})]} %}
                         {% endif %}
                     </div>
                 </div>
             </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'base',
+            variant: 'base',
             content: cardContent,
             className: 'card p-0' ~ (disabled is defined ? ' tile--disabled' : ''),
         } %}
 
     {# === LOGO TYPE === #}
-    {% elseif type == 'logo' %}
+    {% elseif variant == 'logo' %}
         {% set cardContent %}
-            {{ common_image_content }}
+            {{ imageContent }}
             <div class="card__wrapper">
                 <div class="card__content">
-                    {{ common_eyebrow_content }}
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
-                    {{ common_tags_content }}
+                    {{ eyebrowContent }}
+                    {{ headingContent }}
+                    {{ copyContent }}
+                    {{ tagsContent }}
                 </div>
             </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
-            icon: ctaIcons[ctaType],
+            renderIcon: ctaIcons[destinationType],
             href: href,
         } %}
 
     {# === LINK TYPE === #}
-    {% elseif type == 'link' %}
+    {% elseif variant == 'link' %}
         {% set cardContent %}
             <div class="card__wrapper" aspect-ratio="2:1">
                 <div class="card__content">
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
+                    {{ headingContent }}
+                    {{ copyContent }}
                 </div>
             </div>
             
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
-            icon: ctaIcons[ctaType],
+            renderIcon: ctaIcons[destinationType],
             href: href,
         } %}
 
     {# === PICTOGRAM TYPE === #}
-    {% elseif type == 'pictogram' %}
+    {% elseif variant == 'pictogram' %}
         {% set cardContent %}
             <div class="card__wrapper d-flex flex-column">
                 <div class="card__content d-flex flex-column flex-grow-1 pb-64">
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
-                    {{ common_pictogram_content }}
+                    {{ headingContent }}
+                    {{ copyContent }}
+                    {{ pictogramContent }}
                 </div>
             </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
-            icon: ctaIcons[ctaType],
+            renderIcon: ctaIcons[destinationType],
             href: href,
         } %}
 
     {# === DEFAULT TYPE === #}
-    {% elseif type == 'default' %}
+    {% elseif variant == 'default' %}
         {% set cardContent %}
-            {{ common_image_content }}
+            {{ imageContent }}
             <div class="card__wrapper {{ aspectRatio }}">
                 <div class="card__content">
-                    {{ common_eyebrow_content }}
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
-                    {{ common_tags_content }}
+                    {{ eyebrowContent }}
+                    {{ headingContent }}
+                    {{ copyContent }}
+                    {{ tagsContent }}
                 </div>
             </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link' ~ (disabled is defined ? ' tile--disabled' : ''),
             href: href,
         } %}
 
     {# === FEATURE TYPE === #}
-    {% elseif type == 'feature' %}
+    {% elseif variant == 'feature' %}
         {% set cardContent %}
         <div class="d-flex flex-column flex-lg-row">
             <div class="d-flex flex-grow-1 flex-shrink-1 fb-0 as-1-1">
-                {{ common_image_content }}
+                {{ imageContent }}
             </div>
             <div class="flex-grow-1 flex-shrink-1 fb-0">
             <div class="card__wrapper as-1-1">
                 <div class="card__content">
-                    {{ common_heading_content }}
+                    {{ headingContent }}
                 </div>
             </div>
             </div>
         </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link',
             href: href,
         } %}
 
         {# === FEATURE TYPE === #}
-    {% elseif type == 'feature--large' %}
+    {% elseif variant == 'feature--large' %}
         {% set cardContent %}
         <div class="d-flex flex-column flex-xl-row">
             <div class="d-flex flex-grow-1 flex-shrink-1 fb-0 as-1-1">
-                {{ common_image_content }}
+                {{ imageContent }}
             </div>
             <div class="flex-grow-1 flex-shrink-1 fb-0">
             <div class="card__wrapper as-1-1">
                 <div class="card__content p-32">
-                    {{ common_eyebrow_content }}
-                    {{ common_heading_content }}
-                    {{ common_copy_content }}
+                    {{ eyebrowContent }}
+                    {{ headingContent }}
+                    {{ copyContent }}
                 </div>
             </div>
             </div>
         </div>
         {% endset %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'clickable',
+            variant: 'clickable',
             content: cardContent,
             className: 'card p-0 card--link',
             href: href,
-            icon: ctaIcons[ctaType],
+            renderIcon: ctaIcons[destinationType],
         } %}
     {% endif %}

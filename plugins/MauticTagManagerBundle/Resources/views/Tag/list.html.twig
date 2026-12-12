@@ -121,16 +121,16 @@
                                     {% endif %}
                                 </td>
                                 <td class="visible-md visible-lg">
-                                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                                    {% include '@MauticCore/Components/tag.html.twig' with {
                                         tags: [{
                                             label: 'mautic.lead.list.viewleads_count'|trans({'%count%': tagsCount[item.getId()]}),
                                             color: 'gray',
                                             size: 'sm',
+                                            id: 'tag-contacts-count-' ~ item.getId(),
+                                            href: (0 != (tagsCount[item.getId()])) ? path('mautic_contact_index', {'search': 'mautic.tagmanager.lead.searchcommand.list'|trans ~ ':"' ~ item.getTag() ~ '"'}) : null,
                                             attributes: {
-                                                id: 'tag-contacts-count-' ~ item.getId(),
-                                                href: path('mautic_contact_index', {'search': 'mautic.tagmanager.lead.searchcommand.list'|trans ~ ':"' ~ item.getTag() ~ '"'}),
                                                 'data-toggle': 'ajax'
-                                            }|filter((v, k) => 0 != (tagsCount[item.getId()]) or (k != 'href' and k != 'data-toggle'))
+                                            }|filter((v, k) => 0 != (tagsCount[item.getId()]) or k != 'data-toggle')
                                         }]
                                     } %}
                                 </td>
@@ -167,7 +167,7 @@
                             heading: 'mautic.tagmanager.contentblock.heading',
                             subheading: 'mautic.tagmanager.contentblock.subheading',
                             copy: 'mautic.tagmanager.contentblock.copy',
-                            childContainer: childContainer,
+                            content: childContainer,
                         }) }}
                     </div>
                 {% endif %}

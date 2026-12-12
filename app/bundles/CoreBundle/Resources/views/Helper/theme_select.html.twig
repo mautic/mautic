@@ -40,18 +40,18 @@
                     <div class="panel-body text-center">
                         <div class="d-flex align-items-center justify-content-center gap-5">
                             <h3 id="{{ themeNameId }}">{{ themeInfo.name }}</h3>
-                            {% include '@MauticCore/Helper/button.html.twig' with {
+                            {% include '@MauticCore/Components/button.html.twig' with {
                                 buttons: [
                                     {
                                         label: isFavorite ? 'mautic.core.theme.favorite.remove' : 'mautic.core.theme.favorite.add',
                                         variant: 'ghost',
-                                        icon_only: true,
-                                        icon: isFavorite ? 'ri-star-fill' : 'ri-star-line',
+                                        iconOnly: true,
+                                        renderIcon: isFavorite ? 'ri-star-fill' : 'ri-star-line',
                                         size: 'sm',
+                                        type: 'button',
+                                        id: ('theme-favorite-' ~ type ~ '-' ~ themeKey)|e('html_attr'),
+                                        className: 'theme-favorite-toggle',
                                         attributes: {
-                                            'type': 'button',
-                                            'id': ('theme-favorite-' ~ type ~ '-' ~ themeKey)|e('html_attr'),
-                                            'class': 'theme-favorite-toggle',
                                             'data-theme-favorite': themeKey|e('html_attr'),
                                             'data-label-add': 'mautic.core.theme.favorite.add'|trans|e('html_attr'),
                                             'data-label-remove': 'mautic.core.theme.favorite.remove'|trans|e('html_attr'),
@@ -70,25 +70,25 @@
                                 <i class="ri-file-image-line ri-5x text-secondary" aria-hidden="true" style="padding-top: 75px; color: #E4E4E4;"></i>
                             </div>
                         {% endif %}
-                        {% include '@MauticCore/Helper/button.html.twig' with {
+                        {% include '@MauticCore/Components/button.html.twig' with {
                             buttons: [
                                 {
                                     href: '#',
                                     label: 'mautic.core.select',
                                     variant: 'tertiary',
+                                    type: 'button',
+                                    className: 'btn-wide mt-16 select-theme-link' ~ (isSelected ? ' hide' : ''),
                                     attributes: {
-                                        'type': 'button',
                                         'data-theme': themeKey,
-                                        'class': 'btn-wide mt-16 select-theme-link' ~ (isSelected ? ' hide' : ''),
-                                        'onclick': "mQuery('#dynamic-content-tab').addClass('hidden')"
+                                        'onClick': "mQuery('#dynamic-content-tab').addClass('hidden')"
                                     },
                                 },
                                 {
                                     label: 'mautic.core.form.filters.selected',
                                     variant: 'tertiary',
+                                    type: 'button',
+                                    className: 'btn-wide mt-16 select-theme-selected' ~ (not isSelected ? ' hide' : ''),
                                     attributes: {
-                                        'type': 'button',
-                                        'class': 'btn-wide mt-16 select-theme-selected' ~ (not isSelected ? ' hide' : ''),
                                         'disabled': ''
                                     },
                                 }
@@ -104,14 +104,14 @@
                                 {% if tag == 'adaptative' %}
                                     {% set tagObj = tagObj|merge({
                                         'color': 'brand',
-                                        'icon_only': true,
-                                        'icon': 'ri-pantone-fill'
+                                        'iconOnly': true,
+                                        'renderIcon': 'ri-pantone-fill'
                                     }) %}
                                 {% endif %}
                                 {% set tags = tags|merge([tagObj]) %}
                             {% endfor %}
                             <div class="mt-16">
-                                {% include '@MauticCore/Helper/_tag.html.twig' with { tags: tags } %}
+                                {% include '@MauticCore/Components/tag.html.twig' with { tags: tags } %}
                             </div>
                         {% endif %}
                     </div>
@@ -143,25 +143,25 @@
                 <div class="panel-body text-center" style="height: 250px">
                     <i class="ri-code-s-slash-line ri-5x text-secondary" aria-hidden="true" style="padding-top: 75px; color: #E4E4E4;"></i>
                 </div>
-                {% include '@MauticCore/Helper/button.html.twig' with {
+                {% include '@MauticCore/Components/button.html.twig' with {
                   buttons: [
                       {
                           href: '#',
                           label: 'mautic.core.select',
                           variant: 'tertiary',
+                          type: 'button',
+                          className: 'btn-wide mt-16 select-theme-link' ~ (isCodeMode ? ' hide' : ''),
                           attributes: {
-                              'type': 'button',
                               'data-theme': codeMode,
-                              'class': 'btn-wide mt-16 select-theme-link' ~ (isCodeMode ? ' hide' : ''),
-                              'onclick': "mQuery('#dynamic-content-tab').removeClass('hidden')"
+                              'onClick': "mQuery('#dynamic-content-tab').removeClass('hidden')"
                           },
                       },
                       {
                           label: 'mautic.core.form.filters.selected',
                           variant: 'tertiary',
+                          type: 'button',
+                          className: 'btn-wide mt-16 select-theme-selected' ~ (not isCodeMode ? ' hide' : ''),
                           attributes: {
-                              'type': 'button',
-                              'class': 'btn-wide mt-16 select-theme-selected' ~ (not isCodeMode ? ' hide' : ''),
                               'disabled': 'disabled'
                           },
                       }

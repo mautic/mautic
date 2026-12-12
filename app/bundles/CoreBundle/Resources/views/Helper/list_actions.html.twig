@@ -23,19 +23,18 @@
     </span>
 
     <div class="ms-5">
-        {% include '@MauticCore/Helper/button.html.twig' with {
+        {% include '@MauticCore/Components/button.html.twig' with {
             buttons: [
                 {
                     label: 'mautic.core.options',
                     size: 'sm',
                     variant: 'ghost',
-                    icon: 'ri-more-2-line',
-                    icon_only: true,
+                    renderIcon: 'ri-more-2-line',
+                    iconOnly: true,
                     spin: false,
+                    type: 'button',
                     attributes: {
-                        'data-bs-toggle': 'dropdown',
-                        'type': 'button'
-                    }
+                        'data-bs-toggle': 'dropdown',}
                 }
             ]
         } %}

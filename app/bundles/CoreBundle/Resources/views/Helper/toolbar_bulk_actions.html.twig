@@ -33,19 +33,19 @@
 {% set dropdownButtons = buttonsRender() %}
 {% if dropdownButtons is not empty %}
     <div class="dropdown ms-5">
-        {% include '@MauticCore/Helper/button.html.twig' with {
+        {% include '@MauticCore/Components/button.html.twig' with {
             buttons: [
                 {
                     label: 'mautic.core.options',
                     size: 'lg',
                     variant: 'primary',
-                    icon: 'ri-more-2-line',
-                    icon_only: true,
+                    renderIcon: 'ri-more-2-line',
+                    iconOnly: true,
                     spin: false,
+                    className: 'dropdown-toggle rounded-0 p-0',
+                    type: 'button',
                     attributes: {
-                        'class': 'dropdown-toggle rounded-0 p-0',
                         'data-bs-toggle': 'dropdown',
-                        'type': 'button',
                     }
                 }
             ]

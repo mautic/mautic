@@ -113,7 +113,7 @@
             </div>
 
             {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                type: 'default',
+                variant: 'default',
                 eyebrow: 'mautic.point.trigger.onboarding.eyebrow',
                 heading: 'mautic.point.trigger.onboarding.heading',
                 copy: 'mautic.point.trigger.onboarding.copy',
@@ -128,7 +128,7 @@
             </div>
             <div class="type-body-02">
                 {% include '@MauticCore/Components/list--styled.html.twig' with {
-                    'type': 'ordered',
+                    'variant': 'ordered',
                     'style': 'numbers', 
                     'items': [
                         'mautic.point.trigger.onboarding.step1',
@@ -149,10 +149,10 @@
 
         {{ include('@MauticCore/Components/content-group.html.twig', {
             heading: 'mautic.point.trigger.onboarding.group.heading',
-            childContainer: triggersUseContainer,
+            content: triggersUseContainer,
             cta: {
                 'label': 'mautic.point.trigger.onboarding.cta',
-                'link': path('mautic_pointtrigger_action', {'objectAction': 'new'}),
+                'href': path('mautic_pointtrigger_action', {'objectAction': 'new'}),
                 attributes: {
                     'data-toggle': 'ajax',
                 },
@@ -163,7 +163,7 @@
         {{ include('@MauticCore/Components/content-block.html.twig', {
             heading: 'mautic.point.trigger.empty.heading',
             subheading: 'mautic.point.trigger.empty.subheading',
-            childContainer: childContainer,
+            content: childContainer,
         }) }}
     </div>
     {% endif %}

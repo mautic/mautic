@@ -8,18 +8,17 @@
 {% endif %}
 
 {% block preHeader %}
-    {% include '@MauticCore/Helper/button.html.twig' with {
+    {% include '@MauticCore/Components/button.html.twig' with {
         buttons: [
             {
                 label: 'mautic.core.close_back'|trans({'%target%': 'mautic.marketplace.marketplace'|trans}),
                 size: 'xs',
                 variant: 'tertiary',
-                icon: 'ri-arrow-left-line',
+                renderIcon: 'ri-arrow-left-line',
                 href: path(constant('Mautic\\MarketplaceBundle\\Service\\RouteProvider::ROUTE_LIST')),
+                className: 'btn-back mb-24',
                 attributes: {
-                    'data-toggle': 'ajax',
-                    'class': 'btn-back mb-24'
-                }
+                    'data-toggle': 'ajax',}
             }
         ]
     } %}
@@ -128,13 +127,13 @@
         {% endif %}
         <hr>
         <div class="d-flex gap-3 mt-12">
-            {% include '@MauticCore/Helper/_tag.html.twig' with {
+            {% include '@MauticCore/Components/tag.html.twig' with {
                 tags: [
                     {
-                        type: 'read-only',
+                        variant: 'read-only',
                         color: 'warning',
                         label: packageDetail.githubInfo.stars|escape,
-                        icon: 'ri-star-s-fill ri-lg',
+                        renderIcon: 'ri-star-s-fill ri-lg',
                         attributes: {
                             'title': 'marketplace.package.github.stars'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -142,10 +141,10 @@
                         }
                     },
                     {
-                        type: 'read-only',
+                        variant: 'read-only',
                         color: 'warm-gray',
                         label: packageDetail.packageBase.downloads|escape,
-                        icon: 'ri-download-line',
+                        renderIcon: 'ri-download-line',
                         attributes: {
                             'title': 'marketplace.package.total.downloads'|trans,
                             'data-bs-toggle': 'tooltip',
@@ -153,14 +152,14 @@
                         }
                     },
                     {
-                        type: 'read-only',
+                        variant: 'read-only',
                         color: 'warm-gray',
                         label: packageDetail.packageBase.type == 'mautic-theme'
                             ? 'marketplace.package.type.theme'|trans
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'marketplace.package.type.resource'|trans
                                 : 'marketplace.package.type.plugin'|trans),
-                        icon: packageDetail.packageBase.type == 'mautic-theme'
+                        renderIcon: packageDetail.packageBase.type == 'mautic-theme'
                             ? 'ri-paint-brush-line marketplace-icon'
                             : (packageDetail.packageBase.type == 'mautic-resource'
                                 ? 'ri-folder-download-line'
@@ -172,7 +171,7 @@
                         }
                     },
                     {
-                        type: 'read-only',
+                        variant: 'read-only',
                         color: 'warm-gray',
                         label: latestVersion is not empty
                             ? ('marketplace.package.last_updated'|trans ~ ' ' ~ dateToHumanized(latestVersion.time))

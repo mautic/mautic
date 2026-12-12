@@ -31,7 +31,7 @@
         {% if activeAsset.isImage() %}
         <div class="asset-preview--image">
             <div class="asset-preview__label position-absolute">
-                {% include '@MauticCore/Helper/_tag.html.twig' with {
+                {% include '@MauticCore/Components/tag.html.twig' with {
                     tags: [
                         {
                             label: 'mautic.asset.click_to_zoom',
@@ -45,14 +45,14 @@
         </div>
         {% elseif 'pdf' == activeAsset.getFileType()|lower %}
             <div class="asset-preview__label position-absolute">
-                {% include '@MauticCore/Helper/_tag.html.twig' with {
+                {% include '@MauticCore/Components/tag.html.twig' with {
                     tags: [
                         {
                             label: 'mautic.asset.click_to_view_full_size',
                             color: 'gray',
                             size: 'sm',
+                            href: '#',
                             attributes: {
-                                'href': '#',
                                 'data-bs-toggle': 'modal',
                                 'data-bs-target': '#pdf-preview-modal'
                             }
@@ -67,10 +67,10 @@
             {% include '@MauticCore/Components/modal.html.twig' with {
                 id: 'pdf-preview-modal',
                 size: 'xl',
-                type: 'productive',
-                modalHeading: activeAsset.getTitle()|escape,
-                modalAriaLabel: 'PDF Preview',
-                modalContent: _self.renderPreviewContent(activeAsset, assetDownloadUrl),
+                variant: 'productive',
+                heading: activeAsset.getTitle()|escape,
+                ariaLabel: 'PDF Preview',
+                content: _self.renderPreviewContent(activeAsset, assetDownloadUrl),
                 hasScrollingContent: false
             } %}
         {% else %}
@@ -89,10 +89,10 @@
     {% set modalId = 'asset-dialog-preview-modal-' ~ activeAsset.id|default('new') %}
     {% if isPreviewable %}
         {% include '@MauticCore/Components/tile.html.twig' with {
-            type: 'mini',
+            variant: 'mini',
             href: '#',
-            title: 'mautic.asset.open_preview',
-            icon: 'ri-rectangle-line',
+            heading: 'mautic.asset.open_preview',
+            renderIcon: 'ri-rectangle-line',
             attributes: {
                 'data-bs-toggle': 'modal',
                 'data-bs-target': '#' ~ modalId
@@ -103,10 +103,10 @@
     {% include '@MauticCore/Components/modal.html.twig' with {
         id: modalId,
         size: 'xl',
-        type: 'productive',
-        modalHeading: activeAsset.getTitle()|escape,
-        modalAriaLabel: 'mautic.asset.preview.ariaLabel'|trans({'%title%': activeAsset.getTitle()|escape}),
-        modalContent: _self.renderPreviewContent(activeAsset, assetDownloadUrl)
+        variant: 'productive',
+        heading: activeAsset.getTitle()|escape,
+        ariaLabel: 'mautic.asset.preview.ariaLabel'|trans({'%title%': activeAsset.getTitle()|escape}),
+        content: _self.renderPreviewContent(activeAsset, assetDownloadUrl)
     } %}
 {% else %}
     {{ _self.renderPreviewContent(activeAsset, assetDownloadUrl) }}

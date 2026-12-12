@@ -1,16 +1,16 @@
 <div class="p-12">
-    {% include '@MauticCore/Helper/button.html.twig' with {
+    {% include '@MauticCore/Components/button.html.twig' with {
         buttons: [
             {
                 href: path('mautic_campaign_index'),
                 variant: 'primary',
-                icon: 'ri-list-check-2',
+                renderIcon: 'ri-list-check-2',
                 label: 'mautic.campaign.campaigns'
             },
             {
                 href: path('mautic_campaign_import_action', {'objectAction': 'new'}),
                 variant: 'secondary',
-                icon: 'ri-import-line',
+                renderIcon: 'ri-import-line',
                 label: 'mautic.campaign.campaign.reimport'
             }
         ]

@@ -22,20 +22,19 @@
             </a>
             <!--/ brand -->
          </li>
-        {% include '@MauticCore/Helper/button.html.twig' with {
+        {% include '@MauticCore/Components/button.html.twig' with {
             buttons: [
                 {
                     label: 'mautic.core.search_everything',
-                    tooltip_placement: 'right',
+                    tooltipPlacement: 'right',
                     variant: 'ghost',
-                    icon: 'ri-search-line ri-xl',
-                    icon_only: true,
+                    renderIcon: 'ri-search-line ri-xl',
+                    iconOnly: true,
+                    type: 'button',
+                    className: 'search-button',
                     attributes: {
-                    'type': 'button',
                     'data-bs-toggle': 'modal',
-                    'data-bs-target': '#gsearchModal',
-                    'class': 'search-button'
-                }
+                    'data-bs-target': '#gsearchModal',}
                 }
             ]
         } %}

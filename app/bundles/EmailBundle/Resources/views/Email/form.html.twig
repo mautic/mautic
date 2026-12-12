@@ -153,18 +153,17 @@
                                         <div class="col-xs-3 dynamicContentFilterContainer">
                                           <ul class="nav nav-tabs nav-tabs-contained flex-column" id="dynamicContentTabs">
                                             <li>
-                                                {% include '@MauticCore/Helper/button.html.twig' with {
+                                                {% include '@MauticCore/Components/button.html.twig' with {
                                                     buttons: [
                                                         {
                                                             label: 'mautic.core.form.new',
                                                             variant: 'primary',
-                                                            icon: 'ri-add-line',
+                                                            renderIcon: 'ri-add-line',
+                                                            id: 'addNewDynamicContent',
+                                                            className: 'me-5',
+                                                            type: 'button',
                                                             attributes: {
-                                                                'id': 'addNewDynamicContent',
-                                                                'role': 'tab',
-                                                                'class': 'me-5',
-                                                                'type': 'button'
-                                                            }
+                                                                'role': 'tab',}
                                                         }
                                                     ]
                                                 } %}

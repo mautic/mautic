@@ -54,7 +54,7 @@
             </div>
 
             {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                type: 'default',
+                variant: 'default',
                 eyebrow: 'mautic.lead.list.eyebrow',
                 heading: 'mautic.lead.list.heading',
                 copy: 'mautic.lead.list.copy',
@@ -64,7 +64,7 @@
             <div class="row">
                 <div class="col-sm-6 col-xs-12">
                     {{ include('@MauticCore/Components/content-item.html.twig', {
-                        type: 'pictogram',
+                        variant: 'pictogram',
                         heading: 'mautic.lead.list.anonymous.heading',
                         pictogram: 'anonymous--users',
                         copy: 'mautic.lead.list.anonymous.copy',
@@ -72,7 +72,7 @@
                 </div>
                 <div class="col-sm-6 col-xs-12">
                     {{ include('@MauticCore/Components/content-item.html.twig', {
-                        type: 'pictogram',
+                        variant: 'pictogram',
                         heading: 'mautic.lead.list.known.heading',
                         pictogram: 'id--badge',
                         copy: 'mautic.lead.list.known.copy',
@@ -85,7 +85,7 @@
 
             {{ include('@MauticCore/Components/content-group.html.twig', {
                 heading: 'mautic.lead.list.types.heading',
-                childContainer: formFeaturesContainer,
+                content: formFeaturesContainer,
             }) }}
             {% endset %}
             
@@ -93,10 +93,10 @@
                 heading: 'mautic.lead.list.block.heading',
                 subheading: 'mautic.lead.list.block.subheading',
                 copy: 'mautic.lead.list.block.copy',
-                childContainer: childContainer,
+                content: childContainer,
                 cta: permissions['lead:leads:create'] ? {
                     'label': 'mautic.lead.action.add',
-                    'link': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
+                    'href': path('mautic_import_action', {'object': 'contacts', 'objectAction': 'new'}),
                     'attributes': {'data-toggle': 'ajax'}
                 } : null
             }) }}

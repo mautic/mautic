@@ -37,19 +37,17 @@
         </div>
 
         <div class="col-xs-2 col-sm-1">
-            {% include '@MauticCore/Helper/button.html.twig' with {
+            {% include '@MauticCore/Components/button.html.twig' with {
                 buttons: [
                     {
                         label: 'mautic.report.report.label.removefilter',
                         variant: 'ghost',
-                        icon_only: true,
+                        iconOnly: true,
                         size: 'xs',
                         danger: 'true',
-                        icon: 'ri-delete-bin-line',
+                        renderIcon: 'ri-delete-bin-line',
                         href: 'javascript: void(0);',
-                        attributes: {
-                            'class': 'remove-selected text-danger float-end'
-                        }
+                        className: 'remove-selected text-danger float-end'
                     }
                 ]
             } %}

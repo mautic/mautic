@@ -1,0 +1,85 @@
+{% set defaultVariants = [] %}
+{% if buttons|length == 2 %}
+    {% set defaultVariants = ['primary', 'secondary'] %}
+{% else %}
+    {% set defaultVariants = ['primary'] %}
+    {% for i in 1..(buttons|length - 1) %}
+        {% set defaultVariants = defaultVariants|merge(['tertiary']) %}
+    {% endfor %}
+{% endif %}
+
+{% for button in buttons %}
+    {% set variant = button.variant is defined ? button.variant : defaultVariants[loop.index0] %}
+    {% set iconOnlyClass = button.iconOnly is defined and button.iconOnly ? 'btn--icon-only' : '' %}
+    {% set dangerModifier = button.danger is defined and button.danger ? 'btn-danger' : '' %}
+    {% set wideModifier = button.wide is defined and button.wide ? 'btn-wide' : '' %}
+    {% set spin = button.spin is defined and button.spin ? '' : 'btn-nospin' %}
+    {% set buttonClasses = ['btn', 'btn-' ~ variant] %}
+
+    {% if iconOnlyClass %}
+        {% set buttonClasses = buttonClasses|merge([iconOnlyClass]) %}
+    {% endif %}
+    {% if dangerModifier %}
+        {% set buttonClasses = buttonClasses|merge([dangerModifier]) %}
+    {% endif %}
+    {% if wideModifier %}
+        {% set buttonClasses = buttonClasses|merge([wideModifier]) %}
+    {% endif %}
+    {% if spin %}
+        {% set buttonClasses = buttonClasses|merge([spin]) %}
+    {% endif %}
+
+    {% set extraClasses = button.className is defined ? button.className|split(' ') : [] %}
+    {% set buttonClasses = buttonClasses|merge(extraClasses) %}
+    {% set customAttributes = '' %}
+
+    {% if button.attributes is defined %}
+        {% for attribute, value in button.attributes %}
+            {% if attribute not in ['class', 'id', 'type'] %}
+                {% set customAttributes = customAttributes ~ ' ' ~ attribute ~ '="' ~ value ~ '"' %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {# Add generated ID if not defined in attributes #}
+    {% if button.id is not defined %}
+        {% set labelParts = button.label|split('.') %}
+        {% set lastTwo = labelParts|slice(-2, 2) %}
+        {% set id = lastTwo|join('-')|replace({'_': '-'}) %}
+        {% set customAttributes = customAttributes ~ ' id="' ~ id ~ '"' %}
+    {% else %}
+        {% set customAttributes = customAttributes ~ ' id="' ~ button.id|e('html_attr') ~ '"' %}
+    {% endif %}
+
+    {% if button.size is defined %}
+        {% set customAttributes = customAttributes ~ ' size="' ~ button.size ~ '"' %}
+    {% endif %}
+
+    {% if button.iconOnly is defined and button.iconOnly %}
+        {% set tooltipPlacement = button.tooltipPlacement is defined ? button.tooltipPlacement : 'top' %}
+        {% set iconAttributes = ' data-bs-toggle="tooltip" title="' ~ button.label|trans ~ '" data-bs-placement="' ~ tooltipPlacement ~ '"' %}
+    {% else %}
+        {% set iconAttributes = '' %}
+    {% endif %}
+
+    {% if button.href is defined %}
+        <a class="{{ buttonClasses|join(' ') }}" aria-label="{{ button.label|trans }}" href="{{ button.href }}"{{ customAttributes|raw }}>
+            {% if button.renderIcon is defined %}
+                <i class="{{ button.renderIcon }}" aria-hidden="true" focusable="false" {{ iconAttributes|raw }}></i>
+            {% endif %}
+            {% if button.label is defined and not (button.iconOnly is defined and button.iconOnly) %}
+                <span>{{ button.label|trans }}</span>
+            {% endif %}
+        </a>
+    {% else %}
+        {% set buttonType = button.type is defined ? button.type : (button.onClick is defined and button.onClick != '' ? 'button' : 'submit') %}
+        <button type="{{ buttonType }}" aria-label="{{ button.label|trans }}" class="{{ buttonClasses|join(' ') }}" onclick="{{ button.onClick is defined ? button.onClick|e('html_attr') : '' }}"{{ customAttributes|raw }}>
+            {% if button.renderIcon is defined %}
+                <i class="{{ button.renderIcon }}" aria-hidden="true" focusable="false" {{ iconAttributes|raw }}></i>
+            {% endif %}
+            {% if button.label is defined and not (button.iconOnly is defined and button.iconOnly) %}
+                <span>{{ button.label|trans }}</span>
+            {% endif %}
+        </button>
+    {% endif %}
+{% endfor %}

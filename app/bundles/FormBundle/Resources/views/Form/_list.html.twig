@@ -135,17 +135,17 @@
                         {% endif %}
                     </td>
                     <td class="visible-md visible-lg">
-                        {% include '@MauticCore/Helper/_tag.html.twig' with {
+                        {% include '@MauticCore/Components/tag.html.twig' with {
                             tags: [{
                                 label: 'mautic.form.form.viewresults'|trans({'%count%': i['submission_count']}),
                                 color: 'gray',
                                 size: 'sm',
+                                id: 'form-results-count-' ~ item.id,
+                                href: (0 != (i.submission_count)) ? path('mautic_form_action', {'objectAction': 'results', 'objectId': item.id}) : null,
                                 attributes: {
-                                    id: 'form-results-count-' ~ item.id,
-                                    href: path('mautic_form_action', {'objectAction': 'results', 'objectId': item.id}),
                                     'data-toggle': 'ajax',
                                     'data-menu-link': 'mautic_form_index'
-                                }|filter((v, k) => 0 != (i.submission_count) or (k != 'href' and k != 'data-toggle'))
+                                }|filter((v, k) => 0 != (i.submission_count) or k != 'data-toggle')
                             }]
                         } %}
                     </td>
@@ -181,7 +181,7 @@
                 </div>
 
                 {{ include('@MauticCore/Components/content-item-row.html.twig', {
-                    type: 'default',
+                    variant: 'default',
                     eyebrow: 'mautic.form.list.eyebrow',
                     heading: 'mautic.form.list.heading',
                     copy: 'mautic.form.list.copy',
@@ -191,7 +191,7 @@
                 <div class="row">
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'select--range',
                             heading: 'mautic.form.list.feature1.heading',
                             copy: 'mautic.form.list.feature1.copy',
@@ -199,7 +199,7 @@
                     </div>
                     <div class="col-sm-6 col-xs-12">
                         {{ include('@MauticCore/Components/content-item.html.twig', {
-                            type: 'pictogram',
+                            variant: 'pictogram',
                             pictogram: 'event-driven',
                             heading: 'mautic.form.list.feature2.heading',
                             copy: 'mautic.form.list.feature2.copy',
@@ -210,13 +210,13 @@
 
                 {{ include('@MauticCore/Components/content-group.html.twig', {
                     heading: 'mautic.form.list.capabilities.heading',
-                    childContainer: formFeaturesContainer,
+                    content: formFeaturesContainer,
                 }) }}
 
                 {% set formUsesContainer %}
                 <div class="type-body-02 mb-32">
                     {% include '@MauticCore/Components/list--styled.html.twig' with {
-                        'type': 'unordered',
+                        'variant': 'unordered',
                         'style': 'checkmark',
                         'items': [
                             'mautic.form.list.use1',
@@ -231,14 +231,14 @@
                 
                 {{ include('@MauticCore/Components/content-group.html.twig', {
                     heading: 'mautic.form.list.uses.heading',
-                    childContainer: formUsesContainer,
+                    content: formUsesContainer,
                 }) }}
                 {% endset %}
                 
                 {{ include('@MauticCore/Components/content-block.html.twig', {
                     heading: 'mautic.form.list.block.heading',
                     subheading: 'mautic.form.list.block.subheading',
-                    childContainer: childContainer,
+                    content: childContainer,
                 }) }}
         </div>
     {% endif %}

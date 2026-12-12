@@ -15,7 +15,7 @@
     <div class="panel-footer text-secondary">
         {% set noteItems = [] %}
         {% for typeKey, typeName in noteTypes %}
-            {% set noteItems = noteItems|merge([{ name: 'noteTypes[]', value: typeKey, checked: typeKey in noteType, label: typeName }]) %}
+            {% set noteItems = noteItems|merge([{ name: 'noteTypes[]', value: typeKey, checked: typeKey in noteType, label: typeName|trans }]) %}
         {% endfor %}
         {% include '@MauticCore/Components/checkbox.html.twig' with {
             inline: true,
