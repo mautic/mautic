@@ -44,6 +44,7 @@ use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
 #[AllowMockObjectsWithoutExpectations]
@@ -470,6 +471,7 @@ final class MailHelperTest extends TestCase
             $this->sMimeHelper,
             $this->emailStatModel,
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
 
         $email = new Email();
@@ -1376,6 +1378,7 @@ final class MailHelperTest extends TestCase
             $this->sMimeHelper,
             $this->emailStatModel,
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
     }
 
@@ -1421,6 +1424,7 @@ final class MailHelperTest extends TestCase
             $this->sMimeHelper,
             $this->emailStatModel,
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
         $mailer->addTo($this->contacts[0]['email']);
         $mailer->setIdHash();
@@ -1501,6 +1505,7 @@ final class MailHelperTest extends TestCase
             $this->sMimeHelper,
             $this->emailStatModel,
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
         $mailer->addTo($this->contacts[0]['email']);
 

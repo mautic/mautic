@@ -312,6 +312,7 @@ CONTENT
             $this->createStub(SMimeHelper::class),
             $this->createStub(EmailStatModel::class),
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
 
         $email = new Email();
