@@ -1796,7 +1796,7 @@ final class MailHelper
                     if (in_array(strtolower($headerKey), ['from', 'to', 'cc', 'bcc', 'reply-to'])) {
                         // Handling headers that require MailboxListHeader
                         $headerValue = array_map(
-                            fn ($address): Address => new Address($address),
+                            fn (string $address): Address => new Address($address),
                             explode(',', $headerValue)
                         );
                     }
