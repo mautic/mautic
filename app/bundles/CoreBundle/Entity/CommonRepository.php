@@ -1056,6 +1056,32 @@ class CommonRepository extends ServiceEntityRepository
             $type = 'and';
         }
 
+        $operatorTypes = [];
+        foreach ($parseFilters as $filter) {
+            $operatorTypes[] = 'or' === ($filter->type ?? null) ? 'or' : 'and';
+        }
+
+        if (count(array_unique($operatorTypes)) > 1) {
+            $parameters  = [];
+            $expressions = $this->buildMixedOperatorExpression(
+                $parseFilters,
+                $qb,
+                $parameters
+            );
+
+            return [$expressions, $parameters];
+        }
+
+        // SearchStringHelper stores the operator on the filter following it.
+        // Inspect all filters as well so sparse or nested parser output cannot
+        // accidentally turn an OR group into an AND group.
+        foreach ($parseFilters as $filter) {
+            if ('or' === ($filter->type ?? null)) {
+                $type = 'or';
+                break;
+            }
+        }
+
         $parameters  = [];
         $expressions = $qb->expr()->{"{$type}X"}();
 
@@ -1064,6 +1090,60 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         return [$expressions, $parameters];
+    }
+
+    /**
+     * Build a mixed search expression using the usual boolean precedence: AND groups are evaluated before OR.
+     *
+     * @param iterable<object> $parseFilters
+     * @param array<mixed>     $parameters
+     */
+    private function buildMixedOperatorExpression(iterable $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$parameters): mixed
+    {
+        $andGroups = [];
+        $andGroup  = [];
+
+        foreach ($parseFilters as $filter) {
+            [$expr, $params] = $this->getSearchFilterExpression($qb, $filter);
+            if ([] !== $params) {
+                $parameters = array_merge($parameters, $params);
+            }
+
+            if ('or' === ($filter->type ?? null) && [] !== $andGroup) {
+                $andGroups[] = $this->combineSearchExpressions($qb, 'and', $andGroup);
+                $andGroup    = [];
+            }
+
+            if ($expr) {
+                $andGroup[] = $expr;
+            }
+        }
+
+        if ([] !== $andGroup) {
+            $andGroups[] = $this->combineSearchExpressions($qb, 'and', $andGroup);
+        }
+
+        if ([] === $andGroups) {
+            return null;
+        }
+
+        if (1 === count($andGroups)) {
+            return $andGroups[0];
+        }
+
+        return $this->combineSearchExpressions($qb, 'or', $andGroups);
+    }
+
+    /**
+     * @param array<mixed> $expressions
+     */
+    private function combineSearchExpressions(QueryBuilder|DbalQueryBuilder $qb, string $operator, array $expressions): mixed
+    {
+        if ($qb instanceof DbalQueryBuilder) {
+            return 'and' === $operator ? $qb->expr()->and(...$expressions) : $qb->expr()->or(...$expressions);
+        }
+
+        return 'and' === $operator ? $qb->expr()->andX(...$expressions) : $qb->expr()->orX(...$expressions);
     }
 
     /**
@@ -1572,8 +1652,9 @@ class CommonRepository extends ServiceEntityRepository
             if ([] !== $advancedFilterStrings) {
                 foreach ($advancedFilterStrings as $parseString) {
                     $parsed = $filterHelper->parseString($parseString);
-
-                    $advancedFilters->root = array_merge($advancedFilters->root, $parsed->root);
+                    // Forced search strings and the user's search are independent AND groups.
+                    // Keep the full tree available to repository-specific search context.
+                    $advancedFilters->root[] = (object) ['type' => 'and', 'children' => $parsed->root];
                     $filterHelper->mergeCommands($advancedFilters, $parsed->commands);
                 }
                 $this->advancedFilterCommands = $advancedFilters->commands;
