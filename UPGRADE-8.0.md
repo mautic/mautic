@@ -1532,6 +1532,29 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     When there is no where or having expression, pass `null` to `LeadRepository::applySearchQueryRelationship()`, not `false`. Pass the `ExpressionBuilder::func()` operand as a SQL expression string, e.g. `func('ABS', '-1')` instead of `func('ABS', -1)`.
 
+- More public and protected methods of extendable classes and traits now carry native parameter types instead of untyped parameters. Callers that pass a value of another type, e.g. `null` to a non-nullable parameter or any other type from a file with `declare(strict_types=1)`, now hit a `TypeError`. If you extend one of these classes or use one of these traits and override one of the methods, the override must stay compatible with the parent - either drop the parameter type or use the parent's type (or a wider one).
+
+    | Class | Method | New parameter types |
+    | --- | --- | --- |
+    | `Mautic\CampaignBundle\Entity\Event` | `getLogByContactAndRotation()` (`$rotation`) | `int\|string\|null` |
+    | `Mautic\CampaignBundle\Entity\Event` | `addContactLog()` | `Mautic\CampaignBundle\Entity\LeadEventLog` |
+    | `Mautic\CoreBundle\Doctrine\QueryFormatter\AbstractFormatter` | `toDateTime()`, `toDate()`, `toTime()`, `toNumeric()` (`$field`) | `string` |
+    | `Mautic\CoreBundle\Entity\DynamicContentEntityTrait` (used by `Mautic\EmailBundle\Entity\Email`) | `setDynamicContent()` | `?array` |
+    | `Mautic\EmailBundle\Entity\Email` | `setContent()` | `array\|string` |
+    | `Mautic\EmailBundle\Entity\Email` | `setRevision()` | `int` |
+    | `Mautic\EmailBundle\Entity\Email` | `setSessionId()` | `int\|string\|null` |
+    | `Mautic\FormBundle\Form\Type\SortableListTrait` | `addSortableList()` (`$listName`, `$listData`, `$formName`) | `string`, `?array`, `string` |
+    | `Mautic\FormBundle\Model\FormModel` | `setFields()`, `deleteFields()`, `setActions()` (second parameter) | `array` |
+    | `Mautic\FormBundle\Model\FormModel` | `populateValuesWithGetParameters()` (`&$formHtml`) | `string` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `organizeFieldsByGroup()` | `iterable` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `removeLeadFromCompany()` | `Mautic\LeadBundle\Entity\Company\|array`, `Mautic\LeadBundle\Entity\Lead\|array\|int\|string` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `importCompany()` (`$owner`) | `int\|string\|null` |
+    | `Mautic\LeadBundle\Model\DoNotContact` | `createDncRecord()` (`$channel`, `$reason`) | `array\|string`, `int` |
+    | `Mautic\LeadBundle\Model\DoNotContact` | `updateDncRecord()` (`$channel`, `$reason`) | `string`, `int` |
+    | `Mautic\NotificationBundle\Entity\Notification`, `Mautic\SmsBundle\Entity\Sms` | `setPublishUp()`, `setPublishDown()` | `?\DateTimeInterface` |
+    | `Mautic\NotificationBundle\Entity\Notification`, `Mautic\SmsBundle\Entity\Sms` | `setSentCount()` | `int` |
+    | `Mautic\NotificationBundle\Entity\Notification` | `setReadCount()` | `int` |
+
 - The `$action` parameter of controller helpers now declares a native `string` type: `AbstractStandardFormController::afterEntitySave()`, `afterFormProcessed()`, `beforeEntitySave()`, `beforeFormProcessed()`, `checkActionPermission()`, `getFormEntity()`, `getFormView()`, `getPostActionRedirectArguments()`, `getPostActionControllerAction()` and `getViewArguments()`, `FetchCommonApiController::checkEntityAccess()` and `ListController::changeList()`, plus their overrides in core controllers. Callers that pass a non-string action now get a `TypeError`. Plugin controllers that override one of these methods may keep the parameter untyped or declare `string`.
 
 - Controller methods across bundles now declare native `bool` parameter types for their `$ignorePost`, `$forceTypeSelection`, `$isPost` and `$isClone` flags. Passing `null` now throws a `TypeError` in all callers. Callers in files with `declare(strict_types=1)` also get a `TypeError` for other non-bool values (e.g. `0`/`1`) - cast the argument to `bool`. `$isClone` in `getFormEntity()` is passed by reference, so convert the variable to `bool` before the call (`$isClone = (bool) $isClone;`) instead of casting inline. Plugin controllers that extend these classes and override one of these methods must keep the override compatible - drop the parameter type or use `bool`.
