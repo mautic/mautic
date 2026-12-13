@@ -218,7 +218,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
             [
                 'glue'     => 'and',
                 'type'     => 'text',
-                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
                 'field'    => 'companycity',
                 'operator' => '=',
                 'filter'   => 'Codexville',
@@ -233,7 +233,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
             [
                 'glue'     => 'and',
                 'type'     => 'text',
-                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
+                'object'   => ContactSegmentFilterCrate::COMPANY_PRIMARY_OBJECT,
                 'field'    => 'companycity',
                 'operator' => '=',
                 'filter'   => 'Codexville',
@@ -245,7 +245,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
         $this->assertNotContains($lead->getId(), $primaryLeadIds);
     }
 
-    public function testCompanyAllNegativeOperatorsExcludeContactsWithoutCompanies(): void
+    public function testAssociatedCompanyNegativeOperatorsKeepContactsWithoutCompanies(): void
     {
         $leadWithCompany              = $this->findLeadByReference('lead-1');
         $leadWithCompanyMatchingValue = $this->findLeadByReference('lead-0');
@@ -255,7 +255,7 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
             [
                 'glue'     => 'and',
                 'type'     => 'text',
-                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
                 'field'    => 'companycity',
                 'operator' => 'notLike',
                 'filter'   => 'Boston',
@@ -266,7 +266,55 @@ final class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
 
         $this->assertContains($leadWithCompany->getId(), $leadIds);
         $this->assertNotContains($leadWithCompanyMatchingValue->getId(), $leadIds);
-        $this->assertNotContains($leadWithoutCompany->getId(), $leadIds);
+        $this->assertContains($leadWithoutCompany->getId(), $leadIds);
+    }
+
+    public function testAssociatedCompanyAndFiltersMustMatchTheSameCompany(): void
+    {
+        $lead = $this->findLeadByReference('lead-5');
+
+        foreach ([
+            ['country' => 'Germany', 'industry' => 'Retail'],
+            ['country' => 'France', 'industry' => 'Manufacturing'],
+        ] as $companyData) {
+            $company = new Company();
+            $company->setDateAdded(new \DateTime());
+            $company->setName(sprintf('%s Company', $companyData['country']));
+            $company->addUpdatedField('companycountry', $companyData['country']);
+            $company->addUpdatedField('companyindustry', $companyData['industry']);
+            $this->em->persist($company);
+            $this->em->flush();
+
+            $companyLead = new CompanyLead();
+            $companyLead->setLead($lead);
+            $companyLead->setCompany($company);
+            $companyLead->setDateAdded(new \DateTime());
+            $companyLead->setPrimary(false);
+            $this->em->getRepository(CompanyLead::class)->saveEntity($companyLead);
+        }
+
+        $segment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'text',
+                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
+                'field'    => 'companycountry',
+                'operator' => '=',
+                'filter'   => 'Germany',
+                'display'  => '',
+            ],
+            [
+                'glue'     => 'and',
+                'type'     => 'text',
+                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
+                'field'    => 'companyindustry',
+                'operator' => '=',
+                'filter'   => 'Manufacturing',
+                'display'  => '',
+            ],
+        ], 'Segment Same Associated Company', 'segment-same-associated-company');
+
+        $this->assertNotContains($lead->getId(), $this->getSegmentLeadIds($segment));
     }
 
     public function testSegmentRebuildCommand(): void
