@@ -34,7 +34,7 @@ final class EmailGraphStatsController extends AbstractController
         Request $request,
         EmailModel $model,
         CorePermissions $security,
-        string $objectId,
+        int|string $objectId,
         $isVariant,
         $dateFrom = null,
         $dateTo = null,

@@ -479,7 +479,7 @@ final class CampaignController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        string $objectId,
+        int|string $objectId,
         int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,

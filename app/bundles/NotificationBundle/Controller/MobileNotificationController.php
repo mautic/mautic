@@ -739,7 +739,7 @@ final class MobileNotificationController extends AbstractFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        string $objectId,
+        int|string $objectId,
         int $page = 1,
     ): Response {
         return $this->generateContactsGrid(
