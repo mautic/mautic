@@ -25,6 +25,11 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     private const int RESCAN_INTERVAL = PHP_INT_MAX;
 
     /**
+     * A rescan interval shorter than the time left before an end date two years ahead, so a run with that end date starts from the cursor.
+     */
+    private const int END_DATE_RESCAN_INTERVAL = 31536000;
+
+    /**
      * Enables the query logger, so the tests can read the bounds of each fetch.
      *
      * @var array<string, mixed>
@@ -40,7 +45,7 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
         if ('testCursorIsOffByDefault' !== $this->name()) {
             $this->configParams['email_broadcast_cursor_enabled'] = true;
         }
-        $this->configParams['email_broadcast_cursor_rescan_interval'] = self::RESCAN_INTERVAL;
+        $this->configParams['email_broadcast_cursor_rescan_interval'] = 'testPassReadsBelowTheCursorBeforeItEndsWhenTheEmailHasAnEndDate' === $this->name() ? self::END_DATE_RESCAN_INTERVAL : self::RESCAN_INTERVAL;
 
         parent::setUp();
 
@@ -195,6 +200,26 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
 
         $this->assertSame(1, $fifth);
         $this->assertSame($contactIds[24] + 1, $this->getCursorFetchBounds()[0]);
+    }
+
+    /**
+     * Checks that a pass from the cursor up reads once from the lowest contact before it ends when the email has an end date,
+     * because no run comes after the end date to do that read.
+     */
+    public function testPassReadsBelowTheCursorBeforeItEndsWhenTheEmailHasAnEndDate(): void
+    {
+        [$email, $segment, $contactIds] = $this->createSend(25);
+        $email->setPublishDown(new \DateTime('+2 years'));
+        $this->em->flush();
+
+        $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+        $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+        $this->deleteStat($email, $contactIds[2]);
+        [$third] = $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+
+        $this->assertSame(6, $third);
+        $this->assertTrue($this->hasStat($email, $contactIds[2]));
+        $this->assertSame([25, 25], $this->countStats($email));
     }
 
     /**
