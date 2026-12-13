@@ -2317,12 +2317,6 @@ parameters:
 			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
 
 		-
-			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:findLeadsToDelete\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
-
-		-
 			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:findLeadsToUpdate\(\) has parameter \$fromDate with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -2377,12 +2371,6 @@ parameters:
 			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
 
 		-
-			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntity\(\) has parameter \$internalEntityId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
-
-		-
 			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntity\(\) has parameter \$leadFields with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -2401,12 +2389,6 @@ parameters:
 			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
 
 		-
-			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntityByLead\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
-
-		-
 			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntityCount\(\) has parameter \$integration with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -2420,18 +2402,6 @@ parameters:
 
 		-
 			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntityCount\(\) has parameter \$internalEntity with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
-
-		-
-			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:getIntegrationEntityCount\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
-
-		-
-			message: '#^Method Mautic\\PluginBundle\\Entity\\IntegrationEntityRepository\:\:updateErrorLeads\(\) has parameter \$leadId with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/PluginBundle/Entity/IntegrationEntityRepository.php
@@ -3227,4 +3197,3 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: plugins/MauticCrmBundle/Integration/ZohoIntegration.php
-
