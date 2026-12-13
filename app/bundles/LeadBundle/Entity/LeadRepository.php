@@ -340,7 +340,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * Get leads by IP address.
      */
-    public function getLeadsByIp(int|string $ip, bool $byId = false): array
+    public function getLeadsByIp(int|string|null $ip, bool $byId = false): array
     {
         $q = $this->createQueryBuilder('l')
             ->leftJoin('l.ipAddresses', 'i');
