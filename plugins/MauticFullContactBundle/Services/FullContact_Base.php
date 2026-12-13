@@ -83,11 +83,8 @@ abstract class FullContact_Base
      * instance. To unset, just use setWebhookUrl(null).
      *
      * @author  David Boskovic <me@david.gs> @dboskovic
-     *
-     * @param string $url
-     * @param string $id
      */
-    public function setWebhookUrl($url, $id = null, bool $json = false): static
+    public function setWebhookUrl(?string $url, ?string $id = null, bool $json = false): static
     {
         $this->_webhookUrl  = $url;
         $this->_webhookId   = $id;
