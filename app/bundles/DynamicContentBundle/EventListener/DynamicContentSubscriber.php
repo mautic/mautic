@@ -177,7 +177,20 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
 
             $newnode = $dom->createDocumentFragment();
-            $newnode->appendXML('<![CDATA['.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').']]>');
+            if ([] !== $tokens) {
+                // Slot markup must participate in the same attribute-aware
+                // token pass as the surrounding page, rather than raw CDATA.
+                $slotDocument = new \DOMDocument('1.0', 'utf-8');
+                $slotDocument->loadHTML('<html><body>'.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').'</body></html>', LIBXML_NOERROR);
+                $body = $slotDocument->getElementsByTagName('body')->item(0);
+                if (null !== $body) {
+                    foreach ($body->childNodes as $child) {
+                        $newnode->appendChild($dom->importNode($child, true));
+                    }
+                }
+            } else {
+                $newnode->appendXML('<![CDATA['.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').']]>');
+            }
             if ($slot->parentNode instanceof \DOMNode) {
                 $slot->parentNode->replaceChild($newnode, $slot);
             }
@@ -238,7 +251,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     private function getOpaquePlaceholder(string $type, string $content, string $replacement, int $index): string
     {
         do {
-            $placeholder = "__MAUTIC_DWC_OPAQUE_{$type}_{$index}__";
+            $placeholder = "MAUTIC_DWC_OPAQUE_{$type}_{$index}__";
             ++$index;
         } while (str_contains($content, $placeholder) || str_contains($replacement, $placeholder));
 

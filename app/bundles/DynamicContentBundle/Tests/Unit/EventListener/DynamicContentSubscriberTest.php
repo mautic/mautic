@@ -584,6 +584,39 @@ HTML;
         ];
     }
 
+    public function testSlotAttributesEscapeReplacementHtml(): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<a href="{dwc=link}">{dwc=link}</a>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=link}' => ['content' => '<p>https://example.com/?q=" onmouseover="alert(1)</p>']]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertFalse($link->hasAttribute('onmouseover'));
+            self::assertSame('https://example.com/?q=" onmouseover="alert(1)', $link->getAttribute('href'));
+            self::assertCount(1, $link->getElementsByTagName('p'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    public function testOpaqueMarkerCannotOverlapInsertionBoundary(): void
+    {
+        $content = '<p>__MAUTIC_DWC_OPAQUE_replacement_0{dwc=a}</p>';
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => 'X']]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            self::assertStringContainsString('__MAUTIC_DWC_OPAQUE_replacement_0X', $result);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
     public function testDecodeTokensDoesNotMistakeQuotedScriptTextForAnAttribute(): void
     {
         $event = $this->createMock(PageDisplayEvent::class);
