@@ -14,7 +14,7 @@ final class MysqlFormatter extends AbstractFormatter
      *
      * @param string $format
      */
-    public function toDateTime($field, $format = '%Y-%m-%d %k:%i:%s'): string
+    public function toDateTime(string $field, $format = '%Y-%m-%d %k:%i:%s'): string
     {
         return "STR_TO_DATE({$field}, '{$format}')";
     }
@@ -24,7 +24,7 @@ final class MysqlFormatter extends AbstractFormatter
      *
      * @param string $format
      */
-    public function toDate($field, $format = '%Y-%m-%d'): string
+    public function toDate(string $field, $format = '%Y-%m-%d'): string
     {
         return "STR_TO_DATE({$field}, '{$format}')";
     }
@@ -34,7 +34,7 @@ final class MysqlFormatter extends AbstractFormatter
      *
      * @param string $format
      */
-    public function toTime($field, $format = '%k:%i:%s'): string
+    public function toTime(string $field, $format = '%k:%i:%s'): string
     {
         return "STR_TO_DATE({$field}, '{$format}')";
     }
@@ -44,7 +44,7 @@ final class MysqlFormatter extends AbstractFormatter
      *
      * @return mixed
      */
-    public function toNumeric($field)
+    public function toNumeric(string $field)
     {
         return $field;
     }

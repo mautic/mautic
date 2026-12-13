@@ -49,7 +49,7 @@ trait DynamicContentEntityTrait
     /**
      * @return $this
      */
-    public function setDynamicContent($dynamicContent)
+    public function setDynamicContent(?array $dynamicContent)
     {
         if (empty($dynamicContent)) {
             $dynamicContent = $this->getDefaultDynamicContent();
