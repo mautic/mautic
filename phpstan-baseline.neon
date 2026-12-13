@@ -433,12 +433,6 @@ parameters:
 			path: app/bundles/CoreBundle/Form/DataTransformer/SecondsConversionTransformer.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Form\\Type\\DynamicContentFilterEntryFiltersType\:\:prepareRegex\(\) has parameter \$regex with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CoreBundle/Form/Type/DynamicContentFilterEntryFiltersType.php
-
-		-
 			message: '#^Parameter \#1 \$year of method DateTime\:\:setISODate\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -611,12 +605,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/DynamicContentBundle/Entity/StatRepository.php
-
-		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Form\\Type\\DwcEntryFiltersType\:\:prepareRegex\(\) has parameter \$regex with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Form/Type/DwcEntryFiltersType.php
 
 		-
 			message: '#^Method Mautic\\EmailBundle\\Entity\\Copy\:\:getId\(\) should return int but returns string\.$#'
@@ -1195,74 +1183,8 @@ parameters:
 			path: app/bundles/LeadBundle/Entity/CompanyLeadRepository.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getAjaxSimpleList\(\) has parameter \$labelColumn with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getCompaniesByLeadId\(\) has parameter \$companyId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getCompaniesByLeadId\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getEntitiesWithCustomFields\(\) has no return type specified\.$#'
 			identifier: missingType.return
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getEntitiesWithCustomFields\(\) has parameter \$resultsCallback with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getFieldValues\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getLeadCount\(\) has parameter \$companyIds with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getValueList\(\) has parameter \$field with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:identifyCompany\(\) has parameter \$city with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:identifyCompany\(\) has parameter \$companyName with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:identifyCompany\(\) has parameter \$country with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:identifyCompany\(\) has parameter \$state with no type specified\.$#'
-			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
 
@@ -1351,146 +1273,14 @@ parameters:
 			path: app/bundles/LeadBundle/Entity/LeadField.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:arrangeFilters\(\) has parameter \$filters with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:checkLeadSegmentsByIds\(\) has parameter \$ids with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:createFilterExpressionSubQuery\(\) has parameter \$column with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:createFilterExpressionSubQuery\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:createFilterExpressionSubQuery\(\) has parameter \$table with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:createFilterExpressionSubQuery\(\) has parameter \$value with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:generateFilterExpression\(\) has parameter \$column with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:generateFilterExpression\(\) has parameter \$operator with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:generateFilterExpression\(\) has parameter \$parameter with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadListRepository\:\:prepareRegex\(\) has parameter \$regex with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadListRepository.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadNoteRepository.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:generateFilterExpression\(\) has parameter \$column with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:generateFilterExpression\(\) has parameter \$operator with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:generateFilterExpression\(\) has parameter \$parameter with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getContactsByEmail\(\) has parameter \$email with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getEntitiesWithCustomFields\(\) has no return type specified\.$#'
 			identifier: missingType.return
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getEntitiesWithCustomFields\(\) has parameter \$resultsCallback with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getEntityContacts\(\) has parameter \$contactColumnName with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getFieldValues\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getLead\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getLeadsByIp\(\) has parameter \$ip with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getNextIdentifiedContact\(\) has parameter \$lastId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getValueList\(\) has parameter \$field with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:updateContactPoints\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadRepository.php
 
@@ -1709,12 +1499,6 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/LeadBundle/Model/ListModel.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Segment\\Decorator\\BaseDecorator\:\:prepareRegex\(\) has parameter \$regex with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Segment/Decorator/BaseDecorator.php
 
 		-
 			message: '#^Method Mautic\\LeadBundle\\Segment\\Query\\Expression\\ExpressionBuilder\:\:between\(\) has parameter \$x with no type specified\.$#'

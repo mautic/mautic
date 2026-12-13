@@ -182,7 +182,10 @@ final class LeadListRepository extends CommonRepository
         return ($singleArrayHydration) ? $q->getQuery()->getArrayResult() : $q->getQuery()->getResult();
     }
 
-    public function checkLeadSegmentsByIds(Lead $lead, $ids): bool
+    /**
+     * @param int[]|null $ids
+     */
+    public function checkLeadSegmentsByIds(Lead $lead, ?array $ids): bool
     {
         if (empty($ids)) {
             return false;
@@ -346,10 +349,13 @@ final class LeadListRepository extends CommonRepository
         ];
     }
 
-    public function arrangeFilters($filters): array
+    /**
+     * @param mixed[] $filters
+     */
+    public function arrangeFilters(array $filters): array
     {
         $objectFilters = [];
-        if (empty($filters)) {
+        if ($filters === []) {
             $objectFilters['lead'][] = $filters;
         }
         foreach ($filters as $filter) {
@@ -370,7 +376,7 @@ final class LeadListRepository extends CommonRepository
     /**
      * @param array<string, mixed> $parameters
      */
-    protected function createFilterExpressionSubQuery($table, ?string $alias, $column, $value, array &$parameters, $leadId = null, array $subQueryFilters = []): QueryBuilder
+    protected function createFilterExpressionSubQuery(string $table, ?string $alias, ?string $column, mixed $value, array &$parameters, int|string|null $leadId = null, array $subQueryFilters = []): QueryBuilder
     {
         $subQb   = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $subExpr = [];
