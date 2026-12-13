@@ -126,9 +126,11 @@ final class IntegrationEntityRepository extends CommonRepository
     }
 
     /**
+     * @param array<int|string> $internalEntityIds
+     *
      * @return IntegrationEntity[]
      */
-    public function getIntegrationEntities($integration, $integrationEntity, $internalEntity, $internalEntityIds): array
+    public function getIntegrationEntities($integration, $integrationEntity, $internalEntity, array $internalEntityIds): array
     {
         $q = $this->createQueryBuilder('i', 'i.internalEntityId');
 
