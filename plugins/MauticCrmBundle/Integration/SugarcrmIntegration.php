@@ -552,7 +552,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @return string
      */
-    public function getErrorsFromResponse($response)
+    public function getErrorsFromResponse(mixed $response)
     {
         if ('6' == $this->keys['version']) {
             if (!empty($response['name'])) {
@@ -638,7 +638,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return parent::isAuthorized();
     }
 
-    public function prepareResponseForExtraction($data)
+    public function prepareResponseForExtraction(mixed $data)
     {
         // Extract expiry and set expires for 7.x
         if (is_array($data) && isset($data['expires_in'])) {
@@ -1079,7 +1079,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * Return key recognized by integration.
      */
-    public function convertLeadFieldKey(string $key, $field): string
+    public function convertLeadFieldKey(string $key, array $field): string
     {
         $search = [];
         foreach ($this->objects as $object) {
@@ -1590,11 +1590,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return $this->prepareFieldsForSync($fields, $fieldsToUpdate, $objects);
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Lead';
