@@ -530,12 +530,73 @@ HTML;
         ];
         yield 'placeholder-looking text is preserved' => [
             [
-                '{dwc=first}'  => ['content' => '<p>__MAUTIC_DWC_REPLACEMENT_0__</p>', 'filters' => []],
+                '{dwc=first}'  => ['content' => '<p>__MAUTIC_DWC_OPAQUE_replacement_0__</p>', 'filters' => []],
                 '{dwc=second}' => ['content' => '<p>second</p>', 'filters' => []],
             ],
-            ['__MAUTIC_DWC_REPLACEMENT_0__'],
+            ['__MAUTIC_DWC_OPAQUE_replacement_0__'],
             '<html><body>{dwc=first} {dwc=second}</body></html>',
         ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('attributeCollisionProvider')]
+    public function testDecodeTokensKeepsLiteralPlaceholdersInAttributes(string $content, array $tokens, string $attribute, string $expected): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn($tokens);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(function (string $output) use ($attribute, $expected): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $element = $dom->getElementsByTagName('a')->item(0);
+            $this->assertInstanceOf(\DOMElement::class, $element);
+            $this->assertSame($expected, $element->getAttribute($attribute));
+            $this->assertFalse($element->hasAttribute('data-broken'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, array{content: string, filters: array<mixed>}>, string, string}>
+     */
+    public static function attributeCollisionProvider(): iterable
+    {
+        yield 'literal title placeholder' => [
+            '<html><body><a title="__MAUTIC_DWC_OPAQUE_replacement_0__">{dwc=a}</a></body></html>',
+            ['{dwc=a}' => ['content' => '<p" data-broken="yes</p>', 'filters' => []]],
+            'title',
+            '__MAUTIC_DWC_OPAQUE_replacement_0__',
+        ];
+        yield 'placeholder returned by attribute token' => [
+            '<html><body><a href="{dwc=outer}">{dwc=inner}</a></body></html>',
+            [
+                '{dwc=outer}' => ['content' => '__MAUTIC_DWC_OPAQUE_replacement_0__', 'filters' => []],
+                '{dwc=inner}' => ['content' => '<p" data-broken="yes</p>', 'filters' => []],
+            ],
+            'href',
+            '__MAUTIC_DWC_OPAQUE_replacement_0__',
+        ];
+        yield 'single-quoted non-URL attribute' => [
+            "<html><body><a title='{dwc=a}'>{dwc=a}</a></body></html>",
+            ['{dwc=a}' => ['content' => '<p>safe" data-broken="yes</p>', 'filters' => []]],
+            'title',
+            'safe" data-broken="yes',
+        ];
+    }
+
+    public function testDecodeTokensDoesNotMistakeQuotedScriptTextForAnAttribute(): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<html><body>__MAUTIC_DWC_ATTRIBUTE_0__<a title="unchanged"></a><script>var value = "{dwc=a}";</script></body></html>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn([
+            '{dwc=a}' => ['content' => 'replaced', 'filters' => []],
+        ]);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(function (string $output): void {
+            $this->assertStringContainsString('var value = "replaced";', $output);
+            $this->assertStringContainsString('__MAUTIC_DWC_ATTRIBUTE_0__', $output);
+        });
+        $this->subscriber->decodeTokens($event);
     }
 
     public function testOnTokenReplacement(): void

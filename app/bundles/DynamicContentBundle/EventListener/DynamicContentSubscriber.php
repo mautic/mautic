@@ -192,83 +192,47 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $result[$token] = $dwc['content'];
         }
 
-        // Depending on the libxml version, DOMDocument may URL-encode { -> %7B and } -> %7D inside href, src and action values.
-        // Replace tokens (encoded or plain) inside those attributes with HTML-stripped, attribute-escaped content.
-        $attributeReplacementIndex = 0;
-        $content = preg_replace_callback(
-            '/(\b(?:href|src|action)\s*=\s*")([^"]*)(")/i',
-            static function (array $matches) use ($result, &$attributeReplacementIndex): string {
-                $value = $matches[2];
-                $placeholders = [];
+        // Work with actual DOM attributes, not quoted strings in script/text.
+        // Insert every replacement only after serialization, so replacement
+        // content cannot be parsed again or collide with a restored attribute.
+        $opaqueReplacements = [];
+        $collisionContent = $content.implode('', $result);
+        $attributes = $xpath->query('//@*');
+        if (false !== $attributes) {
+            foreach ($attributes as $attribute) {
+                if (!$attribute instanceof \DOMAttr || null === $attribute->ownerElement) {
+                    continue;
+                }
+                $value = $attribute->nodeValue;
                 foreach ($result as $token => $replacement) {
                     $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);
-                    $safe         = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-                    $placeholder  = '__MAUTIC_DWC_ATTRIBUTE_'.$attributeReplacementIndex++.'__';
+                    $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
                     $updatedValue = str_ireplace([$encodedToken, $token], $placeholder, $value);
                     if ($updatedValue !== $value) {
-                        $placeholders[$placeholder] = $safe;
+                        $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+                        $collisionContent .= $placeholder;
                         $value = $updatedValue;
                     }
                 }
-
-                foreach ($placeholders as $placeholder => $replacement) {
-                    $value = str_replace($placeholder, $replacement, $value);
-                }
-
-                return $matches[1].$value.$matches[3];
-            },
-            $content
-        ) ?? $content;
-
-        // Replace remaining tokens in text nodes only. A global replacement would also process tokens
-        // introduced by an attribute replacement and could turn inert token text into markup in an attribute.
-        $opaqueReplacements = [];
-        foreach ($result as $token => $replacement) {
-            $protectedAttributes = [];
-            $attributeIndex = 0;
-            $contentForTextDom = preg_replace_callback(
-                '/(\s+[^\s=\/>]+)(\s*=\s*)(["\'])(.*?)\3/s',
-                static function (array $matches) use (&$protectedAttributes, &$attributeIndex): string {
-                    $placeholder = '__MAUTIC_DWC_ATTRIBUTE_'.$attributeIndex++.'__';
-                    $protectedAttributes[$placeholder] = $matches[4];
-
-                    return $matches[1].$matches[2].$matches[3].$placeholder.$matches[3];
-                },
-                $content
-            ) ?? $content;
-            $textDom = new \DOMDocument('1.0', 'utf-8');
-            $textDom->loadHTML(mb_encode_numericentity($contentForTextDom, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
-            $textXpath = new \DOMXPath($textDom);
-            $placeholder = $this->getOpaquePlaceholder('text', $content, $replacement, count($opaqueReplacements));
-            $textNodes = $textXpath->query('//text()');
-            if (false === $textNodes) {
-                continue;
-            }
-
-            $tokenFoundInText = false;
-            foreach ($textNodes as $textNode) {
-                if (!$textNode instanceof \DOMText || !str_contains($textNode->nodeValue, $token)) {
-                    continue;
-                }
-
-                $textNode->nodeValue = str_replace($token, $placeholder, $textNode->nodeValue);
-                $tokenFoundInText = true;
-            }
-
-            if (!$tokenFoundInText) {
-                continue;
-            }
-
-            $serializedContent = $textDom->saveHTML();
-            $replacementPlaceholder = $this->getOpaquePlaceholder('replacement', $serializedContent, $replacement, count($opaqueReplacements));
-            $opaqueReplacements[$replacementPlaceholder] = $replacement;
-            $content = str_replace($placeholder, $replacementPlaceholder, $serializedContent);
-            foreach ($protectedAttributes as $attributePlaceholder => $attributeValue) {
-                $content = str_replace($attributePlaceholder, $attributeValue, $content);
+                $attribute->ownerElement->setAttribute($attribute->name, $value);
             }
         }
 
-        $event->setContent(strtr($content, $opaqueReplacements));
+        $textReplacements = [];
+        foreach ($result as $token => $replacement) {
+            $placeholder = $this->getOpaquePlaceholder('replacement', $collisionContent, $replacement, count($opaqueReplacements));
+            $textReplacements[$token] = $placeholder;
+            $opaqueReplacements[$placeholder] = $replacement;
+            $collisionContent .= $placeholder;
+        }
+        $textNodes = $xpath->query('//text()');
+        if (false !== $textNodes) {
+            foreach ($textNodes as $textNode) {
+                $textNode->nodeValue = strtr($textNode->nodeValue, $textReplacements);
+            }
+        }
+
+        $event->setContent(strtr($dom->saveHTML(), $opaqueReplacements));
     }
 
     private function getOpaquePlaceholder(string $type, string $content, string $replacement, int $index): string
