@@ -169,12 +169,9 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
     #[ORM\Column(name: 'schedule_day', type: Types::STRING, length: 191, nullable: true)]
     private $scheduleDay;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['report:read', 'report:write'])]
     #[ORM\Column(name: 'schedule_month_frequency', type: Types::STRING, length: 191, nullable: true)]
-    private $scheduleMonthFrequency;
+    private ?string $scheduleMonthFrequency = null;
 
     private bool $hasScheduleChanged = false;
 
