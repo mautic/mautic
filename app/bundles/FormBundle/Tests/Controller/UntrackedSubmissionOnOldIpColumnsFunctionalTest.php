@@ -8,6 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\Migrations\Exception\SkipMigration;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
@@ -31,12 +32,13 @@ final class UntrackedSubmissionOnOldIpColumnsFunctionalTest extends MauticMysqlT
     private string $tablePrefix;
 
     /**
-     * Gives both ip_id columns the shape they have on sites installed before Mautic 5.1.
+     * Clears the IP addresses an earlier test cached as trackable, and gives both ip_id columns the shape they have on sites installed before Mautic 5.1.
      */
     protected function setUp(): void
     {
         parent::setUp();
 
+        self::getContainer()->get(IpLookupHelper::class)->reset();
         $this->tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
 
         foreach (self::IP_TABLE_NAMES as $tableName) {
