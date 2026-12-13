@@ -2,6 +2,7 @@
 
 namespace Mautic\CampaignBundle\Model;
 
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
@@ -158,10 +159,11 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
     }
 
     /**
+     * @param mixed[]              $sessionEvents
      * @param mixed[]              $deletedEvents
      * @param array<string, mixed> $sessionConnections
      */
-    public function setEvents(Campaign $entity, $sessionEvents, array $sessionConnections, array $deletedEvents): array
+    public function setEvents(Campaign $entity, array $sessionEvents, array $sessionConnections, array $deletedEvents): array
     {
         $existingEvents = $entity->getEvents()->toArray();
         $events         = [];
@@ -306,10 +308,11 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
 
     /**
      * @param array<string, mixed> $settings
+     * @param Collection<int, Event>|mixed[]|null $events
      *
      * @return mixed[]
      */
-    public function setCanvasSettings(Campaign $entity, array $settings, bool $persist = true, $events = null): array
+    public function setCanvasSettings(Campaign $entity, array $settings, bool $persist = true, Collection|array|null $events = null): array
     {
         $events ??= $entity->getEvents();
 
@@ -388,8 +391,10 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
 
     /**
      * Add and/or delete lead sources from a campaign.
+     *
+     * @param array<string, mixed[]> $addedSources
      */
-    public function setLeadSources(Campaign $entity, $addedSources, array $deletedSources): void
+    public function setLeadSources(Campaign $entity, array $addedSources, array $deletedSources): void
     {
         foreach ($addedSources as $type => $sources) {
             foreach ($sources as $id => $label) {
@@ -565,8 +570,10 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
 
     /**
      * Get details of leads in a campaign.
+     *
+     * @param PersistentCollection<int, mixed>|int[]|null $leads
      */
-    public function getLeadDetails($campaign, $leads = null): array
+    public function getLeadDetails(Campaign|int $campaign, PersistentCollection|array|null $leads = null): array
     {
         $campaignId = ($campaign instanceof Campaign) ? $campaign->getId() : $campaign;
 
@@ -588,7 +595,7 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
         return $this->leadRepository->getLeads($campaignId, $eventId);
     }
 
-    public function getCampaignListIds($id): array
+    public function getCampaignListIds(int|string $id): array
     {
         return $this->getRepository()->getCampaignListIds((int) $id);
     }
