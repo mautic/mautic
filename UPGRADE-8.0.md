@@ -2445,6 +2445,7 @@ The following classes are final; update callers rather than overrides:
 - `Mautic\CampaignBundle\Entity\CampaignRepository::getContactSingleSegmentByCampaign()` requires `int|string|null $contactId`. Pass the contact ID or `null`, not a contact object.
 - `Mautic\CoreBundle\Helper\PRedisConnectionHelper::getRedisEndpoints()` requires `iterable|string $configuredUrls`. Pass a URL string or an iterable of URLs; `null` is not accepted.
 - `Mautic\CoreBundle\ErrorHandler\ErrorHandler::handleError()` requires `int $level` and `string $message`, `handleException()` requires `\Throwable $exception`, and `prepareExceptionForOutput()` requires `\Throwable|Symfony\Component\ErrorHandler\Exception\FlattenException $exception`. `setDebugLogger()` takes `?Psr\Log\LoggerInterface $logger`, and `getDebugLogger()` now returns `?Psr\Log\LoggerInterface`.
+- `Mautic\CoreBundle\Event\CustomAssetsEvent` methods used by plugin listeners now have native parameter types: `addCustomDeclaration(string $declaration)`, `addScript(string|array $script, ..., ?string $name = null)`, `addScriptDeclaration(string $script)`, `addStylesheet(string|array $stylesheet)` and `addStyleDeclaration(string $styles)`. Callers with `declare(strict_types=1)` must pass these types.
 
 #### Legacy integration parameters
 
