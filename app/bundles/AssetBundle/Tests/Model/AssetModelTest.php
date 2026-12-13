@@ -48,26 +48,50 @@ final class AssetModelTest extends TestCase
 {
     private AssetModel $assetModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private LeadModel&Stub $leadModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\HttpFoundation\RequestStack
+     */
     private MockObject $requestStack;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\IpLookupHelper
+     */
     private MockObject $ipLookupHelper;
 
     private DeviceDetectorFactory $deviceDetectorFactory;
 
     private DeviceCreatorService $deviceCreatorService;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface
+     */
     private MockObject $deviceTrackingService;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Tracker\ContactTracker
+     */
     private MockObject $contactTracker;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\ORM\EntityManager
+     */
     private MockObject $entityManager;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $corePermissions;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $eventDispatcher;
 
     private Stub&UrlGeneratorInterface $urlGenerator;
@@ -78,6 +102,9 @@ final class AssetModelTest extends TestCase
 
     private LoggerInterface&Stub $logger;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\AssetBundle\Entity\AssetRepository
+     */
     private MockObject $assetRepository;
 
     protected function setUp(): void

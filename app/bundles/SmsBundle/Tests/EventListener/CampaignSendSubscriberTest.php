@@ -25,10 +25,16 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class CampaignSendSubscriberTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\SmsBundle\Model\SmsModel
+     */
     private MockObject $smsModel;
 
     private Stub&TransportChain $transportChain;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\Translation\TranslatorInterface
+     */
     private MockObject $translator;
 
     private CampaignSendSubscriber $subscriber;

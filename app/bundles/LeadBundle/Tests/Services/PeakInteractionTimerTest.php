@@ -35,6 +35,9 @@ final class TestablePeakInteractionTimer extends PeakInteractionTimer
 #[AllowMockObjectsWithoutExpectations]
 final class PeakInteractionTimerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelperMock;
 
     /**

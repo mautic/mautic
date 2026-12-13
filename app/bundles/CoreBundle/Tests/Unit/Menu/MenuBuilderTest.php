@@ -26,6 +26,9 @@ final class MenuBuilderTest extends TestCase
 
     private MatcherInterface&Stub $matcher;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $dispatcher;
 
     private MenuHelper $menuHelper;

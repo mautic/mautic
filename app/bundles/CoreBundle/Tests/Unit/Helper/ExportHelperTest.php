@@ -23,8 +23,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ExportHelperTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\Translation\TranslatorInterface
+     */
     private MockObject $translatorInterfaceMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelperMock;
 
     private ExportHelper $exportHelper;
@@ -52,6 +58,9 @@ final class ExportHelperTest extends TestCase
      */
     private array $filePaths = [];
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\FilePathResolver
+     */
     private MockObject $filePathResolver;
 
     protected function setUp(): void

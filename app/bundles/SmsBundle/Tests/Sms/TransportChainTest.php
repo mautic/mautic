@@ -23,6 +23,9 @@ final class TransportChainTest extends MauticMysqlTestCase
 {
     private TransportChain $transportChain;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\SmsBundle\Integration\Twilio\TwilioTransport
+     */
     private MockObject $twilioTransport;
 
     /**

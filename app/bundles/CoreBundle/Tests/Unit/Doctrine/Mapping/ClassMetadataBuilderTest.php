@@ -14,6 +14,9 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class ClassMetadataBuilderTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\ORM\Mapping\ClassMetadata
+     */
     private MockObject $classMetadata;
 
     private ClassMetadataBuilder $classMetadataBuilder;

@@ -11,6 +11,9 @@ use PHPUnit\Framework\TestCase;
 
 final class ThemesExtensionTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private ThemesExtension $themesExtension;

@@ -19,6 +19,9 @@ final class ConfigSubscriberTest extends TestCase
 {
     private ConfigSubscriber $configSubscriber;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\ConfigBundle\Event\ConfigBuilderEvent
+     */
     private MockObject $configBuilderEvent;
 
     protected function setUp(): void

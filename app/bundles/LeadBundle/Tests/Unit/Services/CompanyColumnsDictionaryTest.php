@@ -15,6 +15,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class CompanyColumnsDictionaryTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private CompanyColumnsDictionary $dictionary;

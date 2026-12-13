@@ -20,6 +20,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ApiPermissionVoterTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $corePermissionsMock;
 
     private ApiPermissionVoter $voter;

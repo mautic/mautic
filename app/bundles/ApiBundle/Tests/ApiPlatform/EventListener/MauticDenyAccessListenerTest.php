@@ -26,10 +26,16 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 #[AllowMockObjectsWithoutExpectations]
 final class MauticDenyAccessListenerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $corePermissionsMock;
 
     private ApiResource $resourceMetadata;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface
+     */
     private MockObject $resourceMetadataFactoryMock;
 
     private Request $request;

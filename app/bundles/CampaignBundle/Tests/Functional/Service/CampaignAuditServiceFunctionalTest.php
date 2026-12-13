@@ -20,8 +20,14 @@ final class CampaignAuditServiceFunctionalTest extends MauticMysqlTestCase
 {
     private CampaignAuditService $campaignAuditService;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Service\FlashBag
+     */
     private MockObject $flashBagMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Routing\Generator\UrlGeneratorInterface
+     */
     private MockObject $urlGeneratorMock;
 
     protected function setUp(): void

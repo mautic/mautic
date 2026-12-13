@@ -14,6 +14,9 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 
 final class FormSubmitActionUserEmailTypeTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Form\FormBuilderInterface
+     */
     private MockObject $formBuilder;
 
     private FormSubmitActionUserEmailType $form;

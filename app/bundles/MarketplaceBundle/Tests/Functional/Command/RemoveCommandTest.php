@@ -22,8 +22,14 @@ final class RemoveCommandTest extends AbstractMauticTestCase
 {
     private Stub&LoggerInterface $logger;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\MarketplaceBundle\Model\PackageModel
+     */
     private MockObject $packageModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\MarketplaceBundle\Service\ResourceInstallerInterface
+     */
     private MockObject $resourceInstaller;
 
     private string $packageName;

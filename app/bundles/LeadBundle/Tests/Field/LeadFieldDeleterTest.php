@@ -18,10 +18,19 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class LeadFieldDeleterTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Entity\LeadFieldRepository
+     */
     private MockObject $leadFieldRepositoryMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Field\Dispatcher\FieldDeleteDispatcher
+     */
     private MockObject $fieldDeleteDispatcherMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Field\Settings\BackgroundSettings
+     */
     private MockObject $backgroundSettingsMock;
 
     private LeadFieldDeleter $leadFieldDeleter;

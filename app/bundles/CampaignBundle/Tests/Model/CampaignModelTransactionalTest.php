@@ -33,6 +33,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class CampaignModelTransactionalTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Entity\CampaignRepository
+     */
     private MockObject $campaignRepositoryMock;
 
     private MockObject $campaignModel;

@@ -43,11 +43,20 @@ final class ContactMergerTest extends TestCase
      */
     private MockObject $logger;
 
+    /**
+     * @var MockObject&CompanyLeadRepository
+     */
     private MockObject $companyLeadRepo;
 
+    /**
+     * @var MockObject&LeadRepository
+     */
     private MockObject $leadRepository;
 
-    private\PHPUnit\Framework\MockObject\MockObject $translator;
+    /**
+     * @var MockObject&TranslatorInterface
+     */
+    private MockObject $translator;
 
     protected function setUp(): void
     {

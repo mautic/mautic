@@ -40,14 +40,26 @@ final class SmsModelTest extends TestCase
 
     private Stub&TrackableModel $pageTrackableModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\SmsBundle\Sms\TransportChain
+     */
     private MockObject $transport;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $security;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $dispatcher;
 
     private Stub&UrlGeneratorInterface $urlGenerator;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\Translation\TranslatorInterface
+     */
     private MockObject $translator;
 
     private Stub&UserHelper $userHelper;
@@ -56,6 +68,9 @@ final class SmsModelTest extends TestCase
 
     private Stub&CoreParametersHelper $coreParametersHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\SmsBundle\Entity\SmsRepository
+     */
     private MockObject $smsRepository;
 
     private SmsModel $smsModel;

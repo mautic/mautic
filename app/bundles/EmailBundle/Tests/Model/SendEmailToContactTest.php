@@ -82,8 +82,14 @@ final class SendEmailToContactTest extends TestCase
         ],
     ];
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\EmailBundle\Helper\FromEmailHelper
+     */
     private MockObject $fromEmaiHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private Stub&Mailbox $mailbox;
@@ -94,14 +100,26 @@ final class SendEmailToContactTest extends TestCase
 
     private Stub&TranslatorInterface $translator;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\EmailBundle\Helper\MailHelper
+     */
     private MockObject $mailHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Model\DoNotContact
+     */
     private MockObject $dncModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\EmailBundle\Model\EmailStatModel
+     */
     private MockObject $emailStatModel;
 
     private Stub&Environment $twig;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\EmailBundle\Helper\SMimeHelper
+     */
     private MockObject $sMimeHelper;
 
     private Stub&EventDispatcherInterface $dispatcher;

@@ -18,6 +18,9 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class ImportEntityDenormalizerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Serializer\Normalizer\DenormalizerInterface
+     */
     private MockObject $decorated;
 
     private ImportEntityDenormalizer $denormalizer;

@@ -57,6 +57,9 @@ use Symfony\Component\Routing\RouterInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class PublicControllerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\DependencyInjection\Container
+     */
     private MockObject $internalContainer;
 
     private Stub&LoggerInterface $logger;
@@ -66,18 +69,33 @@ final class PublicControllerTest extends TestCase
      */
     private Stub&ModelFactory $modelFactory;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\PageBundle\Model\RedirectModel
+     */
     private MockObject $redirectModel;
 
     private Redirect $redirect;
 
     private Request $request;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\IpLookupHelper
+     */
     private MockObject $ipLookupHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\PageBundle\Model\PageModel
+     */
     private MockObject $pageModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Helper\ContactRequestHelper
+     */
     private MockObject $contactRequestHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Routing\RouterInterface
+     */
     private MockObject $router;
 
     protected function setUp(): void

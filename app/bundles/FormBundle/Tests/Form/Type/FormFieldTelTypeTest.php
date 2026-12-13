@@ -21,6 +21,9 @@ final class FormFieldTelTypeTest extends TypeTestCase
 {
     private const string COUNTRY_UNITED_STATES = 'US';
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\Translation\TranslatorInterface
+     */
     private MockObject $translator;
 
     private string $locale = 'en';

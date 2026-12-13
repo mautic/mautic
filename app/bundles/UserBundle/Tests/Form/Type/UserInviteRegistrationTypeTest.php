@@ -16,6 +16,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 #[AllowMockObjectsWithoutExpectations]
 final class UserInviteRegistrationTypeTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\LanguageHelper
+     */
     private MockObject $languageHelper;
 
     private UserInviteRegistrationType $type;

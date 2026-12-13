@@ -30,16 +30,31 @@ use Symfony\Component\Console\Output\BufferedOutput;
 #[AllowMockObjectsWithoutExpectations]
 final class InactiveExecutionerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\ContactFinder\InactiveContactFinder
+     */
     private MockObject $inactiveContactFinder;
 
     private Stub&Translator $translator;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler
+     */
     private MockObject $eventScheduler;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Helper\InactiveHelper
+     */
     private MockObject $inactiveHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\EventExecutioner
+     */
     private MockObject $eventExecutioner;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper
+     */
     private MockObject $redirectionHelper;
 
     protected function setUp(): void

@@ -27,22 +27,46 @@ use Psr\Log\NullLogger;
 #[AllowMockObjectsWithoutExpectations]
 final class RealTimeExecutionerTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Model\LeadModel
+     */
     private MockObject $leadModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Entity\EventRepository
+     */
     private MockObject $eventRepository;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\EventExecutioner
+     */
     private MockObject $executioner;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Event\DecisionExecutioner
+     */
     private MockObject $decisionExecutioner;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\EventCollector\EventCollector
+     */
     private MockObject $eventCollector;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler
+     */
     private MockObject $eventScheduler;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Tracker\ContactTracker
+     */
     private MockObject $contactTracker;
 
     private DecisionHelper $decisionHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper
+     */
     private MockObject $redirectionHelper;
 
     protected function setUp(): void

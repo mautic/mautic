@@ -23,12 +23,24 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class FilterOperatorSubscriberTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Entity\LeadFieldRepository
+     */
     private MockObject $leadFieldRepository;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Provider\TypeOperatorProviderInterface
+     */
     private MockObject $typeOperatorProvider;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Provider\FieldChoicesProviderInterface
+     */
     private MockObject $fieldChoicesProvider;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\Translation\TranslatorInterface
+     */
     private MockObject $translator;
 
     private FilterOperatorSubscriber $subscriber;

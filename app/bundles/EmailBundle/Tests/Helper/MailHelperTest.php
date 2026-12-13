@@ -70,30 +70,51 @@ final class MailHelperTest extends TestCase
 
     private FromEmailHelper $fromEmailHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private Mailbox&Stub $mailbox;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Entity\LeadRepository
+     */
     private MockObject $contactRepository;
 
     private LoggerInterface&Stub $logger;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Routing\RouterInterface
+     */
     private MockObject $router;
 
     private Environment&Stub $twig;
 
     private ThemeHelper&Stub $themeHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Contracts\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $dispatcher;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\PathsHelper
+     */
     private MockObject $pathsHelper;
 
     private MailHashHelper $mailHashHelper;
 
     private RequestStack&Stub $requestStack;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\ORM\EntityManagerInterface
+     */
     private MockObject $entityManager;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\EmailBundle\Helper\SMimeHelper
+     */
     private MockObject $sMimeHelper;
 
     private Stub&AssetModel $assetModel;

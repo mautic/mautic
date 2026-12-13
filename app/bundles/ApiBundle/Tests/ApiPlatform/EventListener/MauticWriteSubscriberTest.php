@@ -25,8 +25,14 @@ final class MauticWriteSubscriberTest extends TestCase
 
     private FormEntity $formEntity;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\HttpFoundation\Request
+     */
     private MockObject $requestMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\UserHelper
+     */
     private MockObject $userHelperMock;
 
     protected function setUp(): void

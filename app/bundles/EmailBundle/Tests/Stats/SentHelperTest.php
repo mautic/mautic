@@ -28,10 +28,19 @@ final class SentHelperTest extends TestCase
 
     private SentHelper $sentHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface
+     */
     private MockObject $generatedColumnsProvider;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Doctrine\Query\QueryBuilder
+     */
     private MockObject $queryBuilder;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\DBAL\Result
+     */
     private MockObject $result;
 
     private GeneratedColumns $generatedColumns;

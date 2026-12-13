@@ -24,8 +24,14 @@ final class ChartQueryTest extends TestCase
 
     private \DateTime $dateTo;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\DBAL\Connection
+     */
     private MockObject $connection;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Doctrine\Query\QueryBuilder
+     */
     private MockObject $queryBuilder;
 
     private string $dateColumn;

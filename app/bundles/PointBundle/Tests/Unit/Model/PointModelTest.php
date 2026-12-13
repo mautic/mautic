@@ -34,16 +34,31 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 final class PointModelTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\IpLookupHelper
+     */
     private MockObject $ipLookupHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Model\LeadModel
+     */
     private MockObject $leadModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $security;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $dispatcher;
 
     private Translator&Stub $translator;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\PointBundle\Entity\PointRepository
+     */
     private MockObject $pointRepositoryMock;
 
     private PointModel $pointModel;

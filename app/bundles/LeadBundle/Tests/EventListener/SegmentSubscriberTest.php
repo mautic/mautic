@@ -39,6 +39,9 @@ final class SegmentSubscriberTest extends TestCase
      */
     private MockObject $listModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
     private SegmentCountCacheHelper&Stub $segmentCountCacheHelper;

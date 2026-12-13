@@ -187,6 +187,9 @@ final class EmailModelTest extends TestCase
      */
     private MockObject $botRatioHelperMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Model\AbTest\AbTestSettingsService
+     */
     private MockObject $abTestSettingsServiceMock;
 
     protected function setUp(): void

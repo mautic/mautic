@@ -17,6 +17,9 @@ use Psr\Log\NullLogger;
 
 final class ScheduledContactFinderTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Entity\LeadRepository
+     */
     private MockObject $leadRepository;
 
     protected function setUp(): void

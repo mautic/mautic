@@ -39,6 +39,9 @@ final class InstallCommandTest extends AbstractMauticTestCase
      */
     private MockObject $resourceInstaller;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\UserBundle\Model\UserModel
+     */
     private MockObject $userModel;
 
     private Stub&UserRepository $userRepository;

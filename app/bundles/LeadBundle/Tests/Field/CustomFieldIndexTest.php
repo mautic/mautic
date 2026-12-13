@@ -15,8 +15,14 @@ use PHPUnit\Framework\TestCase;
 
 final class CustomFieldIndexTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Doctrine\Helper\IndexSchemaHelper
+     */
     private MockObject $indexSchemaHelperMock;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier
+     */
     private MockObject $fieldsWithUniqueIdentifierMock;
 
     private LeadField $leadFieldMock;

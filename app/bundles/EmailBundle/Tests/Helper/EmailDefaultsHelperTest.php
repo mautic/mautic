@@ -16,8 +16,14 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class EmailDefaultsHelperTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Helper\CoreParametersHelper
+     */
     private MockObject $coreParametersHelper;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\ORM\EntityManagerInterface
+     */
     private MockObject $entityManager;
 
     private EmailDefaultsHelper $helper;

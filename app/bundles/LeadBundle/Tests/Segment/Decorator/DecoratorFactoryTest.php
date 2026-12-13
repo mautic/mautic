@@ -21,10 +21,16 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class DecoratorFactoryTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $eventDispatcherMock;
 
     private CompanyDecorator $companyDecorator;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\LeadBundle\Segment\Decorator\Date\DateOptionFactory
+     */
     private MockObject $dateOptionFactory;
 
     private DecoratorFactory $decoratorFactory;

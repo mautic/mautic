@@ -27,10 +27,19 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
 {
     private const string PACKAGE = 'vendor/pkg';
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\MarketplaceBundle\Api\Connection
+     */
     private MockObject $marketplaceConnection;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\GuzzleHttp\ClientInterface
+     */
     private MockObject $httpClient;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\EventDispatcher\EventDispatcherInterface
+     */
     private MockObject $dispatcher;
 
     private string $tmpRoot;

@@ -16,6 +16,9 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class NotifyOfFailureSubscriberTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CampaignBundle\Executioner\Helper\NotificationHelper
+     */
     private MockObject $notificationHelper;
 
     private NotifyOfFailureSubscriber $subscriber;

@@ -20,12 +20,24 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class DashboardSubscriberTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\AssetBundle\Model\AssetModel
+     */
     private MockObject $assetModel;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Routing\RouterInterface
+     */
     private MockObject $router;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Security\Permissions\CorePermissions
+     */
     private MockObject $permissions;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface
+     */
     private MockObject $cacheProvider;
 
     private TranslatorInterface $translator;

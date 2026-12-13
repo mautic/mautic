@@ -25,14 +25,26 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class MigrationCommandSubscriberTest extends TestCase
 {
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface
+     */
     private MockObject $generatedColumnsProvider;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\DBAL\Connection
+     */
     private MockObject $connection;
 
     private ConsoleTerminateEvent $event;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Symfony\Component\Console\Command\Command
+     */
     private MockObject $command;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject&\Doctrine\DBAL\Schema\MySQLSchemaManager
+     */
     private MockObject $schemaManager;
 
     private MigrationCommandSubscriber $subscriber;
