@@ -439,7 +439,7 @@ class Notification extends FormEntity implements UuidInterface, TranslationEntit
         return $this->readCount;
     }
 
-    public function setReadCount($readCount): static
+    public function setReadCount(int $readCount): static
     {
         $this->readCount = $readCount;
 
@@ -454,7 +454,7 @@ class Notification extends FormEntity implements UuidInterface, TranslationEntit
         return $this->publishDown;
     }
 
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -470,7 +470,7 @@ class Notification extends FormEntity implements UuidInterface, TranslationEntit
         return $this->publishUp;
     }
 
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -483,7 +483,7 @@ class Notification extends FormEntity implements UuidInterface, TranslationEntit
         return ($includeVariants) ? $this->getAccumulativeTranslationCount('getSentCount') : $this->sentCount;
     }
 
-    public function setSentCount($sentCount): static
+    public function setSentCount(int $sentCount): static
     {
         $this->sentCount = $sentCount;
 
