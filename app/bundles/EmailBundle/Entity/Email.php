@@ -594,7 +594,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->content;
     }
 
-    public function setContent($content): static
+    public function setContent(array|string $content): static
     {
         $this->isChanged('content', $content);
         $this->content = $content;
@@ -650,7 +650,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->revision;
     }
 
-    public function setRevision($revision): static
+    public function setRevision(int $revision): static
     {
         $this->revision = $revision;
 
@@ -665,7 +665,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->sessionId;
     }
 
-    public function setSessionId($sessionId): static
+    public function setSessionId(int|string|null $sessionId): static
     {
         $this->sessionId = $sessionId;
 
