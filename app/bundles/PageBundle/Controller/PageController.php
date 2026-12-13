@@ -1020,8 +1020,6 @@ final class PageController extends AbstractStandardFormController
 
     /**
      * Show submissions inside page.
-     *
-     * @param int $objectId
      */
     #[Route(
         path: '/s/pages/results/{objectId}/{page}',
@@ -1159,8 +1157,6 @@ final class PageController extends AbstractStandardFormController
 
     /**
      * Export submissions from a page.
-     *
-     * @param int    $objectId
      *
      * @throws \Exception
      */

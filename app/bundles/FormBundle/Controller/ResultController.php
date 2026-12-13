@@ -283,8 +283,6 @@ final class ResultController extends CommonFormController
     }
 
     /**
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(

@@ -543,8 +543,6 @@ final class ReportController extends AbstractFormController
 
     /**
      * Shows a report.
-     *
-     * @param int $objectId   Report ID
      */
     #[Route(
         path: '/s/reports/view/{objectId}/{reportPage}',
@@ -778,8 +776,6 @@ final class ReportController extends AbstractFormController
     }
 
     /**
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(

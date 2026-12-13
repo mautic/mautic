@@ -467,7 +467,6 @@ final class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string|int $objectId
      * @param int|null   $count
      */
     #[Route(
