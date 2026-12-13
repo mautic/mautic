@@ -86,10 +86,8 @@ abstract class WidgetDetailEvent extends CommonEvent
 
     /**
      * Set the widget type.
-     *
-     * @param string $type
      */
-    public function setType($type): void
+    public function setType(?string $type): void
     {
         $this->type = $type;
     }
@@ -185,10 +183,8 @@ abstract class WidgetDetailEvent extends CommonEvent
 
     /**
      * Set en error message.
-     *
-     * @param string $errorMessage
      */
-    public function setErrorMessage($errorMessage): void
+    public function setErrorMessage(?string $errorMessage): void
     {
         $this->errorMessage = $errorMessage;
         $this->widget->setErrorMessage($errorMessage);

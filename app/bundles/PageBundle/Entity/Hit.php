@@ -354,10 +354,7 @@ class Hit
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getReferer()
+    public function getReferer(): ?string
     {
         return $this->referer;
     }
@@ -369,10 +366,7 @@ class Hit
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUrl()
+    public function getUrl(): ?string
     {
         return $this->url;
     }
