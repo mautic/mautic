@@ -91,55 +91,55 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $title;
+    private ?string $title = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $firstname;
+    private ?string $firstname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $lastname;
+    private ?string $lastname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $company;
+    private ?string $company = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $position;
+    private ?string $position = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $email;
+    private ?string $email = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $phone;
+    private ?string $phone = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $mobile;
+    private ?string $mobile = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $address1;
+    private ?string $address1 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $address2;
+    private ?string $address2 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $city;
+    private ?string $city = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $state;
+    private ?string $state = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $zipcode;
+    private ?string $zipcode = null;
 
     /**
      * @var string|null
@@ -150,7 +150,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $country;
+    private ?string $country = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\ManyToOne(targetEntity: User::class, fetch: 'LAZY')]

@@ -17,7 +17,7 @@ final class FullContact_Person extends FullContact_Base
      */
     protected array $_supportedMethods = ['email', 'phone', 'twitter'];
 
-    protected $_resourceUri      = '/person.json';
+    protected string $_resourceUri      = '/person.json';
 
     public function lookupByEmail($search): ?\stdClass
     {
