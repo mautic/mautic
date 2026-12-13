@@ -17,6 +17,13 @@ final class Version20261118090000 extends PreUpAssertionMigration
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
+            fn () => false === $this->connection->fetchOne(sprintf(
+                "SELECT id FROM %s WHERE preferences IS NULL OR preferences = 'N;' LIMIT 1",
+                $this->getPrefixedTableName()
+            )),
+            'Column users.preferences contains no null values'
+        );
+        $this->skipAssertion(
             fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName())->getColumn('preferences')->getNotnull(),
             'Column users.preferences is already non-nullable'
         );

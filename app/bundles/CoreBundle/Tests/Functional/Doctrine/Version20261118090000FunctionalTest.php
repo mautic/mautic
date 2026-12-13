@@ -73,6 +73,24 @@ final class Version20261118090000FunctionalTest extends MauticMysqlTestCase
         $this->connection->insert($this->tableName, ['id' => 3, 'preferences' => null]);
     }
 
+    public function testBackfillRunsWhenColumnIsAlreadyNonNullable(): void
+    {
+        $this->connection->executeStatement("ALTER TABLE {$this->tableName} MODIFY preferences LONGTEXT NOT NULL");
+        $this->connection->insert($this->tableName, ['id' => 1, 'preferences' => 'N;']);
+        $schema = $this->createUserSchema();
+        $schema->getTable($this->tableName)->getColumn('preferences')->setNotnull(true);
+        $migration = new Version20261118090000($this->connection, new NullLogger());
+        $migration->setPrefix(self::getContainer()->getParameter('mautic.db_table_prefix').'test_migration_');
+        $migration->preUp($schema);
+        $migration->up($schema);
+        foreach ($migration->getSql() as $query) {
+            $this->connection->executeStatement($query->getStatement());
+        }
+        $this->assertSame('a:0:{}', $this->connection->fetchOne("SELECT preferences FROM {$this->tableName} WHERE id = 1"));
+        $this->expectException(\Doctrine\Migrations\Exception\SkipMigration::class);
+        $migration->preUp($schema);
+    }
+
     private function createUserSchema(): Schema
     {
         $schema = new Schema();

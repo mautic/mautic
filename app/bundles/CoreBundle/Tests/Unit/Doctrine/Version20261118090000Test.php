@@ -20,6 +20,7 @@ final class Version20261118090000Test extends TestCase
         $connection = $this->createStub(Connection::class);
         $connection->method('createSchemaManager')->willReturn($this->createStub(AbstractSchemaManager::class));
         $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
+        $connection->method('fetchOne')->willReturn(false);
         $connection->method('fetchFirstColumn')->willReturn([1, 2]);
 
         $migration = new Version20261118090000($connection, new NullLogger());
@@ -54,6 +55,7 @@ final class Version20261118090000Test extends TestCase
         $connection = $this->createStub(Connection::class);
         $connection->method('createSchemaManager')->willReturn($this->createStub(AbstractSchemaManager::class));
         $connection->method('getDatabasePlatform')->willReturn(new MySQLPlatform());
+        $connection->method('fetchOne')->willReturn(false);
 
         $migration = new Version20261118090000($connection, new NullLogger());
         $migration->setPrefix('');
