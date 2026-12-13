@@ -16,9 +16,9 @@ use Psr\Log\NullLogger;
 final class IpColumnsNullableMigrationTest extends TestCase
 {
     /**
-     * Checks that both NOT NULL ip_id columns are made nullable without locking the tables.
+     * Checks that both NOT NULL ip_id columns are made nullable with no lock clause, as MySQL rejects LOCK=NONE on tables with ON DELETE CASCADE keys.
      */
-    public function testMakesBothRequiredIpColumnsNullableWithoutLockingTheTables(): void
+    public function testMakesBothRequiredIpColumnsNullableWithNoLockClause(): void
     {
         $migration = $this->createMigration();
         $schema    = $this->createSchema();
@@ -28,8 +28,8 @@ final class IpColumnsNullableMigrationTest extends TestCase
 
         $this->assertSame(
             [
-                'ALTER TABLE form_submissions MODIFY ip_id INT UNSIGNED DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
-                'ALTER TABLE lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
+                'ALTER TABLE form_submissions MODIFY ip_id INT UNSIGNED DEFAULT NULL',
+                'ALTER TABLE lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL',
             ],
             $this->getStatements($migration)
         );
@@ -48,8 +48,8 @@ final class IpColumnsNullableMigrationTest extends TestCase
 
         $this->assertSame(
             [
-                'ALTER TABLE form_submissions MODIFY ip_id INT DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
-                'ALTER TABLE lead_points_change_log MODIFY ip_id INT DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
+                'ALTER TABLE form_submissions MODIFY ip_id INT DEFAULT NULL',
+                'ALTER TABLE lead_points_change_log MODIFY ip_id INT DEFAULT NULL',
             ],
             $this->getStatements($migration)
         );
@@ -68,8 +68,8 @@ final class IpColumnsNullableMigrationTest extends TestCase
 
         $this->assertSame(
             [
-                'ALTER TABLE mautic_form_submissions MODIFY ip_id INT UNSIGNED DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
-                'ALTER TABLE mautic_lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
+                'ALTER TABLE mautic_form_submissions MODIFY ip_id INT UNSIGNED DEFAULT NULL',
+                'ALTER TABLE mautic_lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL',
             ],
             $this->getStatements($migration)
         );
@@ -87,7 +87,7 @@ final class IpColumnsNullableMigrationTest extends TestCase
         $migration->up($schema);
 
         $this->assertSame(
-            ['ALTER TABLE lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE'],
+            ['ALTER TABLE lead_points_change_log MODIFY ip_id INT UNSIGNED DEFAULT NULL'],
             $this->getStatements($migration)
         );
     }
