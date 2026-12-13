@@ -35,6 +35,8 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Lock\Exception\LockAcquiringException;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mime\Exception\LogicException;
 use Symfony\Component\Mime\Header\HeaderInterface;
@@ -169,6 +171,44 @@ final class MailHelperTest extends TestCase
 
         $this->entityManager->expects($this->never()) // Never to make sure that the mock is properly tested if needed.
             ->method('getReference');
+    }
+
+    /** @param class-string<\Exception> $exceptionClass */
+    #[DataProvider('lockFailureProvider')]
+    public function testLostLeaseReturnsNativeBatchFailureForEveryPendingGroup(string $exceptionClass): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $transport = new BatchTransport();
+        $helper = $this->createMailHelperWithTransport($transport);
+        $this->dispatcher->method('dispatch')->willReturnCallback(static function (object $event, ?string $name = null) use ($exceptionClass): object {
+            if (EmailEvents::EMAIL_PRE_SEND === $name) {
+                throw new $exceptionClass('Synthetic lost lease');
+            }
+
+            return $event;
+        });
+        $email = new Email();
+        $email->setSubject('Test');
+        $email->setCustomHtml('<html>Test</html>');
+        $helper->setEmail($email);
+        $helper->enableQueue();
+        foreach (array_slice($this->contacts, 0, 2) as $index => $contact) {
+            $helper->setFrom('sender'.$index.'@example.com');
+            $helper->addTo($contact['email']);
+            $helper->setLead($contact);
+            $helper->queue();
+        }
+        $this->assertFalse($helper->flushQueue());
+        $errors = $helper->getErrors();
+        $this->assertSame([$this->contacts[0]['email'], $this->contacts[1]['email']], $errors['failures']);
+        $this->assertSame([], $transport->getMetadatas());
+    }
+
+    /** @return iterable<array{class-string<\Exception>}> */
+    public static function lockFailureProvider(): iterable
+    {
+        yield [LockConflictedException::class];
+        yield [LockAcquiringException::class];
     }
 
     public function testRejectedBatchCannotLeakIntoNextSend(): void

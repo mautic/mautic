@@ -10,6 +10,7 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MonotonicClock;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -125,7 +126,7 @@ class MarketingEmailLock
         }
         foreach ($this->heldLocks as $lock) {
             if (!$lock->isAcquired()) {
-                throw new \RuntimeException('A marketing email execution lock was lost.');
+                throw new LockConflictedException('A marketing email execution lock was lost.');
             }
             $lock->refresh(self::LOCK_TTL);
         }

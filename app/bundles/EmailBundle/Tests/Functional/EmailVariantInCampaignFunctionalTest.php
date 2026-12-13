@@ -100,6 +100,60 @@ final class EmailVariantInCampaignFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['lead' => $contact->getId()]), $retry->getDisplay());
     }
 
+    public function testLostLeaseRemovesProvisionalStatsAndRetriesWithoutDuplicate(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('retry@example.com');
+        $this->em->persist($contact);
+        $this->em->flush();
+        $email = $this->createEmailWithVariant();
+        $campaign = $this->createCampaignWithDoubleEmailSent($email->getId());
+        $campaign->setIsPublished(true);
+        $membership = new CampaignLead();
+        $membership->setCampaign($campaign);
+        $membership->setLead($contact);
+        $membership->setDateAdded(new \DateTime());
+        $this->em->persist($membership);
+        $campaign->addLead(0, $membership);
+        $this->em->flush();
+
+        $dispatcher = self::getContainer()->get(\Symfony\Component\EventDispatcher\EventDispatcherInterface::class);
+        $reject = static function (): never {
+            throw new \Symfony\Component\Lock\Exception\LockConflictedException('Synthetic lost lease');
+        };
+        $dispatcher->addListener(\Mautic\EmailBundle\EmailEvents::EMAIL_PRE_SEND, $reject, 1024);
+        try {
+            try {
+                $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+            } catch (\Symfony\Component\Lock\Exception\LockConflictedException) {
+                // The old head throws before native failure/stat cleanup.
+            }
+            $this->assertSame(0, $this->em->getRepository(Stat::class)->count(['lead' => $contact->getId()]));
+            $this->em->refresh($email);
+            foreach ($email->getVariantChildren() as $variant) {
+                $this->em->refresh($variant);
+            }
+            $this->assertSame(0, $email->getSentCount(true));
+            $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['campaign' => $campaign->getId()]);
+            $this->assertNotEmpty($logs);
+            foreach ($logs as $log) {
+                $this->em->refresh($log);
+                $this->assertTrue((bool) $log->getIsScheduled());
+                $this->assertSame(1, $log->getMetadata()['failed']);
+            }
+        } finally {
+            $dispatcher->removeListener(\Mautic\EmailBundle\EmailEvents::EMAIL_PRE_SEND, $reject);
+        }
+        $retryTimestamp = 0;
+        foreach ($logs as $log) {
+            $this->assertInstanceOf(\DateTimeInterface::class, $log->getTriggerDate());
+            $retryTimestamp = max($retryTimestamp, $log->getTriggerDate()->getTimestamp());
+        }
+        self::getContainer()->get(ScheduledExecutioner::class)->setNowTime(new \DateTime('@'.($retryTimestamp + 60)));
+        $retry = $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+        $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['lead' => $contact->getId()]), $retry->getDisplay());
+    }
+
     private function createEmailWithVariant(): Email
     {
         $email = new Email();

@@ -32,6 +32,7 @@ use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
@@ -332,7 +333,18 @@ class MailHelper
             $this->message->getHeaders()->remove('Sender');
         }
 
-        $this->dispatchPreSendEvent();
+        $guardedRecipients = array_keys($this->message->getMetadata());
+        foreach (array_merge($this->message->getTo(), $this->message->getCc(), $this->message->getBcc()) as $recipient) {
+            $guardedRecipients[] = $recipient->getAddress();
+        }
+        try {
+            $this->dispatchPreSendEvent();
+        } catch (LockExceptionInterface $exception) {
+            // Use the ordinary transport-failure path so provisional stats and
+            // sent counters are undone and the campaign action remains retryable.
+            $this->errors['failures'] = array_values(array_unique($guardedRecipients));
+            $this->logError($exception);
+        }
         if (empty($this->fatal)) {
             if (!$isQueueFlush) {
                 // Search/replace tokens if this is not a queue flush
