@@ -1137,16 +1137,16 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                         $cursor = $cursor->withSentBatch(array_column($leads, 'id'), is_array($listErrors) ? array_keys($listErrors) : []);
                     }
 
+                    if ($progress) {
+                        $progressCounter += $leadCount;
+                        $progress->setProgress($progressCounter);
+                    }
+
                     if (null !== $limit && 0 === $limit) {
                         break;
                     }
 
                     if ($batch) {
-                        if ($progress) {
-                            $progressCounter += $leadCount;
-                            $progress->setProgress($progressCounter);
-                        }
-
                         // Get the next batch of leads
                         $leads     = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
                         $leadCount = count($leads);
