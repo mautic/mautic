@@ -40,7 +40,7 @@ final class Version20261213180615 extends PreUpAssertionMigration
     }
 
     /**
-     * Lets each ip_id column that still rejects NULL accept it, without locking the table.
+     * Lets each ip_id column that still rejects NULL accept it, with the least locking the server allows on a table with ON DELETE CASCADE keys.
      *
      * @param Schema $schema the current database schema
      */
@@ -52,7 +52,7 @@ final class Version20261213180615 extends PreUpAssertionMigration
             }
 
             $this->addSql(sprintf(
-                'ALTER TABLE %s MODIFY %s %s DEFAULT NULL, ALGORITHM=INPLACE, LOCK=NONE',
+                'ALTER TABLE %s MODIFY %s %s DEFAULT NULL',
                 $this->getPrefixedTableName($tableName),
                 self::COLUMN_NAME,
                 $this->getIpColumn($schema, $tableName)->getUnsigned() ? 'INT UNSIGNED' : 'INT'
