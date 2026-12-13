@@ -369,7 +369,7 @@ final class SmsModel extends FormModel implements AjaxLookupModelInterface, Glob
     /**
      * @throws \Exception
      */
-    public function createStatEntry(Sms $sms, Lead $lead, $source = null, bool $persist = true, $listId = null): Stat
+    public function createStatEntry(Sms $sms, Lead $lead, array|string|null $source = null, bool $persist = true, int|string|null $listId = null): Stat
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
@@ -455,7 +455,7 @@ final class SmsModel extends FormModel implements AjaxLookupModelInterface, Glob
     /**
      * Search for an sms stat by sms and lead IDs.
      */
-    public function getSmsStatByLeadId($smsId, $leadId): array
+    public function getSmsStatByLeadId(int $smsId, int $leadId): array
     {
         return $this->statRepository->findBy(
             [

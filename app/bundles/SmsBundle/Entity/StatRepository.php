@@ -36,7 +36,7 @@ final class StatRepository extends CommonRepository
         return (!empty($result)) ? $result[0] : null;
     }
 
-    public function getSentStats($smsId, $listId = null): array
+    public function getSentStats(int $smsId, ?int $listId = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.lead_id')
@@ -163,7 +163,7 @@ final class StatRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int $fromLeadId, int $toLeadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'sms_message_stats')
@@ -172,7 +172,7 @@ final class StatRepository extends CommonRepository
             ->executeStatement();
     }
 
-    public function deleteStat($id): void
+    public function deleteStat(int|string $id): void
     {
         $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'sms_message_stats', ['id' => (int) $id]);
     }
