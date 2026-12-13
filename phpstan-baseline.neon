@@ -2377,12 +2377,6 @@ parameters:
 			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
 
 		-
-			message: '#^Method Mautic\\PluginBundle\\Integration\\AbstractIntegration\:\:prepareRequest\(\) has parameter \$authType with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
 			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'
 			identifier: argument.type
 			count: 1
@@ -3083,4 +3077,3 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: plugins/MauticCrmBundle/Integration/ZohoIntegration.php
-
