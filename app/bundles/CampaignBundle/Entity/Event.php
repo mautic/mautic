@@ -552,7 +552,7 @@ class Event implements ChannelInterface, UuidInterface
      *
      * @return LeadEventLog|null
      */
-    public function getLogByContactAndRotation(Contact $contact, $rotation)
+    public function getLogByContactAndRotation(Contact $contact, int|string|null $rotation)
     {
         $criteria = Criteria::create()
             ->where(Criteria::expr()->eq('lead', $contact))
@@ -840,7 +840,7 @@ class Event implements ChannelInterface, UuidInterface
     /**
      * Used by the API.
      */
-    public function addContactLog($contactLog): static
+    public function addContactLog(LeadEventLog $contactLog): static
     {
         $this->contactLog[] = $contactLog;
 
