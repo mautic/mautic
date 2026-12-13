@@ -689,9 +689,6 @@ final class MailHelper
         $this->subject = $subject;
     }
 
-    /**
-     * @return string
-     */
     public function getSubject(): ?string
     {
         return $this->subject;
@@ -708,9 +705,6 @@ final class MailHelper
         $this->contentHash = md5($this->body['content'].$this->plainText);
     }
 
-    /**
-     * @return string
-     */
     public function getPlainText(): ?string
     {
         return $this->plainText;
