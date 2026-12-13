@@ -16,7 +16,7 @@ final class TrackableRepository extends CommonRepository
      *
      * @return mixed[]
      */
-    public function findByChannel($channel, $channelId): array
+    public function findByChannel(string $channel, int $channelId): array
     {
         $q          = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $tableAlias = $this->getTableAlias();
@@ -42,7 +42,7 @@ final class TrackableRepository extends CommonRepository
     /**
      * Get a Trackable by Redirect URL.
      */
-    public function findByUrl($url, $channel, $channelId): ?Trackable
+    public function findByUrl(string $url, string $channel, int $channelId): ?Trackable
     {
         $alias = $this->getTableAlias();
         $q     = $this->createQueryBuilder($alias)
@@ -66,7 +66,7 @@ final class TrackableRepository extends CommonRepository
     /**
      * Get an array of Trackable entities by Redirect URLs.
      */
-    public function findByUrls(array $urls, $channel, $channelId): array
+    public function findByUrls(array $urls, string $channel, int $channelId): array
     {
         $alias = $this->getTableAlias();
         $q     = $this->createQueryBuilder($alias)
@@ -85,7 +85,7 @@ final class TrackableRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    public function upHitCount($redirectId, $channel, $channelId, int $increaseBy = 1, bool $unique = false): void
+    public function upHitCount(int $redirectId, string $channel, int $channelId, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -109,8 +109,11 @@ final class TrackableRepository extends CommonRepository
 
     /**
      * Get hit count.
+     *
+     * @param int|int[]|null           $channelIds
+     * @param bool|int|int[]|null      $listId
      */
-    public function getCount(string $channel, $channelIds, $listId, ?ChartQuery $chartQuery = null, bool $combined = false, string $countColumn = 'ph.id'): array|int
+    public function getCount(string $channel, int|array|null $channelIds, bool|int|array|null $listId, ?ChartQuery $chartQuery = null, bool $combined = false, string $countColumn = 'ph.id'): array|int
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('count('.$countColumn.') as click_count')
