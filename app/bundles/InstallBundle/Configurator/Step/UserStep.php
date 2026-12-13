@@ -12,27 +12,27 @@ final class UserStep implements StepInterface
     /**
      * User's first name.
      */
-    public $firstname;
+    public ?string $firstname = null;
 
     /**
      * User's last name.
      */
-    public $lastname;
+    public ?string $lastname = null;
 
     /**
      * User's e-mail address.
      */
-    public $email;
+    public ?string $email = null;
 
     /**
      * User's username.
      */
-    public $username;
+    public ?string $username = null;
 
     /**
      * User's password.
      */
-    public $password;
+    public ?string $password = null;
 
     public function getFormType(): string
     {

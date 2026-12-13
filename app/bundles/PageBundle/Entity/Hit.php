@@ -100,10 +100,10 @@ class Hit
     private $code;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $referer;
+    private ?string $referer = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null

@@ -45,7 +45,7 @@ class FieldModel extends FormModel
         return 'lead.field';
     }
 
-    public static $coreFields = [
+    public static array $coreFields = [
         // Listed according to $order for installation
         'title' => [
             'type'       => 'lookup',
@@ -214,7 +214,7 @@ class FieldModel extends FormModel
         ],
     ];
 
-    public static $coreCompanyFields = [
+    public static array $coreCompanyFields = [
         // Listed according to $order for installation
         'companyaddress1' => [
             'fixed'    => true,

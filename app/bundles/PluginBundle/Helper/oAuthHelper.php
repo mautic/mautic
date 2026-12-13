@@ -10,15 +10,15 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class oAuthHelper
 {
-    private $clientId;
+    private ?string $clientId;
 
-    private $clientSecret;
+    private ?string $clientSecret;
 
-    private $accessToken;
+    private string $accessToken;
 
     private readonly string $accessTokenSecret;
 
-    private $callback;
+    private string $callback;
 
     /**
      * @var array<string, mixed>

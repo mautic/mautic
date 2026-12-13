@@ -14,13 +14,13 @@ abstract class WidgetDetailEvent extends CommonEvent
 {
     public const string DASHBOARD_CACHE_TAG = 'dashboard_widget';
 
-    private $type;
+    private ?string $type = null;
 
     private ?string $template = null;
 
     private array $templateData = [];
 
-    private $errorMessage;
+    private ?string $errorMessage = null;
 
     private ?string $uniqueId = null;
 
