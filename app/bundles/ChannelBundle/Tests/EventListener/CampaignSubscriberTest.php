@@ -10,7 +10,6 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\PendingEvent;
-use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\Executioner\Dispatcher\ActionDispatcher;
@@ -101,7 +100,7 @@ final class CampaignSubscriberTest extends TestCase
 
         $eventCollector->method('getEventConfig')
             ->willReturnCallback(
-                function (Event $event): AbstractEventAccessor {
+                function (Event $event) {
                     switch ($event->getType()) {
                         case 'email.send':
                             return new ActionAccessor(

@@ -232,7 +232,7 @@ final class OrderExecutionerTest extends TestCase
     {
         $matcher = $this->exactly(4);
         $this->objectProvider->expects($matcher)
-            ->method('getObjectByName')->willReturnCallback(function (...$parameters) use ($matcher): ObjectInterface {
+            ->method('getObjectByName')->willReturnCallback(function (...$parameters) use ($matcher) {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame(Contact::NAME, $parameters[0]);
 

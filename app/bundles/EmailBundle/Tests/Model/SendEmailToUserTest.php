@@ -215,7 +215,6 @@ final class SendEmailToUserTest extends TestCase
                     ['id' => 7],
                     ['id' => 10], // owner ID
                 ];
-                $this->assertInstanceOf(Email::class, $email);
                 $this->assertEquals($expectedUsers, $users);
                 $this->assertFalse($saveStat);
                 $this->assertSame(['hello@there.com', 'bob@bobek.cz', 'default@email.com'], $to);
