@@ -1098,6 +1098,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $leads             = $this->getSegmentBatch($email, $list->getId(), $batch ?: $limit, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
             $leadCount         = count($leads);
 
+            $hasReadBelowCursor = false;
+
             do {
                 if ($useCursor && $output && $leadCount && !$progress) {
                     $output->writeln("\n<info>".$email->getName().'</info>');
@@ -1153,13 +1155,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     }
                 }
 
-                $readsBelowCursor = 0 === $leadCount && $cursor && !$readsFromLowest && null !== $email->getPublishDown();
+                $readsBelowCursor = 0 === $leadCount && $cursor && 0 < $cursor->getContactId() && !$hasReadBelowCursor && null !== $email->getPublishDown();
 
                 if ($readsBelowCursor) {
-                    $cursor          = new SendCursor(0, $cursor->getRescanSlot());
-                    $readsFromLowest = true;
-                    $leads           = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
-                    $leadCount       = count($leads);
+                    $cursor             = new SendCursor(0, $cursor->getRescanSlot());
+                    $readsFromLowest    = true;
+                    $hasReadBelowCursor = true;
+                    $leads              = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
+                    $leadCount          = count($leads);
                 }
             } while ($readsBelowCursor);
 
