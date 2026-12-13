@@ -133,7 +133,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         $subscriber->onFieldMapping($event);
         $this->assertTrue($event->objectSupported);
         $this->assertSame([
-            'mautic.lead.company_primary' => [
+            'mautic.lead.company' => [
                 'some fields',
             ],
             'mautic.lead.special_fields' => [

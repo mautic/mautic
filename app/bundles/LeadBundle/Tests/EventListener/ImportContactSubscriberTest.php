@@ -211,7 +211,7 @@ final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
                 'id' => 'mautic.lead.import.label.id',
                 'some fields',
             ],
-            'mautic.lead.company_primary' => [
+            'mautic.lead.company' => [
                 'some fields',
             ],
             'mautic.lead.special_fields' => [
