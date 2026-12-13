@@ -1,18 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Method Mautic\\ApiBundle\\Controller\\CommonApiController\:\:processBatchForm\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
-			message: '#^Method Mautic\\ApiBundle\\Controller\\CommonApiController\:\:setCategory\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
 			message: '#^Parameter \#1 \$key of method Mautic\\ApiBundle\\Controller\\FetchCommonApiController\<TEntity of object\>\:\:setBatchError\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 4
@@ -613,22 +601,10 @@ parameters:
 			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Controller\\AbstractFormController\:\:copyErrorsRecursively\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Controller\\AbstractFormController\:\:isLocked\(\) should return array\|Symfony\\Component\\HttpFoundation\\JsonResponse\|Symfony\\Component\\HttpFoundation\\RedirectResponse but returns Symfony\\Component\\HttpFoundation\\Response\.$#'
 			identifier: return.type
 			count: 1
 			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Controller\\CommonController\:\:setListFilters\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Controller/CommonController.php
 
 		-
 			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\HeaderBag\:\:get\(\) expects string\|null, int given\.$#'
@@ -793,18 +769,6 @@ parameters:
 			path: app/bundles/CoreBundle/Entity/AuditLogRepository.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:__call\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonEntity.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:addChange\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonEntity.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:addChange\(\) has parameter \$key with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -823,30 +787,6 @@ parameters:
 			path: app/bundles/CoreBundle/Entity/CommonRepository.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildIndexByClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildSelectClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildWhereClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildWhereClauseFromArray\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:findOneBySlugs\(\) has parameter \$alias with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -861,12 +801,6 @@ parameters:
 		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:findOneBySlugs\(\) has parameter \$lang with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:parseSearchFilters\(\) has no return type specified\.$#'
-			identifier: missingType.return
 			count: 1
 			path: app/bundles/CoreBundle/Entity/CommonRepository.php
 
@@ -2369,18 +2303,6 @@ parameters:
 			identifier: property.unusedType
 			count: 1
 			path: app/bundles/EmailBundle/Stat/Reference.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Stats\\Helper\\StatHelperInterface\:\:fetchStats\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/EmailBundle/Stats/Helper/StatHelperInterface.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Stats\\Helper\\StatHelperInterface\:\:generateStats\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/EmailBundle/Stats/Helper/StatHelperInterface.php
 
 		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'

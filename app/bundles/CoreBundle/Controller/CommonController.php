@@ -517,7 +517,7 @@ class CommonController extends AbstractController implements MauticController
      *
      * @param string|null $name
      */
-    protected function setListFilters($name = null)
+    protected function setListFilters($name = null): void
     {
         $request = $this->getCurrentRequest();
 
