@@ -102,10 +102,7 @@ final readonly class Reply implements ProcessorInterface
         }
     }
 
-    /**
-     * @param string $messageId
-     */
-    private function createReply(Stat $stat, $messageId): void
+    private function createReply(Stat $stat, string $messageId): void
     {
         $replies = $stat->getReplies()->filter(
             fn (EmailReply $reply): bool => $reply->getMessageId() === $messageId
