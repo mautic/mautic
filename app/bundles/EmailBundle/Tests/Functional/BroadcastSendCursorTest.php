@@ -223,6 +223,23 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     }
 
     /**
+     * Checks that a pass from the lowest contact reads from the lowest contact once more before it ends when the email has an end date,
+     * so a contact that became pending behind the cursor during the pass is read before the email expires.
+     */
+    public function testEndDatedPassFromTheLowestContactReadsItAgainBeforeItEnds(): void
+    {
+        [$email, $segment, $contactIds] = $this->createSend(25);
+        $email->setPublishDown(new \DateTime('+1 minute'));
+        $this->em->flush();
+
+        $this->debugDataHolder->reset();
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment], null, 10, new BufferedOutput());
+
+        $this->assertSame(25, $sentCount);
+        $this->assertSame([null, $contactIds[9] + 1, $contactIds[19] + 1, $contactIds[24] + 1, null], $this->getCursorFetchBounds());
+    }
+
+    /**
      * Checks that a cursor run counts no pending contacts, and prints the email's name once it sends.
      */
     public function testCursorRunsSkipThePendingCount(): void
