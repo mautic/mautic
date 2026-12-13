@@ -1711,6 +1711,14 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             return [];
         }
 
+        // An OR term starts another branch, even when that term is only an
+        // email filter. Never fuse segment/source predicates across branches.
+        foreach ($filters as $filter) {
+            if ($filter instanceof \stdClass && 'or' === ($filter->type ?? null)) {
+                return $this->containsSegmentOrSourceCommand($filters) ? null : [];
+            }
+        }
+
         $conjunctiveFilters = [];
         foreach ($filters as $filter) {
             if (!$filter instanceof \stdClass) {

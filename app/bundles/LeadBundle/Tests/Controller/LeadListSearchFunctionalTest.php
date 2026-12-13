@@ -113,6 +113,26 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult(urlencode('email:'.$four->getEmail().' OR email:'.$three->getEmail().' AND segment:'.$first->getAlias()), [$four], [$one, $two, $three]);
     }
 
+    public function testSegmentAndSourceInDifferentOrBranchesKeepTheirPredicates(): void
+    {
+        $outside = $this->createLead('outside');
+        $inside  = $this->createLead('inside');
+        $list    = $this->createLeadList('branch-list', [], $inside);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->assertSearchResult(
+            urlencode('email:'.$outside->getEmail().' AND segment:'.$list->getAlias().' OR email:'.$inside->getEmail().' AND segment_source:filter_added'),
+            [$inside],
+            [$outside]
+        );
+        $this->assertSearchResult(
+            urlencode('email:'.$inside->getEmail().' AND segment_source:filter_added OR email:'.$outside->getEmail().' AND segment:'.$list->getAlias()),
+            [$inside],
+            [$outside]
+        );
+    }
+
     public function testSegmentSearchWithSeveralMatchingSegmentIds(): void
     {
         $one   = $this->createLead('one');
