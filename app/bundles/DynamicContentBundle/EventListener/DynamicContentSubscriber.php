@@ -162,6 +162,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $xpath = new \DOMXPath($dom);
 
         $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
+        $opaqueReplacements = [];
 
         for ($i = 0; $i < $contentSlots->length; ++$i) {
             $slot = $contentSlots->item($i);
@@ -180,6 +181,21 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             if ([] !== $tokens) {
                 // Slot markup must participate in the same attribute-aware
                 // token pass as the surrounding page, rather than raw CDATA.
+                // libxml's HTML parser can consume closing markup inside a
+                // script string. Mask '<' only in raw script bodies, then restore
+                // it in the same final non-recursive replacement pass.
+                $scriptPattern = <<<'REGEX'
+~(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script\s*>)~is
+REGEX;
+                $slotContent = preg_replace_callback($scriptPattern, function (array $matches) use (&$opaqueReplacements, $content, $slotContent, $tokens): string {
+                    $collision = $content.$slotContent.implode('', array_column($tokens, 'content')).implode('', array_keys($opaqueReplacements));
+                    $placeholder = $this->getOpaquePlaceholder('slot_script', $collision, $matches[2], count($opaqueReplacements));
+                    if (str_contains($matches[2], '<')) {
+                        $opaqueReplacements[$placeholder] = '<';
+                    }
+
+                    return $matches[1].str_replace('<', $placeholder, $matches[2]).$matches[3];
+                }, $slotContent);
                 $slotDocument = new \DOMDocument('1.0', 'utf-8');
                 $slotDocument->loadHTML('<html><body>'.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').'</body></html>', LIBXML_NOERROR);
                 $body = $slotDocument->getElementsByTagName('body')->item(0);
@@ -208,7 +224,6 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         // Work with actual DOM attributes, not quoted strings in script/text.
         // Insert every replacement only after serialization, so replacement
         // content cannot be parsed again or collide with a restored attribute.
-        $opaqueReplacements = [];
         $collisionContent = $content.implode('', $result);
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
@@ -219,6 +234,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 $value = $attribute->nodeValue;
                 foreach ($result as $token => $replacement) {
                     $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);
+                    if (false === stripos($value, $encodedToken) && false === stripos($value, (string) $token)) {
+                        continue;
+                    }
                     $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
                     $updatedValue = str_ireplace([$encodedToken, $token], $placeholder, $value);
                     if ($updatedValue !== $value) {

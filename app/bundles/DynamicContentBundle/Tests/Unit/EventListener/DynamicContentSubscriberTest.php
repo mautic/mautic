@@ -584,6 +584,22 @@ HTML;
         ];
     }
 
+    public function testSlotScriptBodiesStayLiteralWithDwcTokens(): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=a}';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<script data-check="a>b">document.write("<div>visible</div>"); const label = "<span>{dwc=a}</span>";</script><a href="{dwc=a}">link</a>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => 'https://example.com', 'filters' => []]]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            self::assertStringContainsString('document.write("<div>visible</div>");', $result);
+            self::assertStringContainsString('const label = "<span>https://example.com</span>";', $result);
+            self::assertStringContainsString('<a href="https://example.com">link</a>', $result);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
     public function testSlotAttributesEscapeReplacementHtml(): void
     {
         $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>';
