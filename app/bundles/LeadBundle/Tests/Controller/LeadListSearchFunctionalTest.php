@@ -161,6 +161,29 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult(urlencode('segment:'.$first->getAlias().' (segment_source:manually_removed) OR '.$outsideBranch), [$removed, $outside], [$one, $three]);
     }
 
+    public function testNegatedGroupsPreserveTheirBooleanMeaning(): void
+    {
+        $one = $this->createLead('one');
+        $two = $this->createLead('two');
+        $three = $this->createLead('three');
+        $list = $this->createLeadList('negated-group', [], $one);
+        $membership = new ListLead();
+        $membership->setLead($two);
+        $membership->setList($list);
+        $membership->setDateAdded(new \DateTime());
+        $membership->setManuallyAdded(false);
+        $membership->setManuallyRemoved(true);
+        $this->em->persist($membership);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->assertSearchResult(urlencode('!email:'.$one->getEmail()), [$two, $three], [$one]);
+        $this->assertSearchResult(urlencode('!(email:'.$one->getEmail().')'), [$two, $three], [$one]);
+        $this->assertSearchResult(urlencode('!(email:'.$one->getEmail().' OR email:'.$two->getEmail().')'), [$three], [$one, $two]);
+        $this->assertSearchResult(urlencode('!(!email:'.$one->getEmail().')'), [$one], [$two, $three]);
+        $this->assertSearchResult(urlencode('!(segment:'.$list->getAlias().' segment_source:manually_removed)'), [$one, $three], [$two]);
+    }
+
     public function testSegmentSearchWithSeveralMatchingSegmentIds(): void
     {
         $one   = $this->createLead('one');

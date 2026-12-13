@@ -1886,7 +1886,12 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         if (isset($filter->children)) {
-            return $this->addAdvancedSearchWhereClause($qb, $filter);
+            [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
+            if (!empty($filter->not) && '' !== (string) $expression) {
+                $expression = 'NOT ('.$expression.')';
+            }
+
+            return [$expression, $parameters];
         }
 
         if (!empty($filter->command)) {

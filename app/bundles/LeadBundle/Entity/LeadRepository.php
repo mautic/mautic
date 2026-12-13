@@ -1707,7 +1707,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             // Resolve explicit nested groups first. Their already-paired
             // predicates must not be rebound by an outer conjunction.
             foreach ($branch as $filter) {
-                if (isset($filter->children) && empty($filter->not)) {
+                if (isset($filter->children)) {
                     $this->prepareSegmentSourceBranches($filter->children);
                 }
             }
