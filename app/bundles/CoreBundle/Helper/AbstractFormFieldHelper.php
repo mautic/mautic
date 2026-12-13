@@ -172,7 +172,7 @@ abstract class AbstractFormFieldHelper
         return false;
     }
 
-    protected static function parseChoiceList(array $list, bool $labelsAsKeys = false)
+    protected static function parseChoiceList(array $list, bool $labelsAsKeys = false): array
     {
         $choices = [];
         foreach ($list as $value => $label) {

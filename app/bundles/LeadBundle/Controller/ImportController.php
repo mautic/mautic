@@ -542,7 +542,7 @@ final class ImportController extends AbstractStandardFormController
         return !$browserImportLimit && $this->getFormButton($form, ['buttons', 'save'])->isClicked();
     }
 
-    protected function getLineCountLimit()
+    protected function getLineCountLimit(): ?int
     {
         return $this->coreParametersHelper->get('background_import_if_more_rows_than', 0);
     }
