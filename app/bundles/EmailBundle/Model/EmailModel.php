@@ -635,8 +635,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     {
         return $this->statRepository->findBy(
             [
-                'email' => (int) $emailId,
-                'lead'  => (int) $leadId,
+                'email' => $emailId,
+                'lead'  => $leadId,
             ],
             ['dateSent' => 'DESC']
         );

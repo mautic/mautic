@@ -369,7 +369,7 @@ final class SubmissionRepository extends CommonRepository
                 ->groupBy('s.page_id, p.title, p.variant_hits');
         } else {
             $q->where($q->expr()->eq('s.page_id', ':page'))
-                ->setParameter('page', (int) $pageId);
+                ->setParameter('page', $pageId);
         }
 
         if (null != $fromDate) {
@@ -403,7 +403,7 @@ final class SubmissionRepository extends CommonRepository
                 ->groupBy('e.id, e.subject, e.variant_sent_count');
         } else {
             $q->where($q->expr()->eq('e.id', ':id'))
-                ->setParameter('id', (int) $emailId);
+                ->setParameter('id', $emailId);
         }
 
         if (null != $fromDate) {
@@ -439,7 +439,7 @@ final class SubmissionRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->where(
                 $q->expr()->and(
-                    $q->expr()->eq('s.form_id', (string) ((int) $formId)),
+                    $q->expr()->eq('s.form_id', (string) $formId),
                     $q->expr()->in('s.id', ':ids')
                 )
             )

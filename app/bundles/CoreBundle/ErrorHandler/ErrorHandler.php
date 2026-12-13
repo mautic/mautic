@@ -23,10 +23,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
          */
         private static $environment;
 
-        /**
-         * @var LoggerInterface
-         */
-        private $debugLogger;
+        private ?LoggerInterface $debugLogger = null;
 
         private ?bool $displayErrors = null;
 

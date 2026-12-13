@@ -30,7 +30,7 @@ final class TrackableRepository extends CommonRepository
                 $q->expr()->and(
                     $q->expr()->eq('r.id', 't.redirect_id'),
                     $q->expr()->eq('t.channel', ':channel'),
-                    $q->expr()->eq('t.channel_id', (string) ((int) $channelId))
+                    $q->expr()->eq('t.channel_id', (string) $channelId)
                 )
             )
             ->setParameter('channel', $channel)
@@ -51,7 +51,7 @@ final class TrackableRepository extends CommonRepository
         $q->where(
             $q->expr()->andX(
                 $q->expr()->eq("{$alias}.channel", ':channel'),
-                $q->expr()->eq("{$alias}.channelId", (int) $channelId),
+                $q->expr()->eq("{$alias}.channelId", $channelId),
                 $q->expr()->eq('r.url', ':url')
             )
         )
@@ -75,7 +75,7 @@ final class TrackableRepository extends CommonRepository
         $q->where(
             $q->expr()->andX(
                 $q->expr()->eq("{$alias}.channel", ':channel'),
-                $q->expr()->eq("{$alias}.channelId", (int) $channelId),
+                $q->expr()->eq("{$alias}.channelId", $channelId),
                 $q->expr()->in('r.url', ':urls')
             )
         )
@@ -93,9 +93,9 @@ final class TrackableRepository extends CommonRepository
             ->set('hits', 'hits + '.$increaseBy)
             ->where(
                 $q->expr()->and(
-                    $q->expr()->eq('redirect_id', (string) ((int) $redirectId)),
+                    $q->expr()->eq('redirect_id', (string) $redirectId),
                     $q->expr()->eq('channel', ':channel'),
-                    $q->expr()->eq('channel_id', (string) ((int) $channelId))
+                    $q->expr()->eq('channel_id', (string) $channelId)
                 )
             )
             ->setParameter('channel', $channel);

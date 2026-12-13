@@ -1380,7 +1380,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         $qb->where(
             $qb->expr()->and(
-                $qb->expr()->gt("{$alias}.id", (string) ((int) $lastId)),
+                $qb->expr()->gt("{$alias}.id", (string) $lastId),
                 $qb->expr()->isNotNull("{$alias}.date_identified")
             )
         )

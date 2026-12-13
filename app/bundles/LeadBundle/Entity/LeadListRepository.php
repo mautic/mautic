@@ -355,7 +355,7 @@ final class LeadListRepository extends CommonRepository
     public function arrangeFilters(array $filters): array
     {
         $objectFilters = [];
-        if (empty($filters)) {
+        if ($filters === []) {
             $objectFilters['lead'][] = $filters;
         }
         foreach ($filters as $filter) {

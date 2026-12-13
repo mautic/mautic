@@ -276,7 +276,7 @@ class LeadRepository extends CommonRepository
                 )
                 // Order by ID so we can query by greater than X contact ID when batching
                 ->orderBy('l.lead_id')
-                ->setParameter('campaignId', (int) $campaignId);
+                ->setParameter('campaignId', $campaignId);
 
             // Contact IDs
             $this->updateQueryFromContactLimiter('l', $q, $limiter, true);
@@ -338,7 +338,7 @@ class LeadRepository extends CommonRepository
                     $qb->expr()->in('cl.lead_id', ':contactIds')
                 )
             )
-            ->setParameter('campaignId', (int) $campaignId)
+            ->setParameter('campaignId', $campaignId)
             ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER);
 
         $results = $qb->executeQuery()->fetchAllAssociative();
