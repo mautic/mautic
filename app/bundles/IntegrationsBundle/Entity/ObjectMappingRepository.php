@@ -184,11 +184,9 @@ final class ObjectMappingRepository extends CommonRepository
     }
 
     /**
-     * @param string $integrationObjectId
-     *
      * @return mixed[]|null
      */
-    private function doGetInternalObject(string $integration, string $integrationObjectName, $integrationObjectId, string $internalObjectName, ?string $lock = null): ?array
+    private function doGetInternalObject(string $integration, string $integrationObjectName, int|string|null $integrationObjectId, string $internalObjectName, ?string $lock = null): ?array
     {
         $connection = $this->getEntityManager()->getConnection();
         $qb         = $connection->createQueryBuilder();

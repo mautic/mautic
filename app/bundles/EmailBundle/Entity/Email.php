@@ -324,7 +324,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private string|int|null $sessionId = null;
 
     /**
      * @var array

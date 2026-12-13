@@ -117,7 +117,7 @@ final class FormFieldHelper extends AbstractFormFieldHelper
                     continue;
                 }
 
-                if ('captcha' == $type) {
+                if ('captcha' === $type) {
                     $captcha = $f->getProperties()['captcha'];
                     if (empty($captcha) && Blank::class !== $constraint) {
                         // Used as a honeypot

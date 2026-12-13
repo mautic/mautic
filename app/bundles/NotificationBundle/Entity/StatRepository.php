@@ -185,8 +185,8 @@ final class StatRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'push_notification_stats')
-            ->set('notification_id', (int) $toLeadId)
-            ->where('notification_id = '.(int) $fromLeadId)
+            ->set('notification_id', $toLeadId)
+            ->where('notification_id = '.$fromLeadId)
             ->executeStatement();
     }
 

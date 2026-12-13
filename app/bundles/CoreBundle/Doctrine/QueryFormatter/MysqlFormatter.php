@@ -41,10 +41,8 @@ final class MysqlFormatter extends AbstractFormatter
 
     /**
      * Format field to a numeric.
-     *
-     * @return mixed
      */
-    public function toNumeric(string $field)
+    public function toNumeric(string $field): string
     {
         return $field;
     }

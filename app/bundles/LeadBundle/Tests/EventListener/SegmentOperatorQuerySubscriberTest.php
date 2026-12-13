@@ -290,7 +290,7 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
         $event = new SegmentOperatorQueryBuilderEvent(
             $this->queryBuilder,
             $this->contactSegmentFilter,
-            'paramenter_holder_1'
+            ['paramenter_holder_1', 'paramenter_holder_2']
         );
 
         $this->contactSegmentFilter->method('getField')
@@ -318,7 +318,7 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
 
         $this->expressionBuilder->expects($this->once())
             ->method('notBetween')
-            ->with('l.email', 'paramenter_holder_1');
+            ->with('l.email', ['paramenter_holder_1', 'paramenter_holder_2']);
 
         $this->subscriber->onNegativeOperators($event);
 

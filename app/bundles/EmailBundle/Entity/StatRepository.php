@@ -626,8 +626,8 @@ final class StatRepository extends CommonRepository
     {
         return $this->createQueryBuilder('s')
             ->where('IDENTITY(s.lead) = :leadId AND IDENTITY(s.email) =  :emailId')
-            ->setParameter('leadId', (int) $leadId)
-            ->setParameter('emailId', (int) $emailId)
+            ->setParameter('leadId', $leadId)
+            ->setParameter('emailId', $emailId)
             ->getQuery()
             ->getResult();
     }

@@ -10,10 +10,10 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
     private array $buttons = [];
 
     public function __construct(
-        private ?string $location,
+        private readonly ?string $location,
         Request $request,
         array $buttons = [],
-        private mixed $item = null,
+        private readonly mixed $item = null,
     ) {
         parent::__construct($request);
 
@@ -22,10 +22,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
         }
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLocation()
+    public function getLocation(): ?string
     {
         return $this->location;
     }

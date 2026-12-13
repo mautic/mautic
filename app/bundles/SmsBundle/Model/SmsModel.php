@@ -459,8 +459,8 @@ final class SmsModel extends FormModel implements AjaxLookupModelInterface, Glob
     {
         return $this->statRepository->findBy(
             [
-                'sms'  => (int) $smsId,
-                'lead' => (int) $leadId,
+                'sms'  => $smsId,
+                'lead' => $leadId,
             ],
             ['dateSent' => 'DESC']
         );

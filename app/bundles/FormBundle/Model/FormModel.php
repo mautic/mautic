@@ -176,7 +176,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
 
     public function deleteFields(Form $entity, array $sessionFields): void
     {
-        if (empty($sessionFields)) {
+        if ($sessionFields === []) {
             return;
         }
 
