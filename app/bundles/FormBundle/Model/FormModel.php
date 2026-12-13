@@ -128,7 +128,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return $entity;
     }
 
-    public function setFields(Form $entity, $sessionFields): void
+    public function setFields(Form $entity, array $sessionFields): void
     {
         $order          = 1;
         $existingFields = $entity->getFields()->toArray();
@@ -174,7 +174,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    public function deleteFields(Form $entity, $sessionFields): void
+    public function deleteFields(Form $entity, array $sessionFields): void
     {
         if (empty($sessionFields)) {
             return;
@@ -206,7 +206,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $this->formUploader->deleteAllFilesOfFormField($field);
     }
 
-    public function setActions(Form $entity, $sessionActions): void
+    public function setActions(Form $entity, array $sessionActions): void
     {
         $order           = 1;
         $existingActions = $entity->getActions()->toArray();
@@ -700,7 +700,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Writes in form values from get parameters.
      */
-    public function populateValuesWithGetParameters(Form $form, &$formHtml): void
+    public function populateValuesWithGetParameters(Form $form, string &$formHtml): void
     {
         $formName = $form->generateFormName();
         $request  = $this->requestStack->getCurrentRequest();

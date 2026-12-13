@@ -107,7 +107,7 @@ final class FormFieldHelper extends AbstractFormFieldHelper
     /**
      * @return string[]
      */
-    public function validateFieldValue($type, $value, ?Field $f = null): array
+    public function validateFieldValue(string $type, mixed $value, ?Field $f = null): array
     {
         $errors = [];
         if (isset($this->types[$type]['constraints'])) {
@@ -155,7 +155,7 @@ final class FormFieldHelper extends AbstractFormFieldHelper
     /**
      * Search and replace the HTML of the form field with the value.
      */
-    public function populateField(Field $field, $value, string $formName, &$formHtml): void
+    public function populateField(Field $field, mixed $value, string $formName, string &$formHtml): void
     {
         $alias = $field->getAlias();
 
