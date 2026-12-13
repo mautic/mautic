@@ -91,7 +91,7 @@ final class Message
         return preg_match_all('/=["\'](ci?d:([\w\.%*@-]+))["\']/i', $this->textHtml, $matches) ? array_combine($matches[2], $matches[1]) : [];
     }
 
-    public function replaceInternalLinks($baseUri): string|array|null
+    public function replaceInternalLinks($baseUri): ?string
     {
         $baseUri     = rtrim($baseUri, '\\/').'/';
         $fetchedHtml = $this->textHtml;
