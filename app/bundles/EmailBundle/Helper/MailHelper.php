@@ -692,7 +692,7 @@ final class MailHelper
     /**
      * @return string
      */
-    public function getSubject()
+    public function getSubject(): ?string
     {
         return $this->subject;
     }
@@ -711,7 +711,7 @@ final class MailHelper
     /**
      * @return string
      */
-    public function getPlainText()
+    public function getPlainText(): ?string
     {
         return $this->plainText;
     }
