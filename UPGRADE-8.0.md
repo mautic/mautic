@@ -1440,6 +1440,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `FormBundle\Entity\Field` | `getChanges()` (`?array`) |
     | `UserBundle\Entity\Role` | `getRawPermissions()` (`?array`) |
     | `WebhookBundle\Entity\Webhook` | `getPayload()` (`?array`) |
+- `Mautic\ReportBundle\Scheduler\SchedulerInterface` now declares native return types: `isScheduled()`, `isScheduledDaily()`, `isScheduledWeekly()`, `isScheduledMonthly()` and `isScheduledWeekDays()` return `bool`, `getScheduleDay()` and `getScheduleMonthFrequency()` return `?string`. Implementations must declare compatible return types.
+- `Mautic\CoreBundle\Security\Permissions\AbstractPermissions::addStandardPermissions()`, `addStandardFormFields()`, `addManagePermission()`, `addManageFormFields()`, `addExtendedPermissions()` and `addExtendedFormFields()` now declare a `void` return type. Overrides in plugin permission classes must declare `: void`.
 - Methods in Campaign, Email, Point, Notification, DynamicContent and Sms bundle base classes, entities, events and interfaces that documented `@return array` now declare a native return type. If a plugin class implements one of these interfaces or overrides one of these methods, add a compatible return type to the override, otherwise PHP fails with "Declaration of X::method() must be compatible with Y::method(): array". The return type is `array` unless noted:
 
     | Class | Methods |

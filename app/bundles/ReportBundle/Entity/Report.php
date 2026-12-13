@@ -472,10 +472,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         return $this->settings;
     }
 
-    /**
-     * @return bool
-     */
-    public function isScheduled()
+    public function isScheduled(): bool
     {
         return $this->isScheduled;
     }
@@ -517,10 +514,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         $this->scheduleUnit = $scheduleUnit;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleDay()
+    public function getScheduleDay(): ?string
     {
         return $this->scheduleDay;
     }
@@ -532,10 +526,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         $this->scheduleDay = $scheduleDay;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleMonthFrequency()
+    public function getScheduleMonthFrequency(): ?string
     {
         return $this->scheduleMonthFrequency;
     }

@@ -1519,42 +1519,6 @@ parameters:
 			path: app/bundles/CoreBundle/Security/Exception/PermissionException.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addExtendedFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addExtendedPermissions\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addManageFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addManagePermission\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addStandardFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addStandardPermissions\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:analyzePermissions\(\) has parameter \$allPermissions with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -5117,48 +5081,6 @@ parameters:
 			identifier: missingType.return
 			count: 1
 			path: app/bundles/ReportBundle/Scheduler/BuilderInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:getScheduleDay\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:getScheduleMonthFrequency\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduled\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledDaily\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledMonthly\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledWeekDays\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledWeekly\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
 
 		-
 			message: '#^Method Mautic\\SmsBundle\\Callback\\HandlerContainer\:\:getHandler\(\) has parameter \$transportName with no type specified\.$#'
