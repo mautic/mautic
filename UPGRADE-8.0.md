@@ -2211,6 +2211,10 @@ These parameters now have the native `array` type.
 | `Mautic\LeadBundle\Model\LeadModel::getAnonymousVsIdentifiedPieChartData()`, `getLeadMapData()`, `getLeadList()` | `$filters` |
 
 - `Mautic\ApiBundle\Controller\FetchCommonApiController::prepareEntitiesForView()` and `prepareEntityResultsToArray()` now take `iterable $results` and return `array`.
+- These `Mautic\LeadBundle\Entity` traits now declare native parameter types. Classes using them that override these methods must keep compatible signatures:
+    - `Mautic\LeadBundle\Entity\CustomFieldEntityTrait::__get()` takes `string $name`, `__set()` takes `string $name, mixed $value`, `getEventData()` takes `string $key` and `setEventData()` takes `string $key, mixed $value`.
+    - `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::getEntitiesWithCustomFields()` takes `?callable $resultsCallback`, `getFieldValues()` takes `int|string|array $id` and `getValueList()` takes `string $field`.
+    - `Mautic\LeadBundle\Entity\ExpressionHelperTrait::generateFilterExpression()` takes `string $column`, `string $operator` and `string|array $parameter`.
 - `Mautic\CoreBundle\Controller\CommonController::exportResultsAs()` now takes `array|\Iterator $toExport`. An `\IteratorAggregate` is not an `\Iterator`; pass an array or an iterator instead. `Mautic\CoreBundle\Helper\ExportHelper::exportDataAs()` has the same restriction on `$data`.
 - `Mautic\CoreBundle\Entity\CommonRepository::deleteEntities()` now takes `array $entities`, while `saveEntities()` takes `iterable $entities`. The latter also applies to `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::saveEntities()` and `Mautic\LeadBundle\Entity\CompanyLeadRepository::saveEntities()`.
 - `Mautic\CoreBundle\Model\FormModel::saveEntities()` now takes `iterable $entities`, as do its overrides in `Mautic\EmailBundle\Model\EmailModel`, `Mautic\LeadBundle\Model\CompanyModel`, `Mautic\LeadBundle\Model\FieldModel`, `Mautic\NotificationBundle\Model\NotificationModel` and `Mautic\SmsBundle\Model\SmsModel`. Plugin overrides that declare `array $entities` must widen it to `iterable` (or leave it untyped).
