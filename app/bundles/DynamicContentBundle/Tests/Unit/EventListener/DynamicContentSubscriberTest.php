@@ -584,6 +584,33 @@ HTML;
         ];
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('fakeScriptSlotProvider')]
+    public function testFakeScriptMarkersCannotHideSlotAttributes(string $slotContent): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=a}';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn($slotContent);
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => '<p>https://example.com/?q=" onmouseover="alert(1)</p>', 'filters' => []]]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertFalse($link->hasAttribute('onmouseover'));
+            self::assertSame('https://example.com/?q=" onmouseover="alert(1)', $link->getAttribute('href'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function fakeScriptSlotProvider(): iterable
+    {
+        yield 'comments' => ['<!-- <script> --> <a href="{dwc=a}">link</a> <!-- </script> -->'];
+        yield 'quoted attributes' => ['<div data-template="<script>"><a href="{dwc=a}">link</a><span data-template="</script>"></span></div>'];
+    }
+
     public function testSlotScriptBodiesStayLiteralWithDwcTokens(): void
     {
         $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=a}';

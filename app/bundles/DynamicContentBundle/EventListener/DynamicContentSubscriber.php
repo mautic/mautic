@@ -2,6 +2,7 @@
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
+use Masterminds\HTML5;
 use Mautic\AssetBundle\Helper\TokenHelper as AssetTokenHelper;
 use Mautic\CoreBundle\Event as MauticEvents;
 use Mautic\CoreBundle\Model\AuditLogModel;
@@ -162,7 +163,6 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $xpath = new \DOMXPath($dom);
 
         $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
-        $opaqueReplacements = [];
 
         for ($i = 0; $i < $contentSlots->length; ++$i) {
             $slot = $contentSlots->item($i);
@@ -181,28 +181,12 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             if ([] !== $tokens) {
                 // Slot markup must participate in the same attribute-aware
                 // token pass as the surrounding page, rather than raw CDATA.
-                // libxml's HTML parser can consume closing markup inside a
-                // script string. Mask '<' only in raw script bodies, then restore
-                // it in the same final non-recursive replacement pass.
-                $scriptPattern = <<<'REGEX'
-~(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)(.*?)(</script\s*>)~is
-REGEX;
-                $slotContent = preg_replace_callback($scriptPattern, function (array $matches) use (&$opaqueReplacements, $content, $slotContent, $tokens): string {
-                    $collision = $content.$slotContent.implode('', array_column($tokens, 'content')).implode('', array_keys($opaqueReplacements));
-                    $placeholder = $this->getOpaquePlaceholder('slot_script', $collision, $matches[2], count($opaqueReplacements));
-                    if (str_contains($matches[2], '<')) {
-                        $opaqueReplacements[$placeholder] = '<';
-                    }
-
-                    return $matches[1].str_replace('<', $placeholder, $matches[2]).$matches[3];
-                }, $slotContent);
-                $slotDocument = new \DOMDocument('1.0', 'utf-8');
-                $slotDocument->loadHTML('<html><body>'.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').'</body></html>', LIBXML_NOERROR);
-                $body = $slotDocument->getElementsByTagName('body')->item(0);
-                if (null !== $body) {
-                    foreach ($body->childNodes as $child) {
-                        $newnode->appendChild($dom->importNode($child, true));
-                    }
+                // Parse actual HTML5 structure, including raw script text,
+                // comments and quoted attributes, before escaping token values.
+                // HTML5 is an existing production DomCrawler dependency.
+                $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($slotContent);
+                foreach ($fragment->childNodes as $child) {
+                    $newnode->appendChild($dom->importNode($child, true));
                 }
             } else {
                 $newnode->appendXML('<![CDATA['.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').']]>');
@@ -224,6 +208,7 @@ REGEX;
         // Work with actual DOM attributes, not quoted strings in script/text.
         // Insert every replacement only after serialization, so replacement
         // content cannot be parsed again or collide with a restored attribute.
+        $opaqueReplacements = [];
         $collisionContent = $content.implode('', $result);
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
