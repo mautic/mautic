@@ -133,6 +133,34 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         );
     }
 
+    public function testSegmentSourceFusionStaysWithinEachOrBranch(): void
+    {
+        $one = $this->createLead('one');
+        $removed = $this->createLead('removed');
+        $three = $this->createLead('three');
+        $outside = $this->createLead('outside');
+        $first = $this->createLeadList('removed-branch', [], $one);
+        $second = $this->createLeadList('active-branch', [], $three);
+        $membership = new ListLead();
+        $membership->setLead($removed);
+        $membership->setList($first);
+        $membership->setDateAdded(new \DateTime());
+        $membership->setManuallyAdded(false);
+        $membership->setManuallyRemoved(true);
+        $this->em->persist($membership);
+        $this->em->flush();
+        $this->em->clear();
+
+        $removedBranch = 'segment:'.$first->getAlias().' segment_source:manually_removed';
+        $outsideBranch = 'email:'.$outside->getEmail();
+        $activeBranch = 'segment:'.$second->getAlias().' segment_source:filter_added';
+        $this->assertSearchResult(urlencode($removedBranch.' OR '.$outsideBranch), [$removed, $outside], [$one, $three]);
+        $this->assertSearchResult(urlencode($outsideBranch.' OR '.$removedBranch), [$removed, $outside], [$one, $three]);
+        $this->assertSearchResult(urlencode($removedBranch.' OR '.$activeBranch), [$removed, $three], [$one, $outside]);
+        $this->assertSearchResult(urlencode('('.$removedBranch.') OR ('.$activeBranch.')'), [$removed, $three], [$one, $outside]);
+        $this->assertSearchResult(urlencode('segment:'.$first->getAlias().' (segment_source:manually_removed) OR '.$outsideBranch), [$removed, $outside], [$one, $three]);
+    }
+
     public function testSegmentSearchWithSeveralMatchingSegmentIds(): void
     {
         $one   = $this->createLead('one');
