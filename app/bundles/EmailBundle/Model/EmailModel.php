@@ -1098,59 +1098,70 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $leads             = $this->getSegmentBatch($email, $list->getId(), $batch ?: $limit, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
             $leadCount         = count($leads);
 
-            if ($useCursor && $output && $leadCount && !$progress) {
-                $output->writeln("\n<info>".$email->getName().'</info>');
-                $progressCounter = 0;
-                $progress        = new ProgressBar($output);
-            }
+            do {
+                if ($useCursor && $output && $leadCount && !$progress) {
+                    $output->writeln("\n<info>".$email->getName().'</info>');
+                    $progressCounter = 0;
+                    $progress        = new ProgressBar($output);
+                }
 
-            while ($leadCount) {
-                if (null != $limit) {
-                    // Only retrieve the difference between what has already been sent and the limit
-                    $limit -= $leadCount;
+                while ($leadCount) {
+                    if (null != $limit) {
+                        // Only retrieve the difference between what has already been sent and the limit
+                        $limit -= $leadCount;
 
-                    // recalculate
-                    if ($limit < 0) {
-                        $leads     = array_slice($leads, 0, $limit);
+                        // recalculate
+                        if ($limit < 0) {
+                            $leads     = array_slice($leads, 0, $limit);
+                            $leadCount = count($leads);
+                            $limit     = 0;
+                        }
+                    }
+
+                    $sentCount += $leadCount;
+
+                    $listErrors = $this->sendEmail($email, $leads, $options);
+
+                    if (!empty($listErrors)) {
+                        $listFailedCount = count($listErrors);
+
+                        $sentCount -= $listFailedCount;
+                        $failedCount += $listFailedCount;
+
+                        $failedRecipientsByList[$options['listId']] = $listErrors;
+                    }
+
+                    if ($cursor) {
+                        $cursor = $cursor->withSentBatch(array_column($leads, 'id'), is_array($listErrors) ? array_keys($listErrors) : []);
+                    }
+
+                    if (null !== $limit && 0 === $limit) {
+                        break;
+                    }
+
+                    if ($batch) {
+                        if ($progress) {
+                            $progressCounter += $leadCount;
+                            $progress->setProgress($progressCounter);
+                        }
+
+                        // Get the next batch of leads
+                        $leads     = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
                         $leadCount = count($leads);
-                        $limit     = 0;
+                    } else {
+                        $leadCount = 0;
                     }
                 }
 
-                $sentCount += $leadCount;
+                $readsBelowCursor = 0 === $leadCount && $cursor && !$readsFromLowest && null !== $email->getPublishDown();
 
-                $listErrors = $this->sendEmail($email, $leads, $options);
-
-                if (!empty($listErrors)) {
-                    $listFailedCount = count($listErrors);
-
-                    $sentCount -= $listFailedCount;
-                    $failedCount += $listFailedCount;
-
-                    $failedRecipientsByList[$options['listId']] = $listErrors;
+                if ($readsBelowCursor) {
+                    $cursor          = new SendCursor(0, $cursor->getRescanSlot());
+                    $readsFromLowest = true;
+                    $leads           = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
+                    $leadCount       = count($leads);
                 }
-
-                if ($cursor) {
-                    $cursor = $cursor->withSentBatch(array_column($leads, 'id'), is_array($listErrors) ? array_keys($listErrors) : []);
-                }
-
-                if (null !== $limit && 0 === $limit) {
-                    break;
-                }
-
-                if ($batch) {
-                    if ($progress) {
-                        $progressCounter += $leadCount;
-                        $progress->setProgress($progressCounter);
-                    }
-
-                    // Get the next batch of leads
-                    $leads     = $this->getSegmentBatch($email, $list->getId(), $batch, $minContactId, $maxContactId, $maxThreads, $threadId, $cursor);
-                    $leadCount = count($leads);
-                } else {
-                    $leadCount = 0;
-                }
-            }
+            } while ($readsBelowCursor);
 
             if ($cursor && null !== $cursorKey) {
                 if (0 === $leadCount) {
