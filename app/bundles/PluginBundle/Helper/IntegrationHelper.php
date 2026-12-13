@@ -322,7 +322,7 @@ final class IntegrationHelper
     /**
      * Gets a count of integrations.
      */
-    public function getIntegrationCount($plugin): int
+    public function getIntegrationCount(array|string $plugin): int
     {
         if (!is_array($plugin)) {
             $plugins = $this->coreParametersHelper->get('plugin.bundles');
@@ -530,7 +530,7 @@ final class IntegrationHelper
      *
      * @return array<string, mixed>
      */
-    public function getUserIdentifierField(AbstractIntegration $integrationObject, $fields): array
+    public function getUserIdentifierField(AbstractIntegration $integrationObject, array $fields): array
     {
         $identifierField = $integrationObject->getIdentifierFields();
         $identifier      = [];
@@ -585,7 +585,7 @@ final class IntegrationHelper
      *
      * @return string
      */
-    public function getIconPath($integration)
+    public function getIconPath(array|Plugin|UnifiedIntegrationInterface $integration)
     {
         $systemPath  = $this->pathsHelper->getSystemPath('root');
         $bundlePath  = $this->pathsHelper->getSystemPath('bundles');
