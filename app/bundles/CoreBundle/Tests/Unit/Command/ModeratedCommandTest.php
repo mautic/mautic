@@ -14,7 +14,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
+use Symfony\Component\Lock\Exception\LockConflictedException;
+use Symfony\Component\Lock\Key;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 final class ModeratedCommandTest extends TestCase
 {
@@ -303,15 +307,48 @@ final class ModeratedCommandTest extends TestCase
         $this->assertFileDoesNotExist($this->lockFilePath);
     }
 
-    public function testRefreshesTheActiveLock(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('releasedLockProvider')]
+    public function testRenewalKeepsOnlyOwnedLocks(bool $rollback): void
     {
-        $lock = $this->createMock(LockInterface::class);
-        $lock->expects($this->once())
-            ->method('refresh')
-            ->with(3600);
-
-        $this->fakeModeratedCommand->setLock($lock);
+        // Like Redis, reject refresh after the ownership token was removed.
+        $store = new class() extends InMemoryStore {
+            public function putOffExpiration(Key $key, float $ttl): void
+            {
+                if (!$this->exists($key)) {
+                    throw new LockConflictedException();
+                }
+                parent::putOffExpiration($key, $ttl);
+            }
+        };
+        $factory = new LockFactory($store);
+        $mainKey = $this->fakeModeratedCommand->getName().'-main';
+        $additionalKey = $this->fakeModeratedCommand->getName().'-additional';
+        $main = $factory->createLock($mainKey, 3600);
+        $additional = $factory->createLock($additionalKey, 3600);
+        $this->assertTrue($main->acquire());
+        $this->assertTrue($additional->acquire());
+        (new \ReflectionProperty(ModeratedCommand::class, 'locks'))->setValue($this->fakeModeratedCommand, [$mainKey => $main, $additionalKey => $additional]);
+        $this->fakeModeratedCommand->setLock($additional);
+        if ($rollback) {
+            (new \ReflectionMethod(ModeratedCommand::class, 'releaseLocksFrom'))->invoke($this->fakeModeratedCommand, 1, 0);
+        } else {
+            $this->fakeModeratedCommand->releaseAdditional(['-additional']);
+        }
         $this->fakeModeratedCommand->refreshLocks();
+        $next = $factory->createLock($additionalKey);
+        $this->assertTrue($next->acquire());
+        $this->assertFalse($factory->createLock($mainKey)->acquire());
+        $next->release();
+        $this->fakeModeratedCommand->forceCompleteRun();
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function releasedLockProvider(): iterable
+    {
+        yield 'completed additional work' => [false];
+        yield 'partial acquisition rollback' => [true];
     }
 
     public function testAdditionalLockCanBeReusedAndIsReleasedWithTheRun(): void

@@ -207,6 +207,9 @@ abstract class ModeratedCommand extends Command
             $fullKey = $this->getName().$moderationKey;
             if (isset($this->locks[$fullKey])) {
                 $this->locks[$fullKey]->release();
+                if ($this->lock === $this->locks[$fullKey]) {
+                    $this->lock = null;
+                }
                 unset($this->locks[$fullKey]);
             }
 
@@ -250,6 +253,9 @@ abstract class ModeratedCommand extends Command
         while (count($this->locks) > $lockCount) {
             $key = array_key_last($this->locks);
             $this->locks[$key]->release();
+            if ($this->lock === $this->locks[$key]) {
+                $this->lock = null;
+            }
             unset($this->locks[$key]);
         }
 

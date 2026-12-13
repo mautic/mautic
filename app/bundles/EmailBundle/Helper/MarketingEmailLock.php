@@ -7,6 +7,8 @@ namespace Mautic\EmailBundle\Helper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\MonotonicClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -21,48 +23,110 @@ use Symfony\Component\Lock\Store\RedisStore;
  */
 class MarketingEmailLock
 {
+    private const STRIPE_COUNT = 64;
+    private const LOCK_TTL = 3600;
+    private const REFRESH_INTERVAL = 60;
+
     private readonly LockFactory $factory;
+    private readonly ClockInterface $clock;
+
+    /** @var array<int, LockInterface> */
+    private array $heldLocks = [];
+
+    /** @var array<int, int> */
+    private array $references = [];
+
+    /** @var array<string, true> */
+    private array $activeRecipients = [];
+
+    private int $refreshAt = 0;
 
     public function __construct(
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
+        ?ClockInterface $clock = null,
     ) {
+        $this->clock = $clock ?? new MonotonicClock();
         $this->factory = new LockFactory($this->createStore($pathsHelper, $coreParametersHelper));
     }
 
     /**
      * @param array<int, int> $emailIds
      *
+     * @phpstan-impure
+     *
      * @return array<int, LockInterface>|null
      */
     public function acquire(array $emailIds, int $contactId): ?array
     {
-        $emailIds = array_values(array_unique(array_map(intval(...), $emailIds)));
-        sort($emailIds, SORT_NUMERIC);
+        $recipientKeys = [];
+        foreach ($emailIds as $emailId) {
+            $key = $emailId.':'.$contactId;
+            if (isset($this->activeRecipients[$key])) {
+                return null;
+            }
+            $recipientKeys[$key] = true;
+        }
+        $this->refresh();
+        $stripes = [];
+        foreach ($emailIds as $emailId) {
+            if ($emailId > 0) {
+                $stripe = hexdec(substr(hash('sha256', $emailId.':'.$contactId), 0, 8)) % self::STRIPE_COUNT;
+                $stripes[$stripe] = $stripe;
+            }
+        }
+        sort($stripes, SORT_NUMERIC);
 
         $locks = [];
-        foreach ($emailIds as $emailId) {
-            if ($emailId <= 0) {
-                continue;
-            }
+        try {
+            foreach ($stripes as $stripe) {
+                if (isset($this->heldLocks[$stripe])) {
+                    $lock = $this->heldLocks[$stripe];
+                    ++$this->references[spl_object_id($lock)];
+                    $locks[] = $lock;
+                    continue;
+                }
 
-            // Keep the Redis lock for the same default lifetime as the
-            // campaign command lock. File locks remain held until release.
-            $lock = $this->factory->createLock(
-                sprintf('campaign-email-%d-contact-%d', $emailId, $contactId),
-                null
-            );
-            if ($lock->acquire()) {
+                // Fixed global stripes bound both flock handles and persistent
+                // files independently of batch size, contacts and email count.
+                // Hash collisions may defer unrelated work, never bypass the guard.
+                $lock = $this->factory->createLock('campaign-email-contact-stripe-'.$stripe, self::LOCK_TTL);
+                if (!$lock->acquire()) {
+                    $this->release($locks);
+
+                    return null;
+                }
+                $this->heldLocks[$stripe] = $lock;
+                $this->references[spl_object_id($lock)] = 1;
                 $locks[] = $lock;
-                continue;
             }
-
+        } catch (\Throwable $exception) {
             $this->release($locks);
-
-            return null;
+            throw $exception;
         }
 
+        $this->activeRecipients += $recipientKeys;
+
         return $locks;
+    }
+
+    /**
+     * Renew all live leases before protected sends. The interval bounds Redis
+     * round trips while ensuring an expired lease fails before sending resumes.
+     */
+    public function refresh(): void
+    {
+        $now = $this->clock->now()->getTimestamp();
+        if ($now < $this->refreshAt) {
+            return;
+        }
+        foreach ($this->heldLocks as $lock) {
+            if (!$lock->isAcquired()) {
+                throw new \RuntimeException('A marketing email execution lock was lost.');
+            }
+            $lock->refresh(self::LOCK_TTL);
+        }
+        $this->refreshAt = $now + self::REFRESH_INTERVAL;
     }
 
     /**
@@ -71,7 +135,20 @@ class MarketingEmailLock
     public function release(array $locks): void
     {
         foreach (array_reverse($locks) as $lock) {
+            $id = spl_object_id($lock);
+            if (!isset($this->references[$id]) || --$this->references[$id] > 0) {
+                continue;
+            }
+            unset($this->references[$id]);
+            $stripe = array_search($lock, $this->heldLocks, true);
+            if (false !== $stripe) {
+                unset($this->heldLocks[$stripe]);
+            }
             $lock->release();
+        }
+        if ([] === $this->heldLocks) {
+            $this->refreshAt = 0;
+            $this->activeRecipients = [];
         }
     }
 

@@ -9,10 +9,15 @@ use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Helper\MarketingEmailLock;
 use Mautic\LeadBundle\Entity\Lead;
 
 final class EmailVariantInCampaignFunctionalTest extends MauticMysqlTestCase
@@ -48,6 +53,44 @@ final class EmailVariantInCampaignFunctionalTest extends MauticMysqlTestCase
             'lead' => $contact->getId(),
         ]);
         $this->assertEquals(1, $totalSent);
+    }
+
+    public function testContendedMarketingSendRemainsScheduledUntilItCanRetry(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('retry@example.com');
+        $this->em->persist($contact);
+        $this->em->flush();
+        $email = $this->createEmailWithVariant();
+        $campaign = $this->createCampaignWithDoubleEmailSent($email->getId());
+        $campaign->setIsPublished(true);
+        $membership = new CampaignLead();
+        $membership->setCampaign($campaign);
+        $membership->setLead($contact);
+        $membership->setDateAdded(new \DateTime());
+        $this->em->persist($membership);
+        $campaign->addLead(0, $membership);
+        $this->em->flush();
+
+        $guard = new MarketingEmailLock(self::getContainer()->get(PathsHelper::class), self::getContainer()->get(CoreParametersHelper::class));
+        $locks = $guard->acquire([(int) $email->getId()], $contact->getId());
+        $this->assertNotNull($locks);
+        try {
+            $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+            $this->assertSame(0, $this->em->getRepository(Stat::class)->count(['lead' => $contact->getId()]));
+            $this->em->clear();
+            $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['campaign' => $campaign->getId()]);
+            $this->assertNotEmpty($logs);
+            foreach ($logs as $log) {
+                $this->assertTrue((bool) $log->getIsScheduled());
+                $this->assertSame(1, $log->getMetadata()['failed']);
+            }
+        } finally {
+            $guard->release($locks);
+        }
+        self::getContainer()->get(ScheduledExecutioner::class)->setNowTime(new \DateTime('+2 minutes'));
+        $retry = $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+        $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['lead' => $contact->getId()]), $retry->getDisplay());
     }
 
     private function createEmailWithVariant(): Email

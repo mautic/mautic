@@ -67,3 +67,11 @@
 # Notes
 
 - Migration file `app/migrations/Version20230522141144.php` has been removed. If you do not use the Mautic Citrix plugin or a fork of it, you can manually drop the `plugin_citrix_events` table from the database, as it is no longer used.
+
+## Campaign email locking
+
+`Mautic\EmailBundle\EventListener\CampaignSubscriber::__construct()` requires
+`Mautic\EmailBundle\Helper\MarketingEmailLock` as its seventh argument. Plugins
+that instantiate the subscriber directly must pass this service; container-managed
+subscribers receive it through autowiring. Contact locks use a fixed pool of 64
+stripes. A collision defers an action for retry and never means an email was sent.
