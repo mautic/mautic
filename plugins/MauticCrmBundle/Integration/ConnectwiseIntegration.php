@@ -137,11 +137,10 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
      *
      * @param array<mixed> $parameters
      * @param array<mixed> $settings
-     * @param string       $authType
      *
      * @return array<mixed>
      */
-    public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
+    public function prepareRequest(string $url, array $parameters, string $method, array $settings, string $authType): array
     {
         [$parameters,$headers] = parent::prepareRequest($url, $parameters, $method, $settings, $authType);
 
