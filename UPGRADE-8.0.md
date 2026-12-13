@@ -2465,6 +2465,7 @@ The following classes are final; update callers rather than overrides:
 | `mergeApiKeys()` | `?array $withKeys` |
 | `populateMauticLeadData()` | `array $data` |
 | `prepareFieldsForSync()` | `array $fields`, `array $keys` |
+| `prepareRequest()` | `?string $authType` |
 | `prepareResponseForExtraction()` | `mixed $data` |
 
 `getLeadDoNotContactByDate()` now also declares an `array` return type, so overrides must add `: array`.
