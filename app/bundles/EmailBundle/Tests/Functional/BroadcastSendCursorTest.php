@@ -256,6 +256,20 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     }
 
     /**
+     * Checks that the progress of a cursor run stopped by its limit counts the last batch sent.
+     */
+    public function testCursorRunProgressCountsTheLastBatch(): void
+    {
+        [$email, $segment] = $this->createSend(25);
+        $output            = new BufferedOutput();
+
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment], 25, 10, $output);
+
+        $this->assertSame(25, $sentCount);
+        $this->assertMatchesRegularExpression('/^ *25\b/m', $output->fetch());
+    }
+
+    /**
      * Checks that a cursor run over a finished email sends nothing and prints nothing.
      */
     public function testCursorRunOverAFinishedEmailIsSilent(): void
