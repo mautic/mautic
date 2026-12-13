@@ -66,7 +66,7 @@ final readonly class Reply implements ProcessorInterface
             return;
         }
 
-        $this->createReply($stat, $message->id);
+        $this->createReply($stat, (string) $message->id);
         $this->dispatchEvent($stat);
 
         if (null !== $stat->getLead()) {

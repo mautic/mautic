@@ -2,45 +2,66 @@
 
 namespace Mautic\EmailBundle\MonitoredEmail;
 
+/**
+ * @phpstan-import-type ImapAddress from Mailbox
+ */
 final class Message
 {
-    public $id;
+    public ?int $id = null;
 
-    public $date;
+    public ?string $date = null;
 
-    public $subject;
+    public ?string $subject = null;
 
-    public $fromName;
+    public ?string $fromName = null;
 
-    public $fromAddress;
+    public ?string $fromAddress = null;
 
-    public $to = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $to = [];
 
-    public $toString;
+    public ?string $toString = null;
 
-    public $cc         = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $cc = [];
 
-    public $replyTo    = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $replyTo = [];
 
-    public $inReplyTo  = false;
+    public string|false $inReplyTo = false;
 
-    public $returnPath = false;
+    /**
+     * @var list<ImapAddress>|false
+     */
+    public array|false $returnPath = false;
 
-    public $references = [];
+    /**
+     * @var list<string>
+     */
+    public array $references = [];
 
     public string $textPlain = '';
 
-    public $textHtml;
+    public ?string $textHtml = null;
 
     public string $dsnReport  = '';
 
     public string $dsnMessage = '';
 
-    public $fblReport;
+    public ?string $fblReport = null;
 
-    public $fblMessage;
+    public ?string $fblMessage = null;
 
-    public $xHeaders = [];
+    /**
+     * @var array<string, string>
+     */
+    public array $xHeaders = [];
 
     /**
      * @var Attachment[]
