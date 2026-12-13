@@ -51,7 +51,7 @@ final class CompanyLeadRepository extends CommonRepository
         parent::saveEntities($entities);
     }
 
-    public function getCompaniesByLeadId($leadId, $companyId = null, ?bool $onlyPrimary = null): array
+    public function getCompaniesByLeadId(int|string $leadId, int|string|null $companyId = null, ?bool $onlyPrimary = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -151,7 +151,7 @@ final class CompanyLeadRepository extends CommonRepository
         return $q->executeQuery()->fetchAllAssociative();
     }
 
-    public function getLatestCompanyForLead($leadId): array
+    public function getLatestCompanyForLead(int|string $leadId): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -173,7 +173,7 @@ final class CompanyLeadRepository extends CommonRepository
     /**
      * @return mixed[]
      */
-    public function getCompanyLeadEntity($leadId, $companyId): array
+    public function getCompanyLeadEntity(int $leadId, int $companyId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('cl.is_primary, cl.lead_id, cl.company_id')
