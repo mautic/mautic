@@ -26,7 +26,7 @@ trait CustomFieldEntityTrait
     /**
      * @return bool
      */
-    public function __get($name)
+    public function __get(string $name)
     {
         return $this->getFieldValue(strtolower($name));
     }
@@ -34,7 +34,7 @@ trait CustomFieldEntityTrait
     /**
      * @return $this
      */
-    public function __set($name, $value)
+    public function __set(string $name, mixed $value)
     {
         return $this->addUpdatedField(strtolower($name), $value);
     }
@@ -228,7 +228,7 @@ trait CustomFieldEntityTrait
         return !empty($this->fields);
     }
 
-    public function getEventData($key)
+    public function getEventData(string $key)
     {
         return $this->eventData[$key] ?? null;
     }
@@ -236,7 +236,7 @@ trait CustomFieldEntityTrait
     /**
      * @return $this
      */
-    public function setEventData($key, $value)
+    public function setEventData(string $key, mixed $value)
     {
         $this->eventData[$key] = $value;
 
