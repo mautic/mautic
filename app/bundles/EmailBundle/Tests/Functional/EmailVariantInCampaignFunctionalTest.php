@@ -22,6 +22,13 @@ use Mautic\LeadBundle\Entity\Lead;
 
 final class EmailVariantInCampaignFunctionalTest extends MauticMysqlTestCase
 {
+    public function testProductionLockUsesMonotonicClock(): void
+    {
+        $lock = self::getContainer()->get(MarketingEmailLock::class);
+        $clock = new \ReflectionProperty($lock, 'clock');
+        $this->assertInstanceOf(\Symfony\Component\Clock\MonotonicClock::class, $clock->getValue($lock));
+    }
+
     public function testMarketingEmailWithVariantShouldBeSentOnce(): void
     {
         $contact = new Lead();

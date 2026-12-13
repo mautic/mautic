@@ -45,6 +45,20 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         );
     }
 
+    public function testLegacySixArgumentConstructorRemainsSupported(): void
+    {
+        $subscriber = new CampaignSubscriber(
+            $this->createStub(EmailModel::class),
+            $this->createStub(RealTimeExecutioner::class),
+            $this->sendEmailToUser,
+            $this->createStub(TranslatorInterface::class),
+            $this->createStub(LeadModel::class),
+            $this->createStub(StatRepository::class)
+        );
+        $subscriber->onEmailPreSend();
+        $this->assertSame(6, (new \ReflectionMethod(CampaignSubscriber::class, '__construct'))->getNumberOfRequiredParameters());
+    }
+
     public function testOnCampaignTriggerActionSendEmailToUserWithWrongEventType(): void
     {
         $eventAccessor = $this->createStub(ActionAccessor::class);

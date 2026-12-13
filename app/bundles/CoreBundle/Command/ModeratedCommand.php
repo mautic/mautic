@@ -291,9 +291,15 @@ abstract class ModeratedCommand extends Command
         );
 
         // Check if the PID is still running
-        $fp = fopen($lockFile, 'c+');
+        $fp = @fopen($lockFile, 'c+');
+        if (false === $fp) {
+            $this->output->writeln("<error>Failed to lock {$lockFile}.</error>");
+
+            return false;
+        }
         if (!flock($fp, LOCK_EX)) {
             $this->output->writeln("<error>Failed to lock {$lockFile}.</error>");
+            fclose($fp);
 
             return false;
         }
@@ -311,11 +317,16 @@ abstract class ModeratedCommand extends Command
         }
 
         // Write current PID to lock file
-        ftruncate($fp, 0);
-        rewind($fp);
+        $currentPid = (string) getmypid();
+        $written = ftruncate($fp, 0) && rewind($fp)
+            && strlen($currentPid) === @fwrite($fp, $currentPid) && fflush($fp);
+        if (!$written) {
+            flock($fp, LOCK_UN);
+            fclose($fp);
+            $this->output->writeln("<error>Failed to lock {$lockFile}.</error>");
 
-        fwrite($fp, (string) getmypid());
-        fflush($fp);
+            return false;
+        }
 
         flock($fp, LOCK_UN);
         fclose($fp);

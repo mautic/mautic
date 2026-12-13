@@ -121,6 +121,35 @@ final class ModeratedCommandTest extends TestCase
         $this->fakeModeratedCommand->run($this->input, $this->output);
     }
 
+    public function testPidLockRejectsFailedOwnerWrite(): void
+    {
+        if (!function_exists('posix_setrlimit') || !function_exists('pcntl_signal')) {
+            $this->markTestSkipped('POSIX resource limits and signal handling are required.');
+        }
+        $directory = sys_get_temp_dir().'/mautic-pid-write-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        (new \ReflectionProperty(ModeratedCommand::class, 'runDirectory'))->setValue($this->fakeModeratedCommand, $directory);
+        (new \ReflectionProperty(ModeratedCommand::class, 'output'))->setValue($this->fakeModeratedCommand, $this->output);
+        $limits = posix_getrlimit();
+        $softLimit = is_int($limits['soft filesize']) ? $limits['soft filesize'] : POSIX_RLIMIT_INFINITY;
+        $hardLimit = is_int($limits['hard filesize']) ? $limits['hard filesize'] : POSIX_RLIMIT_INFINITY;
+        $handler = pcntl_signal_get_handler(SIGXFSZ);
+        pcntl_signal(SIGXFSZ, SIG_IGN);
+        try {
+            $this->assertTrue(posix_setrlimit(POSIX_RLIMIT_FSIZE, 0, $hardLimit));
+            $result = (new \ReflectionMethod(ModeratedCommand::class, 'checkPid'))->invoke($this->fakeModeratedCommand, 'owned-write-failure', false);
+        } finally {
+            posix_setrlimit(POSIX_RLIMIT_FSIZE, $softLimit, $hardLimit);
+            pcntl_signal(SIGXFSZ, $handler);
+            foreach (glob($directory.'/*') ?: [] as $file) {
+                unlink($file);
+            }
+            rmdir($directory);
+        }
+        $this->assertFalse($result);
+        $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->getValue($this->fakeModeratedCommand));
+    }
+
     public function testPidLock(): void
     {
         if (!$this->fakeModeratedCommand->isPidSupported()) {

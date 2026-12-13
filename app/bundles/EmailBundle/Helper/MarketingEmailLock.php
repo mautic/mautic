@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MonotonicClock;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -44,6 +45,8 @@ class MarketingEmailLock
     public function __construct(
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
+        // Do not autowire the wall-clock based framework clock into lease timing.
+        #[Autowire(expression: 'null')]
         ?ClockInterface $clock = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();

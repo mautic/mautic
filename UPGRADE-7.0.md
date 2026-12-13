@@ -70,8 +70,13 @@
 
 ## Campaign email locking
 
-`Mautic\EmailBundle\EventListener\CampaignSubscriber::__construct()` requires
-`Mautic\EmailBundle\Helper\MarketingEmailLock` as its seventh argument. Plugins
-that instantiate the subscriber directly must pass this service; container-managed
-subscribers receive it through autowiring. Contact locks use a fixed pool of 64
-stripes. A collision defers an action for retry and never means an email was sent.
+Contact locks use a fixed pool of 64 stripes. A collision defers an action for
+retry and never means an email was sent. Workers on separate filesystems must
+configure the same Redis cache/lock backend and DSN so the locks coordinate
+across hosts. The default local filesystem locks coordinate workers sharing
+that filesystem only; they do not prevent duplicates on separate hosts.
+
+Container-managed campaign subscribers receive the guard automatically. The
+optional seventh constructor argument preserves existing direct callers;
+extensions constructing a subscriber themselves should pass MarketingEmailLock
+to participate in the new cross-campaign guard.

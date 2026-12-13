@@ -44,7 +44,8 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         private TranslatorInterface $translator,
         private LeadModel $leadModel,
         private StatRepository $statRepository,
-        private MarketingEmailLock $marketingEmailLock,
+        // Optional only for legacy direct callers; the container injects the guard.
+        private ?MarketingEmailLock $marketingEmailLock = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
     ) {
     }
 
@@ -66,7 +67,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
     public function onEmailPreSend(): void
     {
-        $this->marketingEmailLock->refresh();
+        $this->marketingEmailLock?->refresh();
     }
 
     public function onCampaignBuild(CampaignBuilderEvent $event): void
@@ -393,7 +394,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
                             continue;
                         }
 
-                        $contactLocks = $this->marketingEmailLock->acquire($marketingEmailIds, (int) $contactId);
+                        $contactLocks = null === $this->marketingEmailLock ? [] : $this->marketingEmailLock->acquire($marketingEmailIds, (int) $contactId);
                         if (null !== $contactLocks) {
                             $locks[$logId] = $contactLocks;
                             continue;
@@ -433,7 +434,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
                     $sendEmail();
                 } finally {
                     foreach ($locks as $contactLocks) {
-                        $this->marketingEmailLock->release($contactLocks);
+                        $this->marketingEmailLock?->release($contactLocks);
                     }
                 }
             }

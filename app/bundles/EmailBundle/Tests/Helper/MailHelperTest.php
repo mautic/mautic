@@ -171,6 +171,47 @@ final class MailHelperTest extends TestCase
             ->method('getReference');
     }
 
+    public function testRejectedBatchCannotLeakIntoNextSend(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $transport = new BatchTransport();
+        $helper = $this->createMailHelperWithTransport($transport);
+        $state = new class() {
+            public bool $rejected = true;
+        };
+        $this->dispatcher->method('dispatch')->willReturnCallback(static function (object $event, ?string $name = null) use ($state): object {
+            if (EmailEvents::EMAIL_PRE_SEND === $name && $state->rejected) {
+                throw new \RuntimeException('Synthetic lost lease');
+            }
+
+            return $event;
+        });
+        $email = new Email();
+        $email->setSubject('Test');
+        $email->setCustomHtml('<html>Test</html>');
+        $helper->setEmail($email);
+        $helper->enableQueue();
+        $helper->addTo($this->contacts[0]['email']);
+        $helper->setLead($this->contacts[0]);
+        $helper->queue();
+        try {
+            $helper->flushQueue();
+            $this->fail('Pre-send rejection must abort the batch.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Synthetic lost lease', $exception->getMessage());
+        }
+        $this->assertSame([], $transport->getMetadatas());
+        $state->rejected = false;
+        $helper->setEmail($email);
+        $helper->enableQueue();
+        $helper->addTo($this->contacts[1]['email']);
+        $helper->setLead($this->contacts[1]);
+        $helper->queue();
+        $helper->flushQueue();
+        $this->assertCount(1, $transport->getMetadatas());
+        $this->assertSame([$this->contacts[1]['email']], array_keys($transport->getMetadatas()[0]));
+    }
+
     public function testQueueModeThrowsExceptionWhenBatchLimitHit(): void
     {
         $this->expectException(BatchQueueMaxException::class);
@@ -1408,7 +1449,7 @@ final class MailHelperTest extends TestCase
             $this->twig,
             $this->themeHelper,
             $this->pathsHelper,
-            $this->createStub(EventDispatcherInterface::class),
+            $this->dispatcher,
             $this->requestStack,
             $this->entityManager,
             $this->createStub(AssetModel::class),

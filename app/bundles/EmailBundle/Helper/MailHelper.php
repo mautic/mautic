@@ -617,6 +617,7 @@ class MailHelper
     public function reset($cleanSlate = true): void
     {
         $this->eventTokens      = [];
+        $this->metadata         = [];
         $this->queuedRecipients = [];
         $this->errors           = [];
         $this->lead             = null;
@@ -2098,7 +2099,15 @@ class MailHelper
     public function dispatchPreSendEvent(): void
     {
         $event = new EmailSendEvent($this);
-        $this->dispatcher->dispatch($event, EmailEvents::EMAIL_PRE_SEND);
+        try {
+            $this->dispatcher->dispatch($event, EmailEvents::EMAIL_PRE_SEND);
+        } catch (\Throwable $exception) {
+            // A rejected pre-send (including a lost execution lease) must never
+            // leave recipients queued for a later campaign or worker action.
+            // Reset discards; flushQueue() here would send the rejected batch.
+            $this->reset();
+            throw $exception;
+        }
 
         $this->skip               = $event->isSkip();
         $this->fatal              = $event->isFatal();
