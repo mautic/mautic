@@ -165,6 +165,14 @@ final readonly class BuildJsSubscriber
                     }
                 }
 
+                // A page can add an opt-out of its own, but it can't take away the one the browser sends
+                if (navigator.doNotTrack == 1) {
+                    params.do_not_track = true;
+                }
+                if (navigator.globalPrivacyControl === true) {
+                    params.global_privacy_control = true;
+                }
+
                 m.deliverPageEvent(event, params);
                 
                 m.pageViewCounter++;

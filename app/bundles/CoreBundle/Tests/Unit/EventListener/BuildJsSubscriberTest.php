@@ -46,6 +46,24 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringNotContainsString('MauticJS.setCookie = function', $js);
     }
 
+    public function testTrackingSkipsTheContactLookupAfterAPixelThatReportsAPrivacySignal(): void
+    {
+        $event = new BuildJsEvent('', true, [BuildJsScope::TRACKING]);
+
+        new BuildJsSubscriber()->onBuildJs($event);
+
+        $js       = $event->getJs();
+        $guard    = strpos($js, 'if (!MauticJS.reportsPrivacySignal(detail.params)) {');
+        $handler  = strpos($js, "document.addEventListener('mauticPageEventDelivered'");
+        $lookup   = strpos($js, 'MauticJS.getTrackedContact();');
+
+        $this->assertStringContainsString("var signals = ['do_not_track', 'global_privacy_control'];", $js);
+        $this->assertNotFalse($guard, 'The contact lookup after a pixel delivery must check the privacy signals first.');
+        $this->assertGreaterThan($handler, $guard);
+        $this->assertGreaterThan($guard, $lookup, 'The only contact lookup must sit behind the privacy signal check.');
+        $this->assertSame(1, substr_count($js, 'MauticJS.getTrackedContact();'));
+    }
+
     public function testLegacyBuildContainsRuntimeBeforeTracking(): void
     {
         $event = new BuildJsEvent('', true);

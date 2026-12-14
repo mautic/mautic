@@ -72,5 +72,12 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringContainsString('do_not_track: navigator.doNotTrack == 1', $js);
         $this->assertStringContainsString('global_privacy_control: navigator.globalPrivacyControl === true', $js);
         $this->assertStringNotContainsString('MauticJS.serialize = function', $js);
+
+        // The browser's opt-out is applied again after the page's own parameters, so they can't turn it off
+        $pageParameters = strpos($js, 'params[attr] = event[2][attr];');
+        $this->assertNotFalse($pageParameters);
+        $this->assertGreaterThan($pageParameters, strpos($js, 'params.do_not_track = true;'));
+        $this->assertGreaterThan($pageParameters, strpos($js, 'params.global_privacy_control = true;'));
+        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), strpos($js, 'params.global_privacy_control = true;'));
     }
 }

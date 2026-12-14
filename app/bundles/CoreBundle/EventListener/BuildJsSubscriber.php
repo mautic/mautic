@@ -277,6 +277,19 @@ MauticJS.setTrackedContact = function(response) {
     }
 };
 
+// Whether the parameters carry Do Not Track or Global Privacy Control, read the way the server reads them
+MauticJS.reportsPrivacySignal = function(params) {
+    var signals = ['do_not_track', 'global_privacy_control'];
+    for (var i = 0; i < signals.length; i++) {
+        var value = String(params ? params[signals[i]] : '').trim().toLowerCase();
+        if (value === '1' || value === 'true') {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 // Register events that should happen after the first event is delivered
 MauticJS.postEventDeliveryQueue = [];
 MauticJS.firstDeliveryMade      = false;
@@ -287,7 +300,10 @@ document.addEventListener('mauticPageEventDelivered', function(e) {
     var detail   = e.detail;
     var isImage = detail.image;
     if (isImage && !MauticJS.mtcSet) {
-        MauticJS.getTrackedContact();
+        // The contact lookup doesn't carry the signals, so it would identify a visitor the pixel just left untracked
+        if (!MauticJS.reportsPrivacySignal(detail.params)) {
+            MauticJS.getTrackedContact();
+        }
     } else if (detail.response && detail.response.id) {
         MauticJS.setTrackedContact(detail.response);
     }
