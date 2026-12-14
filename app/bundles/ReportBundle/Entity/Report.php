@@ -169,12 +169,9 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
     #[ORM\Column(name: 'schedule_day', type: Types::STRING, length: 191, nullable: true)]
     private $scheduleDay;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['report:read', 'report:write'])]
     #[ORM\Column(name: 'schedule_month_frequency', type: Types::STRING, length: 191, nullable: true)]
-    private $scheduleMonthFrequency;
+    private ?string $scheduleMonthFrequency = null;
 
     private bool $hasScheduleChanged = false;
 
@@ -472,10 +469,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         return $this->settings;
     }
 
-    /**
-     * @return bool
-     */
-    public function isScheduled()
+    public function isScheduled(): bool
     {
         return $this->isScheduled;
     }
@@ -517,10 +511,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         $this->scheduleUnit = $scheduleUnit;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleDay()
+    public function getScheduleDay(): ?string
     {
         return $this->scheduleDay;
     }
@@ -532,10 +523,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         $this->scheduleDay = $scheduleDay;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleMonthFrequency()
+    public function getScheduleMonthFrequency(): ?string
     {
         return $this->scheduleMonthFrequency;
     }

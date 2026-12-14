@@ -331,7 +331,7 @@ abstract class AbstractPermissions
      *
      * @param string|array $permissionNames
      */
-    protected function addStandardPermissions($permissionNames, bool $includePublish = true)
+    protected function addStandardPermissions($permissionNames, bool $includePublish = true): void
     {
         if (!is_array($permissionNames)) {
             $permissionNames = [$permissionNames];
@@ -358,7 +358,7 @@ abstract class AbstractPermissions
      * @param string               $level
      * @param array<string, mixed> $data
      */
-    protected function addStandardFormFields($bundle, $level, FormBuilderInterface $builder, array $data, bool $includePublish = true)
+    protected function addStandardFormFields($bundle, $level, FormBuilderInterface $builder, array $data, bool $includePublish = true): void
     {
         $choices = [
             'mautic.core.permissions.view'   => 'view',
@@ -403,7 +403,7 @@ abstract class AbstractPermissions
      *
      * @param string|array $permissionNames
      */
-    protected function addManagePermission($permissionNames)
+    protected function addManagePermission($permissionNames): void
     {
         if (!is_array($permissionNames)) {
             $permissionNames = [$permissionNames];
@@ -423,7 +423,7 @@ abstract class AbstractPermissions
      * @param string               $level
      * @param array<string, mixed> $data
      */
-    protected function addManageFormFields($bundle, $level, FormBuilderInterface $builder, array $data)
+    protected function addManageFormFields($bundle, $level, FormBuilderInterface $builder, array $data): void
     {
         $choices = [
             'mautic.core.permissions.manage' => 'manage',
@@ -448,7 +448,7 @@ abstract class AbstractPermissions
      *
      * @param array|string $permissionNames
      */
-    protected function addExtendedPermissions($permissionNames, bool $includePublish = true)
+    protected function addExtendedPermissions($permissionNames, bool $includePublish = true): void
     {
         if (!is_array($permissionNames)) {
             $permissionNames = [$permissionNames];
@@ -481,7 +481,7 @@ abstract class AbstractPermissions
      * @param FormBuilderInterface $builder
      * @param array<string, mixed> $data
      */
-    protected function addExtendedFormFields($bundle, $level, $builder, array $data, bool $includePublish = true)
+    protected function addExtendedFormFields($bundle, $level, $builder, array $data, bool $includePublish = true): void
     {
         $choices = [
             'mautic.core.permissions.viewown'     => 'viewown',
