@@ -380,7 +380,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
      *
      * @return int|null
      */
-    public function getCompanies(array $params = [], ?array $query = null, $executed = null): int|float|null
+    public function getCompanies(array $params = [], ?array $query = null, ?int $executed = null): int|float|null
     {
         $executed = null;
 
@@ -513,6 +513,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
 
     /**
      * @param array|null $query
+     * @param int|null   $executed
      *
      * @param-out int $executed
      */
@@ -1307,11 +1308,16 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
+     * @param array<string, mixed> $checkEmailsInSugar
+     * @param array<string, mixed> $availableFields
+     * @param array<string, mixed> $contactSugarFields
+     * @param array<string, mixed> $leadSugarFields
+     *
      * @return array{array<mixed>, array<mixed>} The first element is made up of records that exist in Mautic, but which no longer have a match in CRM.
      *                           We therefore assume that they've been deleted in CRM and will mark them as deleted in the pushLeads function (~line 1320).
      *                           The second element contains Ids of records that were explicitly marked as deleted in CRM. ATM, nothing is done with this data.
      */
-    public function getObjectDataToUpdate($checkEmailsInSugar, array &$mauticData, $availableFields, $contactSugarFields, $leadSugarFields, string $object = 'Leads'): array
+    public function getObjectDataToUpdate(array $checkEmailsInSugar, array &$mauticData, array $availableFields, array $contactSugarFields, array $leadSugarFields, string $object = 'Leads'): array
     {
         $config     = $this->mergeConfigToFeatureSettings([]);
         $queryParam = ('Leads' === $object) ? 'checkemail' : 'checkemail_contacts';
@@ -1357,46 +1363,44 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
                 $email           = $sugarLeadRecord['email1'];
                 $key             = mb_strtolower($email);
                 $leadOwnerEmails = [];
-                if (!empty($checkEmailsInSugar)) {
-                    foreach ($checkEmailsInSugar as $emailKey => $mauticRecord) {
-                        if ($key == $emailKey) {
-                            $isConverted = (isset($sugarLeadRecord['contact_id'])
-                                && null != $sugarLeadRecord['contact_id']
-                                && '' != $sugarLeadRecord['contact_id']);
+                foreach ($checkEmailsInSugar as $emailKey => $mauticRecord) {
+                    if ($key == $emailKey) {
+                        $isConverted = (isset($sugarLeadRecord['contact_id'])
+                            && null != $sugarLeadRecord['contact_id']
+                            && '' != $sugarLeadRecord['contact_id']);
 
-                            $sugarIdMapping[$checkEmailsInSugar[$key]['internal_entity_id']] = ($isConverted) ? $sugarLeadRecord['contact_id'] : $sugarLeadRecord['id'];
-                            $lead['owner_email']                                             = $this->getOwnerEmail($mauticRecord);
-                            if ($lead['owner_email']) {
-                                $leadOwnerEmails[] = $lead['owner_email'];
-                            }
-                            $ownerAssignedUserIdByEmail = $this->getApiHelper()->getIdBySugarEmail(['emails' => array_unique($leadOwnerEmails)]);
-                            if (empty($sugarLeadRecord['deleted']) || 0 == $sugarLeadRecord['deleted']) {
-                                $sugarFieldMappings = $this->prepareFieldsForPush($availableFields);
-
-                                if (isset($sugarFieldMappings['Contacts']) && !empty($sugarFieldMappings['Contacts'])) {
-                                    $contactSugarFields = $this->getBlankFieldsToUpdate($contactSugarFields, $sugarLeadRecord, $sugarFieldMappings['Contacts'], $config);
-                                }
-                                if (isset($sugarFieldMappings['Leads']) && !empty($sugarFieldMappings['Leads'])) {
-                                    $leadSugarFields = $this->getBlankFieldsToUpdate($leadSugarFields, $sugarLeadRecord, $sugarFieldMappings['Leads'], $config);
-                                }
-                                $this->buildCompositeBody(
-                                    $mauticData,
-                                    $availableFields,
-                                    $isConverted || ('Contacts' === $object) ? $contactSugarFields : $leadSugarFields,
-                                    $isConverted || ('Contacts' === $object) ? 'Contacts' : 'Leads',
-                                    $checkEmailsInSugar[$key],
-                                    $ownerAssignedUserIdByEmail,
-                                    $isConverted ? $sugarLeadRecord['contact_id'] : $sugarLeadRecord['id']
-                                );
-                            } else {
-                                // @todo - Should return also deleted contacts from Sugar
-                                $deletedSugarLeads[] = $sugarLeadRecord['id'];
-                                if (!empty($sugarLeadRecord['contact_id']) || '' != $sugarLeadRecord['contact_id']) {
-                                    $deletedSugarLeads[] = $sugarLeadRecord['contact_id'];
-                                }
-                            }
-                            unset($checkEmailsInSugar[$key]);
+                        $sugarIdMapping[$checkEmailsInSugar[$key]['internal_entity_id']] = ($isConverted) ? $sugarLeadRecord['contact_id'] : $sugarLeadRecord['id'];
+                        $lead['owner_email']                                             = $this->getOwnerEmail($mauticRecord);
+                        if ($lead['owner_email']) {
+                            $leadOwnerEmails[] = $lead['owner_email'];
                         }
+                        $ownerAssignedUserIdByEmail = $this->getApiHelper()->getIdBySugarEmail(['emails' => array_unique($leadOwnerEmails)]);
+                        if (empty($sugarLeadRecord['deleted']) || 0 == $sugarLeadRecord['deleted']) {
+                            $sugarFieldMappings = $this->prepareFieldsForPush($availableFields);
+
+                            if (isset($sugarFieldMappings['Contacts']) && !empty($sugarFieldMappings['Contacts'])) {
+                                $contactSugarFields = $this->getBlankFieldsToUpdate($contactSugarFields, $sugarLeadRecord, $sugarFieldMappings['Contacts'], $config);
+                            }
+                            if (isset($sugarFieldMappings['Leads']) && !empty($sugarFieldMappings['Leads'])) {
+                                $leadSugarFields = $this->getBlankFieldsToUpdate($leadSugarFields, $sugarLeadRecord, $sugarFieldMappings['Leads'], $config);
+                            }
+                            $this->buildCompositeBody(
+                                $mauticData,
+                                $availableFields,
+                                $isConverted || ('Contacts' === $object) ? $contactSugarFields : $leadSugarFields,
+                                $isConverted || ('Contacts' === $object) ? 'Contacts' : 'Leads',
+                                $checkEmailsInSugar[$key],
+                                $ownerAssignedUserIdByEmail,
+                                $isConverted ? $sugarLeadRecord['contact_id'] : $sugarLeadRecord['id']
+                            );
+                        } else {
+                            // @todo - Should return also deleted contacts from Sugar
+                            $deletedSugarLeads[] = $sugarLeadRecord['id'];
+                            if (!empty($sugarLeadRecord['contact_id']) || '' != $sugarLeadRecord['contact_id']) {
+                                $deletedSugarLeads[] = $sugarLeadRecord['contact_id'];
+                            }
+                        }
+                        unset($checkEmailsInSugar[$key]);
                     }
                 }
             }
@@ -1432,7 +1436,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
      * @param array<string, mixed> $mauticData
      * @param array<string, mixed> $availableFields
      */
-    private function buildCompositeBody(array &$mauticData, array $availableFields, array $fieldsToUpdateInSugarUpdate, string $object, array $lead, ?array $onwerAssignedUserIdByEmail = null, $objectId = null): void
+    private function buildCompositeBody(array &$mauticData, array $availableFields, array $fieldsToUpdateInSugarUpdate, string $object, array $lead, ?array $onwerAssignedUserIdByEmail = null, ?string $objectId = null): void
     {
         $body = [];
         if (isset($lead['email']) && !empty($lead['email'])) {
@@ -1625,7 +1629,8 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $priorityObject
+     * @param string|null $object
+     * @param string      $priorityObject
      */
     protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
     {
@@ -1634,6 +1639,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return ($object && isset($fields[$object])) ? $fields[$object] : $fields;
     }
 
+    /**
+     * @param array<string, mixed> $fields
+     */
     protected function prepareFieldsForPush($fields): array
     {
         $fieldMappings = [];
@@ -1671,7 +1679,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * Converts Mautic Multi-Select String into the format used to store Multi-Select values used by SuiteCRM / SugarCRM 6.x.
      */
-    public function convertMauticToSuiteCrmMultiSelect($mauticMultiSelectStringToConvert): string
+    public function convertMauticToSuiteCrmMultiSelect(string $mauticMultiSelectStringToConvert): string
     {
         // $mauticMultiSelectStringToConvert = 'test|enhancedapi|dataservices';
         $multiSelectArrayValues             = explode('|', $mauticMultiSelectStringToConvert);
@@ -1700,7 +1708,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * Converts a SuiteCRM / SugarCRM 6.x Multi-Select String into the format used to store Multi-Select values used by Mautic.
      */
-    public function convertSuiteCrmToMauticMultiSelect($suiteCrmMultiSelectStringToConvert): string
+    public function convertSuiteCrmToMauticMultiSelect(string $suiteCrmMultiSelectStringToConvert): string
     {
         // Mautic Multi Select format - 'choice1|choice2|choice_3'
         $regexString            = '/(\^)(?:([A-Za-z0-9\-\_]+))(\^)/';
