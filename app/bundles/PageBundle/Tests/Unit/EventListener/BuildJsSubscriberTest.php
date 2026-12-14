@@ -74,12 +74,14 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringNotContainsString('MauticJS.serialize = function', $js);
 
         $this->assertStringContainsString('detail.response.success && detail.response.events', $js, 'events are only taken from a page view that was tracked');
+        $this->assertStringContainsString('if (m.getPrivacySignalName(name) === signal) {', $js, 'a name the server reads as the signal can not follow the value of the browser');
 
         // The browser's opt-out is applied again after the page's own parameters, so they can't turn it off
         $pageParameters = strpos($js, 'params[attr] = event[2][attr];');
         $this->assertNotFalse($pageParameters);
-        $this->assertGreaterThan($pageParameters, strpos($js, 'params.do_not_track = true;'));
-        $this->assertGreaterThan($pageParameters, strpos($js, 'params.global_privacy_control = true;'));
-        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), strpos($js, 'params.global_privacy_control = true;'));
+        $this->assertGreaterThan($pageParameters, strpos($js, "keepBrowserSignal('do_not_track');"));
+        $this->assertGreaterThan($pageParameters, strpos($js, "keepBrowserSignal('global_privacy_control');"));
+        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), strpos($js, "keepBrowserSignal('global_privacy_control');"));
+        $this->assertStringContainsString('params[signal] = true;', $js);
     }
 }

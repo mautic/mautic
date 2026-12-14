@@ -99,7 +99,7 @@ MauticJS.makeCORSRequest = function(method, url, data, callbackSuccess, callback
     
     var query = MauticJS.serialize(data);
     if (method.toUpperCase() === 'GET') {
-        url = url + '?' + query;
+        url = url + (url.indexOf('?') === -1 ? '?' : '&') + query;
         var query = '';
     }
     
@@ -249,14 +249,17 @@ MauticJS.appendTrackedContact = function(data) {
     return data;
 };
 
-MauticJS.getTrackedContact = function (privacySignals) {
+MauticJS.getTrackedContact = function (privacySignalQuery) {
     if (MauticJS.mtcSet) {
         // Already set
         return;
     }
 
-    // The signals the page view reported go with the lookup, so the server decides both requests the same way
-    MauticJS.makeCORSRequest('GET', MauticJS.contactIdUrl, privacySignals || {}, function(response, xhr) {
+    // The signal parameters of the page view go with the lookup as they were sent, so the server reads them the
+    // same way for both requests and decides both the same way
+    var url = MauticJS.contactIdUrl + (privacySignalQuery ? '?' + privacySignalQuery : '');
+
+    MauticJS.makeCORSRequest('GET', url, {}, function(response, xhr) {
         MauticJS.setTrackedContact(response);
     });
 };
@@ -278,39 +281,41 @@ MauticJS.setTrackedContact = function(response) {
     }
 };
 
-// The Do Not Track and Global Privacy Control values among the parameters, kept only when they report the signal
-MauticJS.getPrivacySignals = function(params) {
-    var names   = ['do_not_track', 'global_privacy_control'];
-    var signals = {};
-    for (var i = 0; i < names.length; i++) {
-        var value = String(params ? params[names[i]] : '').trim().toLowerCase();
-        if (value === '1' || value === 'true') {
-            signals[names[i]] = true;
+// The signal a parameter name stands for once the server has read it: leading spaces are dropped, spaces and dots
+// become underscores, and a name with brackets is an array of that name. Anything else is null.
+MauticJS.getPrivacySignalName = function(name) {
+    var normalized = String(name).replace(/^ +/, '').replace(/[ .]/g, '_');
+    var signals    = ['do_not_track', 'global_privacy_control'];
+    for (var i = 0; i < signals.length; i++) {
+        if (normalized === signals[i] || normalized.indexOf(signals[i] + '[') === 0) {
+            return signals[i];
         }
     }
 
-    return signals;
+    return null;
 };
 
-// Reads the query of a tracking pixel the way the server does: names and values are decoded, the last value of a name wins
-MauticJS.parsePixelQuery = function(query) {
-    var decode = function(value) {
-        try {
-            return decodeURIComponent(value.replace(/\+/g, ' '));
-        } catch (e) {
-            return value;
-        }
-    };
-    var params = {};
-    var pairs  = query.split('&');
+// The Do Not Track and Global Privacy Control parameters of a query, untouched and in their order. The script only
+// picks them out by name. What their values mean is left to the server, which reads the page view the same way.
+MauticJS.getPrivacySignalQuery = function(query) {
+    var pairs   = String(query).split('&');
+    var signals = [];
     for (var i = 0; i < pairs.length; i++) {
         var separator = pairs[i].indexOf('=');
         var name      = separator === -1 ? pairs[i] : pairs[i].slice(0, separator);
-        // The server turns spaces and dots in a name into underscores
-        params[decode(name).replace(/[ .]/g, '_')] = separator === -1 ? '' : decode(pairs[i].slice(separator + 1));
+
+        try {
+            name = decodeURIComponent(name.replace(/\+/g, ' '));
+        } catch (e) {
+            // A name that can't be decoded is compared as it is
+        }
+
+        if (MauticJS.getPrivacySignalName(name)) {
+            signals.push(pairs[i]);
+        }
     }
 
-    return params;
+    return signals.join('&');
 };
 
 // Register events that should happen after the first event is delivered
@@ -324,7 +329,11 @@ document.addEventListener('mauticPageEventDelivered', function(e) {
     var isImage = detail.image;
     if (isImage && !MauticJS.mtcSet) {
         // Without the signals the lookup would identify a visitor the pixel just left untracked
-        MauticJS.getTrackedContact(detail.privacySignals || MauticJS.getPrivacySignals(detail.params));
+        MauticJS.getTrackedContact(
+            typeof detail.privacySignalQuery === 'string'
+                ? detail.privacySignalQuery
+                : MauticJS.getPrivacySignalQuery(MauticJS.serialize(detail.params || {}))
+        );
     } else if (detail.response && detail.response.id) {
         MauticJS.setTrackedContact(detail.response);
     }
@@ -374,10 +383,12 @@ MauticJS.checkForTrackingPixel = function() {
                     params[hash[0]] = hash[1];
                 }
 
-                var pixelSrc       = MauticJS.trackingPixel.src;
-                var privacySignals = MauticJS.getPrivacySignals(MauticJS.parsePixelQuery(pixelSrc.slice(pixelSrc.indexOf('?') + 1).split('#')[0]));
+                var pixelSrc           = MauticJS.trackingPixel.src;
+                var privacySignalQuery = pixelSrc.indexOf('?') === -1
+                    ? ''
+                    : MauticJS.getPrivacySignalQuery(pixelSrc.slice(pixelSrc.indexOf('?') + 1).split('#')[0]);
 
-                MauticJS.dispatchEvent('mauticPageEventDelivered', {'event': ['send', 'pageview', params], 'params': params, 'image': true, 'privacySignals': privacySignals});
+                MauticJS.dispatchEvent('mauticPageEventDelivered', {'event': ['send', 'pageview', params], 'params': params, 'image': true, 'privacySignalQuery': privacySignalQuery});
             }
         }, 1);
     }

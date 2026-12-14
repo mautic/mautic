@@ -165,12 +165,23 @@ final readonly class BuildJsSubscriber
                     }
                 }
 
-                // A page can add an opt-out of its own, but it can't take away the one the browser sends
+                // A page can add an opt-out of its own, but it can't take away the one the browser sends. The server
+                // takes the last value of a name, and reads names such as "do.not.track" as the same one, so those
+                // are dropped and the signal of the browser goes last.
+                var keepBrowserSignal = function(signal) {
+                    for (var name in params) {
+                        if (m.getPrivacySignalName(name) === signal) {
+                            delete params[name];
+                        }
+                    }
+
+                    params[signal] = true;
+                };
                 if (navigator.doNotTrack == 1) {
-                    params.do_not_track = true;
+                    keepBrowserSignal('do_not_track');
                 }
                 if (navigator.globalPrivacyControl === true) {
-                    params.global_privacy_control = true;
+                    keepBrowserSignal('global_privacy_control');
                 }
 
                 m.deliverPageEvent(event, params);
