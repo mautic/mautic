@@ -1646,7 +1646,9 @@ final class LeadController extends FormController
         $copy->setReadCount($readCount);
         $copy->setVariantSentCount($variantSentCount);
         $copy->setVariantReadCount($variantReadCount);
-        (new \ReflectionProperty(Email::class, 'id'))->setValue($copy, $id);
+        if (null !== $id) {
+            $copy->setId($id);
+        }
 
         return $copy;
     }
