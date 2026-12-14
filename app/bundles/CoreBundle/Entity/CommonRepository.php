@@ -1325,7 +1325,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildIndexByClause(QueryBuilder|DbalQueryBuilder $q, array $args)
+    protected function buildIndexByClause(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         if (!empty($args['index_by'])) {
             if (is_array($args['index_by'])) {
@@ -1403,7 +1403,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildSelectClause(QueryBuilder|TrackingQueryBuilder $q, array $args)
+    protected function buildSelectClause(QueryBuilder|TrackingQueryBuilder $q, array $args): void
     {
         $isOrm = $q instanceof QueryBuilder;
         if (isset($args['select'])) {
@@ -1480,7 +1480,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildWhereClause(QueryBuilder|DbalQueryBuilder $q, array $args)
+    protected function buildWhereClause(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         $filter                    = array_key_exists('filter', $args) ? $args['filter'] : '';
         $filterHelper              = new SearchStringHelper();
@@ -1588,7 +1588,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array $clauses [['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']]
      */
-    protected function buildWhereClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses, ?Composite $expr = null)
+    protected function buildWhereClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses, ?Composite $expr = null): void
     {
         $parts = $this->buildWhereClausePartsFromArray($query, $clauses);
 
@@ -1781,7 +1781,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<int, mixed>   $expressions
      */
-    protected function parseSearchFilters(\stdClass|array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$expressions, array &$parameters)
+    protected function parseSearchFilters(\stdClass|array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$expressions, array &$parameters): void
     {
         foreach ($parseFilters as $f) {
             [$expr, $params] = $this->getSearchFilterExpression($qb, $f);

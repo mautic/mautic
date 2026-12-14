@@ -41,10 +41,8 @@ trait CustomFieldEntityTrait
 
     /**
      * @param array<mixed> $arguments
-     *
-     * @return mixed
      */
-    public function __call(string $name, array $arguments)
+    public function __call(string $name, array $arguments): mixed
     {
         $isSetter = str_starts_with($name, 'set');
         $isGetter = str_starts_with($name, 'get');
