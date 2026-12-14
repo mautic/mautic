@@ -1105,7 +1105,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         )
                     );
                 $filter->strict = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $q->setParameter($unique, $string);
                 break;
             default:
