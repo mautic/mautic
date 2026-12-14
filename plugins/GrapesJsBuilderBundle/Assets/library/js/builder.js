@@ -77,6 +77,10 @@ function setThemeHtml(theme) {
     },
     dataType: 'json',
     success(response) {
+      if (theme !== Mautic.builderTheme) {
+        return;
+      }
+
       const textareaHtml = mQuery('textarea.builder-html');
       const textareaMjml = mQuery('textarea.builder-mjml');
       const textareaJson = mQuery('textarea.builder-json');
