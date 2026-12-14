@@ -125,8 +125,8 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
                 $data = ['username' => $this->keys['username'], 'password' => $this->keys['password']];
                 $this->extractAuthKeys($data, 'username');
             }
-        } catch (Exception $e) {
-            return $e->getMessage();
+        } catch (Exception $exception) {
+            return $exception->getMessage();
         }
 
         return $error;
@@ -478,9 +478,9 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
             }
 
             return $executed;
-        } catch (Exception $e) {
-            if (404 !== $e->getCode()) {
-                $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            if (404 !== $exception->getCode()) {
+                $this->logIntegrationError($exception);
             }
         }
 
@@ -623,11 +623,11 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
 
                 $leadPushed = true;
             }
-        } catch (Exception $e) {
-            if ($e instanceof ApiErrorException) {
-                $e->setContact($lead);
+        } catch (Exception $exception) {
+            if ($exception instanceof ApiErrorException) {
+                $exception->setContact($lead);
             }
-            $this->logIntegrationError($e);
+            $this->logIntegrationError($exception);
         }
 
         return $leadPushed;
@@ -809,8 +809,8 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
         $campaigns = [];
         try {
             $campaigns = $this->getApiHelper()->getCampaigns();
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $campaigns;
@@ -876,9 +876,9 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
             }
 
             return true;
-        } catch (Exception $e) {
-            if (404 !== $e->getCode()) {
-                $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            if (404 !== $exception->getCode()) {
+                $this->logIntegrationError($exception);
             }
         }
 
