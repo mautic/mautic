@@ -10,7 +10,7 @@ use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
 use Mautic\LeadBundle\Event\TrackingPreferenceChangeEvent;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Reads and stores whether a contact lets Mautic record their activity on their profile.
