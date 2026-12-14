@@ -6,6 +6,7 @@ use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Helper\PrimaryCompanyHelper;
@@ -95,6 +96,8 @@ final readonly class TokenSubscriber
             $lead = null;
         }
 
+        $forwardedCopy = !empty($clickthrough['forwardedCopy']);
+
         foreach ($tokenData as $data) {
             // Default content
             $filterContent = $data['content'];
@@ -106,6 +109,11 @@ final readonly class TokenSubscriber
                 }
             }
 
+            if ($forwardedCopy) {
+                // The slot is put into the copy after the rest of it was cleaned, so its own links go here
+                $filterContent = ForwardTokenHelper::removeRecipientLinks($filterContent);
+            }
+
             // Replace lead tokens in dynamic content (but no recurrence on dynamic content to avoid infinite loop)
             $emailSendEvent = new EmailDisplayEvent(
                 null,
@@ -115,14 +123,15 @@ final readonly class TokenSubscriber
                     'idHash'  => !empty($clickthrough['idHash']) ? $clickthrough['idHash'] : null,
                     'tokens'        => $tokens,
                     'lead'          => $lead,
-                    'forwardedCopy' => !empty($clickthrough['forwardedCopy']),
+                    'forwardedCopy' => $forwardedCopy,
                 ],
                 true
             );
 
             $this->dispatcher->dispatch($emailSendEvent);
 
-            $untokenizedContent = $emailSendEvent->getContent(!$event->isInternalSend());
+            // The copy counts as an internal send, but nothing replaces the tokens of its slots later on
+            $untokenizedContent = $emailSendEvent->getContent($forwardedCopy || !$event->isInternalSend());
 
             $event->addToken('{dynamiccontent="'.$data['tokenName'].'"}', $untokenizedContent);
         }

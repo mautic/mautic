@@ -189,6 +189,35 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('>Web view<', $html);
     }
 
+    public function testCopyHandlesADynamicContentSlotLikeTheRestOfTheEmail(): void
+    {
+        $email = $this->createEmail();
+        $email->setCustomHtml('<html><body><div id="slot">{dynamiccontent="Dynamic Content 1"}</div></body></html>');
+        $email->setDynamicContent([
+            [
+                'tokenName' => 'Dynamic Content 1',
+                'content'   => '<p id="greeting">Hi {contactfield=firstname|friend}</p>'
+                    .'<a id="slot-link" href="'.self::PUBLIC_LINK.'">Read more</a>'
+                    .' | <a href="{unsubscribe_url}">Unsubscribe</a>'
+                    .'<p id="slot-forward">{forward_text}</p>',
+                'filters'   => [],
+            ],
+        ]);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($email));
+
+        self::assertResponseIsSuccessful('A forward token inside a slot offers the copy as well.');
+        $html = (string) $this->client->getResponse()->getContent();
+        $this->assertSame('Hi friend', $this->filterHtml($html, '#greeting')->text(), 'A contact token in a slot gets its default.');
+        $this->assertSame(self::PUBLIC_LINK, $this->filterHtml($html, '#slot-link')->attr('href'), 'A link in a slot goes straight to its page.');
+        $this->assertStringStartsWith('mailto:?subject=', $this->filterHtml($html, '#slot-forward a')->attr('href'));
+        $this->assertStringNotContainsString('>Unsubscribe<', $html, 'A recipient link in a slot is left out with its text.');
+        $this->assertStringNotContainsString(' | ', $this->filterHtml($html, '#slot')->text(), 'The separator of the link that was left out goes with it.');
+        $this->assertStringNotContainsString('{', $html, 'Every token must be replaced.');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->count([]), 'Opening the copy must not store the link of a slot.');
+    }
+
     public function testCopyFillsInTheDefaultOfAContactTokenInsideALink(): void
     {
         $email = $this->createEmail();
