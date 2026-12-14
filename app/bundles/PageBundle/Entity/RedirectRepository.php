@@ -25,7 +25,7 @@ final class RedirectRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    public function upHitCount($id, int $increaseBy = 1, bool $unique = false): void
+    public function upHitCount(int $id, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

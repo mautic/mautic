@@ -14,8 +14,8 @@ final class MessageQueueBatchProcessEvent extends Event
      */
     public function __construct(
         private readonly array $messages,
-        private $channel,
-        private $channelId,
+        private int|string $channel,
+        private int $channelId,
     ) {
     }
 

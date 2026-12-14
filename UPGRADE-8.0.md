@@ -2238,3 +2238,66 @@ All listed properties are `array` except `LeadModel::$leadFields`, which is `ite
 | `Mautic\LeadBundle\Entity\OperatorListTrait` | `$typeOperators` |
 
 For example, a plugin redeclaring `CommonApiController::$routeParams` must use `protected array $routeParams = [];`, and a `LeadModel` subclass redeclaring `$leadFields` must use `protected iterable $leadFields = [];`.
+
+#### Native parameter, return and property types on remaining extension points
+
+The following non-final classes, interfaces and traits now declare native types. Overrides and implementations must declare compatible signatures, and a subclass redeclaring a listed property must keep its type.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\ApiBundle\Entity\oAuth2\Client` | `isChanged()` `$val` | `mixed` |
+| `Mautic\CampaignBundle\Entity\ChannelInterface` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\Event`, `LeadEventLog` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\Campaign` | `addEvent()` `$key` | `int\|string` |
+| `Mautic\CampaignBundle\Event\ContextTrait` | `checkContext()` `$eventType` | `string` |
+| `Mautic\CampaignBundle\Executioner\EventExecutioner` | `recordLogsAsFailedForEvent()` `$reason` | `?string` |
+| `Mautic\ConfigBundle\Event\ConfigEvent` | `encodeFileContents()` `$content` | `string` |
+| `Mautic\CoreBundle\Entity\CommonEntity` | `addChange()` `$key` | `string` |
+| `Mautic\CoreBundle\Entity\CommonRepository` | `buildDbalJoinsFromAssociations()` `$associations`, `$alias` | `array`, `string` |
+| `Mautic\CoreBundle\Entity\CommonRepository` | `findOneBySlugs()` `$alias`, `$catAlias`, `$lang` | `string`, `?string`, `?string` |
+| `Mautic\CoreBundle\Event\AbstractCustomRequestEvent` | `checkRouteContext()` `$route` | `array\|string\|null` |
+| `Mautic\CoreBundle\IpLookup\AbstractLookup` | `lookup()` return | `void` |
+| `Mautic\CoreBundle\IpLookup\AbstractLookup` | `setIpAddress()` `$ip` | `string` |
+| `Mautic\CoreBundle\IpLookup\AbstractLocalDataLookup` | `sizeInByte()` `$size`, return | `string`, `?int` |
+| `Mautic\CoreBundle\IpLookup\AbstractRemoteDataLookup`, `AbstractMaxmindLookup` | `parseResponse()` `$response` | `mixed` |
+| `Mautic\CoreBundle\IpLookup\IpLookupFormInterface` | `getConfigFormService()` return | `string` |
+| `Mautic\CoreBundle\Model\AbstractCommonModel` | `decodeArrayFromUrl()` `$string` | `string` |
+| `Mautic\CoreBundle\Model\NotificationModel` | `getNotificationContent()` `$afterId` | `int\|string\|null` |
+| `Mautic\CoreBundle\Security\Permissions\AbstractPermissions`, `Mautic\LeadBundle\Security\Permissions\LeadPermissions` | `analyzePermissions()` `$allPermissions` | `array` |
+| `Mautic\DynamicContentBundle\Entity\DynamicContent` | `setSentCount()` `$sentCount` | `int` |
+| `Mautic\DynamicContentBundle\Entity\Stat` | `addSentDetails()` `$details` | `mixed` |
+| `Mautic\EmailBundle\Entity\Copy` | `setId()` `$id` | `string` |
+| `Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder` | `find()`, `findByAddress()` | `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Attachment` | `$id`, `$name`, `$filePath` | `?string` |
+| `Mautic\FormBundle\Entity\Field` | `setContainerAttributes()` | `?string` |
+| `Mautic\FormBundle\Entity\Submission` | `setTrackingId()` | `?string` |
+| `Mautic\FormBundle\Form\Type\FormFieldTrait` | `getFormFields()` `$formId` | `int\|string` |
+| `Mautic\FormBundle\Form\Type\SortableListTrait` | `addSortableList()` `$listName`, `$listData`, `$formName` | `string`, `?array`, `string` |
+| `Mautic\IntegrationsBundle\Entity\ObjectMapping` | `appendToInternalStorage()` `$key`, `$value` | `int\|string`, `mixed` |
+| `Mautic\IntegrationsBundle\Sync\ValueNormalizer\ValueNormalizerInterface` | `normalizeForMautic()` `$type` | `mixed` |
+| `Mautic\LeadBundle\Controller\FrequencyRuleTrait` | `$dncChannels` | `?array` |
+| `Mautic\LeadBundle\Entity\CustomFieldRepositoryInterface`, `LeadRepository`, `CompanyRepository` | `getEntitiesOrmQueryBuilder()` `$order` | `string` |
+| `Mautic\LeadBundle\Entity\CustomFieldEntityTrait` (`Lead`, `Company`) | `__get()` `$name`, `__set()` `$name`, `$value` | `string`, `string`, `mixed` |
+| `Mautic\LeadBundle\Entity\CustomFieldEntityTrait` (`Lead`, `Company`) | `getEventData()` `$key`, return; `setEventData()` `$key`, `$value` | `string`, `mixed`; `string`, `mixed` |
+| `Mautic\LeadBundle\Entity\Lead` | `setActualPoints()` `$points` | `int` |
+| `Mautic\LeadBundle\Entity\Lead` | `stageChangeLogEntry()` `$action` | `string` |
+| `Mautic\LeadBundle\Entity\Lead` | `addCompanyChangeLogEntry()` `$action`, `$company` | `string`, `int\|string\|null` |
+| `Mautic\LeadBundle\Entity\Lead` | `setInternal()` `$internal` | `array` |
+| `Mautic\LeadBundle\Entity\Import` | `setLastLineImported()` `$line` | `int` |
+| `Mautic\LeadBundle\Entity\TagRepository` | `checkLeadByTags()` `$tags` | `?array` |
+| `Mautic\LeadBundle\Segment\ContactSegmentFilter` | `getParameterHolder()` `$argument` | `array\|string` |
+| `Mautic\NotificationBundle\Api\AbstractNotificationApi` | `sendNotification()` `$id` | `array\|string` |
+| `Mautic\NotificationBundle\Entity\Stat` | `addClickDetails()` `$details` | `mixed` |
+| `Mautic\PageBundle\Entity\VideoHit` | `setTimeWatched()` `$timeWatched` | `int\|string\|null` |
+| `Mautic\PageBundle\Tests\PageTestAbstract` | static `$mockId`, static `$mockName` | `int`, `string` |
+| `Mautic\PluginBundle\EventListener\PushToIntegrationTrait` | `pushIt()` `$lead`, `$errors` | `?Lead`, `array` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `buildFormFields()` `$limit`, `$start` | `int\|string`, `int` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `configureFieldOptions()` `$object` | `string` |
+| `Mautic\PointBundle\Entity\Trigger` | `addTriggerEvent()` `$key` | `int\|string` |
+| `Mautic\ReportBundle\Event\AbstractReportEvent` | `checkContext()` `$context` | `array\|string` |
+| `Mautic\ReportBundle\Scheduler\BuilderInterface` | `build()` return | `Recurr\Rule` |
+| `Mautic\StatsBundle\Event\Options\FetchOptions` | `getOption()` `$default` | `mixed` |
+| `Mautic\UserBundle\Event\AuthenticationEvent` | `setFailedAuthenticationMessage()` `$message`, `getIntegration()` `$integrationName` | `string` |
+| `Mautic\WebhookBundle\Entity\Webhook` | `setPayload()` `$payload` | `?array` |
+
+For example, a third-party IP lookup service extending `AbstractRemoteDataLookup` must declare `protected function lookup(): void` and `protected function parseResponse(mixed $response)`.

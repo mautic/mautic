@@ -102,7 +102,7 @@ final readonly class StatsCollectionHelper
      * @throws InvalidStatHelperException
      */
     public function generateStats(
-        $statName,
+        string $statName,
         \DateTime $fromDateTime,
         \DateTime $toDateTime,
         EmailStatOptions $options,

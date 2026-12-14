@@ -17,7 +17,7 @@ final class TableSchemaColumnsCache
     /**
      * @return array|false
      */
-    public function getColumns($tableName)
+    public function getColumns(string $tableName)
     {
         if (!isset($this->cache[$tableName])) {
             $columns                 = ColumnIntrospector::listColumns($this->entityManager->getConnection()->createSchemaManager(), $tableName);

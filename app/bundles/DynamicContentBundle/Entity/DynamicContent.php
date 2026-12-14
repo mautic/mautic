@@ -402,7 +402,7 @@ class DynamicContent extends FormEntity implements VariantEntityInterface, Trans
         return $includeVariants ? $this->getAccumulativeTranslationCount('getSentCount') : $this->sentCount;
     }
 
-    public function setSentCount($sentCount): static
+    public function setSentCount(int $sentCount): static
     {
         $this->sentCount = $sentCount;
 

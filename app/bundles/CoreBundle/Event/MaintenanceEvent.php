@@ -42,7 +42,7 @@ final class MaintenanceEvent extends Event
      * @param string $key
      * @param int    $recordCount
      */
-    public function setStat($key, $recordCount, $sql = null, array $parameters = []): void
+    public function setStat($key, $recordCount, ?string $sql = null, array $parameters = []): void
     {
         $this->stats[$key] = (int) $recordCount;
 

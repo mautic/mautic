@@ -601,7 +601,7 @@ class Import extends FormEntity
         return $this->setProperties($properties);
     }
 
-    public function setLastLineImported($line): void
+    public function setLastLineImported(int $line): void
     {
         $this->properties['line'] = (int) $line;
     }

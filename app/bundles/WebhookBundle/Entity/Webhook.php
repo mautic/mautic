@@ -440,7 +440,7 @@ class Webhook extends FormEntity implements SkipModifiedInterface, IdentifierInt
         return $this->payload;
     }
 
-    public function setPayload($payload): static
+    public function setPayload(?array $payload): static
     {
         $this->payload = $payload;
 

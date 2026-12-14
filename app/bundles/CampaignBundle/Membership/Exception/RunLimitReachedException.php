@@ -8,9 +8,9 @@ final class RunLimitReachedException extends \Exception
 {
     private readonly int $contactsProcessed;
 
-    public function __construct($contactsProcessed)
+    public function __construct(int $contactsProcessed)
     {
-        $this->contactsProcessed = (int) $contactsProcessed;
+        $this->contactsProcessed = $contactsProcessed;
 
         parent::__construct();
     }

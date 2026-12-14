@@ -61,7 +61,7 @@ final class Progress
     /**
      * Set total value.
      */
-    public function setDone($done): static
+    public function setDone(int $done): static
     {
         $this->done = (int) $done;
 

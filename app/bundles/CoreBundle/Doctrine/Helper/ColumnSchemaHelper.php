@@ -26,7 +26,7 @@ final class ColumnSchemaHelper
 
     private ?Table $toTable = null;
 
-    private $columns;
+    private array $columns = [];
 
     public function __construct(
         Connection $db,
@@ -159,7 +159,7 @@ final class ColumnSchemaHelper
     /**
      * Drops a column from table.
      */
-    public function dropColumn($columnName): static
+    public function dropColumn(string $columnName): static
     {
         if ($this->checkColumnExists($columnName)) {
             $this->toTable->dropColumn($columnName);
@@ -210,7 +210,7 @@ final class ColumnSchemaHelper
      *
      * @throws SchemaException
      */
-    public function checkTableExists($table, bool $throwException = false): bool
+    public function checkTableExists(string $table, bool $throwException = false): bool
     {
         if (!$this->sm->tablesExist([$table])) {
             if ($throwException) {

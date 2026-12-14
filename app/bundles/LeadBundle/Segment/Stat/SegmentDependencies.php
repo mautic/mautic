@@ -24,7 +24,7 @@ final readonly class SegmentDependencies
     /**
      * @return array<int, array<string, string|mixed[]>>
      */
-    public function getChannelsIds($segmentId): array
+    public function getChannelsIds(int $segmentId): array
     {
         return [
             [

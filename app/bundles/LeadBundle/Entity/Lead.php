@@ -738,7 +738,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Set by the repository method when points are updated and requeried directly on the DB side.
      */
-    public function setActualPoints($points): void
+    public function setActualPoints(int $points): void
     {
         $this->actualPoints = (int) $points;
         $this->pointChanges = [];
@@ -788,7 +788,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Creates a points change entry.
      */
-    public function stageChangeLogEntry(Stage $stage, ?string $name, $action): void
+    public function stageChangeLogEntry(Stage $stage, ?string $name, string $action): void
     {
         // create a new points change event
         $event = new StagesChangeLog();
@@ -831,7 +831,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->pointsChangeLog;
     }
 
-    public function addCompanyChangeLogEntry(?string $type, ?string $name, $action, $company = null): ?CompanyChangeLog
+    public function addCompanyChangeLogEntry(?string $type, ?string $name, string $action, int|string|null $company = null): ?CompanyChangeLog
     {
         if (!$company) {
             // No need to record a null delta
@@ -970,8 +970,10 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * Set internal storage.
+     *
+     * @param array<mixed> $internal
      */
-    public function setInternal($internal): void
+    public function setInternal(array $internal): void
     {
         $this->internal = $internal;
     }

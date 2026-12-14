@@ -210,7 +210,7 @@ final class ButtonHelper
      *
      * @param string $buttonCount
      */
-    public function reset(Request $request, $buttonCount, string $groupType = self::TYPE_GROUP, $item = null): self
+    public function reset(Request $request, $buttonCount, string $groupType = self::TYPE_GROUP, mixed $item = null): self
     {
         // @escopecz: I think there is a possible bug here
         $this->location       = $buttonCount;

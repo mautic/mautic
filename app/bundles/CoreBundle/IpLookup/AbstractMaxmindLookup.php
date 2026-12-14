@@ -36,7 +36,7 @@ abstract class AbstractMaxmindLookup extends AbstractRemoteDataLookup
         return $url."/{$this->ip}";
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         /**
          * @var object{

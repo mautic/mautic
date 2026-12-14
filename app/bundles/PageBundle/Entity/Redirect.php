@@ -28,7 +28,7 @@ class Redirect extends FormEntity
     private $redirectId;
 
     #[ORM\Column(type: 'text')]
-    private $url;
+    private string $url = '';
 
     /**
      * @var int

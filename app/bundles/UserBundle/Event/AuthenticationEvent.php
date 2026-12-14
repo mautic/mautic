@@ -174,7 +174,7 @@ abstract class AuthenticationEvent extends Event
     /**
      * Set the message to display to the user for failing auth.
      */
-    public function setFailedAuthenticationMessage($message): void
+    public function setFailedAuthenticationMessage(string $message): void
     {
         $this->failedAuthMessage = $message;
     }
@@ -248,7 +248,7 @@ abstract class AuthenticationEvent extends Event
     /**
      * @return UnifiedIntegrationInterface|false
      */
-    public function getIntegration($integrationName)
+    public function getIntegration(string $integrationName)
     {
         return $this->integrations[$integrationName] ?? false;
     }

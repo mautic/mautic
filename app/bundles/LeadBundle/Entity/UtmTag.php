@@ -59,7 +59,7 @@ class UtmTag
     private $remoteHost;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null

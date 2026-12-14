@@ -16,7 +16,7 @@ final class PageHitEvent extends CommonEvent
     public function __construct(
         Hit $hit,
         private readonly Request $request,
-        private $code,
+        private int $code,
         private readonly array $clickthroughData = [],
         private readonly bool $unique = false,
     ) {

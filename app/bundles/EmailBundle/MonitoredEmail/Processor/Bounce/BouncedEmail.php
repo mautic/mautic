@@ -119,7 +119,7 @@ final class BouncedEmail
         return $this->bounceAddress;
     }
 
-    public function setBounceAddress($bounceAddress): static
+    public function setBounceAddress(?string $bounceAddress): static
     {
         $this->bounceAddress = $bounceAddress;
 

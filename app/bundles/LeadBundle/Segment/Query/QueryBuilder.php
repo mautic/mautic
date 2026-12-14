@@ -73,7 +73,7 @@ final class QueryBuilder extends BaseQueryBuilder
      *
      * @throws QueryException
      */
-    public function addJoinCondition(string $alias, $expr): static
+    public function addJoinCondition(string $alias, CompositeExpression|string $expr): static
     {
         $result = $this->getQueryPart('join');
         $parts = $result;

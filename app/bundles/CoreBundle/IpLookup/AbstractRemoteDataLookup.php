@@ -24,7 +24,7 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
     /**
      * @return mixed
      */
-    abstract protected function parseResponse($response);
+    abstract protected function parseResponse(mixed $response);
 
     /**
      * @return array<string, mixed>

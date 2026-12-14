@@ -211,7 +211,7 @@ abstract class AbstractPermissions
      *
      * @return bool Return true if a second round is required after all other bundles have analyzed it's permissions
      */
-    public function analyzePermissions(array &$permissions, $allPermissions, bool $isSecondRound = false): bool
+    public function analyzePermissions(array &$permissions, array $allPermissions, bool $isSecondRound = false): bool
     {
         $hasViewAccess = false;
         foreach ($permissions as $level => &$perms) {

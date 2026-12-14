@@ -213,7 +213,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private ?string $sessionId = null;
 
     #[ORM\OneToOne(targetEntity: PageDraft::class, mappedBy: 'page', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private ?PageDraft $draft = null;

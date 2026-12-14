@@ -800,10 +800,7 @@ class Event implements ChannelInterface, UuidInterface
         return $this->channelId;
     }
 
-    /**
-     * @param string|int $channelId
-     */
-    public function setChannelId($channelId): void
+    public function setChannelId(int|string|null $channelId): void
     {
         $this->isChanged('channelId', $channelId);
         $this->channelId = (string) $channelId;

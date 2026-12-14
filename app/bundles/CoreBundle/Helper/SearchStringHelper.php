@@ -59,7 +59,7 @@ final class SearchStringHelper
         return $self->parseString($input);
     }
 
-    public function parseString($input): \stdClass
+    public function parseString(string $input): \stdClass
     {
         return $this->splitUpSearchString($input);
     }

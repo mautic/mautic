@@ -104,10 +104,10 @@ class VideoHit
     private $code;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $referer;
+    private ?string $referer = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null
@@ -537,7 +537,7 @@ class VideoHit
         return $this->timeWatched;
     }
 
-    public function setTimeWatched($timeWatched): static
+    public function setTimeWatched(int|string|null $timeWatched): static
     {
         $this->timeWatched = $timeWatched;
 

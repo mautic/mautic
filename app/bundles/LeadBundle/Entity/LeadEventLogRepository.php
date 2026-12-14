@@ -15,7 +15,7 @@ final class LeadEventLogRepository extends CommonRepository
     /**
      * Returns paginator with failed rows.
      */
-    public function getFailedRows($importId, array $args = [], string $bundle = 'lead', string $object = 'import'): array
+    public function getFailedRows(int $importId, array $args = [], string $bundle = 'lead', string $object = 'import'): array
     {
         return $this->getSpecificRows($importId, 'failed', $args, $bundle, $object);
     }
@@ -40,7 +40,7 @@ final class LeadEventLogRepository extends CommonRepository
     /**
      * Returns paginator with specific type of rows.
      */
-    public function getSpecificRows($objectId, string $action, array $args = [], string $bundle = 'lead', string $object = 'import'): array
+    public function getSpecificRows(int $objectId, string $action, array $args = [], string $bundle = 'lead', string $object = 'import'): array
     {
         return $this->getEntities(
             array_merge(
