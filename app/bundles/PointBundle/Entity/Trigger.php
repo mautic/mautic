@@ -10,18 +10,21 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: TriggerRepository::class)]
+#[ORM\Table(name: 'point_triggers')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('point:triggers:viewown')"),
@@ -41,74 +44,94 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Trigger extends FormEntity implements UuidInterface
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'point_trigger_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'point_trigger_projects_xref'),
+)])]
+class Trigger extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
 
-    public const ENTITY_NAME = 'point_trigger';
+    public const string ENTITY_NAME = 'point_trigger';
 
     /**
      * @var int
      */
     #[Groups(['trigger:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
     private $publishUp;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private $publishDown;
 
     /**
      * @var int
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(type: 'integer')]
     private $points = 0;
 
     /**
      * @var string
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(type: 'string', length: 7)]
     private $color = 'a0acb8';
 
     /**
      * @var bool
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\Column(name: 'trigger_existing_leads', type: 'boolean')]
     private $triggerExistingLeads = false;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['trigger:read', 'trigger:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var ArrayCollection<int, TriggerEvent>
      */
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\OneToMany(targetEntity: TriggerEvent::class, mappedBy: 'trigger', cascade: ['all'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\OrderBy(value: ['order' => 'ASC'])]
     private $events;
 
     #[Groups(['trigger:read', 'trigger:write'])]
+    #[ORM\ManyToOne(targetEntity: Group::class)]
+    #[ORM\JoinColumn(name: 'group_id', onDelete: 'CASCADE')]
     private ?Group $group = null;
 
     public function __clone()
@@ -122,50 +145,6 @@ class Trigger extends FormEntity implements UuidInterface
     {
         $this->events = new ArrayCollection();
         $this->initializeProjects();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('point_triggers')
-            ->setCustomRepositoryClass(TriggerRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->addPublishDates();
-
-        $builder->addField('points', 'integer');
-
-        $builder->createField('color', 'string')
-            ->length(7)
-            ->build();
-
-        $builder->createField('triggerExistingLeads', 'boolean')
-            ->columnName('trigger_existing_leads')
-            ->build();
-
-        $builder->addCategory();
-
-        $builder->createOneToMany('events', 'TriggerEvent')
-            ->setIndexBy('id')
-            ->setOrderBy(['order' => 'ASC'])
-            ->mappedBy('trigger')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createManyToOne('group', Group::class)
-            ->addJoinColumn('group_id', 'id', true, false, 'CASCADE')
-            ->build();
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'point_trigger_projects_xref', 'point_trigger_id');
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(message: 'mautic.core.name.required'));
     }
 
     /**
@@ -199,9 +178,8 @@ class Trigger extends FormEntity implements UuidInterface
 
     /**
      * @param string $prop
-     * @param mixed  $val
      */
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         if ('events' == $prop) {
             // changes are already computed so just add them
@@ -238,10 +216,7 @@ class Trigger extends FormEntity implements UuidInterface
         return $this->description;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -279,9 +254,9 @@ class Trigger extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return \Doctrine\Common\Collections\Collection
+     * @return Collection<int, TriggerEvent>
      */
-    public function getEvents()
+    public function getEvents(): Collection
     {
         return $this->events;
     }
@@ -332,10 +307,7 @@ class Trigger extends FormEntity implements UuidInterface
         return $this->points;
     }
 
-    /**
-     * @param mixed $points
-     */
-    public function setPoints($points): void
+    public function setPoints(?int $points): void
     {
         $this->isChanged('points', $points);
         $this->points = $points;
@@ -349,10 +321,7 @@ class Trigger extends FormEntity implements UuidInterface
         return $this->color;
     }
 
-    /**
-     * @param mixed $color
-     */
-    public function setColor($color): void
+    public function setColor(?string $color): void
     {
         $this->color = $color;
     }
@@ -365,26 +334,17 @@ class Trigger extends FormEntity implements UuidInterface
         return $this->triggerExistingLeads;
     }
 
-    /**
-     * @param mixed $triggerExistingLeads
-     */
-    public function setTriggerExistingLeads($triggerExistingLeads): void
+    public function setTriggerExistingLeads(?bool $triggerExistingLeads): void
     {
         $this->triggerExistingLeads = $triggerExistingLeads;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param mixed $category
-     */
-    public function setCategory($category): void
+    public function setCategory(?Category $category): void
     {
         $this->category = $category;
     }

@@ -13,16 +13,17 @@ final class StageRepositoryTest extends MauticMysqlTestCase
 {
     use StageTestSeederTrait;
 
-    private const NOW = '2026-06-15 12:00:00';
-    private const FUTURE = '2026-07-15 12:00:00';
-    private const PAST = '2026-05-15 12:00:00';
+    private const string NOW = '2026-06-15 12:00:00';
+
+    private const string FUTURE = '2026-07-15 12:00:00';
+
+    private const string PAST = '2026-05-15 12:00:00';
 
     public function testGetEntitiesReturnsContactCount(): void
     {
         $this->seedStagesWithLeads();
 
-        $repository = $this->em->getRepository(Stage::class);
-        $this->assertInstanceOf(StageRepository::class, $repository);
+        $repository = $this->getService(StageRepository::class);
 
         $results = $repository->getEntities([
             'withContactCount' => true,
@@ -46,27 +47,27 @@ final class StageRepositoryTest extends MauticMysqlTestCase
     {
         $now = new \DateTime(self::NOW);
 
-        $active = (new Stage())
+        $active = new Stage()
             ->setName('Active')
             ->setIsPublished(true)
             ->setWeight(1);
-        $scheduled = (new Stage())
+        $scheduled = new Stage()
             ->setName('Scheduled')
             ->setIsPublished(true)
             ->setWeight(2)
             ->setPublishUp(new \DateTime(self::FUTURE));
-        $expired = (new Stage())
+        $expired = new Stage()
             ->setName('Expired')
             ->setIsPublished(true)
             ->setWeight(3)
             ->setPublishDown(new \DateTime(self::PAST));
-        $current = (new Stage())
+        $current = new Stage()
             ->setName('Current')
             ->setIsPublished(true)
             ->setWeight(4)
             ->setPublishUp(new \DateTime(self::PAST))
             ->setPublishDown(new \DateTime(self::FUTURE));
-        $unpublished = (new Stage())
+        $unpublished = new Stage()
             ->setName('Unpublished')
             ->setIsPublished(false)
             ->setWeight(5);
@@ -78,8 +79,7 @@ final class StageRepositoryTest extends MauticMysqlTestCase
         $this->em->persist($unpublished);
         $this->em->flush();
 
-        $repository = $this->em->getRepository(Stage::class);
-        $this->assertInstanceOf(StageRepository::class, $repository);
+        $repository = $this->getService(StageRepository::class);
 
         $names = array_map(
             static fn (array $row): string => $row[0]->getName(),

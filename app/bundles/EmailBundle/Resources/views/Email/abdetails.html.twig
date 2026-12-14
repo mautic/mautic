@@ -1,5 +1,5 @@
 {% if 'list' == email.emailType and not email.isEnableAbTest() and email.getSentCount() == 0 %}
-    <div class="panel shd-none rounded-0 bdr-w-0 mt-12 mb-0">
+    <div class="panel shadow-none rounded-0 border-0 mt-12 mb-0">
         <div class="panel-body pt-5">
             {% include '@MauticCore/Components/card.html.twig' with {
                 type: 'link',
@@ -16,7 +16,7 @@
     </div>
 {% elseif email.isEnableAbTest() %}
     {# @var \Mautic\EmailBundle\Model\AbTest\EmailStatus emailStatus #}
-    <div class="panel shd-none rounded-0 bdr-w-0 mt-12 mb-0">
+    <div class="panel shadow-none rounded-0 border-0 mt-12 mb-0">
         <div class="panel-body pt-5">
             <div class="tile" style="outline: 1px solid var(--border-tile);">
                 <div class="d-flex align-items-center justify-content-between mb-12">
@@ -57,7 +57,7 @@
                         </div>
                     {% endif %}
 
-                    <div class="d-flex flex-column gap-12 abtest-sidebar-actions">
+                    <div class="d-flex flex-column gap-12 abtest-sidebar-actions w-100">
                         {% include '@MauticCore/Helper/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',
@@ -95,7 +95,7 @@
                             '%date%': dateToFullConcat(email.getPublishUp())
                         }) }}
                     </div>
-                    <div class="d-flex flex-column gap-12 abtest-sidebar-actions">
+                    <div class="d-flex flex-column gap-12 abtest-sidebar-actions w-100">
                         {% include '@MauticCore/Helper/button.html.twig' with {
                             buttons: [{
                                 label: 'mautic.email.ab_test.form.abtest.add',

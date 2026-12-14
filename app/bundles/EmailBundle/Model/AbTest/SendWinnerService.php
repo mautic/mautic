@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Model\AbTest;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\CoreBundle\Exception\RecordNotFoundException;
 use Mautic\CoreBundle\Model\AbTest\AbTestResultService;
@@ -170,6 +169,6 @@ final class SendWinnerService
     {
         $event = new ChannelBroadcastEvent('email', $emailId);
         $event->setAbTestWinner(true);
-        $this->eventDispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST);
+        $this->eventDispatcher->dispatch($event);
     }
 }

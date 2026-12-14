@@ -7,7 +7,8 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
+use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Form\Type\FindReplaceType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\ExportHelper;
@@ -27,13 +28,13 @@ use Mautic\LeadBundle\Entity\CustomFieldEntityInterface;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Entity\LeadDevice;
+use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
 use Mautic\LeadBundle\Event\ContactExportEvent;
-use Mautic\LeadBundle\Event\ContactExportSchedulerEvent;
+use Mautic\LeadBundle\Event\ContactExportScheduledEvent;
 use Mautic\LeadBundle\Field\CustomFieldFindReplace;
 use Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria;
 use Mautic\LeadBundle\Form\Type\BatchType;
@@ -44,8 +45,6 @@ use Mautic\LeadBundle\Form\Type\MergeType;
 use Mautic\LeadBundle\Form\Type\OwnerType;
 use Mautic\LeadBundle\Form\Type\StageType;
 use Mautic\LeadBundle\Helper\LeadSearchScopeProvider;
-use Mautic\LeadBundle\LeadEvents;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\ContactExportSchedulerModel;
 use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -54,7 +53,7 @@ use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Model\NoteModel;
 use Mautic\LeadBundle\Services\ContactColumnsDictionary;
 use Mautic\LeadBundle\Twig\Helper\AvatarHelper;
-use Mautic\PluginBundle\Entity\IntegrationEntity;
+use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PointBundle\Model\PointGroupModel;
 use Mautic\StageBundle\Model\StageModel;
@@ -67,11 +66,14 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class LeadController extends FormController
+final class LeadController extends AbstractFormController
 {
+    use FormErrorMessagesTrait;
     use LeadDetailsTrait;
     use FrequencyRuleTrait;
 
@@ -91,8 +93,6 @@ final class LeadController extends FormController
 
     private ContactExportSchedulerModel $contactExportSchedulerModel;
 
-    private CompanyModel $companyModel;
-
     private ListModel $leadListModel;
 
     private LeadModel $leadModel;
@@ -105,12 +105,15 @@ final class LeadController extends FormController
 
     private EmailRepository $emailRepository;
 
+    private IntegrationEntityRepository $integrationEntityRepository;
+
+    private LeadDeviceRepository $leadDeviceRepository;
+
     #[Required]
     public function autowireLeadController(
         LeadModel $leadModel,
         ListModel $leadListModel,
         StageModel $stageModel,
-        CompanyModel $companyModel,
         ContactExportSchedulerModel $contactExportSchedulerModel,
         CampaignModel $campaignModel,
         NoteModel $noteModel,
@@ -122,11 +125,12 @@ final class LeadController extends FormController
         UserRepository $userRepository,
         DoNotContactRepository $doNotContactRepository,
         EmailRepository $emailRepository,
+        IntegrationEntityRepository $integrationEntityRepository,
+        LeadDeviceRepository $leadDeviceRepository,
     ): void {
         $this->leadModel = $leadModel;
         $this->stageModel = $stageModel;
         $this->leadListModel = $leadListModel;
-        $this->companyModel = $companyModel;
         $this->contactExportSchedulerModel = $contactExportSchedulerModel;
         $this->campaignModel = $campaignModel;
         $this->noteModel = $noteModel;
@@ -138,17 +142,32 @@ final class LeadController extends FormController
         $this->userRepository = $userRepository;
         $this->doNotContactRepository = $doNotContactRepository;
         $this->emailRepository = $emailRepository;
+        $this->integrationEntityRepository = $integrationEntityRepository;
+        $this->leadDeviceRepository = $leadDeviceRepository;
     }
 
-    /**
-     * @param int $page
-     */
+    #[Route(
+        path: '/s/contacts/{objectAction}/{objectId}',
+        name: 'mautic_contact_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/contacts/{page}',
+        name: 'mautic_contact_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(
         Request $request,
-        DoNotContactModel $leadDNCModel,
         ContactColumnsDictionary $contactColumnsDictionary,
         LeadSearchScopeProvider $leadSearchScopeProvider,
-        $page = 1,
+        int $page = 1,
     ): Response {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -179,7 +198,7 @@ final class LeadController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.lead.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.lead.filter', '');
         $session->set('mautic.lead.filter', $search);
 
         // do some default filtering
@@ -193,7 +212,7 @@ final class LeadController extends FormController
         $anonymous   = $this->translator->trans('mautic.lead.lead.searchcommand.isanonymous');
         $listCommand = $this->translator->trans('mautic.lead.lead.searchcommand.list');
         $mine        = $this->translator->trans('mautic.core.searchcommand.ismine');
-        $indexMode   = $request->get('view', $session->get('mautic.lead.indexmode', 'list'));
+        $indexMode   = $request->attributes->all()['view'] ?? $request->query->all()['view'] ?? $request->request->all()['view'] ?? $session->get('mautic.lead.indexmode', 'list');
 
         $session->set('mautic.lead.indexmode', $indexMode);
 
@@ -239,7 +258,7 @@ final class LeadController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_contact_index',
                         'mauticContent' => 'lead',
@@ -251,7 +270,7 @@ final class LeadController extends FormController
         // set what page currently on so that we can return here after form submission/cancellation
         $session->set('mautic.lead.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         $listArgs = [];
         if (!$this->security->isGranted('lead:lists:viewother')) {
@@ -278,7 +297,6 @@ final class LeadController extends FormController
 
         // Get the max ID of the latest lead added
         $maxLeadId = $this->leadRepository->getMaxLeadId();
-        $dncRepository = $leadDNCModel->getDncRepo();
 
         return $this->delegateView(
             [
@@ -296,7 +314,7 @@ final class LeadController extends FormController
                     'currentList'      => $list,
                     'security'         => $this->security,
                     'inSingleList'     => $inSingleList,
-                    'noContactList'    => $dncRepository->getChannelList(null, array_keys($leads)),
+                    'noContactList'    => $this->doNotContactRepository->getChannelList(null, array_keys($leads)),
                     'maxLeadId'        => $maxLeadId,
                     'anonymousShowing' => $anonymousShowing,
                     'searchScopes'     => $leadSearchScopeProvider->getScopes(),
@@ -341,7 +359,7 @@ final class LeadController extends FormController
 
         $fields = $this->getQuickAddFields();
 
-        $quickForm = $this->leadModel->createForm($this->leadModel->getEntity(), $this->formFactory, $action, ['fields' => $fields, 'isShortForm' => true]);
+        $quickForm = $this->leadModel->createForm($this->leadModel->getEntity(), $action, ['fields' => $fields, 'isShortForm' => true]);
 
         // set the default owner to the currently logged in user
         $currentUser = $tokenStorage->getToken()->getUser();
@@ -384,7 +402,7 @@ final class LeadController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_contact_index',
                         'mauticContent' => 'contact',
@@ -439,7 +457,7 @@ final class LeadController extends FormController
         }
 
         $fields            = $lead->getFields();
-        $socialProfiles    = (array) $integrationHelper->getUserProfiles($lead, $fields);
+        $socialProfiles    = $integrationHelper->getUserProfiles($lead, $fields);
         $socialProfileUrls = $integrationHelper->getSocialProfileUrlRegex(false);
 
         $companies     = $this->companyRepository->getCompaniesByLeadId($objectId);
@@ -462,11 +480,7 @@ final class LeadController extends FormController
 
         $dncSms = $this->doNotContactRepository->getEntriesByLeadAndChannel($lead, 'sms');
 
-        $integrationRepo = $this->doctrine->getRepository(IntegrationEntity::class);
-
         $lists = $this->leadListRepository->getLeadLists([$lead], true, true);
-
-        $leadDeviceRepository = $this->doctrine->getRepository(LeadDevice::class);
 
         return $this->delegateView(
             [
@@ -484,8 +498,8 @@ final class LeadController extends FormController
                     'upcomingEvents'         => $this->getScheduledCampaignEvents($lead),
                     'engagementData'         => $this->getEngagementData($lead),
                     'noteCount'              => $this->noteModel->getNoteCount($lead, true),
-                    'integrations'           => $integrationRepo->getIntegrationEntityByLead($lead->getId()),
-                    'devices'                => $leadDeviceRepository->getLeadDevices($lead),
+                    'integrations'           => $this->integrationEntityRepository->getIntegrationEntityByLead($lead->getId()),
+                    'devices'                => $this->leadDeviceRepository->getLeadDevices($lead),
                     'auditlog'               => $this->getAuditlogs($lead),
                     'doNotContact'           => end($dnc),
                     'doNotContactSms'        => end($dncSms),
@@ -530,10 +544,10 @@ final class LeadController extends FormController
 
         // set the page we came from
         $page        = $request->getSession()->get('mautic.lead.page', 1);
-        $inQuickForm = (bool) $request->get('qf', false);
+        $inQuickForm = (bool) ($request->attributes->all()['qf'] ?? $request->query->all()['qf'] ?? $request->request->all()['qf'] ?? false);
         $action      = $this->generateUrl('mautic_contact_action', array_filter(['objectAction' => 'new', 'qf' => $inQuickForm ? 1 : null]));
         $fields      = $inQuickForm ? $this->getQuickAddFields() : $this->leadFieldModel->getPublishedFieldArrays('lead');
-        $form        = $this->leadModel->createForm($lead, $this->formFactory, $action, ['fields' => $fields, 'isShortForm' => $inQuickForm]);
+        $form        = $this->leadModel->createForm($lead, $action, ['fields' => $fields, 'isShortForm' => $inQuickForm]);
 
         // /Check for a submitted form and process it
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -615,19 +629,19 @@ final class LeadController extends FormController
 
                         $viewParameters = ['page' => $page];
                         $returnUrl      = $this->generateUrl('mautic_contact_index', $viewParameters);
-                        $template       = 'Mautic\LeadBundle\Controller\LeadController::indexAction';
+                        $template       = self::class.'::indexAction';
                     } elseif ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $viewParameters = [
                             'objectAction' => 'view',
                             'objectId'     => $lead->getId(),
                         ];
                         $returnUrl = $this->generateUrl('mautic_contact_action', $viewParameters);
-                        $template  = 'Mautic\LeadBundle\Controller\LeadController::viewAction';
+                        $template  = self::class.'::viewAction';
                     } else {
                         return $this->editAction($request, $userHelper, $avatarHelper, $lead->getId(), true);
                     }
                 } else {
-                    if ($request->get('qf', false)) {
+                    if ($request->attributes->all()['qf'] ?? $request->query->all()['qf'] ?? $request->request->all()['qf'] ?? false) {
                         return $this->quickAddAction($request, $tokenStorage);
                     }
 
@@ -641,7 +655,7 @@ final class LeadController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_contact_index', $viewParameters);
-                $template       = 'Mautic\LeadBundle\Controller\LeadController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || $valid) { // cancelled or success
@@ -733,10 +747,8 @@ final class LeadController extends FormController
 
     /**
      * Generates edit form.
-     *
-     * @param bool|false $ignorePost
      */
-    public function editAction(Request $request, UserHelper $userHelper, AvatarHelper $avatarHelper, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, UserHelper $userHelper, AvatarHelper $avatarHelper, int|string $objectId, bool $ignorePost = false): Response
     {
         $lead  = $this->leadModel->getEntity($objectId);
 
@@ -749,7 +761,7 @@ final class LeadController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contact_index',
                 'mauticContent' => 'lead',
@@ -786,7 +798,7 @@ final class LeadController extends FormController
 
         $action         = $this->generateUrl('mautic_contact_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
         $fields = $this->leadFieldModel->getPublishedFieldArrays('lead');
-        $form   = $this->leadModel->createForm($lead, $this->formFactory, $action, ['fields' => $fields]);
+        $form   = $this->leadModel->createForm($lead, $action, ['fields' => $fields]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -877,7 +889,7 @@ final class LeadController extends FormController
                         [
                             'returnUrl'       => $this->generateUrl('mautic_contact_action', $viewParameters),
                             'viewParameters'  => $viewParameters,
-                            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::viewAction',
+                            'contentTemplate' => self::class.'::viewAction',
                         ]
                     )
                 );
@@ -885,7 +897,7 @@ final class LeadController extends FormController
             if ($valid) {
                 // Refetch and recreate the form in order to populate data manipulated in the entity itself
                 $lead = $this->leadModel->getEntity($objectId);
-                $form = $this->leadModel->createForm($lead, $this->formFactory, $action, ['fields' => $fields]);
+                $form = $this->leadModel->createForm($lead, $action, ['fields' => $fields]);
             }
         } else {
             // lock the entity
@@ -921,6 +933,7 @@ final class LeadController extends FormController
     private function uploadAvatar(Request $request, AvatarHelper $avatarHelper, Lead $lead): void
     {
         $leadInformation = $request->files->get('lead', []);
+        /** @var UploadedFile $file */
         $file            = $leadInformation['custom_avatar'] ?? null;
         $avatarDir       = $avatarHelper->getAvatarPath(true);
 
@@ -948,7 +961,7 @@ final class LeadController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contact_index',
                 'mauticContent' => 'lead',
@@ -974,7 +987,7 @@ final class LeadController extends FormController
 
         // do some default filtering
         $session = $request->getSession();
-        $search  = $request->get('search', $session->get('mautic.lead.merge.filter', ''));
+        $search  = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.lead.merge.filter', '');
         $session->set('mautic.lead.merge.filter', $search);
         $leads = [];
 
@@ -1007,6 +1020,7 @@ final class LeadController extends FormController
         }
 
         $leadChoices = [];
+        /** @var Lead $l */
         foreach ($leads as $l) {
             $leadChoices[$l->getPrimaryIdentifier()] = $l->getId();
         }
@@ -1077,7 +1091,7 @@ final class LeadController extends FormController
                     [
                         'returnUrl'       => $this->generateUrl('mautic_contact_action', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::viewAction',
+                        'contentTemplate' => self::class.'::viewAction',
                         'passthroughVars' => [
                             'closeModal' => 1,
                         ],
@@ -1092,7 +1106,7 @@ final class LeadController extends FormController
             }
         }
 
-        $tmpl = $request->get('tmpl', 'index');
+        $tmpl = $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
 
         return $this->delegateView(
             [
@@ -1157,7 +1171,7 @@ final class LeadController extends FormController
                         'objectAction' => 'view',
                     ]),
                     'viewParameters'  => $viewParameters,
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::viewAction',
+                    'contentTemplate' => self::class.'::viewAction',
                     'passthroughVars' => [
                         'closeModal' => 1,
                     ],
@@ -1165,7 +1179,7 @@ final class LeadController extends FormController
             );
         }
 
-        $tmpl = $request->get('tmpl', 'index');
+        $tmpl = $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
 
         return $this->delegateView(
             [
@@ -1205,7 +1219,7 @@ final class LeadController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contact_index',
                 'mauticContent' => 'lead',
@@ -1267,7 +1281,7 @@ final class LeadController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contact_index',
                 'mauticContent' => 'lead',
@@ -1361,43 +1375,6 @@ final class LeadController extends FormController
     }
 
     /**
-     * Add/remove lead from a company.
-     */
-    public function companyAction($objectId): Response
-    {
-        $lead  = $this->leadModel->getEntity($objectId);
-
-        if (null != $lead
-            && $this->security->hasEntityAccess(
-                'lead:leads:editown',
-                'lead:leads:editother',
-                $lead->getOwner()
-            )
-        ) {
-            $companies = $this->companyModel->getUserCompanies();
-
-            // Get a list of lists for the lead
-            $companyLeads = $lead->getCompanies();
-            foreach ($companyLeads as $cl) {
-                $companyLead[$cl->getId()] = $cl->getId();
-            }
-        } else {
-            $companies = $companyLead = [];
-        }
-
-        return $this->delegateView(
-            [
-                'viewParameters' => [
-                    'companies'   => $companies,
-                    'companyLead' => $companyLead,
-                    'lead'        => $lead,
-                ],
-                'contentTemplate' => '@MauticLead/Lead/company.html.twig',
-            ]
-        );
-    }
-
-    /**
      * Add/remove lead from a campaign.
      */
     public function campaignAction($objectId): Response
@@ -1432,10 +1409,7 @@ final class LeadController extends FormController
         );
     }
 
-    /**
-     * @param int $objectId
-     */
-    public function emailAction(Request $request, UserHelper $userHelper, MailHelper $mailHelper, LeadModel $leadModel, EmailModel $emailModel, $objectId = 0): JsonResponse|Response
+    public function emailAction(Request $request, UserHelper $userHelper, MailHelper $mailHelper, EmailModel $emailModel, int|string $objectId = 0): JsonResponse|Response
     {
         $valid = $cancelled = false;
 
@@ -1462,7 +1436,7 @@ final class LeadController extends FormController
         $leadFields['owner_id'] = $userHelper->getUser()->getId();
 
         $inList = ('GET' === $request->getMethod())
-            ? $request->get('list', 0)
+            ? $request->attributes->all()['list'] ?? $request->query->all()['list'] ?? $request->request->all()['list'] ?? 0
             : $request->request->get(
                 'lead_quickemail[list]',
                 0
@@ -1539,7 +1513,6 @@ final class LeadController extends FormController
                         $mailer->setEmail($emailEntity);
                     }
 
-                    // Ensure safe emoji for notification
                     if ($mailer->send(true, false)) {
                         $mailer->createEmailStat();
                         $this->addFlashMessage(
@@ -1596,7 +1569,7 @@ final class LeadController extends FormController
                 [
                     'returnUrl'       => $this->generateUrl($route, $viewParameters),
                     'viewParameters'  => $viewParameters,
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::'.$func.'Action',
+                    'contentTemplate' => self::class.'::'.$func.'Action',
                     'passthroughVars' => [
                         'mauticContent' => 'lead',
                         'closeModal'    => 1,
@@ -1623,10 +1596,8 @@ final class LeadController extends FormController
 
     /**
      * Bulk edit lead campaigns.
-     *
-     * @param int $objectId
      */
-    public function batchCampaignsAction(Request $request, MembershipManager $membershipManager, $objectId = 0): JsonResponse|Response
+    public function batchCampaignsAction(Request $request, MembershipManager $membershipManager): JsonResponse|Response
     {
         if ('POST' === $request->getMethod()) {
             $data  = $request->request->all()['lead_batch'] ?? [];
@@ -1650,6 +1621,7 @@ final class LeadController extends FormController
                 );
             }
 
+            /** @var Lead $lead */
             foreach ($entities as $key => $lead) {
                 if (!$this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
                     unset($entities[$key]);
@@ -1768,6 +1740,7 @@ final class LeadController extends FormController
             $count = count($entities);
 
             if ($count) {
+                /** @var Lead $lead */
                 foreach ($entities as $lead) {
                     if ($this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
                         $doNotContact->addDncForContact($lead->getId(), 'email', DoNotContact::MANUAL, $data['reason']);
@@ -1814,10 +1787,8 @@ final class LeadController extends FormController
 
     /**
      * Bulk edit lead stages.
-     *
-     * @param int $objectId
      */
-    public function batchStagesAction(Request $request, $objectId = 0): JsonResponse|Response
+    public function batchStagesAction(Request $request): JsonResponse|Response
     {
         if ('POST' === $request->getMethod()) {
             $data  = $request->request->all()['lead_batch_stage'] ?? [];
@@ -1842,6 +1813,7 @@ final class LeadController extends FormController
             }
 
             $count = 0;
+            /** @var Lead $lead */
             foreach ($entities as $lead) {
                 if ($this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
                     ++$count;
@@ -1919,10 +1891,8 @@ final class LeadController extends FormController
 
     /**
      * Bulk edit lead owner.
-     *
-     * @param int $objectId
      */
-    public function batchOwnersAction(Request $request, $objectId = 0): JsonResponse|Response
+    public function batchOwnersAction(Request $request): JsonResponse|Response
     {
         if (!$this->security->isGranted('user:users:view')) {
             $this->throwAccessDenied();
@@ -1950,12 +1920,13 @@ final class LeadController extends FormController
                 );
             }
             $count = 0;
+            /** @var Lead $lead */
             foreach ($entities as $lead) {
                 if ($this->security->hasEntityAccess('lead:leads:editown', 'lead:leads:editother', $lead->getPermissionUser())) {
                     ++$count;
 
                     if (OwnerType::NO_OWNER_VALUE === ($data['addowner'] ?? null)) {
-                        $lead->setOwner(null);
+                        $lead->setOwner();
                     } elseif (!empty($data['addowner'])) {
                         $user      = $this->userModel->getEntity((int) $data['addowner']);
                         $lead->setOwner($user);
@@ -2203,7 +2174,7 @@ final class LeadController extends FormController
      *
      * @throws \Exception
      */
-    public function batchExportAction(Request $request, ExportHelper $exportHelper, EventDispatcherInterface $dispatcher): Response
+    public function batchExportAction(Request $request, ExportHelper $exportHelper): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -2225,7 +2196,7 @@ final class LeadController extends FormController
             $this->throwAccessDenied();
         }
 
-        $fileType = $request->get('filetype', 'csv');
+        $fileType = $request->attributes->all()['filetype'] ?? $request->query->all()['filetype'] ?? $request->request->all()['filetype'] ?? 'csv';
         $session    = $request->getSession();
         $search     = $session->get('mautic.lead.filter', '');
         $orderBy    = $session->get('mautic.lead.orderby', 'l.last_active');
@@ -2233,7 +2204,7 @@ final class LeadController extends FormController
         $orderById  = 'l.id' !== $orderBy ? ', l.id' : '';
         $orderBy .= $orderById;
         $orderByDir = $session->get('mautic.lead.orderbydir', 'DESC');
-        $ids        = $request->get('ids');
+        $ids        = $request->attributes->all()['ids'] ?? $request->query->all()['ids'] ?? $request->request->all()['ids'] ?? null;
 
         $filter     = ['string' => $search, 'force' => ''];
         $anonymous  = $this->translator->trans('mautic.lead.lead.searchcommand.isanonymous');
@@ -2278,6 +2249,7 @@ final class LeadController extends FormController
                 '%total%' => number_format($totalContacts),
             ];
             $this->addFlashMessage('mautic.lead.export.limit.exceeded', $messageVars, FlashBag::LEVEL_ERROR);
+            $response            = [];
             $response['message'] = $this->translator->trans('mautic.lead.export.limit.exceeded', $messageVars, 'flashes');
             $response['flashes'] = $this->getFlashContent();
 
@@ -2285,7 +2257,7 @@ final class LeadController extends FormController
         }
 
         if ('csv' === $fileType && $this->coreParametersHelper->get('contact_export_in_background', false)) {
-            return $this->contactExportCSVScheduler($dispatcher, $permissions);
+            return $this->contactExportCSVScheduler($permissions);
         }
 
         $iterator = new IteratorExportDataModel(
@@ -2295,18 +2267,23 @@ final class LeadController extends FormController
         );
         $response = $this->exportResultsAs($iterator, $fileType, 'contacts', $exportHelper);
 
+        $details          = [];
         $details['total'] = $iterator->getTotal();
         $details['args']  = $iterator->getArgs();
 
-        $dispatcher->dispatch(
-            new ContactExportEvent($details, 'ContactExports'),
-            LeadEvents::POST_CONTACT_EXPORT
+        $this->dispatcher->dispatch(
+            new ContactExportEvent($details, 'ContactExports')
         );
 
         return $response;
     }
 
-    public function contactExportAction(Request $request, ExportHelper $exportHelper, EventDispatcherInterface $dispatcher, $contactId): Response|\Symfony\Component\HttpFoundation\StreamedResponse
+    #[Route(
+        path: '/s/contacts/contact/export/{contactId}',
+        name: 'mautic_contact_export_action',
+        requirements: ['contactId' => '\d+'],
+    )]
+    public function contactExportAction(Request $request, ExportHelper $exportHelper, EventDispatcherInterface $dispatcher, int|string $contactId): Response|StreamedResponse
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -2323,13 +2300,14 @@ final class LeadController extends FormController
             $this->throwAccessDenied();
         }
         $lead      = $this->leadModel->getEntity($contactId);
-        $dataType  = $request->get('filetype', 'csv');
+        $dataType  = $request->attributes->all()['filetype'] ?? $request->query->all()['filetype'] ?? $request->request->all()['filetype'] ?? 'csv';
 
         if (!$lead instanceof Lead) {
             return $this->notFound();
         }
 
         $contactFields = $lead->getProfileFields();
+        $args          = [];
         $args[]        = [
             'lead'          => $contactId,
             'dataType'      => $dataType,
@@ -2344,13 +2322,16 @@ final class LeadController extends FormController
         }
 
         $dispatcher->dispatch(
-            new ContactExportEvent($args, 'ContactExport'),
-            LeadEvents::POST_CONTACT_EXPORT
+            new ContactExportEvent($args, 'ContactExport')
         );
 
         return $this->exportResultsAs($export, $dataType, 'contact_data_'.($contactFields['email'] ?: $contactFields['id']), $exportHelper);
     }
 
+    #[Route(
+        path: '/s/contacts/export/download/{fileName}',
+        name: 'mautic_contact_export_download',
+    )]
     public function downloadExportAction(string $fileName = ''): Response
     {
         $permissions = $this->security
@@ -2370,17 +2351,17 @@ final class LeadController extends FormController
     /**
      * @param array<mixed> $permissions
      */
-    private function contactExportCSVScheduler(EventDispatcherInterface $dispatcher, array $permissions): JsonResponse
+    private function contactExportCSVScheduler(array $permissions): JsonResponse
     {
         $data                   = $this->contactExportSchedulerModel->prepareData($permissions);
         $contactExportScheduler = $this->contactExportSchedulerModel->saveEntity($data);
 
-        $dispatcher->dispatch(
-            new ContactExportSchedulerEvent($contactExportScheduler),
-            LeadEvents::POST_CONTACT_EXPORT_SCHEDULED
+        $this->dispatcher->dispatch(
+            new ContactExportScheduledEvent($contactExportScheduler)
         );
 
         $this->addFlashMessage('mautic.lead.export.being.prepared', ['%user_email%' => $this->user->getEmail()]);
+        $response            = [];
         $response['message'] = 'Contact export scheduled for CSV file type.';
         $response['flashes'] = $this->getFlashContent();
 
@@ -2390,7 +2371,13 @@ final class LeadController extends FormController
     /**
      * Loads a specific lead statistic info.
      */
-    public function contactStatsAction(int $objectId): Response
+    #[Route(
+        path: '/s/contacts/view/{objectId}/stats',
+        name: 'mautic_contact_stats',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function contactStatsAction(int|string $objectId): Response
     {
         /** @var Lead $lead */
         $lead = $this->leadModel->getEntity($objectId);
@@ -2419,7 +2406,8 @@ final class LeadController extends FormController
         LeadModel $model,
         PointGroupModel $pointGroupModel,
         IpLookupHelper $ipLookupHelper,
-        int $objectId): Response
+        int $objectId
+    ): Response
     {
         $lead  = $model->getEntity($objectId);
         if (null === $lead
@@ -2498,7 +2486,7 @@ final class LeadController extends FormController
                                 'objectId'     => $lead->getId(),
                                 'objectAction' => 'view',
                             ],
-                            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::viewAction',
+                            'contentTemplate' => self::class.'::viewAction',
                             'passthroughVars' => [
                                 'closeModal' => 1,
                             ],

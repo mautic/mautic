@@ -7,6 +7,8 @@ namespace Mautic\ApiBundle\Tests\Functional\Serializer;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\ProjectBundle\Entity\Project;
+use Mautic\ProjectBundle\Entity\ProjectRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,7 +33,7 @@ final class PutOperationTest extends MauticMysqlTestCase
         $projectId = $project->getId();
 
         // Make a GET request to retrieve the project
-        $this->client->request('GET', '/api/v2/projects/'.$projectId);
+        $this->client->request(Request::METHOD_GET, '/api/v2/projects/'.$projectId);
 
         $this->assertResponseIsSuccessful();
 
@@ -62,7 +64,7 @@ final class PutOperationTest extends MauticMysqlTestCase
 
         // Update the page via PUT request
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/v2/pages/'.$originalId,
             [],
             [],
@@ -107,7 +109,7 @@ final class PutOperationTest extends MauticMysqlTestCase
 
         // Update the project via PUT request
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/v2/projects/'.$originalId,
             [],
             [],
@@ -132,7 +134,7 @@ final class PutOperationTest extends MauticMysqlTestCase
 
         // Verify in database that only one project exists with the updated data
         $this->em->clear();
-        $projects = $this->em->getRepository(Project::class)->findAll();
+        $projects = $this->getService(ProjectRepository::class)->findAll();
         $this->assertCount(1, $projects, 'Should only have one project in database after PUT');
         $this->assertSame($originalId, $projects[0]->getId());
         $this->assertSame('Updated Project', $projects[0]->getName());
@@ -147,7 +149,7 @@ final class PutOperationTest extends MauticMysqlTestCase
         $nonExistentId = 99999;
 
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/v2/projects/'.$nonExistentId,
             [],
             [],
@@ -170,7 +172,7 @@ final class PutOperationTest extends MauticMysqlTestCase
     public function testPostOperationCreatesNewProject(): void
     {
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/v2/projects',
             [],
             [],
@@ -194,7 +196,7 @@ final class PutOperationTest extends MauticMysqlTestCase
 
         // Verify project was created in database
         $this->em->clear();
-        $project = $this->em->getRepository(Project::class)->find($response['id']);
+        $project = $this->getService(ProjectRepository::class)->find($response['id']);
         $this->assertInstanceOf(Project::class, $project);
         $this->assertSame('New Project', $project->getName());
     }
@@ -219,7 +221,7 @@ final class PutOperationTest extends MauticMysqlTestCase
         // Update the project via PUT request with only name (no description)
         // According to HTTP PUT semantics, this should clear the description
         $this->client->request(
-            'PUT',
+            Request::METHOD_PUT,
             '/api/v2/projects/'.$originalId,
             [],
             [],
@@ -248,7 +250,7 @@ final class PutOperationTest extends MauticMysqlTestCase
 
         // Verify in database that the description was actually cleared
         $this->em->clear();
-        $updatedProject = $this->em->getRepository(Project::class)->find($originalId);
+        $updatedProject = $this->getService(ProjectRepository::class)->find($originalId);
         $this->assertInstanceOf(Project::class, $updatedProject);
         $this->assertSame('Updated Project Name Only', $updatedProject->getName());
         $this->assertNull($updatedProject->getDescription(), 'Description should be cleared in database');

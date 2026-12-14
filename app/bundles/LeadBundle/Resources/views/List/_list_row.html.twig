@@ -71,7 +71,7 @@
         }) }}
     </td>
     <td class="visible-md visible-lg">
-        {{ include('@MauticCore/Modules/category--expanded.html.twig', {'category': item.category}) }}
+        {{ include('@MauticCore/Components/category.html.twig', {'type': 'expanded', 'category': item.category}) }}
     </td>
     <td class="visible-md visible-lg">
         <span size="sm" class="label {{ item.needsRebuild() ? 'label-info' : 'label-gray' }} col-count" data-id="{{ item.id }}">

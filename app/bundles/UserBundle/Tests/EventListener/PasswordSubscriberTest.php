@@ -10,6 +10,8 @@ use Mautic\UserBundle\Exception\WeakPasswordException;
 use Mautic\UserBundle\Model\PasswordStrengthEstimatorModel;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Authenticator\Passport\Badge\PasswordStrengthBadge;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Http\Authenticator\AuthenticatorInterface;
@@ -18,6 +20,7 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\Credentia
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PasswordSubscriberTest extends TestCase
 {
     private PasswordSubscriber $passwordSubscriber;
@@ -31,13 +34,6 @@ final class PasswordSubscriberTest extends TestCase
         $authenticationEvent
             ->method('getToken')
             ->willReturn($this->createStub(PluginToken::class));
-    }
-
-    public function testThatItIsSubscribedToEvents(): void
-    {
-        $subscribedEvents = PasswordSubscriber::getSubscribedEvents();
-        $this->assertCount(1, $subscribedEvents);
-        $this->assertArrayHasKey(CheckPassportEvent::class, $subscribedEvents);
     }
 
     public function testThatItThrowsExceptionIfPasswordIsWeak(): void
@@ -58,6 +54,7 @@ final class PasswordSubscriberTest extends TestCase
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function testThatItDoesntThrowExceptionIfPasswordIsStrong(): void
     {
         $passwordStrengthBadge = new PasswordStrengthBadge(uniqid('password_strength', true));
@@ -72,7 +69,5 @@ final class PasswordSubscriberTest extends TestCase
                 )
             )
         );
-
-        $this->addToAssertionCount(1); // Verify that no exception is thrown
     }
 }

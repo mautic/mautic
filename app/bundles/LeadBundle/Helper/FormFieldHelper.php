@@ -7,6 +7,9 @@ use Symfony\Component\Intl\Locales;
 
 final class FormFieldHelper extends AbstractFormFieldHelper
 {
+    /**
+     * @var array<string, array<string, array<mixed[]>>>
+     */
     private static array $types = [
         'text' => [
             'properties' => [],
@@ -102,6 +105,9 @@ final class FormFieldHelper extends AbstractFormFieldHelper
         return self::$types;
     }
 
+    /**
+     * @return array<int, string>
+     */
     public static function getListTypes(): array
     {
         return ['select', 'multiselect', 'boolean', 'lookup', 'country', 'region', 'timezone', 'locale'];
@@ -110,7 +116,7 @@ final class FormFieldHelper extends AbstractFormFieldHelper
     /**
      * @return array{0: bool, 1:string}
      */
-    public static function validateProperties($type, array &$properties): array
+    public static function validateProperties($type, array $properties): array
     {
         if (!array_key_exists($type, self::$types)) {
             // ensure the field type is supported
@@ -166,7 +172,7 @@ final class FormFieldHelper extends AbstractFormFieldHelper
      *
      * @return array<string, mixed>
      */
-    public static function getTimezonesChoices()
+    public static function getTimezonesChoices(): array
     {
         static $timezones;
 
@@ -204,6 +210,8 @@ final class FormFieldHelper extends AbstractFormFieldHelper
 
     /**
      * Get date field choices.
+     *
+     * @return array<string, string>
      */
     public function getDateChoices(): array
     {

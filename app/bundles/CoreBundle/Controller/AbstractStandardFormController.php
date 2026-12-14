@@ -3,6 +3,7 @@
 namespace Mautic\CoreBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Doctrine\Paginator\SimplePaginator;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Factory\ModelFactory;
@@ -23,6 +24,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,7 +38,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
     private AuditLogModel $auditLogModel;
 
     #[Required]
-    public function autowireAbstractFormController(
+    public function autowireAbstractStandardFormController(
         AuditLogModel $auditLogModel,
     ): void {
         $this->auditLogModel = $auditLogModel;
@@ -63,6 +65,16 @@ abstract class AbstractStandardFormController extends AbstractFormController
      */
     abstract protected function getModelName(): string;
 
+    private function getFormModel(): FormModel
+    {
+        $model = $this->getModel($this->getModelName());
+        if (!$model instanceof FormModel) {
+            throw new \LogicException(sprintf('Model "%s" must extend %s.', $this->getModelName(), FormModel::class));
+        }
+
+        return $model;
+    }
+
     /**
      * Support non-index pages such as modal forms.
      */
@@ -78,31 +90,33 @@ abstract class AbstractStandardFormController extends AbstractFormController
     /**
      * Modify the cloned entity prior to sending through editAction.
      *
-     * @return array of arguments for editAction
+     * @return array<int, mixed> of arguments for editAction
      */
-    protected function afterEntityClone($newEntity, $entity)
+    protected function afterEntityClone($newEntity, object $entity): array
     {
         return [$newEntity, true];
     }
 
     /**
+     * @param 'edit'|'new' $action
      * Called after the entity has been persisted allowing for custom preperation of $entity prior to viewAction.
      */
-    protected function afterEntitySave($entity, Form $form, $action, $pass = null)
+    protected function afterEntitySave(object $entity, Form $form, string $action, $pass = null): void
     {
     }
 
     /**
+     * @param 'edit'|'new' $action
      * Called after the form is validated on POST.
      */
-    protected function afterFormProcessed($isValid, $entity, Form $form, $action, $isClone = false)
+    protected function afterFormProcessed($isValid, object $entity, Form $form, string $action, bool $isClone = false): void
     {
     }
 
     /**
      * Deletes a group of entities.
      *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
+     * @return JsonResponse|RedirectResponse
      */
     protected function batchDeleteStandard(Request $request)
     {
@@ -120,7 +134,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
         ];
 
         if ('POST' === $request->getMethod()) {
-            $model     = $this->getModel($this->getModelName());
+            $model     = $this->getFormModel();
             $ids       = json_decode($request->query->get('ids', ''));
             $deleteIds = [];
 
@@ -171,26 +185,29 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
+     * @param 'edit'|'new' $action
      * Modify entity prior to persisting or perform custom validation on the form.
      *
      * @return mixed Whatever is returned will be passed into afterEntitySave; pass false to fail validation
      */
-    protected function beforeEntitySave($entity, Form $form, $action, $objectId = null, $isClone = false): bool
+    protected function beforeEntitySave(object $entity, Form $form, string $action, $objectId = null, bool $isClone = false): bool
     {
         return true;
     }
 
     /**
+     * @param 'edit'|'new' $action
      * Do anything necessary before the form is checked for POST and processed.
      */
-    protected function beforeFormProcessed($entity, Form $form, $action, $isPost, $objectId = null, $isClone = false)
+    protected function beforeFormProcessed(object $entity, Form $form, string $action, bool $isPost, $objectId = null, bool $isClone = false): void
     {
     }
 
     /**
+     * @param 'batchDelete'|'clone'|'create'|'delete'|'edit'|'index'|'new'|'view' $action
      * @return bool|mixed
      */
-    protected function checkActionPermission($action, $entity = null, $objectId = null)
+    protected function checkActionPermission(string $action, ?object $entity = null, $objectId = null)
     {
         $permissionUser = 0;
 
@@ -238,7 +255,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
     /**
      * Clone an entity.
      *
-     * @return array|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
+     * @return array|JsonResponse|RedirectResponse
      */
     protected function cloneStandard(Request $request, $objectId)
     {
@@ -269,14 +286,14 @@ abstract class AbstractStandardFormController extends AbstractFormController
      *
      * @param int $objectId
      *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
+     * @return JsonResponse|RedirectResponse
      */
     protected function deleteStandard(Request $request, $objectId)
     {
         $page      = $request->getSession()->get('mautic.'.$this->getSessionBase().'.page', 1);
         $returnUrl = $this->generateUrl($this->getIndexRoute(), ['page' => $page]);
         $flashes   = [];
-        $model     = $this->getModel($this->getModelName());
+        $model     = $this->getFormModel();
         $entity    = $model->getEntity($objectId);
 
         $postActionVars = [
@@ -329,19 +346,14 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
-     * @param bool $ignorePost
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return JsonResponse|RedirectResponse|Response
      *
      * @throws \Exception
      */
-    protected function editStandard(Request $request, $objectId, $ignorePost = false)
+    protected function editStandard(Request $request, $objectId, bool $ignorePost = false)
     {
         $isClone = false;
-        $model   = $this->getModel($this->getModelName());
-        if (!$model instanceof FormModel) {
-            throw new \Exception($model::class.' must extend '.FormModel::class);
-        }
+        $model   = $this->getFormModel();
 
         $entity = $this->getFormEntity('edit', $objectId, $isClone);
 
@@ -392,7 +404,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
         $options = $this->getEntityFormOptions();
         $action  = $this->generateUrl($this->getActionRoute(), ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form    = $model->createForm($entity, $this->formFactory, $action, $options);
+        $form    = $model->createForm($entity, $action, $options);
 
         $isPost = !$ignorePost && 'POST' === $request->getMethod();
         $this->beforeFormProcessed($entity, $form, 'edit', $isPost, $objectId, $isClone);
@@ -463,7 +475,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             if ($valid) {
                 // Rebuild the form with new action so that apply doesn't keep creating a clone
                 $action = $this->generateUrl($this->getActionRoute(), ['objectAction' => 'edit', 'objectId' => $entity->getId()]);
-                $form   = $model->createForm($entity, $this->formFactory, $action);
+                $form   = $model->createForm($entity, $action);
                 $this->beforeFormProcessed($entity, $form, 'edit', false, $isClone);
                 $this->setOptimisticLockVersion($entity, $form);
             }
@@ -480,7 +492,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
                 'tablePrefix'     => $model->getRepository()->getTableAlias(),
                 'modelName'       => $this->getModelName(),
                 'translationBase' => $this->getTranslationBase(),
-                'tmpl'            => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'            => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'          => $entity,
                 'form'            => $this->getFormView($form, 'edit'),
             ],
@@ -524,9 +536,9 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
-     * @param bool $isClone
+     * @param 'edit'|'new' $action
      */
-    protected function getFormEntity($action, &$objectId = null, &$isClone = false)
+    protected function getFormEntity(string $action, &$objectId = null, bool &$isClone = false)
     {
         $model = $this->getModel($this->getModelName());
 
@@ -553,17 +565,20 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
+     * @param 'edit'|'new' $action
      * Set custom form themes, etc.
      */
-    protected function getFormView(FormInterface $form, $action): FormView
+    protected function getFormView(FormInterface $form, string $action): FormView
     {
         return $form->createView();
     }
 
     /**
      * Get items for index list.
+     *
+     * @return array<int, iterable<object>|SimplePaginator<mixed>|int>
      */
-    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = [])
+    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = []): array
     {
         $items = $this->getModel($this->getModelName())->getEntities(
             array_merge(
@@ -613,16 +628,20 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Amend the parameters sent through postActionRedirect.
+     *
+     * @param array<array<string, mixed>, mixed> $args
+     * @param 'batchDelete'|'delete'|'edit'|'index'|'new'|'view' $action
      */
-    protected function getPostActionRedirectArguments(array $args, $action): array
+    protected function getPostActionRedirectArguments(array $args, string $action): array
     {
         return $args;
     }
 
     /**
+     * @param 'batchDelete'|'delete'|'edit'|'index'|'new'|'view' $action
      * @return string
      */
-    protected function getPostActionControllerAction($action)
+    protected function getPostActionControllerAction(string $action)
     {
         return 'index';
     }
@@ -649,10 +668,8 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Provide the direction for default ordering.
-     *
-     * @return string
      */
-    protected function getDefaultOrderDirection()
+    protected function getDefaultOrderDirection(): string
     {
         return 'ASC';
     }
@@ -673,10 +690,8 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Get the template file.
-     *
-     * @return string
      */
-    protected function getTemplateName($file)
+    protected function getTemplateName(string $file): string
     {
         $namespaces = [
             $this->getTemplateBase(),
@@ -707,7 +722,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
      *
      * @return string
      */
-    protected function getTranslatedString($string)
+    protected function getTranslatedString(string $string)
     {
         return $this->translator->hasId($this->getTranslationBase().'.'.$string) ? $this->getTranslationBase()
             .'.'.$string : 'mautic.core.'.$string;
@@ -725,8 +740,11 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * Amend the parameters sent through delegateView.
+     *
+     * @param array<array<string, mixed>, mixed> $args
+     * @param 'edit'|'index'|'new'|'view' $action
      */
-    protected function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         return $args;
     }
@@ -734,9 +752,9 @@ abstract class AbstractStandardFormController extends AbstractFormController
     /**
      * Return array of options for the form when it's being created.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    protected function getEntityFormOptions()
+    protected function getEntityFormOptions(): array
     {
         return [];
     }
@@ -745,13 +763,10 @@ abstract class AbstractStandardFormController extends AbstractFormController
      * Return array of options update select response.
      *
      * @param string $updateSelect HTML id of the select
-     * @param object $entity
      * @param string $nameMethod   name of the entity method holding the name
      * @param string $groupMethod  name of the entity method holding the select group
-     *
-     * @return array
      */
-    protected function getUpdateSelectParams($updateSelect, $entity, $nameMethod = 'getName', $groupMethod = 'getLanguage')
+    protected function getUpdateSelectParams(string $updateSelect, object $entity, string $nameMethod = 'getName', string $groupMethod = 'getLanguage'): array
     {
         $options = [
             'updateSelect' => $updateSelect,
@@ -767,11 +782,11 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
-     * @param string $timezone
+     * @param-out FormInterface $dateRangeForm
      *
-     * @return array
+     * @return array{0: \DateTime, 1: \DateTime}
      */
-    protected function getViewDateRange(Request $request, $objectId, $returnUrl, $timezone = 'local', &$dateRangeForm = null)
+    protected function getViewDateRange(Request $request, $objectId, $returnUrl, string $timezone = 'local', ?FormInterface &$dateRangeForm = null): array
     {
         $name            = $this->getSessionBase($objectId).'.view.daterange';
         $method          = ('POST' === $request->getMethod()) ? 'request' : 'query';
@@ -794,10 +809,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
         return [$dateFrom, $dateTo];
     }
 
-    /**
-     * @param int $page
-     */
-    protected function indexStandard(Request $request, $page = null): Response
+    protected function indexStandard(Request $request, ?int $page = null): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -839,7 +851,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.'.$this->getSessionBase().'.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.'.$this->getSessionBase().'.filter', '');
         $session->set('mautic.'.$this->getSessionBase().'.filter', $search);
 
         $filter = ['string' => $search, 'force' => []];
@@ -896,7 +908,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             'page'            => $page,
             'limit'           => $limit,
             'permissions'     => $permissions,
-            'tmpl'            => $request->get('tmpl', 'index'),
+            'tmpl'            => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
         ];
 
         return $this->delegateView(
@@ -915,7 +927,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
     }
 
     /**
-     * @return array|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return array|JsonResponse|RedirectResponse|Response
      *
      * @throws \Exception
      */
@@ -927,17 +939,14 @@ abstract class AbstractStandardFormController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $model = $this->getModel($this->getModelName());
-        if (!$model instanceof FormModel) {
-            throw new \Exception($model::class.' must extend '.FormModel::class);
-        }
+        $model = $this->getFormModel();
 
         // set the page we came from
         $page = $request->getSession()->get('mautic.'.$this->getSessionBase().'.page', 1);
 
         $options = $this->getEntityFormOptions();
         $action  = $this->generateUrl($this->getActionRoute(), ['objectAction' => 'new']);
-        $form    = $model->createForm($entity, $this->formFactory, $action, $options);
+        $form    = $model->createForm($entity, $action, $options);
 
         // /Check for a submitted form and process it
         $isPost = 'POST' === $request->getMethod();
@@ -1014,7 +1023,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
                 'tablePrefix'     => $model->getRepository()->getTableAlias(),
                 'modelName'       => $this->getModelName(),
                 'translationBase' => $this->getTranslationBase(),
-                'tmpl'            => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'            => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'          => $entity,
                 'form'            => $this->getFormView($form, 'new'),
             ],
@@ -1051,11 +1060,9 @@ abstract class AbstractStandardFormController extends AbstractFormController
      * @param string|null $logObject
      * @param string|null $logBundle
      * @param string|null $listPage
-     * @param string      $itemName
-     *
-     * @return array|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return array|JsonResponse|RedirectResponse|Response
      */
-    protected function viewStandard(Request $request, $objectId, $logObject = null, $logBundle = null, $listPage = null, $itemName = 'item')
+    protected function viewStandard(Request $request, $objectId, $logObject = null, $logBundle = null, $listPage = null, string $itemName = 'item')
     {
         $model    = $this->getModel($this->getModelName());
         $entity   = $model->getEntity($objectId);
@@ -1107,7 +1114,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             'viewParameters' => [
                 $itemName     => $entity,
                 'logs'        => $logs,
-                'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'details') : 'details',
+                'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'details' : 'details',
                 'permissions' => $this->security->isGranted(
                     [
                         $this->getPermissionBase().':view',
@@ -1144,17 +1151,15 @@ abstract class AbstractStandardFormController extends AbstractFormController
         );
     }
 
-    protected function getDataForExport(AbstractCommonModel $model, array $args, ?callable $resultsCallback = null, ?int $start = 0)
+    protected function getDataForExport(AbstractCommonModel $model, array $args, ?callable $resultsCallback = null, int $start = 0): ?array
     {
         return parent::getDataForExport($model, $args, $resultsCallback, $start);
     }
 
     /**
      * If the $entity supports optimistic locking, entity's current version is set to the $form for a later comparison.
-     *
-     * @param mixed $entity
      */
-    protected function setOptimisticLockVersion($entity, FormInterface $form): void
+    protected function setOptimisticLockVersion(object $entity, FormInterface $form): void
     {
         if (!$entity instanceof OptimisticLockInterface) {
             return;
@@ -1166,10 +1171,8 @@ abstract class AbstractStandardFormController extends AbstractFormController
 
     /**
      * If the $entity supports optimistic locking, entity's current version is compared to the value in the $form.
-     *
-     * @param mixed $entity
      */
-    protected function checkOptimisticLockVersion($entity, FormInterface $form, bool $isClone): bool
+    protected function checkOptimisticLockVersion(object $entity, FormInterface $form, bool $isClone): bool
     {
         if ($isClone || !$entity instanceof OptimisticLockInterface) {
             return true;

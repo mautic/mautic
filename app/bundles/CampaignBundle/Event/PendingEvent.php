@@ -3,35 +3,34 @@
 namespace Mautic\CampaignBundle\Event;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\FailedLeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 
-class PendingEvent extends AbstractLogCollectionEvent
+final class PendingEvent extends AbstractLogCollectionEvent
 {
     use ContextTrait;
 
-    private ArrayCollection $failures;
+    private readonly ArrayCollection $failures;
 
-    private ArrayCollection $successful;
+    private readonly ArrayCollection $successful;
 
-    /**
-     * @var string|null
-     */
-    private $channel;
+    private ?string $channel = null;
 
     /**
      * @var int|null
      */
     private $channelId;
 
-    private \DateTimeInterface $now;
+    private readonly \DateTimeInterface $now;
 
     /**
      * @throws \Exception
+     * @param Collection<int, LeadEventLog> $logs
      */
-    public function __construct(AbstractEventAccessor $config, Event $event, ArrayCollection $logs)
+    public function __construct(AbstractEventAccessor $config, Event $event, Collection $logs)
     {
         $this->failures   = new ArrayCollection();
         $this->successful = new ArrayCollection();
@@ -41,17 +40,14 @@ class PendingEvent extends AbstractLogCollectionEvent
     }
 
     /**
-     * @return ArrayCollection<int, LeadEventLog>
+     * @return Collection<int, LeadEventLog>
      */
-    public function getPending()
+    public function getPending(): Collection
     {
         return $this->logs;
     }
 
-    /**
-     * @param string $reason
-     */
-    public function fail(LeadEventLog $log, $reason, ?\DateInterval $rescheduleInterval = null): void
+    public function fail(LeadEventLog $log, string $reason, ?\DateInterval $rescheduleInterval = null): void
     {
         if (!$failedLog = $log->getFailedLog()) {
             $failedLog = new FailedLeadEventLog();
@@ -79,10 +75,7 @@ class PendingEvent extends AbstractLogCollectionEvent
         $this->failures->set($log->getId(), $log);
     }
 
-    /**
-     * @param string $reason
-     */
-    public function failAll($reason): void
+    public function failAll(string $reason): void
     {
         foreach ($this->logs as $log) {
             $this->fail($log, $reason);
@@ -91,10 +84,8 @@ class PendingEvent extends AbstractLogCollectionEvent
 
     /**
      * Fail all that have not passed yet.
-     *
-     * @param string $reason
      */
-    public function failRemaining($reason): void
+    public function failRemaining(string $reason): void
     {
         foreach ($this->logs as $log) {
             if (!$this->successful->contains($log)) {
@@ -105,10 +96,8 @@ class PendingEvent extends AbstractLogCollectionEvent
 
     /**
      * Fail all that have not passed or failed yet.
-     *
-     * @param string $reason
      */
-    public function failRemainingPending($reason): void
+    public function failRemainingPending(string $reason): void
     {
         foreach ($this->logs as $log) {
             if (!$this->failures->contains($log) && !$this->successful->contains($log)) {
@@ -119,9 +108,8 @@ class PendingEvent extends AbstractLogCollectionEvent
 
     /**
      * @param LeadEventLog[]|ArrayCollection $logs
-     * @param string                         $reason
      */
-    public function failLogs(ArrayCollection $logs, $reason): void
+    public function failLogs(ArrayCollection $logs, string $reason): void
     {
         foreach ($logs as $log) {
             $this->fail($log, $reason);
@@ -212,26 +200,25 @@ class PendingEvent extends AbstractLogCollectionEvent
     }
 
     /**
-     * @return ArrayCollection<int, LeadEventLog>
+     * @return Collection<int, LeadEventLog>
      */
-    public function getFailures(): ArrayCollection
+    public function getFailures(): Collection
     {
         return $this->failures;
     }
 
     /**
-     * @return ArrayCollection<int, LeadEventLog>
+     * @return Collection<int, LeadEventLog>
      */
-    public function getSuccessful(): ArrayCollection
+    public function getSuccessful(): Collection
     {
         return $this->successful;
     }
 
     /**
-     * @param string   $channel
      * @param int|null $channelId
      */
-    public function setChannel($channel, $channelId = null): void
+    public function setChannel(string $channel, $channelId = null): void
     {
         $this->channel   = $channel;
         $this->channelId = $channelId;

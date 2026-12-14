@@ -6,7 +6,9 @@ namespace Mautic\FormBundle\Tests\Model;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,7 +32,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->submitFormWithCompanies($formId, $formAlias, 'test@acquia.cz', 'Luk', 'Doe', 'Acquia', 'Keplerova');
 
         // Check the address.
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getService(CompanyRepository::class);
         $companiesOriginal = $companyRepository->findBy(['address1' => 'Keplerova']);
         $this->assertCount(1, $companiesOriginal);
 
@@ -51,7 +53,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->submitFormWithoutCompanies($formId, $formAlias, 'test@acquia.cz', 'Luk', 'Doe Smith');
 
         // Check the contact.
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
         $contactsOriginal  = $contactRepository->findBy(['lastname' => 'Doe Smith']);
         $this->assertCount(1, $contactsOriginal);
 
@@ -86,7 +88,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->logoutUser();
 
         /** @var ContactTracker $contactTracker */
-        $contactTracker = self::getContainer()->get(ContactTracker::class);
+        $contactTracker = $this->getService(ContactTracker::class);
         $contactTracker->setTrackedContact($anonymousContact);
 
         $this->submitFormWithoutCompanies($formId, $formAlias, 'existing.winner@example.com', 'Updated', 'Winner');
@@ -97,7 +99,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->countLeadRowsById($existingContactId));
         $this->assertSame(0, $this->countLeadRowsById($anonymousContactId));
 
-        $contact = $this->em->getRepository(Lead::class)->find($existingContactId);
+        $contact = $this->getContainer()->get(LeadRepository::class)->find($existingContactId);
         $this->assertInstanceOf(Lead::class, $contact);
         $this->assertSame('existing.winner@example.com', $contact->getEmail());
         $this->assertSame('Updated', $contact->getFirstname());
@@ -199,7 +201,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $payload
+     * @param array<array<string, mixed>, mixed> $payload
      *
      * @return array{int,string}
      */

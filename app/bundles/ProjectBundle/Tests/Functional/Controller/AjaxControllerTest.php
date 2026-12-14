@@ -6,9 +6,10 @@ namespace Mautic\ProjectBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\ProjectBundle\Entity\Project;
+use Mautic\ProjectBundle\Entity\ProjectRepository;
 use Mautic\ProjectBundle\Model\ProjectModel;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 
 final class AjaxControllerTest extends MauticMysqlTestCase
 {
@@ -20,8 +21,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
             'Red Project',
         ];
 
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get(ProjectModel::class);
+        $projectModel = $this->getService(ProjectModel::class);
 
         $projects = array_map(
             static function (string $projectName) use ($projectModel): Project {
@@ -35,7 +35,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['Green Project']),
@@ -64,13 +64,11 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
     public function testCreatingDuplicateProject(): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get(ProjectModel::class);
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         $this->assertCount(
             0,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be no projects at the beginning of the test.'
         );
 
@@ -80,12 +78,12 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             1,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be 1 project after creating the first one.'
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['yellow project']),
@@ -95,12 +93,12 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             1,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be still 1 project after an attempt to create a duplicate project.'
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['green project']),
@@ -110,7 +108,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             2,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be 2 projects after an attempt to create a unique project.'
         );
     }
@@ -125,9 +123,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
     #[DataProvider('xssPayloadsProvider')]
     public function testProjectNamesAreEscapedInAjaxResponse(string $xssPayload, string $dangerousSubstring): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get(ProjectModel::class);
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         // Create a project with an XSS payload in the name
         $project = new Project();
@@ -141,7 +137,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Request the project options via AJAX without selecting the malicious project
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -170,7 +166,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Verify the malicious project can still be selected and associated normally
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -218,9 +214,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
     #[DataProvider('specialCharacterProjectNamesProvider')]
     public function testProjectNamesWithSpecialCharactersAreEscapedAndFunctional(string $projectName): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get(ProjectModel::class);
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         // Create a project with special characters
         $project = new Project();
@@ -234,7 +228,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Request project options with the special char project selected
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -261,7 +255,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Test that we can change selection (deselect the special char project, select the other)
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),

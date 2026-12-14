@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Helper;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -54,7 +53,7 @@ final readonly class EmailPreviewHelper
         $contact['email'] ??= '[Email]';
 
         // Generate and replace tokens
-        $event = new EmailSendEvent(
+        $event = new EmailDisplayEvent(
             null,
             [
                 'content'      => $content,
@@ -65,7 +64,7 @@ final readonly class EmailPreviewHelper
                 'lead'         => $contact,
             ]
         );
-        $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_DISPLAY);
+        $this->dispatcher->dispatch($event);
 
         return $event->getContent(true);
     }
@@ -82,7 +81,7 @@ final readonly class EmailPreviewHelper
 
         if ([] !== $company) {
             $prefix = $company[0]['companyname'] ?? '';
-        } elseif ($contact) {
+        } elseif ($contact !== []) {
             $prefix = $contact['firstname'] ?? '';
         }
 
@@ -99,7 +98,7 @@ final readonly class EmailPreviewHelper
     }
 
     /**
-     * @return array<mixed> $contact
+     * @return array<mixed>
      */
     public function getContactEntity(int $contactId): array
     {
@@ -113,7 +112,7 @@ final readonly class EmailPreviewHelper
     }
 
     /**
-     * @return array<mixed> $compmany
+     * @return array<mixed>
      */
     public function getCompanyEntity(int $companyId): array
     {

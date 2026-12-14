@@ -9,6 +9,7 @@ use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class AjaxControllerTest extends MauticMysqlTestCase
 {
@@ -32,6 +33,8 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $integration->expects($this->once())
             ->method('getDataPriority')
             ->willReturn(true);
+        $integration->method('getFormNotes')
+            ->willReturn(['', 'info']);
 
         $helper = $this->createMock(IntegrationHelper::class);
         $helper->expects($this->once())
@@ -55,7 +58,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         );
 
         $response = $this->client->getResponse();
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
         $data = json_decode($response->getContent(), true);
         $this->assertSame(1, $data['success']);

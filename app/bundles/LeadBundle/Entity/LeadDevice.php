@@ -6,134 +6,94 @@ namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
+#[ORM\Entity(repositoryClass: LeadDeviceRepository::class)]
+#[ORM\Table(name: 'lead_devices')]
+#[ORM\Index(name: 'date_added_search', columns: ['date_added'])]
+#[ORM\Index(name: 'device_search', columns: ['device'])]
+#[ORM\Index(name: 'device_os_name_search', columns: ['device_os_name'])]
+#[ORM\Index(name: 'device_os_shortname_search', columns: ['device_os_shortname'])]
+#[ORM\Index(name: 'device_os_version_search', columns: ['device_os_version'])]
+#[ORM\Index(name: 'device_os_platform_search', columns: ['device_os_platform'])]
+#[ORM\Index(name: 'device_brand_search', columns: ['device_brand'])]
+#[ORM\Index(name: 'device_model_search', columns: ['device_model'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class LeadDevice
 {
     /**
-     * @var string
+     * @var int|string
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var Lead
      */
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
     private $lead;
 
     /**
      * @var array
      */
+    #[ORM\Column(name: 'client_info', type: 'array', nullable: true)]
     private $clientInfo = [];
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $device;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_os_name', type: 'string', length: 191, nullable: true)]
     private $deviceOsName;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_os_shortname', type: 'string', length: 191, nullable: true)]
     private $deviceOsShortName;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_os_version', type: 'string', length: 191, nullable: true)]
     private $deviceOsVersion;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_os_platform', type: 'string', length: 191, nullable: true)]
     private $deviceOsPlatform;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_brand', type: 'string', length: 191, nullable: true)]
     private $deviceBrand;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'device_model', type: 'string', length: 191, nullable: true)]
     private $deviceModel;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'tracking_id', type: 'string', length: 191, unique: true, nullable: true)]
     private $trackingId;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('lead_devices')
-            ->setCustomRepositoryClass(LeadDeviceRepository::class)
-            ->addIndex(['date_added'], 'date_added_search')
-            ->addIndex(['device'], 'device_search')
-            ->addIndex(['device_os_name'], 'device_os_name_search')
-            ->addIndex(['device_os_shortname'], 'device_os_shortname_search')
-            ->addIndex(['device_os_version'], 'device_os_version_search')
-            ->addIndex(['device_os_platform'], 'device_os_platform_search')
-            ->addIndex(['device_brand'], 'device_brand_search')
-            ->addIndex(['device_model'], 'device_model_search');
-
-        $builder->addBigIntIdField();
-
-        $builder->addLead(false, 'CASCADE', false);
-
-        $builder->addDateAdded();
-
-        $builder->createField('clientInfo', 'array')
-            ->columnName('client_info')
-            ->nullable()
-            ->build();
-
-        $builder->addNullableField('device', 'string');
-
-        $builder->createField('deviceOsName', 'string')
-            ->columnName('device_os_name')
-            ->nullable()
-            ->build();
-
-        $builder->createField('deviceOsShortName', 'string')
-            ->columnName('device_os_shortname')
-            ->nullable()
-            ->build();
-
-        $builder->createField('deviceOsVersion', 'string')
-            ->columnName('device_os_version')
-            ->nullable()
-            ->build();
-
-        $builder->createField('deviceOsPlatform', 'string')
-            ->columnName('device_os_platform')
-            ->nullable()
-            ->build();
-
-        $builder->createField('deviceBrand', 'string')
-            ->columnName('device_brand')
-            ->nullable()
-            ->build();
-
-        $builder->createField('deviceModel', 'string')
-            ->columnName('device_model')
-            ->nullable()
-            ->build();
-
-        $builder->createField('trackingId', 'string')
-            ->columnName('tracking_id')
-            ->unique()
-            ->nullable()
-            ->build();
-    }
 
     /**
      * Prepares the metadata for API usage.
@@ -171,15 +131,12 @@ class LeadDevice
     /**
      * @return array<mixed>
      */
-    public function getClientInfo()
+    public function getClientInfo(): array
     {
         return $this->clientInfo;
     }
 
-    /**
-     * @param mixed $clientInfo
-     */
-    public function setClientInfo($clientInfo): void
+    public function setClientInfo(array|string|null $clientInfo): void
     {
         $this->clientInfo = $clientInfo;
     }
@@ -192,10 +149,7 @@ class LeadDevice
         return $this->device;
     }
 
-    /**
-     * @param mixed $device
-     */
-    public function setDevice($device): void
+    public function setDevice(?string $device): void
     {
         $this->device = $device;
     }
@@ -208,7 +162,7 @@ class LeadDevice
         return $this->deviceBrand;
     }
 
-    public function setDeviceBrand($brand): void
+    public function setDeviceBrand(?string $brand): void
     {
         $this->deviceBrand = $brand;
     }
@@ -221,10 +175,7 @@ class LeadDevice
         return $this->deviceModel;
     }
 
-    /**
-     * @param mixed $deviceModel
-     */
-    public function setDeviceModel($deviceModel): void
+    public function setDeviceModel(?string $deviceModel): void
     {
         $this->deviceModel = $deviceModel;
     }
@@ -237,10 +188,7 @@ class LeadDevice
         return $this->deviceOsName;
     }
 
-    /**
-     * @param string $deviceOsName
-     */
-    public function setDeviceOsName($deviceOsName): static
+    public function setDeviceOsName(string $deviceOsName): static
     {
         $this->deviceOsName = $deviceOsName;
 
@@ -336,10 +284,7 @@ class LeadDevice
         return $this->trackingId;
     }
 
-    /**
-     * @param string $trackingId
-     */
-    public function setTrackingId($trackingId): static
+    public function setTrackingId(string $trackingId): static
     {
         $this->trackingId = $trackingId;
 
@@ -369,10 +314,7 @@ class LeadDevice
         return $this->dateAdded;
     }
 
-    /**
-     * @param mixed $dateAdded
-     */
-    public function setDateAdded($dateAdded): void
+    public function setDateAdded(?\DateTimeInterface $dateAdded): void
     {
         $this->dateAdded = $dateAdded;
     }

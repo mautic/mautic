@@ -197,7 +197,8 @@ final class ThemeSandboxPolicyTest extends TestCase
 {% endset %}
 {% set payload = {html: html, rendered: rendered} %}
 {{ payload|json_encode|raw }}
-TWIG,
+TWIG
+,
         ]));
         $twig->addExtension(new SandboxExtension($this->policy, true));
 

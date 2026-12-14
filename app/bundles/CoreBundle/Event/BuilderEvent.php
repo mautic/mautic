@@ -2,10 +2,13 @@
 
 namespace Mautic\CoreBundle\Event;
 
-use Mautic\CoreBundle\Helper\BuilderTokenHelper;
 use Symfony\Component\Process\Exception\InvalidArgumentException;
 use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * @template TEntity of object
+ */
 class BuilderEvent extends Event
 {
     protected $tokens               = [];
@@ -19,10 +22,14 @@ class BuilderEvent extends Event
 
     protected string $tokenFilterTarget;
 
+    /**
+     * @param TEntity|null $entity
+     * @param string|string[] $requested
+     */
     public function __construct(
-        protected $translator,
-        protected $entity = null,
-        protected $requested = 'all',
+        protected TranslatorInterface $translator,
+        protected ?object $entity = null,
+        protected string|array $requested = 'all',
         protected string $tokenFilter = '',
     ) {
         $this->tokenFilterTarget = (str_starts_with($tokenFilter, '{@')) ? 'label' : 'token';
@@ -87,6 +94,10 @@ class BuilderEvent extends Event
         $this->abTestWinnerCriteria[$key] = $criteria;
     }
 
+    /**
+     * @param string[]              $keys
+     * @param array<string, string> $criteria
+     */
     private function verifyCriteria(array $keys, array $criteria): void
     {
         foreach ($keys as $k) {
@@ -96,10 +107,7 @@ class BuilderEvent extends Event
         }
     }
 
-    /**
-     * @param bool $convertToLinks
-     */
-    public function addTokens(array $tokens, $convertToLinks = false): void
+    public function addTokens(array $tokens, bool $convertToLinks = false): void
     {
         if ($convertToLinks) {
             array_walk($tokens, function (&$val, $key): void {
@@ -117,10 +125,8 @@ class BuilderEvent extends Event
 
     /**
      * Get token array.
-     *
-     * @return array
      */
-    public function getTokens($withBC = true)
+    public function getTokens(bool $withBC = true): array
     {
         if (false === $withBC) {
             $tokens = [];
@@ -149,14 +155,7 @@ class BuilderEvent extends Event
                 if (!is_array($tokenKeys)) {
                     $tokenKeys = [$tokenKeys];
                 }
-
-                $found = false;
-                foreach ($tokenKeys as $token) {
-                    if (0 === stripos($token, $this->tokenFilter)) {
-                        $found = true;
-                        break;
-                    }
-                }
+                $found = array_any($tokenKeys, fn ($token): bool => 0 === stripos($token, $this->tokenFilter));
 
                 if (!$found) {
                     $requested = false;
@@ -169,6 +168,8 @@ class BuilderEvent extends Event
 
     /**
      * Get text of the search filter.
+     *
+     * @return array{target: string, filter: string|string[]}
      */
     public function getTokenFilter(): array
     {
@@ -182,10 +183,8 @@ class BuilderEvent extends Event
      * Simple token filtering.
      *
      * @param array $tokens array('token' => 'label')
-     *
-     * @return array
      */
-    public function filterTokens($tokens)
+    public function filterTokens(array $tokens): array
     {
         $filter = $this->tokenFilter;
 
@@ -195,63 +194,18 @@ class BuilderEvent extends Event
 
         if ('label' === $this->tokenFilterTarget) {
             // Do a search against the label
-            $tokens = array_filter(
+            return array_filter(
                 $tokens,
                 fn ($v): bool => 0 === stripos($v, $filter)
             );
-        } else {
-            // Do a search against the token
-            $found = array_filter(
-                array_keys($tokens),
-                fn (int|string $k): bool => 0 === stripos($k, $filter)
-            );
-
-            $tokens = array_intersect_key($tokens, array_flip($found));
         }
-
-        return $tokens;
-    }
-
-    /**
-     * Add tokens from a BuilderTokenHelper.
-     *
-     * @deprecated use BuilderTokenHelper::getFormattedTokens and $this->addTokens
-     *
-     * @param string $labelColumn
-     * @param string $valueColumn
-     * @param bool   $convertToLinks If true, the tokens will be converted to links
-     */
-    public function addTokensFromHelper(
-        BuilderTokenHelper $tokenHelper,
-        $tokens,
-        $labelColumn = 'name',
-        $valueColumn = 'id',
-        $convertToLinks = false,
-    ): void {
-        $tokens = $this->getTokensFromHelper($tokenHelper, $tokens, $labelColumn, $valueColumn);
-        if (null == $tokens) {
-            $tokens = [];
-        }
-
-        $this->addTokens(
-            $tokens,
-            $convertToLinks
+        // Do a search against the token
+        $found = array_filter(
+            array_keys($tokens),
+            fn (int|string $k): bool => 0 === stripos($k, $filter)
         );
-    }
 
-    /**
-     * Get tokens from a BuilderTokenHelper.
-     *
-     * @deprecated use BuilderTokenHelper::getFormattedTokens
-     */
-    public function getTokensFromHelper(BuilderTokenHelper $tokenHelper, $tokens, $labelColumn = 'name', $valueColumn = 'id'): ?array
-    {
-        return $tokenHelper->getTokens(
-            $tokens,
-            'label' === $this->tokenFilterTarget ? $this->tokenFilterText : '',
-            $labelColumn,
-            $valueColumn
-        );
+        return array_intersect_key($tokens, array_flip($found));
     }
 
     /**
@@ -262,12 +216,12 @@ class BuilderEvent extends Event
         return $this->getRequested('abTestWinnerCriteria');
     }
 
-    protected function getRequested($type): bool
+    protected function getRequested(string $type): bool
     {
         if (is_array($this->requested)) {
             return in_array($type, $this->requested);
         }
 
-        return $this->requested == $type || 'all' == $this->requested;
+        return $this->requested === $type || 'all' === $this->requested;
     }
 }

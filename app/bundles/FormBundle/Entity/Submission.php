@@ -6,109 +6,79 @@ namespace Mautic\FormBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Page;
 
+#[ORM\Entity(repositoryClass: SubmissionRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'form_submission_tracking_search', columns: ['tracking_id'])]
+#[ORM\Index(name: 'form_date_submitted', columns: ['date_submitted'])]
+#[ORM\Index(name: 'form_submission_deleted_lead', columns: ['deleted_lead_id'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Submission
 {
-    public const TABLE_NAME = 'form_submissions';
+    public const string TABLE_NAME = 'form_submissions';
 
     /**
-     * @var string
+     * Set by FormModel::deleteEntity() so post_delete listeners can still read the id.
      */
+    public ?int $deletedId = null;
+
+    /**
+     * @var int|string
+     */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var Form
      */
+    #[ORM\ManyToOne(targetEntity: Form::class, inversedBy: 'submissions')]
+    #[ORM\JoinColumn(name: 'form_id', nullable: false, onDelete: 'CASCADE')]
     private $form;
 
-    /**
-     * @var IpAddress|null
-     */
-    private $ipAddress;
+    #[ORM\ManyToOne(targetEntity: IpAddress::class, cascade: ['persist', 'detach'])]
+    #[ORM\JoinColumn(name: 'ip_id', onDelete: 'SET NULL')]
+    private ?IpAddress $ipAddress = null;
 
-    /**
-     * @var Lead|null
-     */
-    private $lead;
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', onDelete: 'SET NULL')]
+    private ?Lead $lead = null;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'tracking_id', type: 'string', length: 191, nullable: true)]
     private $trackingId;
 
     /**
+     * The ID of the contact, recorded before Mautic deletes the contact and the foreign key sets lead_id to NULL.
+     *
      * @var int|string|null
      */
+    #[ORM\Column(name: 'deleted_lead_id', type: 'bigint', nullable: true, options: ['unsigned' => true])]
     private $deletedLeadId;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_submitted', type: 'datetime')]
     private $dateSubmitted;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'text')]
     private $referer;
 
-    /**
-     * @var Page|null
-     */
-    private $page;
+    #[ORM\ManyToOne(targetEntity: Page::class, fetch: 'EXTRA_LAZY')]
+    #[ORM\JoinColumn(name: 'page_id', onDelete: 'SET NULL')]
+    private ?Page $page = null;
 
-    /**
-     * @var array
-     */
-    private $results = [];
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(SubmissionRepository::class)
-            ->addIndex(['tracking_id'], 'form_submission_tracking_search')
-            ->addIndex(['date_submitted'], 'form_date_submitted')
-            ->addIndex(['deleted_lead_id'], 'form_submission_deleted_lead');
-
-        $builder->addBigIntIdField();
-
-        $builder->createManyToOne('form', 'Form')
-            ->inversedBy('submissions')
-            ->addJoinColumn('form_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->addIpAddress(true);
-
-        $builder->addLead(true, 'SET NULL');
-
-        $builder->createField('trackingId', 'string')
-            ->columnName('tracking_id')
-            ->nullable()
-            ->build();
-
-        // The ID of the contact, recorded before Mautic deletes the contact and the foreign key sets lead_id to NULL
-        $builder->createField('deletedLeadId', 'bigint')
-            ->columnName('deleted_lead_id')
-            ->option('unsigned', true)
-            ->nullable()
-            ->build();
-
-        $builder->createField('dateSubmitted', 'datetime')
-            ->columnName('date_submitted')
-            ->build();
-
-        $builder->addField('referer', 'text');
-
-        $builder->createManyToOne('page', Page::class)
-            ->addJoinColumn('page_id', 'id', true, false, 'SET NULL')
-            ->fetchExtraLazy()
-            ->build();
-    }
+    private array $results = [];
 
     /**
      * Prepares the metadata for API usage.
@@ -168,10 +138,7 @@ class Submission
         return $this->dateSubmitted;
     }
 
-    /**
-     * @param string $referer
-     */
-    public function setReferer($referer): static
+    public function setReferer(string $referer): static
     {
         $this->referer = $referer;
 
@@ -208,23 +175,17 @@ class Submission
         return $this;
     }
 
-    /**
-     * @return IpAddress|null
-     */
-    public function getIpAddress()
+    public function getIpAddress(): ?IpAddress
     {
         return $this->ipAddress;
     }
 
-    /**
-     * @return array
-     */
-    public function getResults()
+    public function getResults(): array
     {
         return $this->results;
     }
 
-    public function setResults($results): static
+    public function setResults(array $results): static
     {
         $this->results = $results;
 
@@ -238,18 +199,12 @@ class Submission
         return $this;
     }
 
-    /**
-     * @return Page|null
-     */
-    public function getPage()
+    public function getPage(): ?Page
     {
         return $this->page;
     }
 
-    /**
-     * @return Lead|null
-     */
-    public function getLead()
+    public function getLead(): ?Lead
     {
         return $this->lead;
     }

@@ -7,10 +7,8 @@ namespace Mautic\LeadBundle\Tests\Command;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\DeleteCompanyLeads;
 use Mautic\LeadBundle\Entity\Company;
-use Mautic\LeadBundle\Entity\CompanyLead;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\CompanyRepository;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Tests\TestEntityCreationTrait;
 
@@ -18,18 +16,13 @@ final class DeleteCompanyLeadsFunctionalTest extends MauticMysqlTestCase
 {
     use TestEntityCreationTrait;
 
-    protected $useCleanupRollback = false;
-
     public function testDeleteCompanies(): void
     {
-        /** @var CompanyLeadRepository $companyLeadRepository */
-        $companyLeadRepository = $this->em->getRepository(CompanyLead::class);
+        $companyLeadRepository = $this->getService(CompanyLeadRepository::class);
 
-        /** @var CompanyRepository $companyRepository */
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getService(CompanyRepository::class);
 
-        /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
         $contact1 = $this->createContact();
         $contact2 = $this->createContact();

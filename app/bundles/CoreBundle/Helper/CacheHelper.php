@@ -10,13 +10,13 @@ use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\KernelInterface;
 
-class CacheHelper
+final readonly class CacheHelper
 {
     public function __construct(
-        private readonly string $cacheDir,
-        private readonly RequestStack $requestStack,
-        private readonly PathsHelper $pathsHelper,
-        private readonly KernelInterface $kernel,
+        private string $cacheDir,
+        private RequestStack $requestStack,
+        private PathsHelper $pathsHelper,
+        private KernelInterface $kernel,
     ) {
     }
 
@@ -64,7 +64,7 @@ class CacheHelper
     /**
      * Clear cache related session items.
      */
-    protected function clearSessionItems(): void
+    private function clearSessionItems(): void
     {
         // Clear the menu items and icons so they can be rebuilt
         try {

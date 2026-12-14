@@ -8,7 +8,6 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use MauticPlugin\MauticFocusBundle\Entity\Stat;
 use MauticPlugin\MauticFocusBundle\Enum\FocusJsScope;
 use MauticPlugin\MauticFocusBundle\Event\FocusViewEvent;
-use MauticPlugin\MauticFocusBundle\FocusEvents;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,7 +39,7 @@ final class PublicController extends CommonController
 
     public function viewPixelAction(Request $request, ContactTracker $contactTracker): Response
     {
-        $id = $request->get('id', false);
+        $id = $request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? false;
         if ($id) {
             $focus = $this->focusModel->getEntity($id);
 
@@ -48,9 +47,9 @@ final class PublicController extends CommonController
 
             if ($focus && $focus->isPublished() && $lead) {
                 $stat = $this->focusModel->addStat($focus, Stat::TYPE_NOTIFICATION, $request, $lead);
-                if ($stat && $this->dispatcher->hasListeners(FocusEvents::FOCUS_ON_VIEW)) {
+                if ($stat && $this->dispatcher->hasListeners(FocusViewEvent::class)) {
                     $event = new FocusViewEvent($stat);
-                    $this->dispatcher->dispatch($event, FocusEvents::FOCUS_ON_VIEW);
+                    $this->dispatcher->dispatch($event);
                     unset($event);
                 }
             }
@@ -65,7 +64,10 @@ final class PublicController extends CommonController
     private function buildJavascript($id, array $acceptedScopes): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
+
         $focus = $this->focusModel->getEntity($id);
 
         if (!$focus || !$focus->isPublished()) {

@@ -2,6 +2,7 @@
 
 namespace Mautic\DynamicContentBundle\Entity;
 
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Serializer;
@@ -19,12 +20,9 @@ final class DynamicContentRepository extends CommonRepository
      *
      * @return Paginator
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->_em
-            ->createQueryBuilder()
-            ->select('e')
-            ->from(DynamicContent::class, 'e', 'e.id');
+        $q = $this->createQueryBuilder('e', 'e.id');
 
         if (empty($args['iterable_mode'])) {
             $q->leftJoin('e.category', 'c');
@@ -35,17 +33,14 @@ final class DynamicContentRepository extends CommonRepository
         return parent::getEntities($args);
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
 
-        [$expr, $parameters] = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = parent::addSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -61,15 +56,15 @@ final class DynamicContentRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr = $q->expr()->or(
-                    $q->expr()->eq('e.language', ":{$unique}"),
-                    $q->expr()->like('e.language', ":{$langUnique}")
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->eq('e.language', ":{$unique}"),
+                    $queryBuilder->expr()->like('e.language', ":{$langUnique}")
                 );
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'dynamic_content_id',
                     'dynamic_content_projects_xref',
                     $this->getTableAlias(),
@@ -79,7 +74,7 @@ final class DynamicContentRepository extends CommonRepository
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -124,32 +119,22 @@ final class DynamicContentRepository extends CommonRepository
 
     /**
      * Up the sent counts.
-     *
-     * @param int $increaseBy
      */
-    public function upSentCount($id, $increaseBy = 1): void
+    public function upSentCount($id, int $increaseBy = 1): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'dynamic_content')
-            ->set('sent_count', 'sent_count + '.(int) $increaseBy)
+            ->set('sent_count', 'sent_count + '.$increaseBy)
             ->where('id = '.(int) $id);
 
         $q->executeStatement();
     }
 
     /**
-     * @param string $search
-     * @param int    $limit
-     * @param int    $start
-     * @param bool   $viewOther
-     * @param bool   $topLevel
-     * @param array  $ignoreIds
-     * @param string $where
-     *
-     * @return array
+     * @param string|array<int|string> $search
      */
-    public function getDynamicContentList($search = '', $limit = 10, $start = 0, $viewOther = false, $topLevel = false, $ignoreIds = [], $where = null)
+    public function getDynamicContentList(string|array $search = '', int $limit = 10, int $start = 0, bool $viewOther = false, bool|string $topLevel = false, array $ignoreIds = [], ?string $where = null): array
     {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, name, language}');
@@ -177,7 +162,7 @@ final class DynamicContentRepository extends CommonRepository
             $q->andWhere($q->expr()->isNull('e.variantParent'));
         }
 
-        if (!empty($ignoreIds)) {
+        if ($ignoreIds !== []) {
             $q->andWhere($q->expr()->notIn('e.id', ':dwc_ids'))
                 ->setParameter('dwc_ids', $ignoreIds);
         }
@@ -198,7 +183,7 @@ final class DynamicContentRepository extends CommonRepository
 
     public function getDynamicContentForSlotFromCampaign($slot): DynamicContent|false
     {
-        $qb = $this->_em->getConnection()->createQueryBuilder();
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $qb->select('ce.properties')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_events', 'ce')

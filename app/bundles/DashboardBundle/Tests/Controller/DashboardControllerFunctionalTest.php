@@ -14,10 +14,12 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -59,7 +61,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertSelectorExists('.list-group-item.active');
             $this->assertSelectorTextContains('.list-group-item.active', $dashboardName);
         } finally {
-            $uploadedDashboard = self::getContainer()->get(PathsHelper::class)->getSystemPath('dashboard.user').'/'.$dashboardFileName;
+            $uploadedDashboard = $this->getService(PathsHelper::class)->getSystemPath('dashboard.user').'/'.$dashboardFileName;
             if (file_exists($uploadedDashboard)) {
                 unlink($uploadedDashboard);
             }
@@ -74,7 +76,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testWidgetWithReport(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy([]);
+        $user = $this->getService(UserRepository::class)->findOneBy([]);
 
         $report = new Report();
         $report->setName('Lead and points');
@@ -120,7 +122,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testWidgetWithBestHours(): void
     {
-        $user    = $this->em->getRepository(User::class)->findOneBy([]);
+        $user    = $this->getService(UserRepository::class)->findOneBy([]);
         $segment = $this->createSegment('A', 'a');
         $widget  = new Widget();
         $widget->setName('Best email read hours');
@@ -157,7 +159,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testWidgetWithSegmentBuildTime(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy([]);
+        $user = $this->getService(UserRepository::class)->findOneBy([]);
         $this->assertInstanceOf(User::class, $user);
         $this->createSegment('A', 'a', 3, $user);
         $this->createSegment('B', 'b', 60, $user);
@@ -202,7 +204,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testAuditLogWidgetWithDeletedContact(): void
     {
-        $user   = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user   = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $widget = new Widget();
         $widget->setName('Recent activity');
         $widget->setType('recent.activity');
@@ -214,9 +216,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $contact = new Lead();
         $contact->setFirstName('John');
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
         $contactModel->deleteEntity($contact);
         $this->em->clear();
@@ -225,6 +225,13 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $printResponse = fn (): string => print_r(json_decode($this->client->getResponse()->getContent(), true), true);
         $this->assertStringContainsString('created', $printResponse());
         $this->assertStringContainsString('deleted', $printResponse());
+    }
+
+    public function testEditActionReturnsNotFoundForMissingWidget(): void
+    {
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/dashboard/edit/999999');
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
     private function createSegment(string $name, string $alias, float $lastBuildTime = 0, ?User $user = null): LeadList
@@ -260,7 +267,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testUpcomingEmailsWidget(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
 
         $widget = new Widget();
         $widget->setName('Upcoming Emails');
@@ -294,7 +301,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        $this->client->request('GET', "/s/dashboard/widget/{$widget->getId()}", [], [], $this->createAjaxHeaders());
+        $this->client->request(Request::METHOD_GET, "/s/dashboard/widget/{$widget->getId()}", [], [], $this->createAjaxHeaders());
 
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('TestFN TestLN', (string) $this->client->getResponse()->getContent());

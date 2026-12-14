@@ -6,7 +6,6 @@ namespace Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Executioner;
 
 use Mautic\IntegrationsBundle\Event\InternalObjectCreateEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectMappingsDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\OrderDAO;
@@ -17,14 +16,14 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class OrderExecutioner
+final readonly class OrderExecutioner
 {
     public function __construct(
-        private readonly MappingHelper $mappingHelper,
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly ObjectProvider $objectProvider,
-        private readonly ReferenceResolverInterface $referenceResolver,
-        private readonly FieldValidatorInterface $fieldValidator,
+        private MappingHelper $mappingHelper,
+        private EventDispatcherInterface $dispatcher,
+        private ObjectProvider $objectProvider,
+        private ReferenceResolverInterface $referenceResolver,
+        private FieldValidatorInterface $fieldValidator,
     ) {
     }
 
@@ -86,12 +85,12 @@ class OrderExecutioner
             return;
         }
 
-        $this->dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS);
+        $this->dispatcher->dispatch($event);
         $updatedObjectMappings = $event->getUpdatedObjectMappings();
         $this->mappingHelper->updateObjectMappings($updatedObjectMappings);
 
         // The ObjectMapping entity is pushed into UpdatedObjectMappingDAO in MappingHelper::updateObjectMapping in order
-        // to make it available to the IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_* events
+        // to make it available to the IntegrationToMauticSyncCompletedEvent / MauticToIntegrationSyncCompletedEvent events
         foreach ($updatedObjectMappings as $updatedObjectMapping) {
             if (!$updatedObjectMapping->getObjectMapping()) {
                 continue;
@@ -137,11 +136,11 @@ class OrderExecutioner
             return;
         }
 
-        $this->dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS);
+        $this->dispatcher->dispatch($event);
         $createdObjectMappings = $event->getObjectMappings();
         $this->mappingHelper->saveObjectMappings($createdObjectMappings);
 
-        // Make ObjectMappings available to the IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_* events
+        // Make ObjectMappings available to the IntegrationToMauticSyncCompletedEvent / MauticToIntegrationSyncCompletedEvent events
         foreach ($createdObjectMappings as $createdObjectMapping) {
             $objectMappings->addNewObjectMapping($createdObjectMapping);
         }

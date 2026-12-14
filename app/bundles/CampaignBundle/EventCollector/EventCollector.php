@@ -2,7 +2,6 @@
 
 namespace Mautic\CampaignBundle\EventCollector;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
@@ -11,7 +10,7 @@ use Mautic\CampaignBundle\EventCollector\Builder\ConnectionBuilder;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class EventCollector
+final class EventCollector
 {
     private array $eventsArray = [];
 
@@ -36,10 +35,7 @@ class EventCollector
         return $this->events;
     }
 
-    /**
-     * @return AbstractEventAccessor
-     */
-    public function getEventConfig(Event $event)
+    public function getEventConfig(Event $event): AbstractEventAccessor
     {
         return $this->getEvents()->getEvent($event->getEventType(), $event->getType());
     }
@@ -74,7 +70,7 @@ class EventCollector
     {
         // build them
         $event  = new CampaignBuilderEvent($this->translator);
-        $this->dispatcher->dispatch($event, CampaignEvents::CAMPAIGN_ON_BUILD);
+        $this->dispatcher->dispatch($event);
 
         $this->eventsArray[Event::TYPE_ACTION]    = $event->getActions();
         $this->eventsArray[Event::TYPE_CONDITION] = $event->getConditions();

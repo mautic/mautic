@@ -4,9 +4,9 @@ namespace Mautic\CoreBundle\Test\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
 use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\MockObject\MockBuilder;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -21,8 +21,11 @@ final class DBALMocker
 
     private ?MockObject $mockQueryBuilder = null;
 
-    private $queryResponse;
+    private ?array $queryResponse = null;
 
+    /**
+     * @var array<string, mixed[]>
+     */
     private array $queryParts = [
         'select'     => [],
         'from'       => [],
@@ -35,17 +38,20 @@ final class DBALMocker
     ) {
     }
 
-    public function setQueryResponse($queryResponse): void
+    public function setQueryResponse(array $queryResponse): void
     {
         $this->queryResponse = $queryResponse;
     }
 
+    /**
+     * @return array<string, mixed[]>
+     */
     public function getQueryParts(): array
     {
         return $this->queryParts;
     }
 
-    public function getQueryPart($part)
+    public function getQueryPart(string $part): array
     {
         if (array_key_exists($part, $this->queryParts)) {
             return $this->queryParts[$part];
@@ -124,7 +130,7 @@ final class DBALMocker
                 ->onlyMethods([
                     'createQueryBuilder',
                     'quote',
-                    'quoteIdentifier',
+                    'quoteSingleIdentifier',
                     'update',
                     'insert',
                 ])
@@ -138,15 +144,9 @@ final class DBALMocker
                 ->method('quote')
                 ->willReturnArgument(0);
             $mock->expects(new AnyInvokedCount())
-                ->method('quoteIdentifier')
+                ->method('quoteSingleIdentifier')
                 ->willReturnCallback(
-                    fn (string $identifier): string => implode(
-                        '.',
-                        array_map(
-                            static fn (string $part): string => '`'.str_replace('`', '``', $part).'`',
-                            explode('.', $identifier)
-                        )
-                    )
+                    static fn (string $identifier): string => '`'.str_replace('`', '``', $identifier).'`'
                 );
 
             $mock->expects(new AnyInvokedCount())
@@ -183,8 +183,8 @@ final class DBALMocker
             $mock->expects(new AnyInvokedCount())
                 ->method('select')
                 ->willReturnCallback(
-                    function () use ($mock): MockObject {
-                        $this->queryParts['select'][] = func_get_args();
+                    function (...$args) use ($mock): MockObject {
+                        $this->queryParts['select'][] = $args;
 
                         return $mock;
                     }
@@ -193,8 +193,8 @@ final class DBALMocker
             $mock->expects(new AnyInvokedCount())
                 ->method('from')
                 ->willReturnCallback(
-                    function () use ($mock): MockObject {
-                        $this->queryParts['from'][] = func_get_args();
+                    function (...$args) use ($mock): MockObject {
+                        $this->queryParts['from'][] = $args;
 
                         return $mock;
                     }
@@ -209,8 +209,8 @@ final class DBALMocker
             $mock->expects(new AnyInvokedCount())
                 ->method('where')
                 ->willReturnCallback(
-                    function () use ($mock): MockObject {
-                        $this->queryParts['where'][] = func_get_args();
+                    function (...$args) use ($mock): MockObject {
+                        $this->queryParts['where'][] = $args;
 
                         return $mock;
                     }
@@ -219,8 +219,8 @@ final class DBALMocker
             $mock->expects(new AnyInvokedCount())
                 ->method('andWhere')
                 ->willReturnCallback(
-                    function () use ($mock): MockObject {
-                        $this->queryParts['where'][] = func_get_args();
+                    function (...$args) use ($mock): MockObject {
+                        $this->queryParts['where'][] = $args;
 
                         return $mock;
                     }
@@ -229,8 +229,8 @@ final class DBALMocker
             $mock->expects(new AnyInvokedCount())
                 ->method('setParameter')
                 ->willReturnCallback(
-                    function () use ($mock): MockObject {
-                        $this->queryParts['parameters'][] = func_get_args();
+                    function (...$args) use ($mock): MockObject {
+                        $this->queryParts['parameters'][] = $args;
 
                         return $mock;
                     }

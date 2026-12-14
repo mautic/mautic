@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\EventListener;
 
 use Mautic\CoreBundle\EventListener\RequestSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -14,7 +16,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
-final class RequestSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class RequestSubscriberTest extends TestCase
 {
     private RequestSubscriber $subscriber;
 
@@ -47,7 +50,7 @@ final class RequestSubscriberTest extends \PHPUnit\Framework\TestCase
                 HttpKernelInterface::MAIN_REQUEST,
             ])->getMock();
 
-        $this->event->method('getRequest')->willReturn($this->request);
+        $this->event->expects($this->once())->method('getRequest')->willReturn($this->request);
 
         $this->subscriber = new RequestSubscriber(
             $csrfTokenManagerMock,

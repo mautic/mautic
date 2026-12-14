@@ -9,8 +9,9 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FilePathResolver;
 use Mautic\ReportBundle\Exception\FileIOException;
 use Mautic\ReportBundle\Model\ExportHandler;
+use PHPUnit\Framework\TestCase;
 
-final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
+final class ExportHandlerTest extends TestCase
 {
     public function testHandler(): void
     {
@@ -19,6 +20,7 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);
@@ -47,6 +49,7 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);
@@ -72,6 +75,7 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);

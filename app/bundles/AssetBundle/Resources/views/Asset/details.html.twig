@@ -18,7 +18,7 @@
             'targetLabel': 'mautic.asset.assets'|trans
         }
     ) -}}
-    {{ include('@MauticCore/Modules/category--inline.html.twig', {'category': activeAsset.category}) }}
+    {{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': activeAsset.category}) }}
     {{ include('@MauticProject/Modules/projects.html.twig', {'item': activeAsset}) }}
 {% endblock %}
 
@@ -127,7 +127,7 @@
             <!-- asset detail collapseable -->
             <div class="collapse pe-16 ps-16" id="asset-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                             {{- include(
@@ -136,23 +136,23 @@
                             ) -}}
                             <tr>
                                 <td width="20%">
-                                <span class="fw-b textTitle">
+                                <span class="fw-bold textTitle">
                                 {% trans %}mautic.asset.asset.size{% endtrans %}
                                 </span>
                                 </td>
                                 <td>{{ activeAsset.getSize() }}</td>
                             </tr>
                             <tr>
-                                <td width="20%"><span class="fw-b textTitle">{% trans %}mautic.asset.asset.url{% endtrans %}</span></td>
+                                <td width="20%"><span class="fw-bold textTitle">{% trans %}mautic.asset.asset.url{% endtrans %}</span></td>
                                 <td>{{ assetDownloadUrl }}</td>
                             </tr>
                             <tr>
-                                <td width="20%"><span class="fw-b textTitle">{% trans %}mautic.asset.filename.original{% endtrans %}</span></td>
+                                <td width="20%"><span class="fw-bold textTitle">{% trans %}mautic.asset.filename.original{% endtrans %}</span></td>
                                 <td>{{ activeAsset.getOriginalFilename() }}</td>
                             </tr>
                             <tr>
                                 {% set location = activeAsset.getStorageLocation() %}
-                                <td width="20%"><span class="fw-b textTitle">{{ ('mautic.asset.filename.' ~ location)|trans }}</span></td>
+                                <td width="20%"><span class="fw-bold textTitle">{{ ('mautic.asset.filename.' ~ location)|trans }}</span></td>
                                 <td>{{ ('local' == location) ? activeAsset.getPath() : activeAsset.getRemotePath() }}</td>
                             </tr>
                             </tbody>
@@ -174,7 +174,7 @@
             <!--/ asset detail collapseable toggler -->
 
             <!-- some stats -->
-            <div class="pa-16">
+            <div class="p-16">
                 <div class="row">
                     <div class="col-sm-12">
                         {% include '@MauticCore/Modules/stat--icon.html.twig' with {
@@ -196,7 +196,7 @@
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="col-md-4 align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="ri-download-line"></span>
                                         {% trans %}mautic.asset.graph.line.downloads{% endtrans %}
                                     </h5>
@@ -220,9 +220,9 @@
     <!--/ left section -->
 
     <!-- right section -->
-    <div class="col-md-3 bdr-l height-auto">
+    <div class="col-md-3 border-start height-auto">
         <!-- preview URL -->
-        <div class="panel shd-none rounded-0 bdr-w-0 mt-12 mb-0">
+        <div class="panel shadow-none rounded-0 border-0 mt-12 mb-0">
             <div class="panel-body pt-5">
                 {% include '@MauticCore/Components/card.html.twig' with {
                 type: 'link',

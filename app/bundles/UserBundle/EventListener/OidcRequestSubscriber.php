@@ -7,7 +7,7 @@ namespace Mautic\UserBundle\EventListener;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -16,7 +16,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 
-final readonly class OidcRequestSubscriber implements EventSubscriberInterface
+final readonly class OidcRequestSubscriber
 {
     public function __construct(
         private Settings $parameters,
@@ -26,13 +26,10 @@ final readonly class OidcRequestSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::REQUEST => ['onKernelRequest', -1],
-        ];
-    }
-
+    #[AsEventListener(
+        event: KernelEvents::REQUEST,
+        priority: -1
+    )]
     public function onKernelRequest(RequestEvent $requestEvent): void
     {
         $request  = $requestEvent->getRequest();

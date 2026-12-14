@@ -31,10 +31,10 @@ final class GenerateABTestType extends AbstractType
 
         $attr = [
             'class'    => 'form-control',
-            'onchange' => 'Mautic.getAbTestWinnerForm(\'email\', \'emailform\', this);',
+            'onchange' => "Mautic.getAbTestWinnerForm('email', 'emailform', this);",
         ];
 
-        if (!empty($abTestWinnerCriteria)) {
+        if ($abTestWinnerCriteria !== []) {
             $criteria    = $abTestWinnerCriteria['criteria'];
             $choices     = $abTestWinnerCriteria['choices'];
             $constraints = [];

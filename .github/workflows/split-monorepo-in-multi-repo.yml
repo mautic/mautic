@@ -39,7 +39,6 @@ jobs:
             matrix:
                 config:
                     - core-lib
-                    - plugin-clearbit
                     - plugin-cloudstorage
                     - plugin-crm
                     - plugin-emailmarketing
@@ -48,7 +47,6 @@ jobs:
                     - plugin-gmail
                     - plugin-grapesjs
                     - plugin-outlook
-                    - plugin-social
                     - plugin-tagmanager
                     - plugin-zapier
                     - theme-aurora

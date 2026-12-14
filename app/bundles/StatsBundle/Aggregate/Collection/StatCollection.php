@@ -67,7 +67,7 @@ final class StatCollection
             $dateTimeString = CalculatorHelper::getWeekDateString($matches[1].'-'.$matches[2]);
             $dateTime       = new \DateTime($dateTimeString, new \DateTimeZone('UTC'));
         } elseif (4 === strlen($dateTimeInUTC) && is_numeric($dateTimeInUTC)) {
-            $dateTime = (new \DateTime('now', new \DateTimeZone('UTC')))
+            $dateTime = new \DateTime('now', new \DateTimeZone('UTC'))
                 ->setDate($dateTimeInUTC, 1, 1)
                 ->setTime(0, 0);
         } else {
@@ -85,9 +85,7 @@ final class StatCollection
 
     public function getCalculator(\DateTime $fromDateTime, \DateTime $toDateTime): Calculator
     {
-        if (null === $this->calculator) {
-            $this->calculator = new Calculator($this->stats, $fromDateTime, $toDateTime);
-        }
+        $this->calculator ??= new Calculator($this->stats, $fromDateTime, $toDateTime);
 
         return $this->calculator;
     }

@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Helper;
 
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
+use PHPUnit\Framework\TestCase;
 
-final class CustomFieldValueHelperTest extends \PHPUnit\Framework\TestCase
+final class CustomFieldValueHelperTest extends TestCase
 {
     /**
      * @param array<int|string> $fieldParams
@@ -59,6 +60,13 @@ final class CustomFieldValueHelperTest extends \PHPUnit\Framework\TestCase
         ];
         $normalizedFields = CustomFieldValueHelper::normalizeValues($fields);
         $this->assertEquals('Second option', $normalizedFields['core']['test']['normalizedValue']);
+    }
+
+    public function testNormalizeNullSelectValue(): void
+    {
+        $properties = 'a:1:{s:4:"list";a:1:{i:0;a:2:{s:5:"label";s:12:"First option";s:5:"value";s:5:"first";}}}';
+
+        $this->assertNull(CustomFieldValueHelper::normalize(null, CustomFieldValueHelper::TYPE_SELECT, $properties));
     }
 
     public function testNormalizeValueSelectWithoutProperties(): void

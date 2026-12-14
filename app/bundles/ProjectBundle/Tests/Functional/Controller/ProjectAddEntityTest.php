@@ -11,6 +11,7 @@ use Mautic\ProjectBundle\Entity\Project;
 use Mautic\ProjectBundle\Model\ProjectModel;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
 final class ProjectAddEntityTest extends MauticMysqlTestCase
@@ -23,8 +24,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        /** @var ProjectModel $projectModel */
-        $projectModel            = self::getContainer()->get(ProjectModel::class);
+        $projectModel            = $this->getService(ProjectModel::class);
 
         // Create test project
         $this->testProject = new Project();
@@ -33,8 +33,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
         $projectModel->saveEntity($this->testProject);
 
         // Create test email
-        /** @var EmailModel $emailModel */
-        $emailModel      = self::getContainer()->get(EmailModel::class);
+        $emailModel      = $this->getService(EmailModel::class);
         $this->testEmail = new Email();
         $this->testEmail->setName('Test Email for Project');
         $this->testEmail->setSubject('Test Email Subject');
@@ -47,7 +46,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
     {
         $url = '/s/projects/selectEntityType/'.$this->testProject->getId();
 
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $response = $this->client->getResponse();
         $content  = $response->getContent();
 
@@ -59,7 +58,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
     public function testSelectEntityTypeActionNotFound(): void
     {
         $this->client->followRedirects(false);
-        $this->client->request('GET', '/s/projects/selectEntityType/99999');
+        $this->client->request(Request::METHOD_GET, '/s/projects/selectEntityType/99999');
         $this->assertResponseStatusCodeSame(404);
     }
 
@@ -67,7 +66,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
     {
         $url = '/s/projects/addEntity/'.$this->testProject->getId().'?entityType=email';
 
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $response = $this->client->getResponse();
         $content  = $response->getContent();
 
@@ -89,7 +88,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
 
         // View project page to verify email was added
         $url = '/s/projects/view/'.$this->testProject->getId();
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
 
         $response = $this->client->getResponse();
         $content  = $response->getContent();
@@ -104,7 +103,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
         $url = '/s/projects/addEntity/'.$this->testProject->getId().'?entityType=email';
 
         // Get the form
-        $crawler = $this->client->request('GET', $url);
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
         $this->assertResponseIsSuccessful();
 
         // Submit form with no entities selected
@@ -119,7 +118,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
         $url = '/s/projects/addEntity/'.$this->testProject->getId().'?entityType=email';
 
         // Get the form
-        $crawler = $this->client->request('GET', $url);
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
         $this->assertResponseIsSuccessful();
 
         // Submit form normally (simulating any button press)
@@ -135,7 +134,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
 
         // Get request with invalid entity type should redirect with error
         $this->client->followRedirects();
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
 
         $response = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -148,7 +147,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
     public function testAddEntityActionNotFound(): void
     {
         $this->client->followRedirects(false);
-        $this->client->request('GET', '/s/projects/addEntity/99999?entityType=email');
+        $this->client->request(Request::METHOD_GET, '/s/projects/addEntity/99999?entityType=email');
         $this->assertResponseStatusCodeSame(404);
     }
 
@@ -157,7 +156,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
         $this->createAndLoginUser();
 
         $url = '/s/projects/addEntity/'.$this->testProject->getId().'?entityType=email';
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
 
         $this->assertResponseStatusCodeSame(403);
     }
@@ -176,7 +175,7 @@ final class ProjectAddEntityTest extends MauticMysqlTestCase
         $user->setLastName('User');
         $user->setUsername('testuser');
         $user->setEmail('test@example.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('password'));
         $user->setRole($role);
         $this->em->persist($user);

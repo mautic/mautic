@@ -4,24 +4,20 @@ namespace Mautic\ReportBundle\Builder;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Event\ReportFilterConditionEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\RelativeDateHelper;
-use Mautic\ReportBundle\ReportEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 
 final class MauticReportBuilder implements ReportBuilderInterface
 {
-    /**
-     * @var array
-     */
-    public const OPERATORS = [
+    public const array OPERATORS = [
         'default' => [
             'eq'         => 'mautic.core.operator.equals',
             'gt'         => 'mautic.core.operator.greaterthan',
@@ -73,24 +69,24 @@ final class MauticReportBuilder implements ReportBuilderInterface
     /**
      * Standard Channel Columns.
      */
-    public const CHANNEL_COLUMN_CATEGORY_ID     = 'channel.category_id';
+    public const string CHANNEL_COLUMN_CATEGORY_ID     = 'channel.category_id';
 
-    public const CHANNEL_COLUMN_NAME            = 'channel.name';
+    public const string CHANNEL_COLUMN_NAME            = 'channel.name';
 
-    public const CHANNEL_COLUMN_DESCRIPTION     = 'channel.description';
+    public const string CHANNEL_COLUMN_DESCRIPTION     = 'channel.description';
 
-    public const CHANNEL_COLUMN_DATE_ADDED      = 'channel.date_added';
+    public const string CHANNEL_COLUMN_DATE_ADDED      = 'channel.date_added';
 
-    public const CHANNEL_COLUMN_CREATED_BY      = 'channel.created_by';
+    public const string CHANNEL_COLUMN_CREATED_BY      = 'channel.created_by';
 
-    public const CHANNEL_COLUMN_CREATED_BY_USER = 'channel.created_by_user';
+    public const string CHANNEL_COLUMN_CREATED_BY_USER = 'channel.created_by_user';
 
     /**
      * SQL tokens that may appear inside report expressions but are never column
      * references; used by extractBaseColumns(). Function names are already
      * excluded by the not-followed-by-parenthesis check.
      */
-    private const SQL_KEYWORD_TOKENS = [
+    private const array SQL_KEYWORD_TOKENS = [
         'SELECT', 'FROM', 'WHERE', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'AND',
         'OR', 'NOT', 'NULL', 'IS', 'IN', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT',
         'AS', 'ASC', 'DESC', 'INTERVAL', 'DAY', 'DAYOFWEEK', 'DAYOFMONTH',
@@ -101,7 +97,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
     /**
      * Aggregate functions whose arguments never need to appear in GROUP BY.
      */
-    private const AGGREGATE_FUNCTIONS = [
+    private const array AGGREGATE_FUNCTIONS = [
         'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'GROUP_CONCAT', 'BIT_AND',
         'BIT_OR', 'BIT_XOR', 'JSON_ARRAYAGG', 'JSON_OBJECTAGG', 'STD',
         'STDDEV', 'VARIANCE',
@@ -118,11 +114,9 @@ final class MauticReportBuilder implements ReportBuilderInterface
     }
 
     /**
-     * @return QueryBuilder
-     *
      * @throws InvalidReportQueryException
      */
-    public function getQuery(array $options)
+    public function getQuery(array $options): TrackingQueryBuilder
     {
         $queryBuilder = $this->configureBuilder($options);
 
@@ -144,16 +138,14 @@ final class MauticReportBuilder implements ReportBuilderInterface
     /**
      * This method configures the ReportBuilder. It has to return a configured Doctrine DBAL QueryBuilder.
      *
-     * @param array $options Options array
-     *
-     * @return QueryBuilder
+     * @param array<string, mixed> $options
      */
-    private function configureBuilder(array $options)
+    private function configureBuilder(array $options): TrackingQueryBuilder
     {
         $event = new ReportGeneratorEvent($this->entity, $options, $this->db->createQueryBuilder(), $this->channelListHelper);
 
         // Trigger the REPORT_ON_GENERATE event to initialize the QueryBuilder
-        $this->dispatcher->dispatch($event, ReportEvents::REPORT_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         // Build the QUERY
         $queryBuilder = $event->getQueryBuilder();
@@ -200,7 +192,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
         }
 
         // Build WHERE clause
-        if (!empty($standardFilters)) {
+        if ($standardFilters !== []) {
             if (!$filterExpr = $event->getFilterExpression()) {
                 $this->applyFilters($standardFilters, $queryBuilder, $options['filters']);
             } else {
@@ -262,9 +254,11 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 }
             }
 
-            $queryBuilder->addGroupBy($groupByColumns);
-        } elseif (!empty($options['groupby']) && empty($groupByOptions)) {
-            $queryBuilder->addGroupBy($options['groupby']);
+            if ([] !== $groupByColumns) {
+                $queryBuilder->addGroupBy(...$groupByColumns);
+            }
+        } elseif (!empty($options['groupby'])) {
+            $queryBuilder->addGroupBy(...array_values((array) $options['groupby']));
         }
 
         // Build LIMIT clause
@@ -296,7 +290,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
         // Build SELECT clause
         if (!$event->getSelectColumns()) {
             $fields           = $this->entity->getColumns();
-            $groupByFieldKeys = $groupByOptions ? array_flip($groupByOptions) : [];
+            $groupByFieldKeys = $groupByOptions !== [] ? array_flip($groupByOptions) : [];
 
             foreach ($fields as $field) {
                 // With GROUP BY + aggregators, a column listed only for COUNT/AVG must not
@@ -332,7 +326,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                     $prefix     = $fieldOptions['prefix'] ?? '';
                     $suffix     = $fieldOptions['suffix'] ?? '';
                     if ($prefix || $suffix) {
-                        $selectText = 'CONCAT(\''.$prefix.'\', '.$selectText.',\''.$suffix.'\')';
+                        $selectText = "CONCAT('".$prefix."', ".$selectText.",'".$suffix."')";
                     }
 
                     if (isset($fieldOptions['alias'])) {
@@ -412,7 +406,10 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         });
 
-        $queryBuilder->addSelect($selectColumns);
+        // DBAL 4 requires at least one expression, so an empty list is skipped
+        if ([] !== $selectColumns) {
+            $queryBuilder->addSelect(...$selectColumns);
+        }
 
         // Add Aggregators
         $aggregatorSelect = [];
@@ -430,7 +427,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 $aggregatorSelect[] = sprintf("%s AS '%s %s'", $selectText, $aggregator['function'], $aggregator['column']);
             }
 
-            $queryBuilder->addSelect($aggregatorSelect);
+            $queryBuilder->addSelect(...$aggregatorSelect);
         }
 
         return $queryBuilder;
@@ -587,7 +584,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
         return strtolower((string) preg_replace('/[`"\s]+/', '', $column));
     }
 
-    private function applyFilters(array $filters, QueryBuilder $queryBuilder, array $filterDefinitions): void
+    private function applyFilters(array $filters, TrackingQueryBuilder $queryBuilder, array $filterDefinitions): void
     {
         $expr     = $queryBuilder->expr();
         $orGroups = [];
@@ -876,8 +873,8 @@ final class MauticReportBuilder implements ReportBuilderInterface
     }
 
     /**
-     * @param mixed[] $filter
-     * @param mixed[] $filterDefinitions
+     * @param array<string, mixed> $filter
+     * @param mixed[]              $filterDefinitions
      */
     private function doesColumnSupportEmptyValue(array $filter, array $filterDefinitions): bool
     {

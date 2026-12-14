@@ -10,18 +10,17 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Entity\TranslationEntityTrait;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
-use Mautic\CoreBundle\Entity\VariantEntityInterface;
-use Mautic\CoreBundle\Entity\VariantEntityTrait;
 use Mautic\CoreBundle\Validator\EntityEvent;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Form\Validator\Constraints\LeadListAccess;
@@ -34,6 +33,9 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: SmsRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('sms:smses:viewown')"),
@@ -53,91 +55,113 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-/**
- * @use TranslationEntityTrait<Sms>
- * @use VariantEntityTrait<Sms>
- */
-class Sms extends FormEntity implements UuidInterface, TranslationEntityInterface, VariantEntityInterface
+#[EntityEvent]
+#[MediaMaxAllowedSize]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'sms_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'sms_projects_xref'),
+)])]
+class Sms extends FormEntity implements UuidInterface, TranslationEntityInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
+    /** @use TranslationEntityTrait<Sms> */
     use TranslationEntityTrait;
-    use VariantEntityTrait;
 
-    public const TABLE_NAME = 'sms_messages';
+    public const string TABLE_NAME = 'sms_messages';
 
     /**
      * @var int
      */
     #[Groups(['sms:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(type: 'text')]
     private $message;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
     private $publishUp;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private $publishDown;
 
     /**
      * @var int
      */
     #[Groups(['sms:read'])]
+    #[ORM\Column(name: 'sent_count', type: 'integer')]
     private $sentCount = 0;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['sms:read', 'sms:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var ArrayCollection<int, LeadList>
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\ManyToMany(targetEntity: LeadList::class, fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\JoinTable(name: 'sms_message_list_xref')]
+    #[ORM\JoinColumn(name: 'sms_id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'leadlist_id', nullable: false, onDelete: 'CASCADE')]
     private $lists;
 
     /**
      * @var ArrayCollection<int, Stat>
      */
+    #[ORM\OneToMany(targetEntity: Stat::class, mappedBy: 'sms', cascade: ['persist'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
     private $stats;
 
     /**
      * @var string|null
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(name: 'sms_type', type: 'text', nullable: true)]
     private $smsType = 'template';
 
     /**
      * @var array<mixed>
      */
     #[Groups(['sms:read', 'sms:write'])]
+    #[Count(max: 10, maxMessage: 'mautic.sms.form.max.media.error')]
+    #[ORM\Column(type: Types::JSON)]
     private array $media = [];
 
     #[Groups(['sms:read', 'sms:write'])]
+    #[ORM\Column(name: 'is_mms', type: Types::BOOLEAN, options: ['default' => 0])]
     private bool $isMms = false;
 
     #[Groups(['sms:read'])]
@@ -167,73 +191,8 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         $this->stats = new ArrayCollection();
     }
 
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(SmsRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->createField('message', 'text')
-            ->build();
-
-        $builder->createField('smsType', 'text')
-            ->columnName('sms_type')
-            ->nullable()
-            ->build();
-
-        $builder->addPublishDates();
-
-        $builder->createField('sentCount', 'integer')
-            ->columnName('sent_count')
-            ->build();
-
-        $builder->addCategory();
-
-        $builder->createField('media', Types::JSON)
-            ->columnName('media')
-            ->build();
-
-        $builder->createField('isMms', Types::BOOLEAN)
-            ->columnName('is_mms')
-            ->option('default', 0)
-            ->build();
-
-        $builder->createManyToMany('lists', LeadList::class)
-            ->setJoinTable('sms_message_list_xref')
-            ->setIndexBy('id')
-            ->addInverseJoinColumn('leadlist_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('sms_id', 'id', true, false, 'CASCADE')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('stats', 'Stat')
-            ->setIndexBy('id')
-            ->mappedBy('sms')
-            ->cascadePersist()
-            ->fetchExtraLazy()
-            ->build();
-
-        self::addTranslationMetadata($builder, self::class);
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'sms_projects_xref', 'sms_id');
-    }
-
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
-        $metadata->addPropertyConstraint(
-            'name',
-            new NotBlank(message: 'mautic.core.name.required')
-        );
-
-        $metadata->addPropertyConstraint(
-            'media',
-            new Count(max: 10, maxMessage: 'mautic.sms.form.max.media.error')
-        );
-
         $metadata->addConstraint(new Callback(
             function (Sms $sms, ExecutionContextInterface $context): void {
                 $type      = $sms->getSmsType();
@@ -255,9 +214,6 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
                 }
             },
         ));
-
-        $metadata->addConstraint(new EntityEvent());
-        $metadata->addConstraint(new MediaMaxAllowedSize());
     }
 
     /**
@@ -288,12 +244,14 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         self::addProjectsInLoadApiMetadata($metadata, 'sms');
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
 
         if ('category' == $prop || 'list' == $prop) {
+            /** @var Category|null $current */
+            /** @var Category|null $val */
             $currentId = ($current) ? $current->getId() : '';
             $newId     = ($val) ? $val->getId() : null;
             if ($currentId != $newId) {
@@ -312,10 +270,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->name;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -348,15 +303,12 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->id;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    public function setCategory($category): static
+    public function setCategory(?Category $category): static
     {
         $this->isChanged('category', $category);
         $this->category = $category;
@@ -372,10 +324,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->message;
     }
 
-    /**
-     * @param string $message
-     */
-    public function setMessage($message): void
+    public function setMessage(string $message): void
     {
         $this->isChanged('message', $message);
         $this->message = $message;
@@ -426,9 +375,9 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
     }
 
     /**
-     * @return ArrayCollection<int, LeadList>
+     * @return Collection<int, LeadList>
      */
-    public function getLists()
+    public function getLists(): Collection
     {
         return $this->lists;
     }
@@ -446,9 +395,9 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
     }
 
     /**
-     * @return ArrayCollection<int, Stat>
+     * @return Collection<int, Stat>
      */
-    public function getStats()
+    public function getStats(): Collection
     {
         return $this->stats;
     }
@@ -461,10 +410,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->smsType;
     }
 
-    /**
-     * @param string $smsType
-     */
-    public function setSmsType($smsType): void
+    public function setSmsType(string $smsType): void
     {
         $this->isChanged('smsType', $smsType);
         $this->smsType = $smsType;

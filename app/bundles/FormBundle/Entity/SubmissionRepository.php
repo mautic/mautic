@@ -5,24 +5,30 @@ namespace Mautic\FormBundle\Entity;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
+use Mautic\CoreBundle\Doctrine\ReservedWords;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\TimelineTrait;
+use Mautic\PageBundle\Entity\Page;
 
 /**
  * @extends CommonRepository<Submission>
  */
-class SubmissionRepository extends CommonRepository
+final class SubmissionRepository extends CommonRepository
 {
     use TimelineTrait;
 
     /**
      * @param Submission $entity
-     * @param bool       $flush
      */
-    public function saveEntity($entity, $flush = true): void
+    public function saveEntity(object $entity, bool $flush = true): void
     {
         parent::saveEntity($entity, $flush);
 
@@ -34,21 +40,24 @@ class SubmissionRepository extends CommonRepository
 
         if (!empty($results)) {
             // Check that alias is SQL safe since it will be used for the column name
-            $databasePlatform = $this->_em->getConnection()->getDatabasePlatform();
-            $reservedWords    = $databasePlatform->getReservedKeywordsList();
+            $databasePlatform = $this->getEntityManager()->getConnection()->getDatabasePlatform();
             foreach ($results as $alias => $value) {
-                if ($reservedWords->isKeyword($alias)) {
-                    $results[$databasePlatform->quoteIdentifier($alias)] = $value;
+                if (ReservedWords::isReserved($alias)) {
+                    $results[$databasePlatform->quoteSingleIdentifier($alias)] = $value;
                     unset($results[$alias]);
                 }
             }
 
-            $this->_em->getConnection()->insert($this->getResultsTableName($form->getId(), $form->getAlias()), $results);
+            $this->getEntityManager()->getConnection()->insert($this->getResultsTableName($form->getId(), $form->getAlias()), $results);
         }
     }
 
-    public function getEntities(array $args = [])
+    /**
+     * @param array<string, mixed> $args
+     */
+    public function getEntities(array $args = []): iterable
     {
+        /** @var Form $form */
         $form = $args['form'];
 
         // DBAL
@@ -58,7 +67,7 @@ class SubmissionRepository extends CommonRepository
         }
 
         // Get the list of custom fields
-        $fq = $this->_em->getConnection()->createQueryBuilder();
+        $fq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $fq->select('f.id, f.label, f.alias, f.type')
             ->from(MAUTIC_TABLE_PREFIX.'form_fields', 'f')
             ->where('f.form_id = '.$form->getId())
@@ -79,7 +88,7 @@ class SubmissionRepository extends CommonRepository
         unset($results);
         $fieldAliases = array_keys($fields);
 
-        $dq = $this->_em->getConnection()->createQueryBuilder();
+        $dq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $dq->select('count(r.submission_id) as count')
             ->from($this->getResultsTableName($form->getId(), $form->getAlias()), 'r')
             ->innerJoin('r', MAUTIC_TABLE_PREFIX.'form_submissions', 's', 'r.submission_id = s.id')
@@ -96,11 +105,9 @@ class SubmissionRepository extends CommonRepository
         $this->buildOrderByClause($dq, $args);
         $this->buildLimiterClauses($dq, $args);
 
-        $dq->resetQueryPart('select');
-
-        $databasePlatform = $this->_em->getConnection()->getDatabasePlatform();
+        $databasePlatform = $this->getEntityManager()->getConnection()->getDatabasePlatform();
         // Quote reserved keywords in field aliases
-        $fieldAliases = array_map($databasePlatform->quoteIdentifier(...), $fieldAliases);
+        $fieldAliases = array_map($databasePlatform->quoteSingleIdentifier(...), $fieldAliases);
 
         $fieldAliasSql = ([] !== $fieldAliases) ? ', r.'.implode(',r.', $fieldAliases) : '';
         $dq->select('r.submission_id, s.date_submitted as dateSubmitted, s.lead_id as leadId, s.referer, i.ip_address as ipAddress'.$fieldAliasSql);
@@ -190,14 +197,14 @@ class SubmissionRepository extends CommonRepository
             $form = $entity->getForm();
 
             // use DBAL to get entity fields
-            $q = $this->_em->getConnection()->createQueryBuilder();
+            $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
             $q->select('*')
                 ->from($this->getResultsTableName($form->getId(), $form->getAlias()), 'r')
                 ->where('r.submission_id = :id')
                 ->setParameter('id', $id);
             $results = $q->executeQuery()->fetchAllAssociative();
 
-            if (!empty($results)) {
+            if ($results !== []) {
                 unset($results[0]['submission_id']);
                 $entity->setResults($results[0]);
             }
@@ -211,13 +218,14 @@ class SubmissionRepository extends CommonRepository
      *
      * @param array<mixed> $args
      *
-     * @return array<mixed>
+     * @return array{count: int, results: list<array<string, mixed>>}
      */
     public function getEntitiesByPage(array $args = []): array
     {
+        /** @var Page $activePage */
         $activePage = $args['activePage'];
 
-        $dq = $this->_em->getConnection()->createQueryBuilder();
+        $dq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $dq->select('count(s.id) as count')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->innerJoin('s', MAUTIC_TABLE_PREFIX.'pages', 'p', 's.page_id = p.id')
@@ -236,7 +244,6 @@ class SubmissionRepository extends CommonRepository
         $this->buildOrderByClause($dq, $args);
         $this->buildLimiterClauses($dq, $args);
 
-        $dq->resetQueryPart('select');
         $dq->select('s.id, s.date_submitted as dateSubmitted, s.lead_id as leadId, s.form_id as formId, s.referer, i.ip_address as ipAddress');
         $results = $dq->executeQuery()->fetchAllAssociative();
 
@@ -247,13 +254,12 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     * @param array<mixed>                  $filter
+     * @param array<mixed> $filter
      */
-    public function getFilterExpr($q, array $filter, ?string $unique = null): array
+    public function getFilterExpr(QueryBuilder|DbalQueryBuilder $q, array $filter, ?string $unique = null): array
     {
         if ('s.date_submitted' === $filter['column']) {
-            $date       = (new DateTimeHelper($filter['value'], 'Y-m-d'))->toUtcString();
+            $date       = new DateTimeHelper($filter['value'], 'Y-m-d')->toUtcString();
             $date1      = $this->generateRandomParameterName();
             $date2      = $this->generateRandomParameterName();
             $parameters = [$date1 => $date.' 00:00:00', $date2 => $date.' 23:59:59'];
@@ -278,12 +284,12 @@ class SubmissionRepository extends CommonRepository
     /**
      * Fetch the base submission data from the database.
      *
-     * @return array
+     * @param array<string, mixed> $options
      *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getSubmissions(array $options = [])
+    public function getSubmissions(array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $query->select('fs.id, f.name, fs.form_id, fs.page_id, fs.date_submitted AS "dateSubmitted", fs.lead_id')
@@ -312,14 +318,10 @@ class SubmissionRepository extends CommonRepository
     /**
      * Get list of forms ordered by it's count.
      *
-     * @param DbalQueryBuilder $query
-     * @param int              $limit
-     * @param int              $offset
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getTopReferrers($query, $limit = 10, $offset = 0): array
+    public function getTopReferrers(DbalQueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query->select('fs.referer, count(fs.referer) as sessions')
             ->groupBy('fs.referer')
@@ -333,14 +335,10 @@ class SubmissionRepository extends CommonRepository
     /**
      * Get list of forms ordered by it's count.
      *
-     * @param DbalQueryBuilder $query
-     * @param int              $limit
-     * @param int              $offset
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getMostSubmitted($query, $limit = 10, $offset = 0, $column = 'fs.id', $as = 'submissions'): array
+    public function getMostSubmitted(DbalQueryBuilder $query, int $limit = 10, int $offset = 0, string $column = 'fs.id', string $as = 'submissions'): array
     {
         $asSelect = ($as) ? ' as '.$as : '';
 
@@ -356,9 +354,9 @@ class SubmissionRepository extends CommonRepository
     /**
      * @return mixed[]
      */
-    public function getSubmissionCountsByPage($pageId, ?\DateTime $fromDate = null): array
+    public function getSubmissionCountsByPage($pageId, ?\DateTimeInterface $fromDate = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(distinct(s.tracking_id)) as count, s.page_id as id, p.title as name, p.variant_hits as total')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->join('s', MAUTIC_TABLE_PREFIX.'pages', 'p', 's.page_id = p.id');
@@ -387,10 +385,10 @@ class SubmissionRepository extends CommonRepository
      *
      * @return mixed[]
      */
-    public function getSubmissionCountsByEmail($emailId, ?\DateTime $fromDate = null): array
+    public function getSubmissionCountsByEmail($emailId, ?\DateTimeInterface $fromDate = null): array
     {
         // link email to page hit tracking id to form submission tracking id
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(distinct(s.tracking_id)) as count, e.id, e.subject as name, e.variant_sent_count as total')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->join('s', MAUTIC_TABLE_PREFIX.'page_hits', 'h', 's.tracking_id = h.tracking_id')
@@ -419,7 +417,7 @@ class SubmissionRepository extends CommonRepository
      */
     public function updateLead($fromLeadId, $toLeadId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'form_submissions')
             ->set('lead_id', (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
@@ -431,12 +429,12 @@ class SubmissionRepository extends CommonRepository
      */
     public function validateSubmissions($ids, $formId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.id')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->where(
                 $q->expr()->and(
-                    $q->expr()->eq('s.form_id', (int) $formId),
+                    $q->expr()->eq('s.form_id', (string) ((int) $formId)),
                     $q->expr()->in('s.id', ':ids')
                 )
             )
@@ -486,7 +484,7 @@ class SubmissionRepository extends CommonRepository
         }
 
         // use DBAL to get entity fields
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.id')
             ->from($this->getResultsTableName($form, $formAlias), 'r')
             ->leftJoin('r', MAUTIC_TABLE_PREFIX.'form_submissions', 's', 's.id = r.submission_id')
@@ -510,10 +508,7 @@ class SubmissionRepository extends CommonRepository
         return !empty($result['id']);
     }
 
-    /**
-     * @param Form $form
-     */
-    public function getSubmissionCounts($form)
+    public function getSubmissionCounts(Form $form): array|false
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $query->select('COUNT(fs.id) AS `total`, COUNT(DISTINCT (fs.lead_id)) AS `unique`')
@@ -541,7 +536,7 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function deleteFormResultsTableRecord(Submission $submission): void
     {
@@ -559,7 +554,7 @@ class SubmissionRepository extends CommonRepository
     /**
      * @param array<int,string> $submissionIds
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function batchDeleteFormResultsTableRecord(array $submissionIds): void
     {
@@ -575,7 +570,7 @@ class SubmissionRepository extends CommonRepository
         }
     }
 
-    public function getOrphanSubmissionRecords(string $tableName, int $maxResults): DbalQueryBuilder
+    public function getOrphanSubmissionRecords(string $tableName, int $maxResults): TrackingQueryBuilder
     {
         $submissionTable =  MAUTIC_TABLE_PREFIX.'form_submissions';
 
@@ -590,7 +585,7 @@ class SubmissionRepository extends CommonRepository
     /**
      * @param array<int,string> $inValidSubmissionIds
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function deleteOrphanSubmissionRecords(string $tableName, array $inValidSubmissionIds): void
     {
@@ -673,7 +668,7 @@ class SubmissionRepository extends CommonRepository
         $tableNamePrefix = MAUTIC_TABLE_PREFIX.'form_results_';
 
         return array_values(array_filter(
-            $this->getEntityManager()->getConnection()->createSchemaManager()->listTableNames(),
+            array_map(AssetName::fromName(...), $this->getEntityManager()->getConnection()->createSchemaManager()->introspectTableNames()),
             static fn (string $tableName): bool => str_starts_with($tableName, $tableNamePrefix)
         ));
     }
@@ -692,7 +687,7 @@ class SubmissionRepository extends CommonRepository
 
         $connection       = $this->getEntityManager()->getConnection();
         $databasePlatform = $connection->getDatabasePlatform();
-        $columns          = array_map(static fn (string $alias): string => 'r.'.$databasePlatform->quoteIdentifier($alias), $fieldAliases);
+        $columns          = array_map(static fn (string $alias): string => 'r.'.$databasePlatform->quoteSingleIdentifier($alias), $fieldAliases);
 
         $rows = $connection->createQueryBuilder()
             ->select('r.submission_id', ...$columns)

@@ -2,10 +2,11 @@
 
 namespace Mautic\ReportBundle\Model;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
@@ -22,12 +23,10 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Entity\ReportRepository;
 use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportDataEvent;
-use Mautic\ReportBundle\Event\ReportEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Event\ReportQueryEvent;
 use Mautic\ReportBundle\Generator\ReportGenerator;
 use Mautic\ReportBundle\Helper\ReportHelper;
-use Mautic\ReportBundle\ReportEvents;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -41,15 +40,19 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
 
 /**
  * @extends FormModel<Report>
  */
-class ReportModel extends FormModel implements GlobalSearchInterface
+final class ReportModel extends FormModel implements GlobalSearchInterface
 {
-    public const CHANNEL_FEATURE = 'reporting';
+    public static function getName(): string
+    {
+        return 'report.report';
+    }
+
+    public const string CHANNEL_FEATURE = 'reporting';
 
     /**
      * @var array
@@ -59,14 +62,14 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     /**
      * @var mixed
      */
-    protected $defaultPageLimit;
+    private $defaultPageLimit;
 
     public function __construct(
         CoreParametersHelper $coreParametersHelper,
-        protected Environment $twig,
-        protected ChannelListHelper $channelListHelper,
-        protected FieldModel $fieldModel,
-        protected ReportHelper $reportHelper,
+        private readonly Environment $twig,
+        private readonly ChannelListHelper $channelListHelper,
+        private readonly FieldModel $fieldModel,
+        private readonly ReportHelper $reportHelper,
         private readonly CsvExporter $csvExporter,
         private readonly ExcelExporter $excelExporter,
         EntityManagerInterface $em,
@@ -94,7 +97,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         return 'report:reports';
     }
 
-    protected function getSession(): SessionInterface
+    private function getSession(): SessionInterface
     {
         try {
             return $this->requestStack->getSession();
@@ -104,9 +107,11 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Report|array<string, mixed> $entity
+     *
      * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Report) {
             throw new MethodNotAllowedHttpException(['Report']);
@@ -125,7 +130,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
 
         // Fire the REPORT_ON_BUILD event off to get the table/column data
 
-        $reportGenerator = new ReportGenerator($this->dispatcher, $this->em->getConnection(), $entity, $this->channelListHelper, $formFactory);
+        $reportGenerator = new ReportGenerator($this->dispatcher, $this->em->getConnection(), $entity, $this->channelListHelper, $this->formFactory);
 
         return $reportGenerator->getForm($entity, $options);
     }
@@ -140,51 +145,11 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Report) {
-            throw new MethodNotAllowedHttpException(['Report']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = ReportEvents::REPORT_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = ReportEvents::REPORT_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = ReportEvents::REPORT_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = ReportEvents::REPORT_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new ReportEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Build the table and graph data.
      *
      * @return mixed
      */
-    public function buildAvailableReports($context, ?string $reportSource = null)
+    public function buildAvailableReports(string $context, ?string $reportSource = null)
     {
         if (empty($this->reportBuilderData[$context])) {
             // Check to see if all has been obtained
@@ -193,15 +158,15 @@ class ReportModel extends FormModel implements GlobalSearchInterface
                 $this->reportBuilderData[$context]['graphs'] = $this->reportBuilderData['all']['graphs'][$context] ?? [];
             } else {
                 // build them
-                $eventContext = ('all' == $context) ? '' : $context;
+                $eventContext = ('all' === $context) ? '' : $context;
 
                 $event = new ReportBuilderEvent($this->translator, $this->channelListHelper, $eventContext, $this->fieldModel->getPublishedFieldArrays(), $this->reportHelper, $reportSource);
-                $this->dispatcher->dispatch($event, ReportEvents::REPORT_ON_BUILD);
+                $this->dispatcher->dispatch($event);
 
                 $tables = $event->getTables();
                 $graphs = $event->getGraphs();
 
-                if ('all' == $context) {
+                if ('all' === $context) {
                     $this->reportBuilderData[$context]['tables'] = $tables;
                     $this->reportBuilderData[$context]['graphs'] = $graphs;
                 } else {
@@ -225,12 +190,8 @@ class ReportModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Builds the table lookup data for the report forms.
-     *
-     * @param string $context
-     *
-     * @return array
      */
-    public function getTableData($context = 'all', ?string $reportSource = null)
+    public function getTableData(string $context = 'all', ?string $reportSource = null): array
     {
         $data = $this->buildAvailableReports($context, $reportSource);
 
@@ -270,11 +231,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param string $context
-     *
      * @return mixed
      */
-    public function getGraphData($context = 'all')
+    public function getGraphData(string $context = 'all')
     {
         $data = $this->buildAvailableReports($context);
 
@@ -286,7 +245,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
      *
      * @return \stdClass ['choices' => [], 'choiceHtml' => '', definitions => []]
      */
-    public function getColumnList($context, $isGroupBy = false): \stdClass
+    public function getColumnList($context, bool $isGroupBy = false): \stdClass
     {
         $tableData           = $this->getTableData($context);
         $columns             = $tableData['columns'] ?? [];
@@ -310,11 +269,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param string $context
-     *
      * return \stdClass{filterList: mixed[], definitions: mixed[], operatorChoices: mixed[], operatorHtml: mixed[], filterListHtml: string}
      */
-    public function getFilterList($context = 'all'): \stdClass
+    public function getFilterList(string $context = 'all'): \stdClass
     {
         $tableData = $this->getTableData($context);
 
@@ -345,11 +302,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param string $context
-     *
      * @return \stdClass ['choices' => [], choiceHtml = '']
      */
-    public function getGraphList($context = 'all'): \stdClass
+    public function getGraphList(string $context = 'all'): \stdClass
     {
         $graphData          = $this->getGraphData($context);
         $return             = new \stdClass();
@@ -370,18 +325,11 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Export report.
-     *
-     * @param string $format
-     * @param int    $page
-     *
-     * @return StreamedResponse|Response
-     *
      * @throws \Exception
      */
-    public function exportResults($format, Report $report, ReportDataResult $reportDataResult, $handle = null, $page = null)
+    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, $handle = null, ?int $page = null): StreamedResponse|Response|null
     {
-        $date = (new DateTimeHelper())->toLocalString();
+        $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.InputHelper::alphanum($report->getName(), false, '-');
 
         switch ($format) {
@@ -389,7 +337,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
                 if (null !== $handle) {
                     $this->csvExporter->export($reportDataResult, $handle, $page);
 
-                    return;
+                    return null;
                 }
 
                 $response = new StreamedResponse(
@@ -441,7 +389,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     /**
      * Get report data for view rendering.
      *
-     * @return mixed[]
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
      */
     public function getReportData(Report $entity, ?FormFactoryInterface $formFactory = null, array $options = []): array
     {
@@ -456,20 +406,25 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         if ($resetTime && isset($options['dateFrom'])) {
             $now = new \DateTime();
 
-            if (!isset($options['dateTo'])) {
-                $options['dateTo'] = $now;
-            }
+            $options['dateTo'] ??= $now;
+
+            /** @var \DateTime $dateFrom */
+            $dateFrom = $options['dateFrom'];
+            /** @var \DateTime $dateTo */
+            $dateTo = $options['dateTo'];
 
             // Set time to the last second of the "to date" date
-            if ($now->format('Y-m-d') === $options['dateTo']->format('Y-m-d')) {
-                $options['dateTo'] = $now->setTime(23, 59, 59);
+            if ($now->format('Y-m-d') === $dateTo->format('Y-m-d')) {
+                $dateTo = $now->setTime(23, 59, 59);
             } else {
-                $options['dateTo']->setTime(23, 59, 59);
+                $dateTo->setTime(23, 59, 59);
             }
 
             // Convert date ranges to UTC for fetching tabular data
-            $options['dateFrom']->setTimeZone(new \DateTimeZone('UTC'));
-            $options['dateTo']->setTimeZone(new \DateTimeZone('UTC'));
+            $dateFrom->setTimeZone(new \DateTimeZone('UTC'));
+            $dateTo->setTimeZone(new \DateTimeZone('UTC'));
+
+            $options['dateTo'] = $dateTo;
         }
 
         $paginate        = !empty($options['paginate']);
@@ -492,7 +447,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
             $dataAggregatorColumns[$aggregatorColumn['function'].' '.$aggregatorColumn['column']] = $aggregatorColumn['column'];
         }
         // Build a reference for column to data column (without table prefix)
-        foreach ($tableDetails['columns'] as $dbColumn => &$columnData) {
+        foreach ($tableDetails['columns'] as $dbColumn => $columnData) {
             $dataColumns[$columnData['alias']] = $dbColumn;
         }
 
@@ -515,7 +470,6 @@ class ReportModel extends FormModel implements GlobalSearchInterface
             'dynamicFilters' => $options['dynamicFilters'] ?? [],
         ];
 
-        /** @var QueryBuilder $query */
         $query                 = $reportGenerator->getQuery($dataOptions);
         $options['translator'] = $this->translator;
 
@@ -538,11 +492,8 @@ class ReportModel extends FormModel implements GlobalSearchInterface
 
             // Check to see if this is an update from AJAX
             $selectedGraphs = (!empty($options['graphName'])) ? [$options['graphName']] : $entity->getGraphs();
-            if (!empty($selectedGraphs)) {
+            if ($selectedGraphs !== []) {
                 $availableGraphs = $this->getGraphData($entity->getSource());
-                if (empty($query)) {
-                    $query = $reportGenerator->getQuery();
-                }
 
                 $eventGraphs                     = [];
                 $defaultGraphOptions             = $options;
@@ -561,7 +512,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
                 }
 
                 $event = new ReportGraphEvent($entity, $eventGraphs, $query);
-                $this->dispatcher->dispatch($event, ReportEvents::REPORT_ON_GRAPH_GENERATE);
+                $this->dispatcher->dispatch($event);
                 $graphs = $event->getGraphs();
 
                 unset($defaultGraphOptions);
@@ -576,10 +527,10 @@ class ReportModel extends FormModel implements GlobalSearchInterface
 
         // Allow plugin to manipulate the query
         $event = new ReportQueryEvent($entity, $query, $totalResults, $dataOptions);
-        $this->dispatcher->dispatch($event, ReportEvents::REPORT_QUERY_PRE_EXECUTE);
+        $this->dispatcher->dispatch($event);
         $query = $event->getQuery();
 
-        if (empty($options['ignoreTableData']) && !empty($selectedColumns)) {
+        if (empty($options['ignoreTableData']) && $selectedColumns !== []) {
             if ($paginate) {
                 // Build the options array to pass into the query
                 if ($session->isStarted()) {
@@ -624,7 +575,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
 
             // Allow plugin to manipulate the data
             $event = new ReportDataEvent($entity, $data, $totalResults, $dataOptions);
-            $this->dispatcher->dispatch($event, ReportEvents::REPORT_ON_DISPLAY);
+            $this->dispatcher->dispatch($event);
             $data        = $event->getData();
             $dataOptions = $event->getOptions();
         }
@@ -670,9 +621,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
      *
      * @param iterable<mixed> $orderBys
      *
-     * @return iterable<mixed>
+     * @return array{orderBy: iterable<mixed>, hasOrderBy: bool}
      */
-    private function getOrderBySanitized(iterable $orderBys, \stdClass $allowedColumns): iterable
+    private function getOrderBySanitized(iterable $orderBys, \stdClass $allowedColumns): array
     {
         $hasOrderBy  = false;
         $definitions = $allowedColumns->definitions ?? [];
@@ -760,6 +711,8 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     /**
      * Determine what operators should be used for the filter type.
      *
+     * @param array<string, mixed> $data
+     *
      * @return mixed|string
      */
     private function getOperatorOptions(array $data)
@@ -784,6 +737,9 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         return $options;
     }
 
+    /**
+     * @param array<string, mixed> $debugData
+     */
     private function getTotalCount(QueryBuilder $qb, array &$debugData): int
     {
         $countQb = clone $qb;
@@ -800,9 +756,14 @@ class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param int $segmentId
+     * @return iterable<Report>
      */
-    public function getReportsIdsWithDependenciesOnSegment($segmentId): array
+    public function getEntities(array $args = []): iterable
+    {
+        return parent::getEntities($args);
+    }
+
+    public function getReportsIdsWithDependenciesOnSegment(int $segmentId): array
     {
         $search = 'lll.leadlist_id';
         $filter = [
@@ -887,10 +848,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         return array_unique($dependents);
     }
 
-    /**
-     * @return \Doctrine\DBAL\Connection
-     */
-    private function getConnection()
+    private function getConnection(): Connection
     {
         $connection = $this->em->getConnection();
         if ($connection instanceof PrimaryReadReplicaConnection) {
@@ -900,7 +858,7 @@ class ReportModel extends FormModel implements GlobalSearchInterface
         return $connection;
     }
 
-    protected function isDebugMode(): bool
+    private function isDebugMode(): bool
     {
         return MAUTIC_ENV == 'dev' || $this->coreParametersHelper->get('debug');
     }

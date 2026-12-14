@@ -1,9 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\WebhookBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\EmailBundle\EmailEvents;
@@ -15,34 +16,25 @@ use Mautic\SmsBundle\SmsEvents;
 /**
  * @extends CommonRepository<Webhook>
  */
-class WebhookRepository extends CommonRepository
+final class WebhookRepository extends CommonRepository
 {
-    private const EVENT_COMMAND = 'mautic.webhook.searchcommand.event';
+    private const string EVENT_COMMAND = 'mautic.webhook.searchcommand.event';
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     * @param object                        $filter
-     *
      * @return array{0: mixed, 1: array<string, mixed>}
      */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, ['e.name']);
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, ['e.name']);
     }
 
-    /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     * @param object                        $filter
-     *
-     * @return array{0: mixed, 1: array<string, mixed>}
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         if ($this->matchesCommand($filter->command, self::EVENT_COMMAND)) {
-            return $this->buildEventSearchCommandExpression($q, $filter);
+            return $this->buildEventSearchCommandExpression($queryBuilder, $filter);
         }
 
-        [$expr, $parameters] = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         if (false !== $expr) {
             return [$expr, $parameters];
@@ -51,10 +43,10 @@ class WebhookRepository extends CommonRepository
         $command = $filter->command;
 
         return match ($command) {
-            $this->translator->trans('mautic.core.searchcommand.name'), $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US') => $this->addStandardCatchAllWhereClause($q, $filter, [
+            $this->translator->trans('mautic.core.searchcommand.name'), $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US') => $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
                 $this->getTableAlias().'.name',
             ]),
-            default => $this->addStandardSearchCommandWhereClause($q, $filter),
+            default => $this->addStandardSearchCommandWhereClause($queryBuilder, $filter),
         };
     }
 
@@ -80,11 +72,9 @@ class WebhookRepository extends CommonRepository
     }
 
     /**
-     * @param QueryBuilder|DbalQueryBuilder $q
-     *
      * @return array{0: mixed, 1: array<string, mixed>}
      */
-    private function buildEventSearchCommandExpression($q, object $filter): array
+    private function buildEventSearchCommandExpression(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, object $filter): array
     {
         $eventTypes = $this->resolveEventTypes($filter->string);
         if ([] === $eventTypes) {
@@ -95,7 +85,7 @@ class WebhookRepository extends CommonRepository
         $aliasName = 'evt_sub_'.substr($parameterName, -8);
 
         if ($q instanceof QueryBuilder) {
-            $subQuery = $this->_em->createQueryBuilder()
+            $subQuery = $this->getEntityManager()->createQueryBuilder()
                 ->select('1')
                 ->from(Event::class, $aliasName)
                 ->where($aliasName.'.webhook = '.$this->getTableAlias())
@@ -111,8 +101,8 @@ class WebhookRepository extends CommonRepository
             return [$expression, []];
         }
 
-        $eventTable = $this->_em->getClassMetadata(Event::class)->getTableName();
-        $subQuery   = $this->_em->getConnection()->createQueryBuilder()
+        $eventTable = $this->getEntityManager()->getClassMetadata(Event::class)->getTableName();
+        $subQuery   = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('1')
             ->from($eventTable, $aliasName)
             ->where($aliasName.'.webhook_id = '.$this->getTableAlias().'.id')

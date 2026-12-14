@@ -2,22 +2,17 @@
 
 namespace Mautic\ReportBundle\Entity;
 
-use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
  * @extends CommonRepository<Report>
  */
-class ReportRepository extends CommonRepository
+final class ReportRepository extends CommonRepository
 {
-    public const SEARCH_COMMAND_SOURCE = 'mautic.report.report.searchcommand.source';
+    public const string SEARCH_COMMAND_SOURCE = 'mautic.report.report.searchcommand.source';
 
-    /**
-     * Get a list of entities.
-     *
-     * @return Paginator
-     */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $q = $this
             ->createQueryBuilder('r')
@@ -28,10 +23,10 @@ class ReportRepository extends CommonRepository
         return parent::getEntities($args);
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             [
                 'r.name',
@@ -39,43 +34,43 @@ class ReportRepository extends CommonRepository
         );
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command                 = $filter->command;
         $unique                  = $this->generateRandomParameterName();
-        [$expr, $parameters]     = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters]     = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         switch ($command) {
             case $this->translator->trans('mautic.core.searchcommand.ispublished'):
             case $this->translator->trans('mautic.core.searchcommand.ispublished', [], null, 'en_US'):
-                $expr            = $q->expr()->eq('r.isPublished', ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq('r.isPublished', ":{$unique}");
                 $forceParameters = [$unique => true];
 
                 break;
             case $this->translator->trans('mautic.core.searchcommand.isunpublished'):
             case $this->translator->trans('mautic.core.searchcommand.isunpublished', [], null, 'en_US'):
-                $expr            = $q->expr()->eq('r.isPublished', ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq('r.isPublished', ":{$unique}");
                 $forceParameters = [$unique => false];
 
                 break;
             case $this->translator->trans('mautic.core.searchcommand.ismine'):
             case $this->translator->trans('mautic.core.searchcommand.ismine', [], null, 'en_US'):
-                $expr = $q->expr()->eq('r.createdBy', $this->currentUser->getId());
+                $expr = $queryBuilder->expr()->eq('r.createdBy', $this->currentUser->getId());
                 break;
             case $this->translator->trans('mautic.report.report.searchcommand.isscheduled'):
             case $this->translator->trans('mautic.report.report.searchcommand.isscheduled', [], null, 'en_US'):
-                $expr            = $q->expr()->eq('r.isScheduled', ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq('r.isScheduled', ":{$unique}");
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans(self::SEARCH_COMMAND_SOURCE):
             case $this->translator->trans(self::SEARCH_COMMAND_SOURCE, [], null, 'en_US'):
-                $expr            = $q->expr()->eq('r.source', ":$unique");
+                $expr            = $queryBuilder->expr()->eq('r.source', ":{$unique}");
                 $forceParameters = [$unique => $filter->string];
                 break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -133,7 +128,7 @@ class ReportRepository extends CommonRepository
 
         if ($ownedBy) {
             $qb->andWhere(
-                $qb->expr()->eq('r.created_by', (int) $ownedBy)
+                $qb->expr()->eq('r.created_by', (string) ((int) $ownedBy))
             );
         }
 

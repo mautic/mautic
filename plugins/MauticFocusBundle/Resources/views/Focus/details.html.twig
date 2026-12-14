@@ -115,7 +115,7 @@
         'targetLabel': 'mautic.focus.focus_items'|trans
     }
 ) -}}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': item.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': item.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig') }}
 {% endblock %}
 
@@ -147,7 +147,7 @@
               <!-- form detail collapseable -->
               <div class="collapse pe-16 ps-16" id="focus-details">
                   <div class="pe-16 ps-16 pb-16">
-                      <div class="panel shd-none mb-0">
+                      <div class="panel shadow-none mb-0">
                           <table class="table table-hover mb-0" data-view-table data-entity-id="{{ item.id }}">
                               <tbody>
                               {{ include('@MauticCore/Helper/details.html.twig', {'entity': item}) }}
@@ -171,7 +171,7 @@
               <!--/ form detail collapseable toggler -->
 
               <!-- stats -->
-              <div class="pa-16">
+              <div class="p-16">
                   <div class="row">
                       <div class="col-sm-12">
                         {{ include('@MauticCore/Modules/stat--icon.html.twig', {'stats': [
@@ -193,7 +193,7 @@
                           <div class="panel">
                               <div class="panel-body box-layout">
                                   <div class="col-xs-4 align-middle">
-                                      <h5 class="text-white dark-md fw-sb mb-5">
+                                      <h5 class="text-secondary fw-semibold mb-5">
                                           <span class="ri-line-chart-fill"></span>
                                           {{ 'mautic.focus.graph.stats'|trans }}
                                       </h5>
@@ -225,8 +225,8 @@
                   <!--/ tabs controls -->
 
                   <!-- start: tab-content -->
-                  <div class="tab-content pa-16">
-                      <div class="tab-pane active bdr-w-0" id="clicks-container">
+                  <div class="tab-content p-16">
+                      <div class="tab-pane active border-0" id="clicks-container">
                           {{ include('@MauticPage/Trackable/click_counts.html.twig', {
                                   'trackables': trackables,
                                   'entity': item,
@@ -244,7 +244,7 @@
        {% set embedSnippet = '<script src="' ~ url('mautic_focus_generate', {'id': item.id}) ~ '" async></script>' %}
 
       <!-- right section -->
-      <div class="col-md-3 bdr-l height-auto">
+      <div class="col-md-3 border-start height-auto">
           <!-- form HTML -->
           <div class="ps-16 pb-16 pe-16">
               {% set implementationContent %}
@@ -256,10 +256,10 @@
                       } %}
                   </div>
                   <div class="focus-implementation__content">
-                      <h4 class="mb-24 fw-b">{{ 'mautic.focus.install.header'|trans }}</h4>
+                      <h4 class="mb-24 fw-bold">{{ 'mautic.focus.install.header'|trans }}</h4>
                       <p class="mb-24">{{ 'mautic.focus.install.description'|trans({'%url%': path('mautic_config_edit', {'activeTabId': 'trackingconfig'})})|purify }}</p>
                       <div id="focus-implementation-landing-pages">
-                          <h5 class="mt-24 fw-b">{{ 'mautic.focus.install.landing_pages.header'|trans }}</h5>
+                          <h5 class="mt-24 fw-bold">{{ 'mautic.focus.install.landing_pages.header'|trans }}</h5>
                           <p class="mt-5 mb-12">{{ 'mautic.focus.install.landing_pages.description'|trans }}</p>
                           <div class="mb-24">
                               {{ include('@MauticCore/Components/code-snippet.html.twig', {
@@ -270,7 +270,7 @@
                           </div>
                       </div>
                       <div id="focus-implementation-external-websites">
-                          <h5 class="mt-24 fw-b">{{ 'mautic.focus.install.external_websites.header'|trans }}</h5>
+                          <h5 class="mt-24 fw-bold">{{ 'mautic.focus.install.external_websites.header'|trans }}</h5>
                           <p class="mt-5 mb-12">{{ 'mautic.focus.install.external_websites.description'|trans }}</p>
                           {{ include('@MauticCore/Components/code-snippet.html.twig', {
                               variant: 'single',
@@ -292,7 +292,7 @@
           <hr class="hr-w-2" style="width:50%">
 
           {# we can leverage data from audit_log table and build activity feed from it #}
-          <div class="panel shd-none rounded-0 bdr-w-0 mb-0">
+          <div class="panel shadow-none rounded-0 border-0 mb-0">
               <!-- recent activity -->
               {{ include('@MauticCore/Helper/recentactivity.html.twig', {'logs': logs}) }}
           </div>

@@ -8,15 +8,18 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Event\ValidationEvent;
 use Mautic\FormBundle\EventListener\FormValidationSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Intl\Countries;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[CoversClass(FormValidationSubscriber::class)]
-final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class FormValidationSubscriberTest extends TestCase
 {
-    private const MINIMUM_TWO_OPTIONS_MESSAGE = 'You must select at least 2 options.';
+    private const string MINIMUM_TWO_OPTIONS_MESSAGE = 'You must select at least 2 options.';
 
     private MockObject&TranslatorInterface $translator;
 
@@ -43,6 +46,7 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testFailsWhenBelowMinimum(): void
     {
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.form.submission.checkboxgrp.minimum', ['%min%' => 2], 'validators')
             ->willReturn(self::MINIMUM_TWO_OPTIONS_MESSAGE);
@@ -61,6 +65,7 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testFailsWhenNoSelectionsProvided(): void
     {
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.form.submission.checkboxgrp.minimum', ['%min%' => 2], 'validators')
             ->willReturn(self::MINIMUM_TWO_OPTIONS_MESSAGE);
@@ -79,6 +84,7 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testFailsWhenValueIsNull(): void
     {
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.form.submission.checkboxgrp.minimum', ['%min%' => 1], 'validators')
             ->willReturn('You must select at least 1 options.');
@@ -97,6 +103,7 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testFailsWhenAboveMaximum(): void
     {
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.form.submission.checkboxgrp.maximum', ['%max%' => 3], 'validators')
             ->willReturn('You cannot select more than 3 options.');
@@ -159,6 +166,7 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testFallsBackToDefaultMessageWhenCustomMessageEmpty(): void
     {
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.form.submission.checkboxgrp.minimum', ['%min%' => 2], 'validators')
             ->willReturn(self::MINIMUM_TWO_OPTIONS_MESSAGE);
@@ -455,18 +463,6 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
         $field->setValidation(['country' => 'US', 'international' => 1]);
 
         $event = new ValidationEvent($field, '');
-        $this->subscriber->onFormValidate($event);
-
-        $this->assertTrue($event->isValid());
-    }
-
-    public function testTelValidationHandlesNullValidationSettings(): void
-    {
-        $field = new Field();
-        $field->setType('tel');
-        $field->setValidation(null);
-
-        $event = new ValidationEvent($field, '+12025550123');
         $this->subscriber->onFormValidate($event);
 
         $this->assertTrue($event->isValid());

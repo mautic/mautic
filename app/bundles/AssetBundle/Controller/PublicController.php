@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Mautic\AssetBundle\Controller;
 
 use Doctrine\ORM\EntityNotFoundException;
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\NonUniqueResultException;
-use Doctrine\ORM\ORMException;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\AssetRepository;
 use Mautic\AssetBundle\Model\AssetModel;
@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class PublicController extends AbstractFormController
@@ -39,6 +40,11 @@ final class PublicController extends AbstractFormController
      *
      * @throws ORMException
      */
+    #[Route(
+        path: '/asset/{slug}',
+        name: 'mautic_asset_download',
+        defaults: ['slug' => ''],
+    )]
     public function downloadAction(
         Request $request,
         AssetModel $model,
@@ -147,10 +153,10 @@ final class PublicController extends AbstractFormController
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
         }
 
-        $stream = $request->get('stream', in_array(
+        $stream = $request->attributes->all()['stream'] ?? $request->query->all()['stream'] ?? $request->request->all()['stream'] ?? in_array(
             $entity->getExtension(),
             $this->coreParametersHelper->get('streamed_extensions')
-        ));
+        );
 
         // Send the original file name also for streamed files, otherwise browsers name the saved file after the URL
         $filename         = str_replace(['/', '\\'], '_', (string) $entity->getOriginalFileName());

@@ -16,7 +16,9 @@ final class AjaxController extends CommonAjaxController
     use AjaxLookupControllerTrait;
 
     private MessageQueueModel $messageQueueModel;
+
     private MessageModel $messageModel;
+
     private EmailModel $emailModel;
 
     #[Required]

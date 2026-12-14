@@ -12,42 +12,24 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\MergeRecord;
 use Mautic\LeadBundle\Entity\MergeRecordRepository;
-use Mautic\LeadBundle\Event\LeadMergeEvent;
-use Mautic\LeadBundle\LeadEvents;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
+use Mautic\LeadBundle\Event\LeadPreMergeEvent;
 use Mautic\LeadBundle\Model\LeadModel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ContactMerger
+final readonly class ContactMerger
 {
-    private TranslatorInterface $translator;
-
-    /**
-     * @var Lead
-     */
-    protected $winner;
-
-    /**
-     * @var Lead
-     */
-    protected $loser;
-
     public function __construct(
-        protected LeadModel $leadModel,
-        protected MergeRecordRepository $repo,
-        protected EventDispatcherInterface $dispatcher,
-        protected LoggerInterface $logger,
-        protected CompanyLeadRepository $companyLeadRepository,
-        private readonly LeadRepository $leadRepository,
+        private LeadModel $leadModel,
+        private MergeRecordRepository $repo,
+        private EventDispatcherInterface $dispatcher,
+        private LoggerInterface $logger,
+        private CompanyLeadRepository $companyLeadRepository,
+        private LeadRepository $leadRepository,
+        private TranslatorInterface $translator,
     ) {
-    }
-
-    #[Required]
-    public function setTranslator(TranslatorInterface $translator): void
-    {
-        $this->translator = $translator;
     }
 
     /**
@@ -69,8 +51,7 @@ class ContactMerger
         $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
 
         // Dispatch pre merge event
-        $event = new LeadMergeEvent($winner, $loser);
-        $this->dispatcher->dispatch($event, LeadEvents::LEAD_PRE_MERGE);
+        $this->dispatcher->dispatch(new LeadPreMergeEvent($winner, $loser));
 
         // Merge everything
         $this->updateMergeRecords($winner, $loser)
@@ -87,7 +68,7 @@ class ContactMerger
         $this->leadModel->saveEntity($winner, false);
 
         // Dispatch post merge event
-        $this->dispatcher->dispatch($event, LeadEvents::LEAD_POST_MERGE);
+        $this->dispatcher->dispatch(new LeadPostMergeEvent($winner, $loser));
 
         // Delete the loser
         $this->leadModel->deleteEntity($loser);
@@ -214,14 +195,10 @@ class ContactMerger
         $loserStage = $loser->getStage();
 
         if (null === $winner->getStage() && null !== $loserStage) {
-            $mergeAction = isset($this->translator)
-                ? $this->translator->trans('mautic.lead.event.merge')
-                : 'Contact merged';
-
             $this->leadModel->addToStage(
                 $winner,
                 $loserStage,
-                $mergeAction
+                $this->translator->trans('mautic.lead.event.merge')
             );
         }
 
@@ -265,7 +242,7 @@ class ContactMerger
     {
         $loserCompanyLeads = $this->companyLeadRepository->findBy(['lead' => $loser]);
 
-        if (!$loserCompanyLeads) {
+        if ($loserCompanyLeads === []) {
             return $this;
         }
 

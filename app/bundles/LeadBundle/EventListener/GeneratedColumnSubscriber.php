@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumn;
 use Mautic\CoreBundle\Event\GeneratedColumnsEvent;
 use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\SegmentFilterIconTrait;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class GeneratedColumnSubscriber implements EventSubscriberInterface
+final readonly class GeneratedColumnSubscriber
 {
     use SegmentFilterIconTrait;
 
@@ -24,14 +22,9 @@ final class GeneratedColumnSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::ON_GENERATED_COLUMNS_BUILD       => ['onGeneratedColumnsBuild', 0],
-            LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE => ['onGenerateSegmentFilters', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: GeneratedColumnsEvent::class,
+    )]
     public function onGeneratedColumnsBuild(GeneratedColumnsEvent $event): void
     {
         $emailDomain = new GeneratedColumn(
@@ -44,6 +37,9 @@ final class GeneratedColumnSubscriber implements EventSubscriberInterface
         $event->addGeneratedColumn($emailDomain);
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onGenerateSegmentFilters(LeadListFiltersChoicesEvent $event): void
     {
         $event->addChoice('lead', 'generated_email_domain', [

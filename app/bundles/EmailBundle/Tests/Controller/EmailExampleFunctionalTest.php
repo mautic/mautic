@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,8 +19,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
-    protected $useCleanupRollback = false;
-
+    #[ResetDatabase]
     #[TestWith([false])]
     #[TestWith([true])]
     public function testBatchSendExampleEmailsToCurrentUser(bool $isAjax): void
@@ -45,6 +46,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('2 test emails were sent to', $content);
     }
 
+    #[ResetDatabase]
     #[TestWith([null, false, Response::HTTP_FORBIDDEN])]
     #[TestWith(['invalid', false, Response::HTTP_FORBIDDEN])]
     #[TestWith([null, true, Response::HTTP_OK])]
@@ -64,6 +66,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(0, self::getMailerMessages());
     }
 
+    #[ResetDatabase]
     public function testEmailListOffersBatchExampleSendingWithExplicitRecipient(): void
     {
         $this->createEmail();
@@ -134,6 +137,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Contact emails is [Email]. Company details: [Company Name], [City].', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailWithOutContactAndMonitoringEnabled(): void
     {
         $configParams = $this->configParams;
@@ -183,7 +187,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
 
         $this->setUpSymfony($configParams);
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $this->clientServer['PHP_AUTH_USER'] ?? 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => $this->clientServer['PHP_AUTH_USER'] ?? 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -208,11 +212,12 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Contact emails is [Email]. Company details: [Company Name], [City].', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithNoContact(): void
     {
         // Create custom field
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/fields/contact/new',
             [
                 'label'      => 'bool',
@@ -280,11 +285,12 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Default Dynamic Content', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithMatchFilterContact(): void
     {
         // Create custom field
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/fields/contact/new',
             [
                 'label'      => 'bool',
@@ -340,7 +346,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
 
         // Create some contacts
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/contacts/batch/new',
             [
                 [
@@ -372,11 +378,12 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Variant 1 Dynamic Content', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithNoMatchFilterContact(): void
     {
         // Create custom field
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/fields/contact/new',
             [
                 'label'      => 'bool',
@@ -432,7 +439,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
 
         // Create some contacts
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/contacts/batch/new',
             [
                 [

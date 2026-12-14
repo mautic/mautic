@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\EventListener;
 
 use Doctrine\ORM\EntityNotFoundException;
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\IntegrationsBundle\DTO\IntegrationObjectToken as Token;
 use Mautic\IntegrationsBundle\Entity\ObjectMappingRepository;
 use Mautic\IntegrationsBundle\Event\MappedIntegrationObjectTokenEvent;
 use Mautic\IntegrationsBundle\Helper\TokenParser;
-use Mautic\IntegrationsBundle\IntegrationEvents;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
  * This class subscribes to events related to building and providing
  * tokens for emails, particularly the IntegrationObjectToken.
  */
-final readonly class EmailSubscriber implements EventSubscriberInterface
+final readonly class EmailSubscriber
 {
     public function __construct(
         private EventDispatcherInterface $eventDispatcher,
@@ -29,24 +28,15 @@ final readonly class EmailSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_BUILD   => ['onEmailBuild', 0],
-            EmailEvents::EMAIL_ON_SEND    => ['decodeTokens', 0],
-            EmailEvents::EMAIL_ON_DISPLAY => ['decodeTokens', 0],
-        ];
-    }
-
-    public function onEmailBuild(EmailBuilderEvent $event): void
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    public function onEmailBuild(EmailOnBuildEvent $event): void
     {
         $tokens = [];
 
         $mappedObjectTokens = new MappedIntegrationObjectTokenEvent();
-        $this->eventDispatcher->dispatch(
-            $mappedObjectTokens,
-            IntegrationEvents::INTEGRATION_OBJECT_TOKEN_EVENT
-        );
+        $this->eventDispatcher->dispatch($mappedObjectTokens);
 
         foreach ($mappedObjectTokens->getTokens() as $integration => $t) {
             foreach ($t as $integrationObject => $objectData) {
@@ -69,6 +59,12 @@ final readonly class EmailSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function decodeTokens(EmailSendEvent $event): void
     {
         $tokens = $this->tokenParser->findTokens($event->getContent());

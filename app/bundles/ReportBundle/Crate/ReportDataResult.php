@@ -13,6 +13,9 @@ final class ReportDataResult
      */
     private $data;
 
+    /**
+     * @var string[]|mixed[]
+     */
     private array $headers = [];
 
     private array $types = [];
@@ -72,10 +75,7 @@ final class ReportDataResult
         return $this->totalResults;
     }
 
-    /**
-     * @return array
-     */
-    public function getData()
+    public function getData(): array
     {
         return $this->data;
     }
@@ -91,11 +91,9 @@ final class ReportDataResult
     }
 
     /**
-     * @param string $column
-     *
      * @return string
      */
-    public function getType($column)
+    public function getType(string $column)
     {
         return $this->types[$column] ?? 'string';
     }
@@ -165,6 +163,9 @@ final class ReportDataResult
         return $this->columnKeys;
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function buildHeader(array $data): void
     {
         foreach ($this->columnKeys as $k) {
@@ -180,6 +181,9 @@ final class ReportDataResult
         }
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function buildTypes(array $data): void
     {
         foreach ($this->columnKeys as $k) {

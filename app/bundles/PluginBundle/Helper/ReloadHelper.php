@@ -7,7 +7,6 @@ use Doctrine\ORM\Mapping\ClassMetadata;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Event\PluginInstallEvent;
 use Mautic\PluginBundle\Event\PluginUpdateEvent;
-use Mautic\PluginBundle\PluginEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -22,6 +21,11 @@ final readonly class ReloadHelper
 
     /**
      * Disables plugins that are in the database but are missing in the filesystem.
+     *
+     * @param array<string, mixed>  $allPlugins
+     * @param array<string, Plugin> $installedPlugins
+     *
+     * @return array<string, Plugin>
      */
     public function disableMissingPlugins(array $allPlugins, array $installedPlugins): array
     {
@@ -41,6 +45,11 @@ final readonly class ReloadHelper
     /**
      * Re-enables plugins that were disabled because they were missing in the filesystem
      * but appeared in it again.
+     *
+     * @param array<string, mixed>  $allPlugins
+     * @param array<string, Plugin> $installedPlugins
+     *
+     * @return array<string, Plugin>
      */
     public function enableFoundPlugins(array $allPlugins, array $installedPlugins): array
     {
@@ -63,6 +72,9 @@ final readonly class ReloadHelper
      * @param array<string, array<class-string, ClassMetadata>> $pluginMetadata
      * @param array<string, Plugin>                             $installedPlugins
      * @param array<string, Schema>                             $installedPluginsSchemas
+     * @param array<string, mixed>                              $allPlugins
+     *
+     * @return array<string, Plugin>
      */
     public function updatePlugins(array $allPlugins, array $installedPlugins, array $pluginMetadata, array $installedPluginsSchemas): array
     {
@@ -82,7 +94,7 @@ final readonly class ReloadHelper
 
                     $event = new PluginUpdateEvent($plugin, $oldVersion, $metadata, $installedSchema);
 
-                    $this->eventDispatcher->dispatch($event, PluginEvents::ON_PLUGIN_UPDATE);
+                    $this->eventDispatcher->dispatch($event);
 
                     unset($metadata, $installedSchema);
 
@@ -98,6 +110,9 @@ final readonly class ReloadHelper
      * Installs plugins that does not exist in the database yet.
      *
      * @param array<string, array<class-string, ClassMetadata>> $pluginMetadata
+     * @param array<string, Schema>                             $installedPluginsSchemas
+     *
+     * @return array<string, Plugin>
      */
     public function installPlugins(array $allPlugins, array $existingPlugins, array $pluginMetadata, array $installedPluginsSchemas): array
     {
@@ -116,7 +131,7 @@ final readonly class ReloadHelper
 
                 $event = new PluginInstallEvent($entity, $metadata, $installedSchema);
 
-                $this->eventDispatcher->dispatch($event, PluginEvents::ON_PLUGIN_INSTALL);
+                $this->eventDispatcher->dispatch($event);
 
                 $installedPlugins[$entity->getBundle()] = $entity;
             }
@@ -125,6 +140,9 @@ final readonly class ReloadHelper
         return $installedPlugins;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     private function mapConfigToPluginEntity(Plugin $plugin, array $config): Plugin
     {
         $plugin->setBundle($config['bundle']);

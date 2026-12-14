@@ -2,109 +2,54 @@
 
 declare(strict_types=1);
 
+use Mautic\CoreBundle\Controller\AjaxController;
+use Mautic\CoreBundle\Controller\CommonController;
+use Mautic\CoreBundle\Controller\DefaultController;
+use Mautic\CoreBundle\Controller\LockController;
+use Mautic\CoreBundle\IpLookup\ExtremeIpLookup;
+use Mautic\CoreBundle\IpLookup\GeobytesLookup;
+use Mautic\CoreBundle\IpLookup\GeoipsLookup;
+use Mautic\CoreBundle\IpLookup\IP2LocationAPILookup;
+use Mautic\CoreBundle\IpLookup\IP2LocationBinLookup;
+use Mautic\CoreBundle\IpLookup\IpinfodbLookup;
+use Mautic\CoreBundle\IpLookup\IpstackLookup;
+use Mautic\CoreBundle\IpLookup\MaxmindCountryLookup;
+use Mautic\CoreBundle\IpLookup\MaxmindDownloadLookup;
+use Mautic\CoreBundle\IpLookup\MaxmindOmniLookup;
+use Mautic\CoreBundle\IpLookup\MaxmindPrecisionLookup;
+use Mautic\CoreBundle\IpLookup\TelizeLookup;
+use Mautic\CoreBundle\Shortener\Shortener;
+
 return [
     'routes' => [
-        'main' => [
-            'mautic_core_ajax' => [
-                'path'       => '/ajax',
-                'controller' => 'Mautic\CoreBundle\Controller\AjaxController::delegateAjaxAction',
-            ],
-            'mautic_core_form_action' => [
-                'path'       => '/action/{objectAction}/{objectModel}/{objectId}',
-                'controller' => 'Mautic\CoreBundle\Controller\FormController::executeAction',
-                'defaults'   => [
-                    'objectModel' => '',
-                ],
-            ],
-            'mautic_core_file_action' => [
-                'path'       => '/file/{objectAction}/{objectId}',
-                'controller' => 'Mautic\CoreBundle\Controller\FileController::executeAction',
-            ],
-            'mautic_themes_index' => [
-                'path'       => '/themes',
-                'controller' => 'Mautic\CoreBundle\Controller\ThemeController::indexAction',
-            ],
-            'mautic_themes_action' => [
-                'path'       => '/themes/{objectAction}/{objectId}',
-                'controller' => 'Mautic\CoreBundle\Controller\ThemeController::executeAction',
-            ],
-            'mautic_core_keep_alive' => [
-                'path'       => '/keep-alive',
-                'controller' => 'Mautic\CoreBundle\Controller\KeepAliveController::keepAliveAction',
-            ],
-        ],
         'public' => [
-            'mautic_js' => [
-                'path'       => '/mtc.js',
-                'controller' => 'Mautic\CoreBundle\Controller\JsController::indexAction',
-            ],
-            'mautic_essential_js' => [
-                'path'       => '/mautic-essential.js',
-                'controller' => 'Mautic\CoreBundle\Controller\JsController::essentialAction',
-            ],
-            'mautic_tracking_js' => [
-                'path'       => '/mautic-tracking.js',
-                'controller' => 'Mautic\CoreBundle\Controller\JsController::trackingAction',
-            ],
-            'mautic_base_index' => [
-                'path'       => '/',
-                'controller' => 'Mautic\CoreBundle\Controller\DefaultController::indexAction',
-            ],
             'mautic_secure_root' => [
                 'path'       => '/s',
-                'controller' => 'Mautic\CoreBundle\Controller\DefaultController::redirectSecureRootAction',
+                'controller' => DefaultController::class.'::redirectSecureRootAction',
             ],
             'mautic_secure_root_slash' => [
                 'path'       => '/s/',
-                'controller' => 'Mautic\CoreBundle\Controller\DefaultController::redirectSecureRootAction',
+                'controller' => DefaultController::class.'::redirectSecureRootAction',
             ],
             'mautic_remove_trailing_slash' => [
                 'path'         => '/{url}',
-                'controller'   => 'Mautic\CoreBundle\Controller\CommonController::removeTrailingSlashAction',
-                'method'       => 'GET',
+                'controller'   => CommonController::class.'::removeTrailingSlashAction',
                 'requirements' => [
                     'url' => '.*/$',
                 ],
+                'method'       => 'GET',
             ],
         ],
-        'api' => [
-            'mautic_core_api_file_list' => [
-                'path'       => '/files/{dir}',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\FileApiController::listAction',
+        'main' => [
+            'mautic_core_ajax' => [
+                'path'       => '/ajax',
+                'controller' => AjaxController::class.'::delegateAjaxAction',
             ],
-            'mautic_core_api_file_create' => [
-                'path'       => '/files/{dir}/new',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\FileApiController::createAction',
-                'method'     => 'POST',
-            ],
-            'mautic_core_api_file_delete' => [
-                'path'       => '/files/{dir}/{file}/delete',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\FileApiController::deleteAction',
-                'method'     => 'DELETE',
-            ],
-            'mautic_core_api_theme_list' => [
-                'path'       => '/themes',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\ThemeApiController::listAction',
-            ],
-            'mautic_core_api_theme_get' => [
-                'path'       => '/themes/{theme}',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\ThemeApiController::getAction',
-            ],
-            'mautic_core_api_theme_create' => [
-                'path'       => '/themes/new',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\ThemeApiController::newAction',
-                'method'     => 'POST',
-            ],
-            'mautic_core_api_theme_delete' => [
-                'path'       => '/themes/{theme}/delete',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\ThemeApiController::deleteAction',
-                'method'     => 'DELETE',
-            ],
-            'mautic_core_api_stats' => [
-                'path'       => '/stats/{table}',
-                'controller' => 'Mautic\CoreBundle\Controller\Api\StatsApiController::listAction',
+            'mautic_core_form_action' => [
+                'path'       => '/action/{objectAction}/{objectModel}/{objectId}',
+                'controller' => LockController::class.'::executeAction',
                 'defaults'   => [
-                    'table' => '',
+                    'objectModel' => '',
                 ],
             ],
         ],
@@ -169,80 +114,55 @@ return [
             ],
         ],
     ],
-    'services' => [
-        'menus' => [
-            'mautic.menu.main' => [
-                'alias' => 'main',
-            ],
-            'mautic.menu.admin' => [
-                'alias'   => 'admin',
-                'options' => [
-                    'template' => '@MauticCore/Menu/admin.html.twig',
-                ],
-            ],
-            'mautic.menu.extra' => [
-                'alias'   => 'extra',
-                'options' => [
-                    'template' => '@MauticCore/Menu/extra.html.twig',
-                ],
-            ],
-            'mautic.menu.profile' => [
-                'alias'   => 'profile',
-                'options' => [
-                    'template' => '@MauticCore/Menu/profile_inline.html.twig',
-                ],
-            ],
-        ],
-    ],
 
     'ip_lookup_services' => [
         'extreme-ip' => [
             'display_name' => 'Extreme-IP',
-            'class'        => Mautic\CoreBundle\IpLookup\ExtremeIpLookup::class,
+            'class'        => ExtremeIpLookup::class,
         ],
         'freegeoip' => [
             'display_name' => 'Ipstack.com',
-            'class'        => Mautic\CoreBundle\IpLookup\IpstackLookup::class,
+            'class'        => IpstackLookup::class,
         ],
         'geobytes' => [
             'display_name' => 'Geobytes',
-            'class'        => Mautic\CoreBundle\IpLookup\GeobytesLookup::class,
+            'class'        => GeobytesLookup::class,
         ],
         'geoips' => [
             'display_name' => 'GeoIPs',
-            'class'        => Mautic\CoreBundle\IpLookup\GeoipsLookup::class,
+            'class'        => GeoipsLookup::class,
         ],
         'ipinfodb' => [
             'display_name' => 'IPInfoDB',
-            'class'        => Mautic\CoreBundle\IpLookup\IpinfodbLookup::class,
+            'class'        => IpinfodbLookup::class,
         ],
         'maxmind_country' => [
             'display_name' => 'MaxMind - Country Geolocation',
-            'class'        => Mautic\CoreBundle\IpLookup\MaxmindCountryLookup::class,
+            'class'        => MaxmindCountryLookup::class,
         ],
         'maxmind_omni' => [
             'display_name' => 'MaxMind - Insights (formerly Omni]',
-            'class'        => Mautic\CoreBundle\IpLookup\MaxmindOmniLookup::class,
+            'class'        => MaxmindOmniLookup::class,
         ],
         'maxmind_precision' => [
             'display_name' => 'MaxMind - GeoIP2 Precision',
-            'class'        => Mautic\CoreBundle\IpLookup\MaxmindPrecisionLookup::class,
+            'class'        => MaxmindPrecisionLookup::class,
         ],
         'maxmind_download' => [
             'display_name' => 'MaxMind - GeoLite2 City Download',
-            'class'        => Mautic\CoreBundle\IpLookup\MaxmindDownloadLookup::class,
+            'class'        => MaxmindDownloadLookup::class,
         ],
         'telize' => [
             'display_name' => 'Telize',
-            'class'        => Mautic\CoreBundle\IpLookup\TelizeLookup::class,
+            'class'        => TelizeLookup::class,
         ],
         'ip2loctionlocal' => [
             'display_name' => 'IP2Location Local Bin File',
-            'class'        => Mautic\CoreBundle\IpLookup\IP2LocationBinLookup::class,
+            'class'        => IP2LocationBinLookup::class,
         ],
         'ip2loctionapi' => [
             'display_name' => 'IP2Location Web Service',
-            'class'        => Mautic\CoreBundle\IpLookup\IP2LocationAPILookup::class,
+            'class'        => IP2LocationAPILookup::class,
         ],
     ],
 
@@ -438,7 +358,7 @@ return [
             'InterfaxScanBot',
             'IstellaBot',
             'James BOT',
-            'Jamie\'s Spider',
+            "Jamie's Spider",
             'Jetslide',
             'Jetty',
             'Jugendschutzprogramm-Crawler',
@@ -806,7 +726,7 @@ return [
         ],
         'composer_updates'                                        => false,
         'redis_primary_only'                                      => false,
-        Mautic\CoreBundle\Shortener\Shortener::SHORTENER_SERVICE  => null,
+        Shortener::SHORTENER_SERVICE  => null,
         'gdpr_user_purge_threshold'                               => 1095, // Minimum no. of days a user has to be inactive to get picked up by `mautic:maintenance:cleanup --gdpr`
         'support_mautic_enabled'                                  => true,
     ],

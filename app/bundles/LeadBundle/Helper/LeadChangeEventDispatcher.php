@@ -2,13 +2,13 @@
 
 namespace Mautic\LeadBundle\Helper;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event as Events;
-use Mautic\LeadBundle\LeadEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class LeadChangeEventDispatcher
+final class LeadChangeEventDispatcher
 {
     private ?Lead $lead = null;
 
@@ -19,27 +19,32 @@ class LeadChangeEventDispatcher
     ) {
     }
 
-    public function dispatchEvents(Events\LeadEvent $event, array $changes): void
+    public function dispatchEvents(EntityPostSave $event, array $changes): void
     {
-        $this->lead    = $event->getLead();
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $this->lead    = $lead;
         $this->changes = $changes;
 
-        $this->dispatchDateIdentifiedEvent($event);
-        $this->dispatchPointChangeEvent($event);
+        $this->dispatchDateIdentifiedEvent($event->isNew(), $event->getChanges());
+        $this->dispatchPointChangeEvent($event->isNew());
         $this->dispatchUtmTagsChangeEvent();
         $this->dispatchDncChangeEvent();
     }
 
-    private function dispatchDateIdentifiedEvent(Events\LeadEvent $event): void
+    private function dispatchDateIdentifiedEvent(bool $isNew, array|bool $eventChanges): void
     {
         if (!isset($this->changes['dateIdentified'])) {
             return;
         }
 
-        $this->dispatcher->dispatch($event, LeadEvents::LEAD_IDENTIFIED);
+        $this->dispatcher->dispatch(new Events\LeadIdentifiedEvent($this->lead, $isNew, $eventChanges));
     }
 
-    private function dispatchPointChangeEvent(Events\LeadEvent $event): void
+    private function dispatchPointChangeEvent(bool $isNew): void
     {
         if (!isset($this->changes['points'])) {
             return;
@@ -53,12 +58,12 @@ class LeadChangeEventDispatcher
             return;
         }
 
-        if ($event->isNew()) {
+        if ($isNew) {
             return;
         }
 
-        $pointsEvent = new Events\PointsChangeEvent($this->lead, $this->changes['points'][0], $this->changes['points'][1]);
-        $this->dispatcher->dispatch($pointsEvent, LeadEvents::LEAD_POINTS_CHANGE);
+        $pointsEvent = new Events\PointsChangeEvent($this->lead, (int) $this->changes['points'][0], (int) $this->changes['points'][1]);
+        $this->dispatcher->dispatch($pointsEvent);
     }
 
     private function dispatchUtmTagsChangeEvent(): void
@@ -68,7 +73,7 @@ class LeadChangeEventDispatcher
         }
 
         $utmTagsEvent = new Events\LeadUtmTagsEvent($this->lead, $this->changes['utmtags']);
-        $this->dispatcher->dispatch($utmTagsEvent, LeadEvents::LEAD_UTMTAGS_ADD);
+        $this->dispatcher->dispatch($utmTagsEvent);
     }
 
     private function dispatchDncChangeEvent(): void
@@ -82,7 +87,7 @@ class LeadChangeEventDispatcher
             $newStatus = $status['reason'];
 
             $event = new Events\ChannelSubscriptionChange($this->lead, $channel, $oldStatus, $newStatus);
-            $this->dispatcher->dispatch($event, LeadEvents::CHANNEL_SUBSCRIPTION_CHANGED);
+            $this->dispatcher->dispatch($event);
         }
     }
 }

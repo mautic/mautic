@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Model;
 
-use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\CoreBundle\Exception\RecordNotPublishedException;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Event\OnEmailAddressTokenReplacementEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Mautic\EmailBundle\Helper\EmailValidator;
@@ -17,10 +16,13 @@ use Mautic\EmailBundle\Model\SendEmailToUser;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Validator\CustomFieldValidator;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class SendEmailToUserTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class SendEmailToUserTest extends TestCase
 {
     /**
      * @var MockObject&EmailModel
@@ -123,11 +125,9 @@ final class SendEmailToUserTest extends \PHPUnit\Framework\TestCase
             }
 
             /**
-             * @param bool $includeGlobal
-             *
              * @return string[]
              */
-            public function getTokens($includeGlobal = true): array
+            public function getTokens(bool $includeGlobal = true): array
             {
                 ++$this->getTokenMethodCallCounter;
 
@@ -168,7 +168,7 @@ final class SendEmailToUserTest extends \PHPUnit\Framework\TestCase
             ->method('dispatch')
             ->with(
                 $this->callback(
-                    function (TokenReplacementEvent $event) use ($lead): true {
+                    function (OnEmailAddressTokenReplacementEvent $event) use ($lead): true {
                         $this->assertSame('{contactfield=active-field}', $event->getContent());
                         $this->assertSame($lead, $event->getLead());
 
@@ -178,7 +178,6 @@ final class SendEmailToUserTest extends \PHPUnit\Framework\TestCase
                         return true;
                     }
                 ),
-                EmailEvents::ON_EMAIL_ADDRESS_TOKEN_REPLACEMENT,
             );
         $matcher = $this->exactly(4);
 
@@ -210,7 +209,7 @@ final class SendEmailToUserTest extends \PHPUnit\Framework\TestCase
         $this->emailModel
             ->expects($this->once())
             ->method('sendEmailToUser')
-            ->willReturnCallback(function ($email, $users, ?array $leadCredentials, array $tokens, array $assetAttachments, $saveStat, array $to, array $cc, array $bcc): array {
+            ->willReturnCallback(function ($email, $users, ?array $leadCredentials, array $tokens, array $assetAttachments, bool $saveStat, array $to, array $cc, array $bcc): array {
                 $expectedUsers = [
                     ['id' => 6],
                     ['id' => 7],

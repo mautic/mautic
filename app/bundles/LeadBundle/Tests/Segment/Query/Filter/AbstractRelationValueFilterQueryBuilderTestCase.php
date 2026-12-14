@@ -5,29 +5,34 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Segment\Query\Filter;
 
 use Doctrine\DBAL\Connection;
-use Mautic\CoreBundle\Test\Doctrine\MockedConnectionTrait;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Mautic\LeadBundle\Segment\ContactSegmentFilter;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
 use Mautic\LeadBundle\Segment\RandomParameterName;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 abstract class AbstractRelationValueFilterQueryBuilderTestCase extends TestCase
 {
-    use MockedConnectionTrait;
+    protected RandomParameterName&Stub $randomParameter;
 
-    protected RandomParameterName&MockObject $randomParameter;
+    protected EventDispatcherInterface&Stub $dispatcher;
 
-    protected EventDispatcherInterface&MockObject $dispatcher;
-
-    protected Connection&MockObject $connectionMock;
+    protected Connection&Stub $connectionMock;
 
     protected function setUp(): void
     {
-        $this->randomParameter = $this->createMock(RandomParameterName::class);
-        $this->dispatcher      = $this->createMock(EventDispatcherInterface::class);
-        $this->connectionMock  = $this->getMockedConnection();
+        $this->randomParameter = $this->createStub(RandomParameterName::class);
+        $this->dispatcher      = $this->createStub(EventDispatcherInterface::class);
+
+        // DBAL builds a SELECT through the platform's SQL builder, so hand back the real one
+        $platform = $this->createStub(AbstractPlatform::class);
+        $platform->method('createSelectSQLBuilder')
+            ->willReturnCallback(static fn (): mixed => new \ReflectionMethod(AbstractPlatform::class, 'createSelectSQLBuilder')->invoke($platform));
+
+        $this->connectionMock = $this->createStub(Connection::class);
+        $this->connectionMock->method('getDatabasePlatform')->willReturn($platform);
     }
 
     protected function createQueryBuilder(): QueryBuilder

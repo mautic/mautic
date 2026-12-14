@@ -266,6 +266,16 @@
             max-inline-size: 48px;
             min-inline-size: 48px;
 
+            // Chosen leaves the native select in place on phones. Limit its tap area to the icon.
+            .search-scope-select {
+                inline-size: 100%;
+                opacity: 0;
+            }
+
+            &:has(.search-scope-select:focus-visible) {
+                outline: var(--spacing-01) solid var(--focus);
+            }
+
             .chosen-container-single .chosen-single {
                 opacity: 0;
                 pointer-events: none;

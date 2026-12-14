@@ -20,6 +20,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -61,9 +62,8 @@ final class TriggerApiController extends CommonApiController
      * @param Trigger              $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method            = $this->requestStack->getCurrentRequest()->getMethod();
 
@@ -121,6 +121,7 @@ final class TriggerApiController extends CommonApiController
                 }
             }
         }
+        return null;
     }
 
     /**
@@ -130,7 +131,6 @@ final class TriggerApiController extends CommonApiController
     {
         return $this->triggerEventModel->createForm(
             $entity,
-            $this->formFactory,
             null,
             [
                 'csrf_protection'    => false,
@@ -142,6 +142,12 @@ final class TriggerApiController extends CommonApiController
     /**
      * Return array of available point trigger event types.
      */
+    #[Route(
+        path: '/api/points/triggers/events/types',
+        name: 'mautic_api_getpointtriggereventtypes',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
     public function getPointTriggerEventTypesAction(): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':view', $this->permissionBase.':viewown'])) {
@@ -162,10 +168,15 @@ final class TriggerApiController extends CommonApiController
 
     /**
      * Delete events from a point trigger.
-     *
-     * @param int $triggerId
      */
-    public function deletePointTriggerEventsAction($triggerId): Response
+    #[Route(
+        path: '/api/points/triggers/{triggerId}/events/delete',
+        name: 'mautic_api_pointtriggerdeleteevents',
+        requirements: ['triggerId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['DELETE']
+    )]
+    public function deletePointTriggerEventsAction(int $triggerId): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':editown', $this->permissionBase.':editother'], 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -177,7 +188,7 @@ final class TriggerApiController extends CommonApiController
             return $this->notFound();
         }
 
-        $eventsToDelete = $this->requestStack->getCurrentRequest()->get('events');
+        $eventsToDelete = $this->requestStack->getCurrentRequest()->attributes->all()['events'] ?? $this->requestStack->getCurrentRequest()->query->all()['events'] ?? $this->requestStack->getCurrentRequest()->request->all()['events'] ?? null;
         $currentEvents  = $entity->getEvents();
 
         if (!is_array($eventsToDelete)) {

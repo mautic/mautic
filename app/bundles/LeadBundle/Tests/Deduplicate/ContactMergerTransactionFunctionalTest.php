@@ -10,7 +10,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\LeadEvents;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\StageBundle\Entity\Stage;
@@ -56,7 +56,7 @@ final class ContactMergerTransactionFunctionalTest extends MauticMysqlTestCase
         $failingListener = static function (): never {
             throw new \RuntimeException('Deliberate post-merge failure');
         };
-        $dispatcher->addListener(LeadEvents::LEAD_POST_MERGE, $failingListener, 1024);
+        $dispatcher->addListener(LeadPostMergeEvent::class, $failingListener, 1024);
 
         /** @var ContactMerger $merger */
         $merger = self::getContainer()->get(ContactMerger::class);
@@ -90,7 +90,7 @@ final class ContactMergerTransactionFunctionalTest extends MauticMysqlTestCase
                 [$loserId]
             ));
         } finally {
-            $dispatcher->removeListener(LeadEvents::LEAD_POST_MERGE, $failingListener);
+            $dispatcher->removeListener(LeadPostMergeEvent::class, $failingListener);
 
             /** @var ManagerRegistry $managerRegistry */
             $managerRegistry = self::getContainer()->get(ManagerRegistry::class);

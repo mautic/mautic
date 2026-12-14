@@ -6,17 +6,19 @@ namespace Mautic\UserBundle\Tests\EventListener;
 
 use Mautic\UserBundle\EventListener\PasswordStrengthSubscriber;
 use Mautic\UserBundle\Security\Authenticator\Passport\Badge\PasswordStrengthBadge;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PasswordStrengthSubscriberTest extends TestCase
 {
     public function testNoCheckPassportEvent(): void
     {
         $passport = $this->createMock(Passport::class);
-        $passport->method('hasBadge')
+        $passport->expects($this->once())->method('hasBadge')
             ->with(PasswordCredentials::class)
             ->willReturn(false);
         $passport->expects($this->never())
@@ -38,7 +40,7 @@ final class PasswordStrengthSubscriberTest extends TestCase
             ->willReturn($password);
 
         $passport = $this->createMock(Passport::class);
-        $passport->method('hasBadge')
+        $passport->expects($this->once())->method('hasBadge')
             ->with(PasswordCredentials::class)
             ->willReturn(true);
         $passport->expects($this->once())

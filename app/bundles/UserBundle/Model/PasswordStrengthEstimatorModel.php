@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Model;
 
 use Mautic\UserBundle\Event\PasswordStrengthValidateEvent;
-use Mautic\UserBundle\UserEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use ZxcvbnPhp\Zxcvbn as PasswordStrengthEstimator;
 
 final readonly class PasswordStrengthEstimatorModel
 {
-    public const MINIMUM_PASSWORD_STRENGTH_ALLOWED = 3;
+    public const int MINIMUM_PASSWORD_STRENGTH_ALLOWED = 3;
 
-    private const DICTIONARY = [
+    private const array DICTIONARY = [
         'mautic',
         'user',
         'lead',
@@ -38,7 +37,7 @@ final readonly class PasswordStrengthEstimatorModel
         $isValid = $score <= $this->passwordStrengthEstimator->passwordStrength($password, $this->sanitizeDictionary($dictionary))['score'];
 
         $passwordStrengthValidateEvent = new PasswordStrengthValidateEvent($isValid, $password);
-        $this->dispatcher->dispatch($passwordStrengthValidateEvent, UserEvents::USER_PASSWORD_STRENGTH_VALIDATION);
+        $this->dispatcher->dispatch($passwordStrengthValidateEvent);
 
         return $passwordStrengthValidateEvent->isValid;
     }

@@ -4,25 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\BuildJsEvent;
 use Mautic\CoreBundle\Event\BuildJsScope;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class BuildJsSubscriber implements EventSubscriberInterface
+final class BuildJsSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::BUILD_MAUTIC_JS => ['onBuildJs', 1000],
-        ];
-    }
-
     /**
      * Adds the MauticJS definition and core
      * JS functions for use in Bundles. This
      * must retain top priority of 1000.
      */
+    #[AsEventListener(
+        event: BuildJsEvent::class,
+        priority: 1000
+    )]
     public function onBuildJs(BuildJsEvent $event): void
     {
         $js = <<<'JS_WRAP'
@@ -281,6 +277,19 @@ MauticJS.setTrackedContact = function(response) {
     }
 };
 
+// Whether the parameters carry Do Not Track or Global Privacy Control, read the way the server reads them
+MauticJS.reportsPrivacySignal = function(params) {
+    var signals = ['do_not_track', 'global_privacy_control'];
+    for (var i = 0; i < signals.length; i++) {
+        var value = String(params ? params[signals[i]] : '').trim().toLowerCase();
+        if (value === '1' || value === 'true') {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 // Register events that should happen after the first event is delivered
 MauticJS.postEventDeliveryQueue = [];
 MauticJS.firstDeliveryMade      = false;
@@ -291,7 +300,10 @@ document.addEventListener('mauticPageEventDelivered', function(e) {
     var detail   = e.detail;
     var isImage = detail.image;
     if (isImage && !MauticJS.mtcSet) {
-        MauticJS.getTrackedContact();
+        // The contact lookup doesn't carry the signals, so it would identify a visitor the pixel just left untracked
+        if (!MauticJS.reportsPrivacySignal(detail.params)) {
+            MauticJS.getTrackedContact();
+        }
     } else if (detail.response && detail.response.id) {
         MauticJS.setTrackedContact(detail.response);
     }

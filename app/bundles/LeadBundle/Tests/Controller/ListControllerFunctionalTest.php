@@ -44,17 +44,13 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->configParams['update_segment_contact_count_in_background'] = 'testSegmentCountInBackground' === $this->name();
         $this->configParams['delete_segment_in_background']               = false;
         parent::setUp();
-        $this->listModel = self::getContainer()->get(ListModel::class);
-        $this->assertInstanceOf(ListModel::class, $this->listModel);
+        $this->listModel = $this->getService(ListModel::class);
         $this->listRepo = $this->listModel->getRepository();
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $leadModel);
-        $this->segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $leadModel = $this->getService(LeadModel::class);
+        $this->segmentCountCacheHelper = $this->getService(SegmentCountCacheHelper::class);
         $this->leadRepo                = $leadModel->getRepository();
         $this->prefix                  = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $this->translator              = self::getContainer()->get(TranslatorInterface::class);
-        $this->assertInstanceOf(TranslatorInterface::class, $this->translator);
+        $this->translator              = $this->getService(TranslatorInterface::class);
     }
 
     public function testBCSegmentWithPageHitInLeadObject(): void
@@ -101,8 +97,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $project = new Project();
         $project->setName('Test Project');
 
-        $projectModel = self::getContainer()->get(ProjectModel::class);
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
         $projectModel->saveEntity($project);
 
         $this->em->clear();
@@ -288,12 +283,15 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $segment   = $this->saveSegment('Lead List 1', 'lead-list-1', $filters);
+        // modified in the past, so the build below is newer and the segment is not shown as "Building"
+        $segment = new LeadList();
+        $segment->setDateModified(new \DateTime('-1 minute'));
+
+        $segment   = $this->saveSegment('Lead List 1', 'lead-list-1', $filters, $segment);
         $segmentId = $segment->getId();
         $this->segmentCountCacheHelper->deleteSegmentContactCount($segmentId);
 
         // Check segment count UI for no contacts.
-        usleep(1000000);
         $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segmentId, '--env' => 'test']);
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
@@ -382,7 +380,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $segmentId = $segment->getId();
 
         // Number of segments before clone
-        $segmentsCountBefore = $this->em->getRepository(LeadList::class)->count([]);
+        $segmentsCountBefore = $this->getService(LeadListRepository::class)->count([]);
         // Go to clone segment action
         $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/clone/'.$segmentId);
         $this->assertResponseIsSuccessful();
@@ -395,7 +393,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
         // Number of segments after clone
-        $segmentsCountAfter = $this->em->getRepository(LeadList::class)->count([]);
+        $segmentsCountAfter = $this->getService(LeadListRepository::class)->count([]);
         // Check that just one segment was created
         $this->assertSame($segmentsCountBefore + 1, $segmentsCountAfter);
     }
@@ -521,7 +519,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             'validators'
         );
 
-        $this->client->request('POST', 's/segments/delete/'.$list1->getId(), [], [], $this->createAjaxHeaders());
+        $this->client->request(Request::METHOD_POST, 's/segments/delete/'.$list1->getId(), [], [], $this->createAjaxHeaders());
 
         $clientResponse     = $this->client->getResponse();
         $clientResponseBody = json_decode($clientResponse->getContent(), true);
@@ -560,7 +558,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         );
 
         $parameters = 'ids=["'.$list1->getId().'","'.$list2->getId().'"]';
-        $this->client->request('POST', 's/segments/batchDelete?'.$parameters, [], [], $this->createAjaxHeaders());
+        $this->client->request(Request::METHOD_POST, 's/segments/batchDelete?'.$parameters, [], [], $this->createAjaxHeaders());
 
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -617,7 +615,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, mixed> $parameter
      *
-     * @return array<string, mixed>
+     * @return array{content: mixed, statusCode: int}
      */
     private function callGetLeadCountAjaxRequest(array $parameter): array
     {
@@ -727,7 +725,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             $category->setBundle('segment');
             $this->em->persist($category);
 
-            $categorised = (new LeadList())->setCategory($category);
+            $categorised = new LeadList()->setCategory($category);
             $this->saveSegment($categoryData['segment_name'], $categoryData['segment_alias'], [], $categorised);
         }
 
@@ -930,7 +928,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/view/'.$segment->getId());
         $this->assertResponseIsSuccessful();
 
-        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator = $this->getService(TranslatorInterface::class);
 
         $this->assertStringContainsString($translator->trans('mautic.core.recent.activity'), (string) $this->client->getResponse()->getContent());
         $this->assertCount(2, $crawler->filterXPath('//ul[contains(@class, "media-list-feed")]/li'));
@@ -968,7 +966,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $dnc->setDateAdded(new \DateTime());
         $this->em->persist($dnc);
         $this->em->flush();
-        $crawler = $this->client->request('GET', sprintf('/s/segments/view/%d', $segment->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/segments/view/%d', $segment->getId()));
         $this->assertResponseIsSuccessful();
 
         $statsUrl = $crawler->filter('#segment-stats')->attr('data-target-url');
@@ -1029,14 +1027,14 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         $this->client->request(Request::METHOD_POST, '/s/ajax', ['action' => 'togglePublishStatus', 'model' => 'lead.list', 'id' => $list->getId()]);
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/edit/'.$list->getId());
         $form    = $crawler->selectButton('leadlist_buttons_apply')->form();
         $form['leadlist[filters][0][properties][filter][interval]']->setValue($interval);
 
         $this->client->submit($form);
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         $this->assertStringContainsString($message, (string) $this->client->getResponse()->getContent());
 

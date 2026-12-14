@@ -25,7 +25,7 @@ jobs:
     - name: Setup PHP with extensions
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
       with:
-        php-version: 8.3
+        php-version: 8.4
         extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
 
     - name: Install Composer dependencies

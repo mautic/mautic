@@ -11,9 +11,10 @@ use Mautic\LeadBundle\Segment\Decorator\Date\TimezoneResolver;
 use Mautic\LeadBundle\Segment\Decorator\Date\Week\DateWeekLast;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(DateWeekLast::class)]
-final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
+final class DateWeekLastTest extends TestCase
 {
     public function testGetOperatorBetween(): void
     {
@@ -35,7 +36,7 @@ final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
     {
         $dateDecorator    = $this->createMock(DateDecorator::class);
         $timezoneResolver = $this->createStub(TimezoneResolver::class);
-        $dateDecorator->method('getOperator')
+        $dateDecorator->expects($this->once())->method('getOperator')
             ->with()
             ->willReturn('=<');
 
@@ -57,7 +58,7 @@ final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -88,7 +89,7 @@ final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -111,7 +112,7 @@ final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
         $timezoneResolver = $this->createMock(TimezoneResolver::class);
 
         $date = new DateTimeHelper('', null, 'local');
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -134,7 +135,7 @@ final class DateWeekLastTest extends \PHPUnit\Framework\TestCase
         $timezoneResolver = $this->createMock(TimezoneResolver::class);
 
         $date = new DateTimeHelper('', null, 'local');
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 

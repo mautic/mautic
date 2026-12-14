@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\EventListener;
 
 use Mautic\CampaignBundle\EventListener\GeneratedColumnSubscriber;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumnInterface;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumns;
 use Mautic\CoreBundle\Doctrine\Provider\VersionProviderInterface;
@@ -14,15 +13,6 @@ use PHPUnit\Framework\TestCase;
 
 final class GeneratedColumnSubscriberTest extends TestCase
 {
-    public function testGetSubscribedEvents(): void
-    {
-        $subscribedEvents = [
-            CoreEvents::ON_GENERATED_COLUMNS_BUILD => ['onGeneratedColumnsBuild', 0],
-        ];
-
-        $this->assertSame($subscribedEvents, GeneratedColumnSubscriber::getSubscribedEvents());
-    }
-
     public function testOnGeneratedColumnsBuildWithMySql(): void
     {
         $generatedColumns = $this->buildGeneratedColumns(true);
@@ -54,9 +44,9 @@ final class GeneratedColumnSubscriberTest extends TestCase
 
     private function createVersionProvider(bool $isMySql): VersionProviderInterface
     {
-        return new class($isMySql) implements VersionProviderInterface {
+        return new readonly class($isMySql) implements VersionProviderInterface {
             public function __construct(
-                private readonly bool $isMySql,
+                private bool $isMySql,
             ) {
             }
 

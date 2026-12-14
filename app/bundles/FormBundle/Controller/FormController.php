@@ -3,8 +3,8 @@
 namespace Mautic\FormBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController as CommonFormController;
 use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -19,6 +19,7 @@ use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\FormBundle\Collector\AlreadyMappedFieldCollectorInterface;
 use Mautic\FormBundle\Collector\MappedObjectCollector;
+use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
@@ -34,6 +35,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 class FormController extends CommonFormController
 {
@@ -62,6 +64,23 @@ class FormController extends CommonFormController
         parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
     }
 
+    #[Route(
+        path: '/s/forms/{objectAction}/{objectId}',
+        name: 'mautic_form_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/forms/{page}',
+        name: 'mautic_form_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, FormSearchScopeProvider $formSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -91,7 +110,7 @@ class FormController extends CommonFormController
         $pageHelper = $pageHelperFactory->make('mautic.form', $page);
         $limit      = $pageHelper->getLimit();
         $start      = $pageHelper->getStart();
-        $search     = $request->get('search', $session->get('mautic.form.filter', ''));
+        $search     = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.form.filter', '');
         $filter     = ['string' => $search, 'force' => []];
         $session->set('mautic.form.filter', $search);
 
@@ -130,7 +149,7 @@ class FormController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_form_index',
                         'mauticContent' => 'form',
@@ -153,7 +172,7 @@ class FormController extends CommonFormController
                     'limit'       => $limit,
                     'permissions' => $permissions,
                     'security'    => $this->security,
-                    'tmpl'        => $request->get('tmpl', 'index'),
+                    'tmpl'        => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                 ],
                 'contentTemplate' => '@MauticForm/Form/list.html.twig',
                 'passthroughVars' => [
@@ -185,7 +204,7 @@ class FormController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_form_index',
                         'mauticContent' => 'form',
@@ -317,7 +336,7 @@ class FormController extends CommonFormController
         $deletedActions  = $session->get('mautic.form.'.$sessionId.'.actions.deleted', []);
 
         $action = $this->generateUrl('mautic_form_action', ['objectAction' => 'new']);
-        $form   = $this->formModel->createForm($entity, $this->formFactory, $action);
+        $form   = $this->formModel->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if ('POST' === $request->getMethod()) {
@@ -382,7 +401,7 @@ class FormController extends CommonFormController
                                     'objectId'     => $entity->getId(),
                                 ];
                                 $returnUrl = $this->generateUrl('mautic_form_action', $viewParameters);
-                                $template  = 'Mautic\FormBundle\Controller\FormController::viewAction';
+                                $template  = self::class.'::viewAction';
                             } else {
                                 // return edit view so that all the session stuff is loaded
                                 return $this->editAction($request, $entity->getId(), true);
@@ -409,7 +428,7 @@ class FormController extends CommonFormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_form_index', $viewParameters);
-                $template       = 'Mautic\FormBundle\Controller\FormController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -466,7 +485,7 @@ class FormController extends CommonFormController
                     'actionSettings' => $customComponents['actions'],
                     'formActions'    => $modifiedActions,
                     'deletedActions' => $deletedActions,
-                    'tmpl'           => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'           => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'activeForm'     => $entity,
                     'form'           => $form->createView(),
                     'inBuilder'      => true,
@@ -491,10 +510,8 @@ class FormController extends CommonFormController
      * Generates edit form and processes post data.
      *
      * @param int|Form $objectId
-     * @param bool     $ignorePost
-     * @param bool     $forceTypeSelection
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false, $forceTypeSelection = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false, bool $forceTypeSelection = false): Response
     {
         $formData         = $request->request->all()['mauticform'] ?? [];
         $sessionId        = $formData['sessionId'] ?? null;
@@ -527,7 +544,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -564,7 +581,7 @@ class FormController extends CommonFormController
         }
 
         $action = $this->generateUrl('mautic_form_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $this->formModel->createForm($entity, $this->formFactory, $action);
+        $form   = $this->formModel->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -646,7 +663,7 @@ class FormController extends CommonFormController
                                     'objectId'     => $entity->getId(),
                                 ];
                                 $returnUrl = $this->generateUrl('mautic_form_action', $viewParameters);
-                                $template  = 'Mautic\FormBundle\Controller\FormController::viewAction';
+                                $template  = self::class.'::viewAction';
                             }
                         } catch (ValidationException $ex) {
                             $form->addError(
@@ -664,7 +681,7 @@ class FormController extends CommonFormController
 
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_form_index', $viewParameters);
-                $template       = 'Mautic\FormBundle\Controller\FormController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -694,7 +711,7 @@ class FormController extends CommonFormController
 
                 // Rebuild the form with new action so that apply doesn't keep creating a clone
                 $action = $this->generateUrl('mautic_form_action', ['objectAction' => 'edit', 'objectId' => $entity->getId()]);
-                $form   = $this->formModel->createForm($entity, $this->formFactory, $action);
+                $form   = $this->formModel->createForm($entity, $action);
             }
         } else {
             // lock the entity
@@ -718,6 +735,7 @@ class FormController extends CommonFormController
         $fieldMap         = [];
         $submitButton     = false;
 
+        /** @var Field $formField */
         foreach ($existingFields as $fieldId => $formField) {
             // Check to see if the field still exists
 
@@ -772,6 +790,7 @@ class FormController extends CommonFormController
         }
 
         if (!empty($reorder)) {
+            /** @var array<string, array<string, mixed>> $modifiedFields */
             uasort(
                 $modifiedFields,
                 fn ($a, $b): int => $a['order'] <=> $b['order'] ?: $a['id'] <=> $b['id']
@@ -785,6 +804,7 @@ class FormController extends CommonFormController
         $modifiedActions = [];
         $existingActions = $entity->getActions()->toArray();
 
+        /** @var Action $formAction */
         foreach ($existingActions as $formAction) {
             // Check to see if the action still exists
             if (!isset($customComponents['actions'][$formAction->getType()])) {
@@ -826,7 +846,7 @@ class FormController extends CommonFormController
                     'actions'            => $customComponents['choices'],
                     'actionSettings'     => $customComponents['actions'],
                     'fieldSettings'      => $customComponents['fields'],
-                    'tmpl'               => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'               => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'activeForm'         => $entity,
                     'form'               => $form->createView(),
                     'forceTypeSelection' => $forceTypeSelection,
@@ -884,7 +904,7 @@ class FormController extends CommonFormController
 
             // Clone the forms's actions
             $actions = $entity->getActions()->toArray();
-            /** @var \Mautic\FormBundle\Entity\Action $action */
+            /** @var Action $action */
             foreach ($actions as $action) {
                 $actionClone = clone $action;
                 $actionClone->setForm($entity);
@@ -981,7 +1001,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -1043,7 +1063,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -1106,7 +1126,7 @@ class FormController extends CommonFormController
     /**
      * Clear field and actions from the session.
      */
-    public function clearSessionComponents(Request $request, $sessionId): void
+    protected function clearSessionComponents(Request $request, $sessionId): void
     {
         $session = $request->getSession();
         $session->remove('mautic.form.'.$sessionId.'.fields.modified');
@@ -1126,7 +1146,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -1180,7 +1200,7 @@ class FormController extends CommonFormController
         );
     }
 
-    public function getModelName(): string
+    protected function getModelName(): string
     {
         return 'form';
     }

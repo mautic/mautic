@@ -9,7 +9,7 @@ use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 /**
  * @extends CommonRepository<Trackable>
  */
-class TrackableRepository extends CommonRepository
+final class TrackableRepository extends CommonRepository
 {
     /**
      * Find redirects that are trackable.
@@ -23,11 +23,14 @@ class TrackableRepository extends CommonRepository
 
         return $q->select('r.redirect_id, r.url, r.id, '.$tableAlias.'.hits, '.$tableAlias.'.unique_hits')
             ->from(MAUTIC_TABLE_PREFIX.'page_redirects', 'r')
-            ->innerJoin('r', MAUTIC_TABLE_PREFIX.'channel_url_trackables', $tableAlias,
+            ->innerJoin(
+                'r',
+                MAUTIC_TABLE_PREFIX.'channel_url_trackables',
+                $tableAlias,
                 $q->expr()->and(
                     $q->expr()->eq('r.id', 't.redirect_id'),
                     $q->expr()->eq('t.channel', ':channel'),
-                    $q->expr()->eq('t.channel_id', (int) $channelId)
+                    $q->expr()->eq('t.channel_id', (string) ((int) $channelId))
                 )
             )
             ->setParameter('channel', $channel)
@@ -38,10 +41,8 @@ class TrackableRepository extends CommonRepository
 
     /**
      * Get a Trackable by Redirect URL.
-     *
-     * @return array
      */
-    public function findByUrl($url, $channel, $channelId)
+    public function findByUrl($url, $channel, $channelId): ?Trackable
     {
         $alias = $this->getTableAlias();
         $q     = $this->createQueryBuilder($alias)
@@ -64,10 +65,8 @@ class TrackableRepository extends CommonRepository
 
     /**
      * Get an array of Trackable entities by Redirect URLs.
-     *
-     * @return array
      */
-    public function findByUrls(array $urls, $channel, $channelId)
+    public function findByUrls(array $urls, $channel, $channelId): array
     {
         $alias = $this->getTableAlias();
         $q     = $this->createQueryBuilder($alias)
@@ -86,27 +85,23 @@ class TrackableRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    /**
-     * @param int  $increaseBy
-     * @param bool $unique
-     */
-    public function upHitCount($redirectId, $channel, $channelId, $increaseBy = 1, $unique = false): void
+    public function upHitCount($redirectId, $channel, $channelId, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'channel_url_trackables')
-            ->set('hits', 'hits + '.(int) $increaseBy)
+            ->set('hits', 'hits + '.$increaseBy)
             ->where(
                 $q->expr()->and(
-                    $q->expr()->eq('redirect_id', (int) $redirectId),
+                    $q->expr()->eq('redirect_id', (string) ((int) $redirectId)),
                     $q->expr()->eq('channel', ':channel'),
-                    $q->expr()->eq('channel_id', (int) $channelId)
+                    $q->expr()->eq('channel_id', (string) ((int) $channelId))
                 )
             )
             ->setParameter('channel', $channel);
 
         if ($unique) {
-            $q->set('unique_hits', 'unique_hits + '.(int) $increaseBy);
+            $q->set('unique_hits', 'unique_hits + '.$increaseBy);
         }
 
         $q->executeStatement();
@@ -114,15 +109,10 @@ class TrackableRepository extends CommonRepository
 
     /**
      * Get hit count.
-     *
-     * @param bool   $combined
-     * @param string $countColumn
-     *
-     * @return array|int
      */
-    public function getCount($channel, $channelIds, $listId, ?ChartQuery $chartQuery = null, $combined = false, $countColumn = 'ph.id')
+    public function getCount(string $channel, $channelIds, $listId, ?ChartQuery $chartQuery = null, bool $combined = false, string $countColumn = 'ph.id'): array|int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('count('.$countColumn.') as click_count')
             ->from(MAUTIC_TABLE_PREFIX.'channel_url_trackables', 'cut')
             ->innerJoin('cut', MAUTIC_TABLE_PREFIX.'page_hits', 'ph', 'ph.redirect_id = cut.redirect_id AND ph.source = cut.channel AND ph.source_id = cut.channel_id');

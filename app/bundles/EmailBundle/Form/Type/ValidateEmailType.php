@@ -35,10 +35,8 @@ final class ValidateEmailType extends AbstractType
                     new NotBlank(),
                     new EmailAddress(),
                     new EmailAddressMatchesLink(
-                        [
-                            'secretHash'       => $options['secret_hash'],
-                            'statEmailAddress' => $options['stat_email_address'],
-                        ]
+                        secretHash: $options['secret_hash'],
+                        statEmailAddress: $options['stat_email_address'],
                     ),
                 ],
             ]

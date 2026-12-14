@@ -13,7 +13,6 @@ use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event\ContactIdentificationEvent;
 use Mautic\LeadBundle\Exception\ContactNotFoundException;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
@@ -21,7 +20,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-class ContactRequestHelper
+final class ContactRequestHelper
 {
     private ?Lead $trackedContact = null;
 
@@ -42,6 +41,9 @@ class ContactRequestHelper
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $queryFields
+     */
     public function getContactFromQuery(array $queryFields = []): ?Lead
     {
         $request = $this->getCurrentRequest();
@@ -105,7 +107,7 @@ class ContactRequestHelper
         // Check for a lead requested through clickthrough query parameter
         if (isset($this->queryFields['ct'])) {
             $clickthrough = (is_array($this->queryFields['ct'])) ? $this->queryFields['ct'] : ClickthroughHelper::decodeArrayFromUrl($this->queryFields['ct']);
-        } elseif ($request && $clickthrough = $request->get('ct', [])) {
+        } elseif ($request && $clickthrough = $request->attributes->all()['ct'] ?? $request->query->all()['ct'] ?? $request->request->all()['ct'] ?? []) {
             $clickthrough = ClickthroughHelper::decodeArrayFromUrl($clickthrough);
         }
 
@@ -147,14 +149,12 @@ class ContactRequestHelper
     /**
      * Identify a contact through a clickthrough URL.
      *
-     * @return Lead
-     *
      * @throws ContactNotFoundException
      */
-    private function getContactFromClickthrough(array $clickthrough)
+    private function getContactFromClickthrough(array $clickthrough): Lead
     {
         $event = new ContactIdentificationEvent($clickthrough);
-        $this->eventDispatcher->dispatch($event, LeadEvents::ON_CLICKTHROUGH_IDENTIFICATION);
+        $this->eventDispatcher->dispatch($event);
 
         if ($contact = $event->getIdentifiedContact()) {
             $this->logger->debug("LEAD: Contact ID# {$contact->getId()} tracked through clickthrough query by the ".$event->getIdentifier().' channel');
@@ -199,10 +199,7 @@ class ContactRequestHelper
         }
     }
 
-    /**
-     * @return Lead
-     */
-    private function mergeWithTrackedContact(Lead $foundContact)
+    private function mergeWithTrackedContact(Lead $foundContact): Lead
     {
         if ($this->trackedContact && $this->trackedContact->getId() && $this->trackedContact->isAnonymous()) {
             try {

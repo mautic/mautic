@@ -17,16 +17,14 @@ use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 use Mautic\IntegrationsBundle\Sync\Logger\DebugLogger;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Helper\ValueHelper;
 
-class ObjectChangeGenerator
+final readonly class ObjectChangeGenerator
 {
     public function __construct(
-        private readonly ValueHelper $valueHelper,
+        private ValueHelper $valueHelper,
     ) {
     }
 
     /**
-     * @return ObjectChangeDAO
-     *
      * @throws ObjectNotFoundException
      */
     public function getSyncObjectChange(
@@ -35,7 +33,7 @@ class ObjectChangeGenerator
         ObjectMappingDAO $objectMapping,
         ReportObjectDAO $internalObject,
         ReportObjectDAO $integrationObject,
-    ) {
+    ): ObjectChangeDAO {
         $objectChange = new ObjectChangeDAO(
             $mappingManual->getIntegration(),
             $integrationObject->getObject(),

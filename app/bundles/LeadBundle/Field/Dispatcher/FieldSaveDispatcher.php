@@ -4,53 +4,51 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Field\Dispatcher;
 
-use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CoreBundle\Event\AbstractEntityEvent;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\LeadBundle\Entity\LeadField;
-use Mautic\LeadBundle\Event\LeadFieldEvent;
 use Mautic\LeadBundle\Exception\NoListenerException;
-use Mautic\LeadBundle\LeadEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class FieldSaveDispatcher
+final readonly class FieldSaveDispatcher
 {
     public function __construct(
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly EntityManagerInterface $entityManager,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
     /**
      * @throws NoListenerException
      */
-    public function dispatchPreSaveEvent(LeadField $entity, bool $isNew): LeadFieldEvent
+    public function dispatchPreSaveEvent(LeadField $entity, bool $isNew): EntityPreSave
     {
-        return $this->dispatchEvent(LeadEvents::FIELD_PRE_SAVE, $entity, $isNew);
-    }
-
-    /**
-     * @throws NoListenerException
-     */
-    public function dispatchPostSaveEvent(LeadField $entity, bool $isNew): LeadFieldEvent
-    {
-        return $this->dispatchEvent(LeadEvents::FIELD_POST_SAVE, $entity, $isNew);
-    }
-
-    /**
-     * @throws NoListenerException
-     */
-    public function dispatchEvent(string $action, LeadField $entity, bool $isNew, ?LeadFieldEvent $event = null): LeadFieldEvent
-    {
-        if (!$this->dispatcher->hasListeners($action)) {
-            throw new NoListenerException('There is no Listener for '.$action.' event');
-        }
-
-        if (null === $event) {
-            $event = new LeadFieldEvent($entity, $isNew);
-            $event->setEntityManager($this->entityManager);
-        }
-
-        $this->dispatcher->dispatch($event, $action);
+        $event = new EntityPreSave($entity, $isNew);
+        $this->dispatchEvent($event);
 
         return $event;
+    }
+
+    /**
+     * @throws NoListenerException
+     */
+    public function dispatchPostSaveEvent(LeadField $entity, bool $isNew): EntityPostSave
+    {
+        $event = new EntityPostSave($entity, $isNew);
+        $this->dispatchEvent($event);
+
+        return $event;
+    }
+
+    /**
+     * @throws NoListenerException
+     */
+    private function dispatchEvent(AbstractEntityEvent $event): void
+    {
+        if (!$this->dispatcher->hasListeners($event::class)) {
+            throw new NoListenerException('There is no Listener for '.$event::class.' event');
+        }
+
+        $this->dispatcher->dispatch($event);
     }
 }

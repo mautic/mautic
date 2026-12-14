@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\Event;
 
-use Mautic\PluginBundle\Integration\AbstractIntegration;
+use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Provider\UserProvider;
@@ -14,53 +16,40 @@ use Symfony\Component\Security\Core\User\ChainUserProvider;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class AuthenticationEvent extends Event
+abstract class AuthenticationEvent extends Event
 {
-    /**
-     * @var Response
-     */
-    protected $response;
+    private ?Response $response = null;
 
-    /**
-     * @var bool
-     */
-    protected $isAuthenticated = false;
+    private bool $isAuthenticated = false;
 
     private bool $isSupportUser = false;
 
-    /**
-     * @var bool
-     */
-    protected $forceFailedAuthentication = false;
+    private bool $forceFailedAuthentication = false;
 
-    /**
-     * @var UserProvider
-     */
-    protected UserProviderInterface $userProvider;
+    private readonly UserProviderInterface $userProvider;
 
-    protected bool $isFormLogin;
+    private readonly bool $isFormLogin;
 
     /**
      * Message to display to user if there is a failed authentication.
      *
      * @var string
      */
-    protected $failedAuthMessage;
+    private $failedAuthMessage;
 
     /**
-     * @param string|User|null                $user
      * @param bool                            $isLoginCheck          Event executed from the mautic_sso_login_check route typically used as the SSO callback
      * @param string                          $authenticatingService Service Service requesting authentication
-     * @param array<AbstractIntegration>|null $integrations
+     * @param array<UnifiedIntegrationInterface>|null $integrations
      */
     public function __construct(
-        protected $user,
-        protected TokenInterface $token,
+        private string|User|null $user,
+        private TokenInterface $token,
         UserProviderInterface $userProvider,
-        protected Request $request,
-        protected $isLoginCheck = false,
-        protected $authenticatingService = null,
-        protected $integrations = null,
+        private readonly Request $request,
+        private readonly bool $isLoginCheck = false,
+        private ?string $authenticatingService = null,
+        private readonly ?array $integrations = null,
     ) {
         $this->isFormLogin           = $token instanceof UsernamePasswordToken;
 
@@ -81,10 +70,8 @@ class AuthenticationEvent extends Event
 
     /**
      * Get user returned by username search.
-     *
-     * @return string|User|null
      */
-    public function getUser()
+    public function getUser(): string|User|null
     {
         return $this->user;
     }
@@ -92,12 +79,11 @@ class AuthenticationEvent extends Event
     /**
      * Set the user to be used after authentication.
      *
-     * @param bool|true $saveUser
      * @param bool|true $createIfNotExists If true, the user will be created if it does not exist
      */
-    public function setUser(User $user, $saveUser = true, $createIfNotExists = true): void
+    public function setUser(User $user, bool $saveUser = true, bool $createIfNotExists = true): void
     {
-        if ($saveUser) {
+        if ($saveUser && $this->userProvider instanceof UserProvider) {
             $user = $this->userProvider->saveUser($user, $createIfNotExists);
         }
 
@@ -114,7 +100,7 @@ class AuthenticationEvent extends Event
         return $this->token;
     }
 
-    public function setToken($service, TokenInterface $token): void
+    public function setToken(?string $service, TokenInterface $token): void
     {
         $this->token                 = $token;
         $this->authenticatingService = $service;
@@ -132,22 +118,11 @@ class AuthenticationEvent extends Event
     }
 
     /**
-     * Get user provider to find and/or create new users.
-     *
-     * @return UserProvider
-     */
-    public function getUserProvider(): UserProviderInterface
-    {
-        return $this->userProvider;
-    }
-
-    /**
      * Set if this user is successfully authenticated.
      *
      * @param string    $service           Service that authenticated the user; if using a Integration, it should match that of AbstractIntegration::getName();
-     * @param bool|true $createIfNotExists
      */
-    public function setIsAuthenticated($service, ?User $user = null, $createIfNotExists = true): void
+    public function setIsAuthenticated(?string $service, ?User $user = null, bool $createIfNotExists = true): void
     {
         $this->authenticatingService = $service;
 
@@ -162,10 +137,8 @@ class AuthenticationEvent extends Event
 
     /**
      * Check if the user has been authenticated.
-     *
-     * @return bool
      */
-    public function isAuthenticated()
+    public function isAuthenticated(): bool
     {
         return $this->isAuthenticated;
     }
@@ -218,20 +191,16 @@ class AuthenticationEvent extends Event
 
     /**
      * Returns true if a plugin has forcefully failed authentication.
-     *
-     * @return bool
      */
-    public function isFailed()
+    public function isFailed(): bool
     {
         return $this->forceFailedAuthentication;
     }
 
     /**
      * Get the service that authenticated the user.
-     *
-     * @return string
      */
-    public function getAuthenticatingService()
+    public function getAuthenticatingService(): ?string
     {
         return $this->authenticatingService;
     }
@@ -249,10 +218,8 @@ class AuthenticationEvent extends Event
 
     /**
      * Get the response if set by the listener.
-     *
-     * @return Response|null
      */
-    public function getResponse()
+    public function getResponse(): ?Response
     {
         return $this->response;
     }
@@ -272,16 +239,14 @@ class AuthenticationEvent extends Event
 
     /**
      * Check if the event is executed as the result of accessing mautic_sso_login_check.
-     *
-     * @return bool
      */
-    public function isLoginCheck()
+    public function isLoginCheck(): bool
     {
         return $this->isLoginCheck;
     }
 
     /**
-     * @return AbstractIntegration|bool
+     * @return UnifiedIntegrationInterface|false
      */
     public function getIntegration($integrationName)
     {

@@ -10,19 +10,26 @@ use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 final class OidcRequestSubscriberTest extends TestCase
 {
-    private const LOGIN_PATH            = '/s/login';
-    private const DASHBOARD_PATH        = '/s/dashboard';
-    private const OPEN_ID_REQUIRED_PATH = '/s/open-id/login-required';
-    private const OPEN_ID_FIREWALL      = 'security.firewall.map.context.open_id';
-    private const MAIN_FIREWALL         = 'security.firewall.map.context.main';
-    private const LOGIN_FIREWALL        = 'security.firewall.map.context.login';
+    private const string LOGIN_PATH            = '/s/login';
+
+    private const string DASHBOARD_PATH        = '/s/dashboard';
+
+    private const string OPEN_ID_REQUIRED_PATH = '/s/open-id/login-required';
+
+    private const string OPEN_ID_FIREWALL      = 'security.firewall.map.context.open_id';
+
+    private const string MAIN_FIREWALL         = 'security.firewall.map.context.main';
+
+    private const string LOGIN_FIREWALL        = 'security.firewall.map.context.login';
 
     public function testOnKernelRequestRedirectsFromOpenIdLoginRequiredWhenDisabled(): void
     {
@@ -146,8 +153,8 @@ final class OidcRequestSubscriberTest extends TestCase
         $token->method('getUser')->willReturn(new User());
         $token->method('getProviderKey')->willReturn('open_id');
         $token->method('isSupportUser')->willReturn(false);
-        $token->method('hasAttribute')->with('_firewall_name')->willReturn(true);
-        $token->method('getAttribute')->with('_firewall_name')->willReturn('open_id');
+        $token->expects($this->once())->method('hasAttribute')->with('_firewall_name')->willReturn(true);
+        $token->expects($this->once())->method('getAttribute')->with('_firewall_name')->willReturn('open_id');
 
         return $token;
     }
@@ -158,8 +165,8 @@ final class OidcRequestSubscriberTest extends TestCase
         $token->method('getUser')->willReturn(new User());
         $token->method('getProviderKey')->willReturn('main');
         $token->method('isSupportUser')->willReturn(false);
-        $token->method('hasAttribute')->with('_firewall_name')->willReturn(true);
-        $token->method('getAttribute')->with('_firewall_name')->willReturn('main');
+        $token->expects($this->once())->method('hasAttribute')->with('_firewall_name')->willReturn(true);
+        $token->expects($this->once())->method('getAttribute')->with('_firewall_name')->willReturn('main');
 
         return $token;
     }
@@ -174,7 +181,7 @@ final class OidcRequestSubscriberTest extends TestCase
                 'mautic_oidc_required' => self::OPEN_ID_REQUIRED_PATH,
                 'login' => self::LOGIN_PATH,
                 'mautic_dashboard_index' => self::DASHBOARD_PATH,
-                default => throw new \RuntimeException("Unexpected route: $route"),
+                default => throw new \RuntimeException("Unexpected route: {$route}"),
             });
 
         return $router;
@@ -192,7 +199,7 @@ final class OidcRequestSubscriberTest extends TestCase
         if ($targetUrl) {
             $requestEvent->expects($this->once())
                 ->method('setResponse')
-                ->with(self::callback(static fn ($response): bool => $response->getTargetUrl() === $targetUrl));
+                ->with(self::callback(static fn (Response $response): bool => $response instanceof RedirectResponse && $response->getTargetUrl() === $targetUrl));
         } else {
             $requestEvent->expects($this->never())
                 ->method('setResponse');

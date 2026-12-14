@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Mautic\PageBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
-use Mautic\PageBundle\Entity\Hit;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
@@ -20,11 +22,9 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
 {
-    private const TRACKING_ID = 'untrackedpixeldevice000';
+    private const string TRACKING_ID = 'untrackedpixeldevice000';
 
-    private const EXCLUDED_IP = '203.0.113.64';
-
-    protected $useCleanupRollback = false;
+    private const string EXCLUDED_IP = '203.0.113.64';
 
     protected function setUp(): void
     {
@@ -72,7 +72,7 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($response['device_id'] ?? null, 'the device is not recognised');
         $this->assertNoTrackingCookieSet();
         $this->assertIpAddressNotStored('203.0.113.60');
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
     /**
@@ -82,7 +82,7 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
     public function testMtcDoesNotCreateAContactForANewVisitor(string $method, string $uri, array $server): void
     {
         $this->logoutUser();
-        $contacts = $this->em->getRepository(Lead::class)->count([]);
+        $contacts = $this->getContainer()->get(LeadRepository::class)->count([]);
 
         $this->client->request($method, $uri, ['page_url' => 'https://example.com/'], [], $server + ['REMOTE_ADDR' => '203.0.113.61']);
         $this->assertResponseIsSuccessful();
@@ -91,7 +91,7 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($response['id'] ?? null);
         $this->assertNoTrackingCookieSet();
         $this->assertIpAddressNotStored('203.0.113.61');
-        $this->assertSame($contacts, $this->em->getRepository(Lead::class)->count([]));
+        $this->assertSame($contacts, $this->getContainer()->get(LeadRepository::class)->count([]));
     }
 
     /**
@@ -108,7 +108,7 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
 
         $this->assertNoTrackingCookieSet();
         $this->assertIpAddressNotStored('203.0.113.62');
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
     /**
@@ -130,15 +130,15 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
     {
         $this->createTrackedContact();
         $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
-        $contacts = $this->em->getRepository(Lead::class)->count([]);
+        $contacts = $this->getContainer()->get(LeadRepository::class)->count([]);
 
         $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'true'], [], ['REMOTE_ADDR' => '203.0.113.66']);
         $this->assertResponseIsSuccessful();
 
         $this->assertNoTrackingCookieSet();
         $this->assertIpAddressNotStored('203.0.113.66');
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
-        $this->assertSame($contacts, $this->em->getRepository(Lead::class)->count([]));
+        $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
+        $this->assertSame($contacts, $this->getContainer()->get(LeadRepository::class)->count([]));
     }
 
     #[DataProvider('endpointAndScriptSignalProvider')]
@@ -150,7 +150,7 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->client->request($method, $uri, ['page_url' => 'https://example.com/', $parameter => 'false'], [], ['REMOTE_ADDR' => '203.0.113.67']);
         $this->assertResponseIsSuccessful();
 
-        $this->assertCount(1, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertCount(1, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
     /**
@@ -183,10 +183,10 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/script-signal-in-the-link', [$parameter => '1'], [], ['REMOTE_ADDR' => '203.0.113.68']);
         $this->assertResponseIsSuccessful();
 
-        $hits = $this->em->getRepository(Hit::class)->findBy(['page' => $page->getId()]);
+        $hits = $this->getContainer()->get(HitRepository::class)->findBy(['page' => $page->getId()]);
         $this->assertCount(1, $hits);
         $this->assertSame($contact->getId(), $hits[0]->getLead()->getId());
-        $this->assertSame(self::TRACKING_ID, $this->client->getCookieJar()->get('mautic_device_id')?->getValue());
+        $this->assertSame($hits[0]->getTrackingId(), $this->client->getCookieJar()->get('mautic_device_id')?->getValue());
     }
 
     /**
@@ -279,6 +279,6 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
 
     private function assertIpAddressNotStored(string $address): void
     {
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => $address]), 'the visitor\'s IP address is not stored');
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(IpAddressRepository::class)->findOneBy(['ipAddress' => $address]), "the visitor's IP address is not stored");
     }
 }

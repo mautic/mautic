@@ -14,11 +14,28 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-final class ThemeController extends FormController
+final class ThemeController extends AbstractFormController
 {
+    #[Route(
+        path: '/s/themes/{objectAction}/{objectId}',
+        name: 'mautic_themes_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/themes',
+        name: 'mautic_themes_index',
+    )]
     public function indexAction(Request $request, ThemeHelperInterface $themeHelper, BuilderIntegrationsHelper $builderIntegrationsHelper, PathsHelper $pathsHelper, ThemeSearchScopeProvider $themeSearchScopeProvider, ThemeSearchFilter $themeSearchFilter): Response
     {
         // set some permissions
@@ -36,10 +53,10 @@ final class ThemeController extends FormController
         $this->setListFilters();
 
         $session = $request->getSession();
-        $search  = $request->get('search', $session->get('mautic.theme.filter', ''));
+        $search  = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.theme.filter', '');
         $session->set('mautic.theme.filter', $search);
 
-        $tmpl   = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl   = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $dir    = $pathsHelper->getSystemPath('themes', true);
         $action = $this->generateUrl('mautic_themes_index');
         $form   = $this->formFactory->create(ThemeUploadType::class, [], ['action' => $action]);
@@ -47,6 +64,7 @@ final class ThemeController extends FormController
         if ('POST' === $request->getMethod()) {
             if (!$this->isFormCancelled($form)) {
                 if ($this->isFormValid($form)) {
+                    /** @var UploadedFile|null $fileData */
                     $fileData = $form['file']->getData();
 
                     if (!$fileData) {
@@ -90,7 +108,7 @@ final class ThemeController extends FormController
         $searchScopes    = $themeSearchScopeProvider->getScopes();
         $scopeCommands   = array_column($searchScopes, 'command');
         $items           = $themeHelper->getInstalledThemes('all', true, true);
-        $items           = $themeSearchFilter->filter($items, $search, $scopeCommands, $this->translator);
+        $items           = $themeSearchFilter->filter($items, $search, $scopeCommands);
 
         $contentTemplate = ('list' === $tmpl)
             ? '@MauticCore/Theme/list_results.html.twig'
@@ -170,7 +188,7 @@ final class ThemeController extends FormController
         $response->headers->set('Content-Type', 'application/octet-stream');
         $response->headers->set('Content-Length', (string) filesize($zipPath));
 
-        $stream = $request->get('stream', 0);
+        $stream = $request->attributes->all()['stream'] ?? $request->query->all()['stream'] ?? $request->request->all()['stream'] ?? 0;
 
         if (!$stream) {
             $response->headers->set('Content-Disposition', 'attachment;filename="'.$themeName.'.zip"');
@@ -225,6 +243,7 @@ final class ThemeController extends FormController
                 $flashNumber = count($flashes);
                 unset($flashes);
 
+                $flashes   = [];
                 $flashes[] = [
                     'type'    => 'notice',
                     'msg'     => 'mautic.core.theme.notice.batch_deleted',
@@ -246,7 +265,7 @@ final class ThemeController extends FormController
         );
     }
 
-    public function deleteTheme(ThemeHelperInterface $themeHelper, $themeName): array
+    private function deleteTheme(ThemeHelperInterface $themeHelper, $themeName): array
     {
         $flashes = [];
 
@@ -291,12 +310,14 @@ final class ThemeController extends FormController
 
     /**
      * A helper method to keep the code DRY.
+     *
+     * @return array{returnUrl: string, contentTemplate: string, passthroughVars: array{activeLink: string, mauticContent: string}}
      */
-    public function getIndexPostActionVars(): array
+    private function getIndexPostActionVars(): array
     {
         return [
             'returnUrl'       => $this->generateUrl('mautic_themes_index'),
-            'contentTemplate' => 'Mautic\CoreBundle\Controller\ThemeController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_themes_index',
                 'mauticContent' => 'theme',

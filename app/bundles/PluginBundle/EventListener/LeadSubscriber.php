@@ -2,62 +2,64 @@
 
 namespace Mautic\PluginBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreDelete;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\CompanyEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\PluginBundle\Entity\Integration;
+use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Entity\IntegrationRepository;
-use Mautic\PluginBundle\Model\PluginModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class LeadSubscriber implements EventSubscriberInterface
+final readonly class LeadSubscriber
 {
-    private const FEATURE_PUSH_LEAD = 'push_lead';
+    private const string FEATURE_PUSH_LEAD = 'push_lead';
 
     public function __construct(
-        private PluginModel $pluginModel,
+        private IntegrationEntityRepository $integrationEntityRepository,
         private IntegrationRepository $integrationRepository,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener]
+    public function onLeadDelete(EntityPreDelete $event): bool
     {
-        return [
-            LeadEvents::LEAD_PRE_DELETE    => ['onLeadDelete', 0],
-            LeadEvents::LEAD_POST_SAVE     => ['onLeadSave', 0],
-            LeadEvents::COMPANY_PRE_DELETE => ['onCompanyDelete', 0],
-        ];
-    }
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return false;
+        }
 
-    public function onLeadDelete(LeadEvent $event): bool
-    {
-        $lead                  = $event->getLead();
-        $integrationEntityRepo = $this->pluginModel->getIntegrationEntityRepository();
-        $integrationEntityRepo->findLeadsToDelete('lead%', $lead->getId());
+        $this->integrationEntityRepository->findLeadsToDelete('lead%', $lead->getId());
 
         return false;
     }
 
-    public function onCompanyDelete(CompanyEvent $event): bool
+    #[AsEventListener]
+    public function onCompanyDelete(EntityPreDelete $event): bool
     {
-        /** @var \Mautic\LeadBundle\Entity\Company $company */
-        $company               = $event->getCompany();
-        $integrationEntityRepo = $this->pluginModel->getIntegrationEntityRepository();
-        $integrationEntityRepo->findLeadsToDelete('company%', $company->getId());
+        $company = $event->getEntity();
+        if (!$company instanceof Company) {
+            return false;
+        }
+
+        $this->integrationEntityRepository->findLeadsToDelete('company%', $company->getId());
 
         return false;
     }
 
     /*
-    * Change lead event
-    */
-    public function onLeadSave(LeadEvent $event): void
+     * Change lead event
+     */
+    #[AsEventListener]
+    public function onLeadSave(EntityPostSave $event): void
     {
-        $lead                  = $event->getLead();
-        $integrationEntityRepo = $this->pluginModel->getIntegrationEntityRepository();
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         if ($this->isAnyIntegrationEnabled()) {
-            $integrationEntityRepo->updateErrorLeads('lead-error', $lead->getId());
+            $this->integrationEntityRepository->updateErrorLeads('lead-error', $lead->getId());
         }
     }
 

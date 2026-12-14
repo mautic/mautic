@@ -113,7 +113,7 @@ There are lots of good conversations and resources in our Forums. If you're stru
 - [Developer documentation](https://devdocs.mautic.org), including API reference docs
 
 ## 🙋 Contribution
-![Alt](https://repobeats.axiom.co/api/embed/b1bd91074fcb68f71b056079b889798446a5577e.svg "Repobeats analytics image")
+![Image showing Mautic 8.x branch activity](https://repobeats.axiom.co/api/embed/aea7a0cc2cb5b87eb960c3209025a9c3b40c8dd4.svg "Repobeats analytics image")
 
 Thank you for your desire to develop Mautic together!
 

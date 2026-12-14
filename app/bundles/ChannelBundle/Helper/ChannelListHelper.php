@@ -2,12 +2,11 @@
 
 namespace Mautic\ChannelBundle\Helper;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelEvent;
 use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class ChannelListHelper
+final class ChannelListHelper
 {
     /**
      * @var array<string,string>
@@ -39,10 +38,7 @@ class ChannelListHelper
         return $channels;
     }
 
-    /**
-     * @param bool $listOnly
-     */
-    public function getFeatureChannels($features, $listOnly = false): array
+    public function getFeatureChannels($features, bool $listOnly = false): array
     {
         $this->setupChannels();
 
@@ -69,7 +65,7 @@ class ChannelListHelper
         }
 
         if (1 === count($features)) {
-            $channels = $channels[$features[0]];
+            return $channels[$features[0]];
         }
 
         return $channels;
@@ -105,7 +101,7 @@ class ChannelListHelper
             return;
         }
 
-        $event                 = $this->dispatcher->dispatch(new ChannelEvent(), ChannelEvents::ADD_CHANNEL);
+        $event                 = $this->dispatcher->dispatch(new ChannelEvent());
         $this->channels        = $event->getChannelConfigs();
         $this->featureChannels = $event->getFeatureChannels();
         unset($event);

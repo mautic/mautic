@@ -1109,12 +1109,6 @@ Mautic.setPreferredChannel = function(channel) {
     }
 };
 
-Mautic.toggleCompanyLead = function(toggleId, leadId, companyId) {
-    var action = mQuery('#' + toggleId).hasClass('ri-toggle-fill') ? 'remove' : 'add';
-    var query = "action=lead:toggleCompanyLead&leadId=" + leadId + "&companyId=" + companyId + "&companyAction=" + action;
-    Mautic.toggleLeadSwitch(toggleId, query, action);
-};
-
 Mautic.toggleLeadCampaign = function(toggleId, leadId, campaignId) {
     var action = mQuery('#' + toggleId).hasClass('ri-toggle-fill') ? 'remove' : 'add';
     var query  = "action=lead:toggleLeadCampaign&leadId=" + leadId + "&campaignId=" + campaignId + "&campaignAction=" + action;
@@ -1458,32 +1452,6 @@ Mautic.createLeadTag = function (el) {
     Mautic.ajaxActionRequest('lead:addLeadTags', {tags: tags}, function(response) {
         if (response.tags) {
             mQuery('#' + mQuery(el).attr('id')).html(response.tags);
-            mQuery('#' + mQuery(el).attr('id')).trigger('chosen:updated');
-        }
-
-        Mautic.removeLabelLoadingIndicator();
-    });
-};
-
-Mautic.createLeadUtmTag = function (el) {
-    var newFound = false;
-    mQuery('#' + mQuery(el).attr('id') + ' :selected').each(function(i, selected) {
-        if (!mQuery.isNumeric(mQuery(selected).val())) {
-            newFound = true;
-        }
-    });
-
-    if (!newFound) {
-        return;
-    }
-
-    Mautic.activateLabelLoadingIndicator(mQuery(el).attr('id'));
-
-    var utmtags = JSON.stringify(mQuery(el).val());
-
-    Mautic.ajaxActionRequest('lead:addLeadUtmTags', {utmtags: utmtags}, function(response) {
-        if (response.tags) {
-            mQuery('#' + mQuery(el).attr('id')).html(response.utmtags);
             mQuery('#' + mQuery(el).attr('id')).trigger('chosen:updated');
         }
 

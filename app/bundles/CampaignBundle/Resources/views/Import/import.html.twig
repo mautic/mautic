@@ -4,6 +4,7 @@
 #}
 
 {% extends '@MauticCore/Default/content.html.twig' %}
+{% set focusMode = true %}
 
 {% block mauticContent %}campaignImport{% endblock %}
 
@@ -17,7 +18,7 @@
             'templateButtons': {'close': true},
             'routeVars': {
                 'close': {
-                    'object': app.request.get('object', 'campaigns'),
+                    'object': app.request.attributes.all()['object'] ?? app.request.query.all()['object'] ?? app.request.request.all()['object'] ?? 'campaigns',
                 },
             },
     }) -}}
@@ -26,7 +27,7 @@
 {% block content %}
     <div class="row">
         <div class="col-sm-offset-3 col-sm-6">
-            <div class="ms-24 me-24 mt-16 pa-24">
+            <div class="ms-24 me-24 mt-16 p-24">
                 <div class="panel panel-info">
                     <div class="panel-heading">
                         <div class="panel-title">{{ 'mautic.campaign.campaign.import.instructions'|trans({'%size%': 100}) }}</div>

@@ -9,16 +9,15 @@ use Mautic\IntegrationsBundle\Event\KeysEncryptionEvent;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Facade\EncryptionService;
 use Mautic\IntegrationsBundle\Integration\Interfaces\IntegrationInterface;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class IntegrationsHelper
+final class IntegrationsHelper
 {
     /**
-     * @var IntegrationInterface[]
+     * @var array<string, IntegrationInterface>
      */
     private array $integrations = [];
 
@@ -31,7 +30,7 @@ class IntegrationsHelper
         private readonly IntegrationRepository $integrationRepository,
         private readonly EncryptionService $encryptionService,
         private readonly EventDispatcherInterface $eventDispatcher,
-        #[AutowireIterator('mautic.basic_integration')]
+        #[AutowireIterator(tag: 'mautic.basic_integration')]
         iterable $integrations = [],
     ) {
         foreach ($integrations as $integration) {
@@ -45,11 +44,9 @@ class IntegrationsHelper
     }
 
     /**
-     * @return IntegrationInterface
-     *
      * @throws IntegrationNotFoundException
      */
-    public function getIntegration(string $integration)
+    public function getIntegration(string $integration): IntegrationInterface
     {
         if (!isset($this->integrations[$integration])) {
             throw new IntegrationNotFoundException("{$integration} either doesn't exist or has not been tagged with mautic.basic_integration");
@@ -68,7 +65,7 @@ class IntegrationsHelper
 
         // Dispatch event before encryption
         $encryptionEvent = new KeysEncryptionEvent($configuration, $decryptedApiKeys);
-        $this->eventDispatcher->dispatch($encryptionEvent, IntegrationEvents::INTEGRATION_KEYS_BEFORE_ENCRYPTION);
+        $this->eventDispatcher->dispatch($encryptionEvent);
 
         // Encrypt and store the keys
         $encryptedApiKeys = $this->encryptionService->encrypt($encryptionEvent->getKeys());
@@ -105,7 +102,7 @@ class IntegrationsHelper
 
             // Dispatch event after decryption
             $decryptionEvent = new KeysDecryptionEvent($configuration, $decryptedApiKeys);
-            $this->eventDispatcher->dispatch($decryptionEvent, IntegrationEvents::INTEGRATION_KEYS_AFTER_DECRYPTION);
+            $this->eventDispatcher->dispatch($decryptionEvent);
 
             $configuration->setApiKeys($decryptionEvent->getKeys());
 

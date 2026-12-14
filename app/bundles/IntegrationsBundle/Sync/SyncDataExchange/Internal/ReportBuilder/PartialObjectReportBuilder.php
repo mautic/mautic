@@ -6,7 +6,6 @@ namespace Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ReportBuilder
 
 use Mautic\IntegrationsBundle\Entity\FieldChangeRepository;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\FieldDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\ObjectDAO as ReportObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\ReportDAO;
@@ -19,7 +18,7 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Helper\FieldHelper;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class PartialObjectReportBuilder
+final class PartialObjectReportBuilder
 {
     private array $reportObjects = [];
 
@@ -45,9 +44,7 @@ class PartialObjectReportBuilder
 
         foreach ($requestedObjects as $objectDAO) {
             try {
-                if (!isset($this->lastProcessedTrackedId[$objectDAO->getObject()])) {
-                    $this->lastProcessedTrackedId[$objectDAO->getObject()] = 0;
-                }
+                $this->lastProcessedTrackedId[$objectDAO->getObject()] ??= 0;
 
                 $fieldsChanges = $this->fieldChangeRepository->findChangesBefore(
                     $requestDAO->getSyncToIntegration(),
@@ -85,6 +82,8 @@ class PartialObjectReportBuilder
     }
 
     /**
+     * @param array<string, mixed> $fieldChange
+     *
      * @throws ObjectNotFoundException
      */
     private function processFieldChange(array $fieldChange, RequestObjectDAO $objectDAO): void
@@ -156,7 +155,7 @@ class PartialObjectReportBuilder
 
         $event = new InternalObjectFindEvent($this->objectProvider->getObjectByName($objectName));
         $event->setIds(array_keys($this->objectsWithMissingFields));
-        $this->dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS);
+        $this->dispatcher->dispatch($event);
 
         return $event->getFoundObjects();
     }

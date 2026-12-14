@@ -12,17 +12,20 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: RoleRepository::class)]
+#[ORM\Table(name: 'roles')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('user:roles:viewown')"),
@@ -42,97 +45,67 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
+class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
-    public const CACHE_NAMESPACE = 'Role';
+    public const string CACHE_NAMESPACE = 'Role';
 
     /**
      * @var int
      */
     #[Groups(['role:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['role:read', 'role:write'])]
+    #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['role:read', 'role:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var bool
      */
     #[Groups(['role:read', 'role:write'])]
+    #[ORM\Column(name: 'is_admin', type: 'boolean')]
     private $isAdmin = false;
 
     /**
      * @var ArrayCollection<int, Permission>
      */
     #[Groups(['role:read', 'role:write'])]
+    #[ORM\OneToMany(targetEntity: Permission::class, mappedBy: 'role', cascade: ['persist', 'remove'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
     private $permissions;
 
     /**
      * @var array
      */
     #[Groups(['role:read', 'role:write'])]
+    #[ORM\Column(name: 'readable_permissions', type: 'array')]
     private $rawPermissions;
 
     /**
      * @var ArrayCollection<int, User>
      */
+    #[ORM\OneToMany(targetEntity: User::class, mappedBy: 'role', fetch: 'EXTRA_LAZY')]
     private $users;
 
     public function __construct()
     {
         $this->permissions = new ArrayCollection();
         $this->users       = new ArrayCollection();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('roles')
-            ->setCustomRepositoryClass(RoleRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->createField('isAdmin', 'boolean')
-            ->columnName('is_admin')
-            ->build();
-
-        $builder->createOneToMany('permissions', 'Permission')
-            ->orphanRemoval()
-            ->mappedBy('role')
-            ->cascadePersist()
-            ->cascadeRemove()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createField('rawPermissions', 'array')
-            ->columnName('readable_permissions')
-            ->build();
-
-        $builder->createOneToMany('users', 'User')
-            ->mappedBy('role')
-            ->fetchExtraLazy()
-            ->build();
-
-        static::addUuidField($builder);
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(
-            message: 'mautic.core.name.required'
-        ));
     }
 
     /**
@@ -161,10 +134,7 @@ class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
         return $this->id;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -201,17 +171,14 @@ class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
     }
 
     /**
-     * @return ArrayCollection<int, Permission>
+     * @return Collection<int, Permission>
      */
-    public function getPermissions()
+    public function getPermissions(): Collection
     {
         return $this->permissions;
     }
 
-    /**
-     * @param string $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -265,10 +232,7 @@ class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
         $this->rawPermissions = $permissions;
     }
 
-    /**
-     * @return array|null
-     */
-    public function getRawPermissions()
+    public function getRawPermissions(): ?array
     {
         return $this->rawPermissions;
     }
@@ -292,9 +256,9 @@ class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
     }
 
     /**
-     * @return ArrayCollection<int, User>
+     * @return Collection<int, User>
      */
-    public function getUsers()
+    public function getUsers(): Collection
     {
         return $this->users;
     }

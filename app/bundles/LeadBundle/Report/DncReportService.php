@@ -8,17 +8,17 @@ use Mautic\LeadBundle\Entity\DoNotContact as DNC;
 use Mautic\LeadBundle\Helper\DncFormatterHelper;
 use Mautic\LeadBundle\Model\DoNotContact;
 
-class DncReportService
+final readonly class DncReportService
 {
-    public const DEFAULT_DNC_OPTIONS = [
+    public const array DEFAULT_DNC_OPTIONS = [
         ['reason' => DNC::UNSUBSCRIBED, 'channel' => 'email'],
         ['reason' => DNC::BOUNCED, 'channel' => 'email'],
         ['reason' => DNC::MANUAL, 'channel' => 'email'],
     ];
 
     public function __construct(
-        private readonly DoNotContact $doNotContactModel,
-        private readonly DncFormatterHelper $dncFormatterHelper,
+        private DoNotContact $doNotContactModel,
+        private DncFormatterHelper $dncFormatterHelper,
     ) {
     }
 
@@ -34,7 +34,7 @@ class DncReportService
                 'alias'   => 'dnc_preferences',
                 'label'   => 'mautic.lead.report.dnc_preferences',
                 'type'    => 'string',
-                'formula' => '(SELECT GROUP_CONCAT(CONCAT(dnc.reason, \':\', dnc.channel) ORDER BY dnc.date_added DESC SEPARATOR \',\') FROM '.MAUTIC_TABLE_PREFIX.'lead_donotcontact dnc WHERE dnc.lead_id = l.id)',
+                'formula' => "(SELECT GROUP_CONCAT(CONCAT(dnc.reason, ':', dnc.channel) ORDER BY dnc.date_added DESC SEPARATOR ',') FROM ".MAUTIC_TABLE_PREFIX.'lead_donotcontact dnc WHERE dnc.lead_id = l.id)',
             ],
         ];
     }

@@ -23,23 +23,24 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class ImportController extends AbstractFormController
 {
     // Steps of the import
-    public const STEP_UPLOAD_ZIP      = 1;
+    public const int STEP_UPLOAD_ZIP      = 1;
 
-    public const STEP_PROGRESS_BAR    = 2;
+    public const int STEP_PROGRESS_BAR    = 2;
 
-    public const STEP_IMPORT_FROM_ZIP = 3;
+    public const int STEP_IMPORT_FROM_ZIP = 3;
 
     private UserHelper $userHelper;
 
@@ -49,21 +50,26 @@ final class ImportController extends AbstractFormController
 
     private PathsHelper $pathsHelper;
 
-    private FormFactoryInterface $formFactory;
-
     #[Required]
     public function autowireImportController(
         UserHelper $userHelper,
         RequestStack $requestStack,
         LoggerInterface $logger,
         PathsHelper $pathsHelper,
-        FormFactoryInterface $formFactory,
     ): void {
         $this->userHelper   = $userHelper;
         $this->requestStack = $requestStack;
         $this->logger       = $logger;
         $this->pathsHelper  = $pathsHelper;
-        $this->formFactory  = $formFactory;
+    }
+
+    #[Route(
+        path: '/s/campaign/import/{objectAction}',
+        name: 'mautic_campaign_import_action',
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     public function newAction(): Response
@@ -124,6 +130,7 @@ final class ImportController extends AbstractFormController
             $form->addError(new FormError($this->translator->trans('mautic.campaign.import.incorrectfile', [], 'validators')));
         } else {
             // Retrieve uploaded file
+            /** @var UploadedFile|null $fileData */
             $fileData = $request->files->get('campaign_import')['campaignFile'] ?? null;
 
             if (!$fileData) {
@@ -136,7 +143,7 @@ final class ImportController extends AbstractFormController
                 $this->requestStack->getSession()->remove('mautic.campaign.import.summary');
                 try {
                     // Ensure the import directory exists
-                    (new Filesystem())->mkdir($importDir, 0755);
+                    new Filesystem()->mkdir($importDir, 0755);
 
                     // Remove existing file if it exists
                     if (file_exists($fullPath)) {
@@ -230,7 +237,7 @@ final class ImportController extends AbstractFormController
         }
 
         $uniqueId = bin2hex(random_bytes(8));
-        $fileName = sprintf('%s_%s.zip', (new DateTimeHelper())->toUtcString('YmdHis'), $uniqueId);
+        $fileName = sprintf('%s_%s.zip', new DateTimeHelper()->toUtcString('YmdHis'), $uniqueId);
 
         $session->set('mautic.campaign.import.file', $fileName);
 
@@ -281,7 +288,7 @@ final class ImportController extends AbstractFormController
             $userId        = $this->userHelper->getUser()->getId();
             $importSummary = [];
 
-            $importActions = $this->requestStack->getCurrentRequest()->get('importAction', []);
+            $importActions = $this->requestStack->getCurrentRequest()->attributes->all()['importAction'] ?? $this->requestStack->getCurrentRequest()->query->all()['importAction'] ?? $this->requestStack->getCurrentRequest()->request->all()['importAction'] ?? [];
 
             $importHelper->recursiveRemoveEmailaddress($fileData);
 
@@ -421,12 +428,10 @@ final class ImportController extends AbstractFormController
                         continue;
                     }
                     foreach ($entities as $entityName => $info) {
-                        if (!isset($mergedSummary[$status][$entityName])) {
-                            $mergedSummary[$status][$entityName] = [
-                                'names'   => [],
-                                'uuids'   => [],
-                            ];
-                        }
+                        $mergedSummary[$status][$entityName] ??= [
+                            'names'   => [],
+                            'uuids'   => [],
+                        ];
 
                         $mergedSummary[$status][$entityName]['names'] = array_merge(
                             $mergedSummary[$status][$entityName]['names'],

@@ -26,11 +26,10 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $email->setTemplate('blank');
         $email->addProject($projectWithEmail);
 
-        $emailModel = self::getContainer()->get(EmailModel::class);
-        $this->assertInstanceOf(EmailModel::class, $emailModel);
+        $emailModel = $this->getService(EmailModel::class);
         $emailModel->saveEntity($email);
 
-        $projectRepository = $this->em->getRepository(Project::class);
+        $projectRepository = $this->getContainer()->get(\Mautic\ProjectBundle\Entity\ProjectRepository::class);
         $withEmails        = $projectRepository->getEntities([
             'filter'          => ['string' => 'has:emails'],
             'ignore_paginator' => true,
@@ -70,7 +69,7 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $this->createCampaign('Active campaign', $projectWithCampaign);
         $this->em->getConnection()->update(MAUTIC_TABLE_PREFIX.Campaign::TABLE_NAME, ['deleted' => date('Y-m-d H:i:s')], ['id' => $deletedCampaign->getId()]);
 
-        $projectRepository = $this->em->getRepository(Project::class);
+        $projectRepository = $this->getContainer()->get(\Mautic\ProjectBundle\Entity\ProjectRepository::class);
         $withCampaigns     = $projectRepository->getEntities([
             'filter'           => ['string' => 'has:campaigns'],
             'ignore_paginator' => true,
@@ -89,7 +88,7 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $this->createEmail('Email only project', $projectWithEmailOnly);
         $this->createCampaign('Campaign with email project', $projectWithEmailAndCampaign);
 
-        $projectRepository = $this->em->getRepository(Project::class);
+        $projectRepository = $this->getContainer()->get(\Mautic\ProjectBundle\Entity\ProjectRepository::class);
         $withBoth          = $projectRepository->getEntities([
             'filter'           => ['string' => 'has:emails has:campaigns'],
             'ignore_paginator' => true,
@@ -131,8 +130,7 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $email->setTemplate('blank');
         $email->addProject($project);
 
-        $emailModel = self::getContainer()->get(EmailModel::class);
-        $this->assertInstanceOf(EmailModel::class, $emailModel);
+        $emailModel = $this->getService(EmailModel::class);
         $emailModel->saveEntity($email);
 
         return $email;
@@ -144,8 +142,7 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $campaign->setName($name.' '.bin2hex(random_bytes(6)));
         $campaign->addProject($project);
 
-        $campaignModel = self::getContainer()->get(CampaignModel::class);
-        $this->assertInstanceOf(CampaignModel::class, $campaignModel);
+        $campaignModel = $this->getService(CampaignModel::class);
         $campaignModel->saveEntity($campaign);
 
         return $campaign;
@@ -156,8 +153,7 @@ final class ProjectRepositoryAssociationSearchFunctionalTest extends MauticMysql
         $project = new Project();
         $project->setName($name.' '.bin2hex(random_bytes(6)));
 
-        $projectModel = self::getContainer()->get(ProjectModel::class);
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
         $projectModel->saveEntity($project);
 
         return $project;

@@ -2,12 +2,11 @@
 
 namespace Mautic\EmailBundle\Model;
 
-use Doctrine\ORM\ORMException;
-use Mautic\CoreBundle\Event\TokenReplacementEvent;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Exception\InvalidValueException;
 use Mautic\CoreBundle\Exception\RecordException;
 use Mautic\CoreBundle\Helper\ArrayHelper;
-use Mautic\EmailBundle\EmailEvents;
+use Mautic\EmailBundle\Event\OnEmailAddressTokenReplacementEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Mautic\EmailBundle\Helper\EmailValidator;
@@ -19,13 +18,13 @@ use Mautic\LeadBundle\Validator\CustomFieldValidator;
 use Mautic\UserBundle\Hash\UserHash;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class SendEmailToUser
+final readonly class SendEmailToUser
 {
     public function __construct(
-        private readonly EmailModel $emailModel,
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly CustomFieldValidator $customFieldValidator,
-        private readonly EmailValidator $emailValidator,
+        private EmailModel $emailModel,
+        private EventDispatcherInterface $dispatcher,
+        private CustomFieldValidator $customFieldValidator,
+        private EmailValidator $emailValidator,
     ) {
     }
 
@@ -100,8 +99,8 @@ class SendEmailToUser
 
     private function replaceToken(string $token, Lead $lead): string
     {
-        $tokenEvent = new TokenReplacementEvent($token, $lead);
-        $this->dispatcher->dispatch($tokenEvent, EmailEvents::ON_EMAIL_ADDRESS_TOKEN_REPLACEMENT);
+        $tokenEvent = new OnEmailAddressTokenReplacementEvent($token, $lead);
+        $this->dispatcher->dispatch($tokenEvent);
 
         return $tokenEvent->getContent();
     }

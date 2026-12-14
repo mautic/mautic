@@ -4,7 +4,6 @@ namespace Mautic\LeadBundle\Segment;
 
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Event\LeadListMergeFiltersEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\Decorator\DecoratorFactory;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Segment\Query\Filter\FilterQueryBuilderInterface;
@@ -13,7 +12,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class ContactSegmentFilterFactory
 {
-    public const CUSTOM_OPERATOR = 'custom_operator';
+    public const string CUSTOM_OPERATOR = 'custom_operator';
 
     /**
      * @var array|string[]
@@ -39,7 +38,7 @@ final class ContactSegmentFilterFactory
 
         $filters = $this->mergeFilters($leadList->getFilters());
         $event   = new LeadListMergeFiltersEvent($filters);
-        $this->eventDispatcher->dispatch($event, LeadEvents::LIST_FILTERS_MERGE);
+        $this->eventDispatcher->dispatch($event);
         $filters = $event->getFilters();
 
         foreach ($filters as $filter) {
@@ -124,9 +123,7 @@ final class ContactSegmentFilterFactory
                 if (isset($filter['type']) && in_array($filter['type'], ['date', 'datetime'], true)) {
                     $shrinkedFilters[] = $filter;
                 } else {
-                    if (!isset($arrStacks[$key])) {
-                        $arrStacks[$key] = [];
-                    }
+                    $arrStacks[$key] ??= [];
                     $arrStacks[$key][] = $filter;
                 }
             } else { // glue = and
@@ -154,7 +151,7 @@ final class ContactSegmentFilterFactory
     }
 
     /**
-     * @param mixed[] $stack
+     * @param array<int, mixed> $stack
      *
      * @return mixed[]
      */

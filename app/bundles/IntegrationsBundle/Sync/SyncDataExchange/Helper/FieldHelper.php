@@ -6,7 +6,6 @@ namespace Mautic\IntegrationsBundle\Sync\SyncDataExchange\Helper;
 
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
 use Mautic\IntegrationsBundle\Event\MauticSyncFieldsLoadEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\FieldDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\EncodedValueDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\NormalizedValueDAO;
@@ -16,6 +15,7 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\IntegrationsBundle\Sync\VariableExpresser\VariableExpresserHelperInterface;
+use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -32,6 +32,7 @@ class FieldHelper
 
     public function __construct(
         private readonly FieldModel $fieldModel,
+        private readonly FieldList $fieldListProvider,
         private readonly FieldsWithUniqueIdentifier $fieldWithUniqueIdentifier,
         private readonly VariableExpresserHelperInterface $variableExpresserHelper,
         private readonly ChannelListHelper $channelListHelper,
@@ -43,9 +44,7 @@ class FieldHelper
 
     public function getFieldList(string $object): array
     {
-        if (!isset($this->fieldList[$object])) {
-            $this->fieldList[$object] = $this->fieldModel->getFieldListWithProperties($object);
-        }
+        $this->fieldList[$object] ??= $this->fieldModel->getFieldListWithProperties($object);
 
         return $this->fieldList[$object];
     }
@@ -75,6 +74,9 @@ class FieldHelper
         }
     }
 
+    /**
+     * @param array<string, mixed> $fieldChange
+     */
     public function getFieldChangeObject(array $fieldChange): FieldDAO
     {
         $changeTimestamp = new \DateTimeImmutable($fieldChange['modified_at'], new \DateTimeZone('UTC'));
@@ -94,7 +96,7 @@ class FieldHelper
             return $this->syncFields[$objectName];
         }
 
-        $this->syncFields[$objectName] = $this->fieldModel->getFieldList(
+        $this->syncFields[$objectName] = $this->fieldListProvider->getFieldList(
             false,
             true,
             [
@@ -105,7 +107,7 @@ class FieldHelper
 
         // Dispatch event to add possibility to add field from some listener
         $event                                     = new MauticSyncFieldsLoadEvent($objectName, $this->syncFields[$objectName]);
-        $event                                     = $this->eventDispatcher->dispatch($event, IntegrationEvents::INTEGRATION_MAUTIC_SYNC_FIELDS_LOAD);
+        $event                                     = $this->eventDispatcher->dispatch($event);
         $this->syncFields[$event->getObjectName()] = $event->getFields();
 
         // Add ID as a read only field
@@ -140,7 +142,7 @@ class FieldHelper
             return $this->requiredFieldList[$object];
         }
 
-        $requiredFields = $this->fieldModel->getFieldList(
+        $requiredFields = $this->fieldListProvider->getFieldList(
             false,
             false,
             [

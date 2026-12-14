@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
 use Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Test\Doctrine\MockedConnectionTrait;
 use Mautic\CoreBundle\Translation\Translator;
@@ -24,11 +24,15 @@ use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Helper\ReportHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Rule\AnyInvokedCount;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ReportSubscriberTest extends TestCase
 {
     use MockedConnectionTrait;
 
@@ -47,10 +51,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $emailRepository;
 
-    /**
-     * @var MockObject&Report
-     */
-    private MockObject $report;
+    private Report $report;
 
     private ChannelListHelper $channelListHelper;
 
@@ -81,24 +82,20 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->createStub(DncReportService::class),
         );
 
-        $this->report             = $this->createMock(Report::class);
+        $this->report             = new Report();
         $this->channelListHelper  = new ChannelListHelper($this->createStub(EventDispatcherInterface::class), $this->createStub(Translator::class));
         $this->queryBuilder       = new QueryBuilder($this->connectionMock);
     }
 
     public function testOnReportGenerateForEmailStatsWhenDncIsUsed(): void
     {
-        $this->report->expects($this->once())
-            ->method('getSource')
-            ->willReturn(ReportSubscriber::CONTEXT_EMAIL_STATS);
+        $this->report->setSource(ReportSubscriber::CONTEXT_EMAIL_STATS);
 
-        $this->report
-            ->method('getSelectAndAggregatorAndOrderAndGroupByColumns')
-            ->willReturn([
-                'es.email_address',
-                'bounced',
-                'es.date_read',
-            ]);
+        $this->report->setColumns([
+            'es.email_address',
+            'bounced',
+            'es.date_read',
+        ]);
 
         $event = new ReportGeneratorEvent(
             $this->report,
@@ -117,13 +114,9 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     public function testOnReportGenerateForEmailStatsWhenVariantIsUsed(): void
     {
-        $this->report->expects($this->once())
-            ->method('getSource')
-            ->willReturn(ReportSubscriber::CONTEXT_EMAIL_STATS);
+        $this->report->setSource(ReportSubscriber::CONTEXT_EMAIL_STATS);
 
-        $this->report
-            ->method('getSelectAndAggregatorAndOrderAndGroupByColumns')
-            ->willReturn(['vp.subject']);
+        $this->report->setColumns(['vp.subject']);
 
         $event = new ReportGeneratorEvent(
             $this->report,
@@ -142,17 +135,9 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     public function testOnReportGenerateForEmailStatsWhenClickIsUsed(): void
     {
-        $this->report->expects($this->once())
-            ->method('getSource')
-            ->willReturn(ReportSubscriber::CONTEXT_EMAIL_STATS);
+        $this->report->setSource(ReportSubscriber::CONTEXT_EMAIL_STATS);
 
-        $this->report
-            ->method('getSelectAndAggregatorAndOrderAndGroupByColumns')
-            ->willReturn(['unique_hits']);
-
-        $this->report
-            ->method('getFilters')
-            ->willReturn([]);
+        $this->report->setColumns(['unique_hits']);
 
         $this->connectionMock->expects($this->exactly(2))
             ->method('createQueryBuilder')->willReturn(new QueryBuilder($this->connectionMock));
@@ -174,17 +159,9 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     public function testOnReportGenerateForEmailStatsWhenCampaignIsUsed(): void
     {
-        $this->report->expects($this->once())
-            ->method('getSource')
-            ->willReturn(ReportSubscriber::CONTEXT_EMAIL_STATS);
+        $this->report->setSource(ReportSubscriber::CONTEXT_EMAIL_STATS);
 
-        $this->report
-            ->method('getSelectAndAggregatorAndOrderAndGroupByColumns')
-            ->willReturn(['cmp.name']);
-
-        $this->report
-            ->method('getFilters')
-            ->willReturn([]);
+        $this->report->setColumns(['cmp.name']);
 
         $this->connectionMock->expects($this->exactly(2))
             ->method('createQueryBuilder')->willReturn(new QueryBuilder($this->connectionMock));
@@ -218,7 +195,8 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
         $eventMock->expects($this->once())
             ->method('getRequestedGraphs')
             ->willReturn(['mautic.email.graph.pie.read.ingored.unsubscribed.bounced']);
-        $matcher = $this->any();
+
+        $matcher = new AnyInvokedCount();
 
         $eventMock->expects($matcher)->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher): true {
             if (1 === $matcher->numberOfInvocations()) {
@@ -241,7 +219,8 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $queryBuilderMock->expects($this->once())
             ->method('select')
-            ->with('SUM(DISTINCT e.sent_count) as sent_count,
+            ->with(
+                'SUM(DISTINCT e.sent_count) as sent_count,
                         SUM(DISTINCT e.read_count) as read_count,
                         count(CASE WHEN dnc.id and dnc.reason = '.DoNotContact::UNSUBSCRIBED.' THEN 1 ELSE null END) as unsubscribed,
                         count(CASE WHEN dnc.id and dnc.reason = '.DoNotContact::BOUNCED.' THEN 1 ELSE null END) as bounced'
@@ -258,7 +237,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 ReportSubscriber::EMAILS_PREFIX,
                 MAUTIC_TABLE_PREFIX.'lead_donotcontact',
                 ReportSubscriber::DNC_PREFIX,
-                'e.id = dnc.channel_id AND dnc.channel=\'email\''
+                "e.id = dnc.channel_id AND dnc.channel='email'"
             );
 
         $this->subscriber->onReportGraphGenerate($eventMock);
@@ -270,7 +249,8 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
         $eventMock         = $this->createMock(ReportGraphEvent::class);
         $chartQueryMock    = $this->createStub(ChartQuery::class);
         $translatorMock    = $this->createStub(TranslatorInterface::class);
-        $matcher           = $this->any();
+
+        $matcher           = new AnyInvokedCount();
 
         $eventMock->expects($matcher)
             ->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher): true {
@@ -329,9 +309,9 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
         $eventMock->expects($this->once())
             ->method('getRequestedGraphs')
             ->willReturn(['mautic.email.table.most.emails.failed']);
-        $matcher = $this->any();
+        $matcher = new AnyInvokedCount();
 
-        $eventMock->expects($matcher)->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher) {
+        $eventMock->expects($matcher)->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher): bool {
             if (1 === $matcher->numberOfInvocations()) {
                 $this->assertSame(['email.stats', 'emails'], $parameters[0]);
 
@@ -342,6 +322,8 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
                 return false;
             }
+
+            return false;
         });
 
         $eventMock->expects($this->once())
@@ -354,22 +336,26 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $queryBuilderMock->expects($this->once())
             ->method('select')
-            ->with('e.id, e.subject as title, count(CASE WHEN es.is_failed THEN 1 ELSE null END) as failed'
+            ->with(
+                'e.id, e.subject as title, count(CASE WHEN es.is_failed THEN 1 ELSE null END) as failed'
             )->willReturn($queryBuilderMock);
 
         $queryBuilderMock->expects($this->once())
             ->method('andWhere')
-            ->with('es.is_failed = 1'
+            ->with(
+                'es.is_failed = 1'
             )->willReturn($queryBuilderMock);
 
         $queryBuilderMock->expects($this->once())
             ->method('groupBy')
-            ->with('e.id, e.subject'
+            ->with(
+                'e.id, e.subject'
             )->willReturn($queryBuilderMock);
 
         $queryBuilderMock->expects($this->once())
             ->method('having')
-            ->with('count(CASE WHEN es.is_failed THEN 1 ELSE null END) > 0'
+            ->with(
+                'count(CASE WHEN es.is_failed THEN 1 ELSE null END) > 0'
             )->willReturn($queryBuilderMock);
 
         $this->subscriber->onReportGraphGenerate($eventMock);
@@ -493,7 +479,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'alias'   => 'read_delay',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IF(es.date_read IS NOT NULL, TIMEDIFF(es.date_read, es.date_sent), \'-\')',
+                'formula' => "IF(es.date_read IS NOT NULL, TIMEDIFF(es.date_read, es.date_sent), '-')",
             ],
             'es.email_address' => [
                 'label' => '',
@@ -590,7 +576,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'alias'   => 'read_ratio',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             'e.sent_count' => [
@@ -639,7 +625,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'alias'   => 'unsubscribed_ratio',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND((dnc_count.unsubscribed/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((dnc_count.unsubscribed/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             'bounced' => [
@@ -652,7 +638,7 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'alias'   => 'bounced_ratio',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND((dnc_count.bounced/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((dnc_count.bounced/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             'vp.id' => [
@@ -681,14 +667,14 @@ final class ReportSubscriberTest extends \PHPUnit\Framework\TestCase
                 'alias'   => 'hits_ratio',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND(cut.hits/(e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND(cut.hits/(e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             'unique_ratio' => [
                 'alias'   => 'unique_ratio',
                 'label'   => '',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND(cut.unique_hits/(e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND(cut.unique_hits/(e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];

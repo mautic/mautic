@@ -2,7 +2,7 @@
 
 namespace Mautic\CampaignBundle\Executioner\Scheduler\Mode;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
@@ -14,7 +14,7 @@ use Psr\Log\LoggerInterface;
 
 final class Interval implements ScheduleModeInterface
 {
-    public const LOG_DATE_FORMAT = 'Y-m-d H:i:s T';
+    public const string LOG_DATE_FORMAT = 'Y-m-d H:i:s T';
 
     private ?\DateTimeZone $defaultTimezone = null;
 
@@ -37,7 +37,7 @@ final class Interval implements ScheduleModeInterface
                 'CAMPAIGN: ('.$event->getId().') Adding interval of '.$interval.$unit.' to '.$comparedToDateTime->format(self::LOG_DATE_FORMAT)
             );
             /** @var \DateTime $comparedToDateTime */
-            $comparedToDateTime->add((new DateTimeHelper())->buildInterval($interval, $unit));
+            $comparedToDateTime->add(new DateTimeHelper()->buildInterval($interval, $unit));
         } catch (\Exception $exception) {
             $this->logger->error('CAMPAIGN: Determining interval scheduled failed with "'.$exception->getMessage().'"');
 
@@ -81,7 +81,7 @@ final class Interval implements ScheduleModeInterface
 
         if ($interval && $unit) {
             /** @var \DateTime $dateTriggered */
-            $dateTriggered->add((new DateTimeHelper())->buildInterval($interval, $unit));
+            $dateTriggered->add(new DateTimeHelper()->buildInterval($interval, $unit));
         }
 
         if ($dateTriggered < $compareFromDateTime) {
@@ -101,8 +101,9 @@ final class Interval implements ScheduleModeInterface
 
     /**
      * @return GroupExecutionDateDAO[]
+     * @param Collection<int, Lead> $contacts
      */
-    public function groupContactsByDate(Event $event, ArrayCollection $contacts, \DateTimeInterface $executionDate, ?\DateTimeInterface $compareFromDateTime = null): array
+    public function groupContactsByDate(Event $event, Collection $contacts, \DateTimeInterface $executionDate, ?\DateTimeInterface $compareFromDateTime = null): array
     {
         $groupedExecutionDates = [];
         $hour                  = $event->getTriggerHour();
@@ -122,9 +123,7 @@ final class Interval implements ScheduleModeInterface
                 $daysOfWeek
             );
             $key = $groupExecutionDate->format(DateTimeHelper::FORMAT_DB);
-            if (!isset($groupedExecutionDates[$key])) {
-                $groupedExecutionDates[$key] = new GroupExecutionDateDAO($groupExecutionDate);
-            }
+            $groupedExecutionDates[$key] ??= new GroupExecutionDateDAO($groupExecutionDate);
 
             $groupedExecutionDates[$key]->addContact($contact);
         }

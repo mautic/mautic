@@ -6,12 +6,12 @@ namespace Mautic\CoreBundle\Test;
 
 use Doctrine\DBAL\Exception as DBALException;
 use Mautic\CacheBundle\Cache\CacheProvider;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\InstallBundle\InstallFixtures\ORM\LeadFieldData;
 use Mautic\InstallBundle\InstallFixtures\ORM\RoleData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadRoleData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadUserData;
-use Mautic\UserBundle\Entity\User;
-use Psr\Cache\CacheItemPoolInterface;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\Process\Process;
 
 abstract class MauticMysqlTestCase extends AbstractMauticTestCase
@@ -24,6 +24,8 @@ abstract class MauticMysqlTestCase extends AbstractMauticTestCase
      * Use transaction rollback for cleanup. Sometimes it is not possible to use it because of the following:
      *     1. A query that alters a DB schema causes an open transaction being committed immediately.
      *     2. Full-text search does not see uncommitted changes.
+     *
+     * To turn it off for a single test, add #[ResetDatabase] to the test method.
      *
      * @var bool
      */
@@ -40,6 +42,10 @@ abstract class MauticMysqlTestCase extends AbstractMauticTestCase
 
         $this->setUpInvoked = true;
 
+        if ([] !== new \ReflectionMethod($this, $this->name())->getAttributes(ResetDatabase::class)) {
+            $this->useCleanupRollback = false;
+        }
+
         parent::setUp();
         $this->backupLocalConfig();
 
@@ -54,7 +60,9 @@ abstract class MauticMysqlTestCase extends AbstractMauticTestCase
             $this->markDatabasePrepared();
         }
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $this->clientServer['PHP_AUTH_USER'] ?? 'admin']);
+        $userRepository = $this->getService(UserRepository::class);
+
+        $user = $userRepository->findOneBy(['username' => $this->clientServer['PHP_AUTH_USER'] ?? 'admin']);
         $this->loginUser($user); // also creates session
 
         if ($this->useCleanupRollback) {
@@ -214,7 +222,10 @@ abstract class MauticMysqlTestCase extends AbstractMauticTestCase
 
     private function resetDatabase(): void
     {
-        $this->applySqlFromFile($this->getSqlFilePath('reset_db'));
+        // run on the open connection to avoid spawning a mysql process per test
+        $this->connection->executeStatement((string) file_get_contents($this->getSqlFilePath('reset_db')));
+        // the reset file switches autocommit off for speed, restore it for this connection
+        $this->connection->executeStatement('SET autocommit=1');
     }
 
     /**
@@ -384,8 +395,7 @@ abstract class MauticMysqlTestCase extends AbstractMauticTestCase
 
     private function clearCache(): void
     {
-        $cacheProvider = static::getContainer()->get(CacheProvider::class);
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $cacheProvider);
+        $cacheProvider = $this->getService(CacheProvider::class);
         $cacheProvider->clear();
     }
 

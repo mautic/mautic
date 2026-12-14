@@ -2,19 +2,16 @@
 
 namespace Mautic\PageBundle\Controller;
 
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
-use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event\PageEditSubmitEvent;
@@ -24,11 +21,11 @@ use Mautic\PageBundle\Helper\PageSearchScopeProvider;
 use Mautic\PageBundle\Model\PageModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class PageController extends FormController
+final class PageController extends AbstractStandardFormController
 {
     use CategoryListFiltersTrait;
     use FormErrorMessagesTrait;
@@ -42,6 +39,23 @@ final class PageController extends FormController
         $this->pageModel = $pageModel;
     }
 
+    #[Route(
+        path: '/s/pages/{objectAction}/{objectId}',
+        name: 'mautic_page_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/pages/{page}',
+        name: 'mautic_page_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageConfig $pageConfig, PageHelperFactoryInterface $pageHelperFactory, PageModel $model, PageSearchScopeProvider $pageSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -69,7 +83,7 @@ final class PageController extends FormController
 
         $limit  = $pageHelper->getLimit();
         $start  = $pageHelper->getStart();
-        $search = $request->get('search', $request->getSession()->get('mautic.page.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.page.filter', '');
         $filter = ['string' => $search, 'force' => []];
 
         $request->getSession()->set('mautic.page.filter', $search);
@@ -145,7 +159,7 @@ final class PageController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_page_index',
                     'mauticContent' => 'page',
@@ -166,7 +180,7 @@ final class PageController extends FormController
                 'limit'       => $limit,
                 'permissions' => $permissions,
                 'model'       => $model,
-                'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'security'    => $this->security,
                 'pageConfig'  => $pageConfig,
             ],
@@ -198,7 +212,7 @@ final class PageController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_page_index',
                     'mauticContent' => 'page',
@@ -213,11 +227,15 @@ final class PageController extends FormController
             ]);
         }
         if (!$this->security->hasEntityAccess(
-            'page:pages:viewown', 'page:pages:viewother', $activePage->getCreatedBy()
+            'page:pages:viewown',
+            'page:pages:viewother',
+            $activePage->getCreatedBy()
         )
             || ($activePage->getIsPreferenceCenter()
             && !$this->security->hasEntityAccess(
-                'page:preference_center:viewown', 'page:preference_center:viewother', $activePage->getCreatedBy()
+                'page:preference_center:viewown',
+                'page:preference_center:viewother',
+                $activePage->getCreatedBy()
             ))) {
             $this->throwAccessDenied();
         }
@@ -228,14 +246,12 @@ final class PageController extends FormController
         $variantError            = false;
         $weight                  = 0;
         if (count($children)) {
-            foreach ($children as $c) {
-                $variantSettings = $c->getVariantSettings();
+            foreach ($children as $child) {
+                $variantSettings = $child->getVariantSettings();
 
                 if (is_array($variantSettings) && isset($variantSettings['winnerCriteria'])) {
-                    if ($c->isPublished()) {
-                        if (!isset($lastCriteria)) {
-                            $lastCriteria = $variantSettings['winnerCriteria'];
-                        }
+                    if ($child->isPublished()) {
+                        $lastCriteria ??= $variantSettings['winnerCriteria'];
 
                         // make sure all the variants are configured with the same criteria
                         if ($lastCriteria != $variantSettings['winnerCriteria']) {
@@ -249,7 +265,7 @@ final class PageController extends FormController
                     $variantSettings['weight']         = 0;
                 }
 
-                $properties[$c->getId()] = $variantSettings;
+                $properties[$child->getId()] = $variantSettings;
             }
 
             $properties[$parent->getId()]['weight']         = 100 - $weight;
@@ -323,7 +339,9 @@ final class PageController extends FormController
         ];
 
         return $this->delegateView([
-            'returnUrl' => $this->generateUrl('mautic_page_action', [
+            'returnUrl' => $this->generateUrl(
+                'mautic_page_action',
+                [
                 'objectAction' => 'view',
                 'objectId'     => $activePage->getId(), ]
             ),
@@ -381,7 +399,7 @@ final class PageController extends FormController
      *
      * @param Page|null $entity
      */
-    public function newAction(Request $request, PageConfig $pageConfig, AssetsHelper $assetsHelper, Translator $translator, RouterInterface $routerHelper, CoreParametersHelper $coreParametersHelper, ThemeHelper $themeHelper, PageModel $model, $entity = null): Response
+    public function newAction(Request $request, PageConfig $pageConfig, ThemeHelper $themeHelper, PageModel $model, ?object $entity = null): Response
     {
         if (!$entity instanceof Page) {
             $entity = $model->getEntity();
@@ -398,7 +416,7 @@ final class PageController extends FormController
         $action = $this->generateUrl('mautic_page_action', ['objectAction' => 'new']);
 
         // create the form
-        $form = $model->createForm($entity, $this->formFactory, $action);
+        $form = $model->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -428,7 +446,7 @@ final class PageController extends FormController
                                 'objectId'     => $entity->getId(),
                             ];
                             $returnUrl = $this->generateUrl('mautic_page_action', $viewParameters);
-                            $template  = 'Mautic\PageBundle\Controller\PageController::viewAction';
+                            $template  = self::class.'::viewAction';
                         } else {
                             // return edit view so that all the session stuff is loaded
                             return $this->editAction($request, $pageConfig, $model, $themeHelper, $entity->getId(), true);
@@ -441,7 +459,7 @@ final class PageController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_page_index', $viewParameters);
-                $template       = 'Mautic\PageBundle\Controller\PageController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.pagebuilder.'.$entity->getSessionId().'.content');
             }
@@ -510,7 +528,7 @@ final class PageController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_page_index',
                 'mauticContent' => 'page',
@@ -532,10 +550,14 @@ final class PageController extends FormController
             );
         }
         if (!$this->security->hasEntityAccess(
-            'page:pages:viewown', 'page:pages:viewother', $entity->getCreatedBy()
+            'page:pages:viewown',
+            'page:pages:viewother',
+            $entity->getCreatedBy()
         )
             || ($entity->getIsPreferenceCenter() && !$this->security->hasEntityAccess(
-                'page:preference_center:viewown', 'page:preference_center:viewother', $entity->getCreatedBy()
+                'page:preference_center:viewown',
+                'page:preference_center:viewother',
+                $entity->getCreatedBy()
             ))) {
             $this->throwAccessDenied();
         } elseif ($model->isLocked($entity)) {
@@ -545,7 +567,7 @@ final class PageController extends FormController
 
         // Create the form
         $action = $this->generateUrl('mautic_page_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $model->createForm($entity, $action);
         $this->setOptimisticLockVersion($entity, $form);
         $existingPage = clone $entity;
         $this->restoreNullifiedFieldsDuringClone($existingPage, $entity);
@@ -603,13 +625,13 @@ final class PageController extends FormController
                     array_merge($postActionVars, [
                         'returnUrl'       => $this->generateUrl('mautic_page_action', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::viewAction',
+                        'contentTemplate' => self::class.'::viewAction',
                     ])
                 );
             }
             if ($valid) {
                 // Rebuild the form in the case apply is clicked so that DEC content is properly populated if all were removed
-                $form = $model->createForm($entity, $this->formFactory, $action);
+                $form = $model->createForm($entity, $action);
                 $this->setOptimisticLockVersion($entity, $form);
             }
         } else {
@@ -691,14 +713,16 @@ final class PageController extends FormController
      *
      * @param int $objectId
      */
-    public function cloneAction(Request $request, PageConfig $pageConfig, AssetsHelper $assetsHelper, Translator $translator, RouterInterface $routerHelper, CoreParametersHelper $coreParametersHelper, ThemeHelper $themeHelper, PageModel $model, $objectId): Response
+    public function cloneAction(Request $request, PageConfig $pageConfig, ThemeHelper $themeHelper, PageModel $model, $objectId): Response
     {
         $entity = $model->getEntity($objectId);
 
         if (null != $entity) {
             if (!$this->security->isGranted('page:pages:create')
                 || !$this->security->hasEntityAccess(
-                    'page:pages:viewown', 'page:pages:viewother', $entity->getCreatedBy()
+                    'page:pages:viewown',
+                    'page:pages:viewother',
+                    $entity->getCreatedBy()
                 )
             ) {
                 $this->throwAccessDenied();
@@ -718,7 +742,7 @@ final class PageController extends FormController
             $session->set($contentName, $entity->getCustomHtml());
         }
 
-        return $this->newAction($request, $pageConfig, $assetsHelper, $translator, $routerHelper, $coreParametersHelper, $themeHelper, $model, $entity);
+        return $this->newAction($request, $pageConfig, $themeHelper, $model, $entity);
     }
 
     /**
@@ -733,7 +757,7 @@ final class PageController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_page_index',
                 'mauticContent' => 'page',
@@ -790,7 +814,7 @@ final class PageController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_page_index',
                 'mauticContent' => 'page',
@@ -812,7 +836,9 @@ final class PageController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'page:pages:deleteown', 'page:pages:deleteother', $entity->getCreatedBy()
+                    'page:pages:deleteown',
+                    'page:pages:deleteother',
+                    $entity->getCreatedBy()
                 )) {
                     $flashes[] = $this->getAccessDeniedFlash();
                 } elseif ($this->pageModel->isLocked($entity)) {
@@ -862,7 +888,9 @@ final class PageController extends FormController
             $isNew  = false;
             $entity = $model->getEntity($objectId);
             if (null == $entity || !$this->security->hasEntityAccess(
-                'page:pages:viewown', 'page:pages:viewother', $entity->getCreatedBy()
+                'page:pages:viewown',
+                'page:pages:viewother',
+                $entity->getCreatedBy()
             )) {
                 $this->throwAccessDenied();
             }
@@ -891,7 +919,7 @@ final class PageController extends FormController
     /**
      * @param int $objectId
      */
-    public function abtestAction(Request $request, PageConfig $pageConfig, AssetsHelper $assetsHelper, Translator $translator, RouterInterface $routerHelper, CoreParametersHelper $coreParametersHelper, ThemeHelper $themeHelper, PageModel $model, $objectId): Response
+    public function abtestAction(Request $request, PageConfig $pageConfig, ThemeHelper $themeHelper, PageModel $model, $objectId): Response
     {
         $entity = $model->getEntity($objectId);
 
@@ -903,7 +931,9 @@ final class PageController extends FormController
 
         if ($parent || !$this->security->isGranted('page:pages:create')
                 || !$this->security->hasEntityAccess(
-                    'page:pages:viewown', 'page:pages:viewother', $entity->getCreatedBy()
+                    'page:pages:viewown',
+                    'page:pages:viewother',
+                    $entity->getCreatedBy()
                 )
         ) {
             $this->throwAccessDenied();
@@ -920,7 +950,7 @@ final class PageController extends FormController
         $clone->setIsPublished(false);
         $clone->setVariantParent($entity);
 
-        return $this->newAction($request, $pageConfig, $assetsHelper, $translator, $routerHelper, $coreParametersHelper, $themeHelper, $model, $clone);
+        return $this->newAction($request, $pageConfig, $themeHelper, $model, $clone);
     }
 
     /**
@@ -936,7 +966,7 @@ final class PageController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_page_index',
                 'mauticContent' => 'page',
@@ -978,7 +1008,7 @@ final class PageController extends FormController
                 'objectId'     => $objectId,
             ];
             $postActionVars['returnUrl']       = $this->generateUrl('mautic_page_action', $postActionVars['viewParameters']);
-            $postActionVars['contentTemplate'] = 'Mautic\PageBundle\Controller\PageController::viewAction';
+            $postActionVars['contentTemplate'] = self::class.'::viewAction';
         } // else don't do anything
 
         return $this->postActionRedirect(
@@ -992,9 +1022,14 @@ final class PageController extends FormController
      * Show submissions inside page.
      *
      * @param int $objectId
-     * @param int $page
      */
-    public function resultsAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, $page = 1): Response
+    #[Route(
+        path: '/s/pages/results/{objectId}/{page}',
+        name: 'mautic_page_results',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
+    public function resultsAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, int $page = 1): Response
     {
         $activePage   = $pageModel->getEntity($objectId);
         $session      = $request->getSession();
@@ -1007,7 +1042,7 @@ final class PageController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $pageListPage],
-                    'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_page_index',
                         'mauticContent' => 'page',
@@ -1037,8 +1072,6 @@ final class PageController extends FormController
 
         // set limits
         $limit = $session->get('mautic.pageresult.'.$objectId.'.limit', $this->coreParametersHelper->get('default_pagelimit'));
-
-        $page  = $page ?: 0;
         $start = ($page <= 1) ? 0 : (($page - 1) * $limit);
 
         // Set order direction to desc if not set
@@ -1083,7 +1116,7 @@ final class PageController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::resultsAction',
+                    'contentTemplate' => self::class.'::resultsAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_page_index',
                         'mauticContent' => 'pageresult',
@@ -1095,7 +1128,7 @@ final class PageController extends FormController
         // set what page currently on so that we can return here if need be
         $session->set('mautic.pageresult.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView(
             [
@@ -1128,11 +1161,16 @@ final class PageController extends FormController
      * Export submissions from a page.
      *
      * @param int    $objectId
-     * @param string $format
      *
      * @throws \Exception
      */
-    public function exportAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, $format = 'csv'): Response
+    #[Route(
+        path: '/s/pages/results/{objectId}/export/{format}',
+        name: 'mautic_page_export',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['format' => 'csv', 'objectId' => 0],
+    )]
+    public function exportAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, string $format = 'csv'): Response
     {
         $activePage   = $pageModel->getEntity($objectId);
         $session      = $request->getSession();
@@ -1145,7 +1183,7 @@ final class PageController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $pageListPage],
-                    'contentTemplate' => 'Mautic\PageBundle\Controller\PageController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_page_index',
                         'mauticContent' => 'page',
@@ -1184,7 +1222,7 @@ final class PageController extends FormController
         return $submissionModel->exportResultsForPage($format, $activePage, $args);
     }
 
-    public function getModelName(): string
+    protected function getModelName(): string
     {
         return 'page';
     }

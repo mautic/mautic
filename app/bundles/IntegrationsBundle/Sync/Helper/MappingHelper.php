@@ -7,7 +7,6 @@ namespace Mautic\IntegrationsBundle\Sync\Helper;
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Entity\ObjectMappingRepository;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\MappingManualDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\RemappedObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
@@ -22,13 +21,13 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class MappingHelper
+final readonly class MappingHelper
 {
     public function __construct(
-        private readonly FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
-        private readonly ObjectMappingRepository $objectMappingRepository,
-        private readonly ObjectProvider $objectProvider,
-        private readonly EventDispatcherInterface $dispatcher,
+        private FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
+        private ObjectMappingRepository $objectMappingRepository,
+        private ObjectProvider $objectProvider,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -86,10 +85,7 @@ class MappingHelper
 
         $event->setFieldValues($identifiers);
 
-        $this->dispatcher->dispatch(
-            $event,
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS,
-        );
+        $this->dispatcher->dispatch($event);
 
         $foundObjects = $event->getFoundObjects();
 
@@ -229,7 +225,7 @@ class MappingHelper
 
         $this->saveObjectMapping($objectMapping);
 
-        // Make the ObjectMapping available to the IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_* events
+        // Make the ObjectMapping available to the IntegrationToMauticSyncCompletedEvent / MauticToIntegrationSyncCompletedEvent events
         $updatedObjectMappingDAO->setObjectMapping($objectMapping);
     }
 }

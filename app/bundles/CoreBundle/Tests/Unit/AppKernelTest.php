@@ -70,7 +70,9 @@ PHP
 
         try {
             $kernel = new class($this->applicationDir) extends \AppKernel {
-                public function __construct(private readonly string $testApplicationDir)
+                public function __construct(
+                    private readonly string $testApplicationDir
+                )
                 {
                     parent::__construct('prod', false);
                 }
@@ -113,7 +115,9 @@ PHP
 
         try {
             $kernel = new class($this->applicationDir) extends \AppKernel {
-                public function __construct(private readonly string $testApplicationDir)
+                public function __construct(
+                    private readonly string $testApplicationDir
+                )
                 {
                     parent::__construct('prod', false);
                 }

@@ -4,8 +4,8 @@ namespace Mautic\SmsBundle\Model;
 
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -15,8 +15,8 @@ use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Model\TranslationModelTrait;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\SmsBundle\Collection\RecipientCollection;
@@ -27,7 +27,6 @@ use Mautic\SmsBundle\Entity\StatRepository;
 use Mautic\SmsBundle\Event\DncEvent;
 use Mautic\SmsBundle\Event\FilterEvent;
 use Mautic\SmsBundle\Event\QueueEvent;
-use Mautic\SmsBundle\Event\SmsEvent;
 use Mautic\SmsBundle\Event\SmsSendEvent;
 use Mautic\SmsBundle\Exception\PrimaryTransportNotEnabledException;
 use Mautic\SmsBundle\Form\Type\SmsType;
@@ -36,11 +35,9 @@ use Mautic\SmsBundle\Sms\TransportChain;
 use Mautic\SmsBundle\SmsEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -48,15 +45,20 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @implements AjaxLookupModelInterface<Sms>
  */
-class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
+final class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
 {
     use TranslationModelTrait;
 
+    public static function getName(): string
+    {
+        return 'sms.sms';
+    }
+
     public function __construct(
-        protected TrackableModel $pageTrackableModel,
-        protected LeadModel $leadModel,
-        protected TransportChain $transport,
-        private CacheStorageHelper $cacheStorageHelper,
+        private readonly TrackableModel $pageTrackableModel,
+        private readonly LeadModel $leadModel,
+        private readonly TransportChain $transport,
+        private readonly CacheProviderInterface $cacheProvider,
         EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
@@ -67,7 +69,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         CoreParametersHelper $coreParametersHelper,
         private readonly SmsRepository $smsRepository,
         private readonly StatRepository $statRepository,
-        private readonly DoNotContactRepository $doNotContactRepository,
+        private readonly LeadListRepository $leadListRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -77,22 +79,15 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         return $this->smsRepository;
     }
 
-    public function getStatRepository(): StatRepository
-    {
-        return $this->statRepository;
-    }
-
-    public function getDoNotContactRepository(): DoNotContactRepository
-    {
-        return $this->doNotContactRepository;
-    }
-
     public function getPermissionBase(): string
     {
         return 'sms:smses';
     }
 
-    public function saveEntity($entity, $unlock = true): void
+    /**
+     * @param Sms $entity
+     */
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         parent::saveEntity($entity, $unlock);
 
@@ -101,10 +96,8 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
 
     /**
      * Save an array of entities.
-     *
-     * @param iterable<Sms> $entities
      */
-    public function saveEntities($entities, $unlock = true): void
+    public function saveEntities(iterable $entities, bool $unlock = true): void
     {
         // iterate over the results so the events are dispatched on each delete
         $batchSize = 20;
@@ -115,15 +108,11 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
             // set some defaults
             $this->setTimestamps($entity, $isNew, $unlock);
 
-            if ($dispatchEvent = $entity instanceof Sms) {
-                $event = $this->dispatchEvent('pre_save', $entity, $isNew);
-            }
+            $event = $this->dispatchEvent('pre_save', $entity, $isNew);
 
             $this->smsRepository->saveEntity($entity, false);
 
-            if ($dispatchEvent) {
-                $this->dispatchEvent('post_save', $entity, $isNew, $event);
-            }
+            $this->dispatchEvent('post_save', $entity, $isNew, $event);
 
             if (0 === ++$i % $batchSize) {
                 $this->em->flush();
@@ -133,11 +122,12 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     }
 
     /**
+     * @param Sms|array<string, mixed>     $entity
      * @param mixed[] $options
      *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Sms) {
             throw new MethodNotAllowedHttpException(['Sms']);
@@ -146,7 +136,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
             $options['action'] = $action;
         }
 
-        return $formFactory->create(SmsType::class, $entity, $options);
+        return $this->formFactory->create(SmsType::class, $entity, $options);
     }
 
     /**
@@ -155,12 +145,10 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     public function getEntity($id = null): ?Sms
     {
         if (null === $id) {
-            $entity = new Sms();
-        } else {
-            $entity = parent::getEntity($id);
+            return new Sms();
         }
 
-        return $entity;
+        return parent::getEntity($id);
     }
 
     /**
@@ -168,16 +156,16 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
      *
      * @param array $args [start, limit, filter, orderBy, orderByDir]
      *
-     * @return \Doctrine\ORM\Tools\Pagination\Paginator|array
+     * @return iterable<Sms>
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $entities = parent::getEntities($args);
 
         foreach ($entities as $entity) {
-            $pending = $this->cacheStorageHelper->get(sprintf('%s|%s|%s', 'sms', $entity->getId(), 'pending'));
+            $pending = $this->cacheProvider->getSimpleCache()->get(sprintf('%s|%s|%s', 'sms', $entity->getId(), 'pending'));
 
-            if (false !== $pending) {
+            if (null !== $pending) {
                 $entity->setPendingCount($pending);
             }
         }
@@ -188,6 +176,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     /**
      * @param Lead|int|array<Lead>|array<int> $sendTo
      * @param array<int, Lead>                $contacts
+     * @param array<string, mixed>            $options
      */
     public function sendSms(Sms $sms, $sendTo, array $options = [], array &$contacts = []): array
     {
@@ -196,7 +185,6 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         $sendTo  = is_array($sendTo) ? $sendTo : [$sendTo];
 
         $sentCount       = [];
-        $stats           = [];
         $results         = [];
         $contacts        = []; // Shall we reset the passed contacts param here?
         $fetchContacts   = [];
@@ -229,7 +217,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         }
 
         $dncEvent = new DncEvent($contacts);
-        $this->dispatcher->dispatch($dncEvent, SmsEvents::DNC_FILTER_CONTACTS_ON_SEND);
+        $this->dispatcher->dispatch($dncEvent);
 
         foreach ($dncEvent->getRemovedContacts() as $contactId) {
             $results[$contactId] = [
@@ -246,7 +234,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         }
 
         $queueEvent = new QueueEvent($contacts, array_merge($options, ['sms_id' => $sms->getId()]));
-        $this->dispatcher->dispatch($queueEvent, SmsEvents::QUEUE_FILTER_CONTACTS_ON_SEND);
+        $this->dispatcher->dispatch($queueEvent);
 
         foreach ($queueEvent->getQueuedContacts() as $contactId) {
             $results[$contactId] = [
@@ -263,7 +251,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         }
 
         $filterEvent = new FilterEvent($contacts);
-        $this->dispatcher->dispatch($filterEvent, SmsEvents::FILTER_CONTACTS_ON_SEND);
+        $this->dispatcher->dispatch($filterEvent);
 
         foreach ($filterEvent->getRemovedContacts() as $contactId) {
             $results[$contactId] = [
@@ -293,7 +281,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
 
             $smsEvent = new SmsSendEvent($translatedSms->getMessage(), $contact);
             $smsEvent->setSmsId($translatedSms->getId());
-            $this->dispatcher->dispatch($smsEvent, SmsEvents::SMS_ON_SEND);
+            $this->dispatcher->dispatch($smsEvent);
 
             $tokenEvent = $this->dispatcher->dispatch(
                 new TokenReplacementEvent(
@@ -311,9 +299,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
                 SmsEvents::TOKEN_REPLACEMENT
             );
 
-            if (!isset($recipientCollections[$translatedSms->getId()])) {
-                $recipientCollections[$translatedSms->getId()] = new RecipientCollection($translatedSms);
-            }
+            $recipientCollections[$translatedSms->getId()] ??= new RecipientCollection($translatedSms);
             $recipientCollections[$translatedSms->getId()]->append(new SmsRecipientDTO($contact, $tokenEvent->getTokens(), $tokenEvent->getContent()));
 
             unset($smsEvent, $tokenEvent);
@@ -347,7 +333,7 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
 
             foreach ($recipientCollection as $recipient) {
                 $defaultSendResult['content'] = $recipient->getFinalMessage();
-                if (true !== $recipient->getResult()) {
+                if (!$recipient->getResult()) {
                     $defaultSendResult['sent']   = false;
                     $defaultSendResult['status'] = $recipient->getResult();
                     unset($stats[$recipient->getKey()]);
@@ -381,18 +367,16 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     }
 
     /**
-     * @param bool $persist
-     *
      * @throws \Exception
      */
-    public function createStatEntry(Sms $sms, Lead $lead, $source = null, $persist = true, $listId = null): Stat
+    public function createStatEntry(Sms $sms, Lead $lead, $source = null, bool $persist = true, $listId = null): Stat
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
         $stat->setLead($lead);
         $stat->setSms($sms);
         if (null !== $listId) {
-            $stat->setList($this->leadModel->getLeadListRepository()->getEntity($listId));
+            $stat->setList($this->leadListRepository->getEntity($listId));
         }
         if (is_array($source)) {
             $stat->setSourceId($source[1]);
@@ -409,49 +393,9 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Sms) {
-            throw new MethodNotAllowedHttpException(['Sms']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = SmsEvents::SMS_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = SmsEvents::SMS_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = SmsEvents::SMS_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = SmsEvents::SMS_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new SmsEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Joins the page table and limits created_by to currently logged in user.
      */
-    public function limitQueryToCreator(QueryBuilder &$q): void
+    public function limitQueryToCreator(QueryBuilder $q): void
     {
         $q->join('t', MAUTIC_TABLE_PREFIX.'sms_messages', 's', 's.id = t.sms_id')
             ->andWhere('s.created_by = :userId')
@@ -461,11 +405,11 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     /**
      * Get line chart data of hits.
      *
-     * @param ?string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string  $dateFormat
-     * @param bool    $canViewOthers
+     * @param ?string              $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $flag = null;
 
@@ -503,20 +447,15 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
         return $chart->render();
     }
 
-    /**
-     * @return Stat
-     */
-    public function getSmsStatus($idHash)
+    public function getSmsStatus(string $idHash): ?Stat
     {
         return $this->statRepository->getSmsStatus($idHash);
     }
 
     /**
      * Search for an sms stat by sms and lead IDs.
-     *
-     * @return array
      */
-    public function getSmsStatByLeadId($smsId, $leadId)
+    public function getSmsStatByLeadId($smsId, $leadId): array
     {
         return $this->statRepository->findBy(
             [
@@ -530,15 +469,11 @@ class SmsModel extends FormModel implements AjaxLookupModelInterface, GlobalSear
     /**
      * Get an array of tracked links.
      */
-    public function getSmsClickStats($smsId): array
+    public function getSmsClickStats(int $smsId): array
     {
         return $this->pageTrackableModel->getTrackableList('sms', $smsId);
     }
 
-    /**
-     * @param string|array<int, string> $filter
-     * @param array<string, mixed>      $options
-     */
     public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         $results = [];

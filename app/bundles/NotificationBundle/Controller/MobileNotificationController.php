@@ -2,20 +2,21 @@
 
 namespace Mautic\NotificationBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use Mautic\NotificationBundle\Entity\Notification;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
 use Mautic\NotificationBundle\Model\NotificationModel;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class MobileNotificationController extends FormController
+final class MobileNotificationController extends AbstractFormController
 {
     use EntityContactsTrait;
 
@@ -32,10 +33,24 @@ final class MobileNotificationController extends FormController
         $this->notificationModel = $notificationModel;
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, $page = 1): Response
+    #[Route(
+        path: '/s/mobile_notifications/{objectAction}/{objectId}',
+        name: 'mautic_mobile_notification_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/mobile_notifications/{page}',
+        name: 'mautic_mobile_notification_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, int $page = 1): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -66,7 +81,7 @@ final class MobileNotificationController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.mobile_notification.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.mobile_notification.filter', '');
         $session->set('mautic.mobile_notification.filter', $search);
 
         $filter = [
@@ -118,7 +133,7 @@ final class MobileNotificationController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_mobile_notification_index',
                         'mauticContent' => 'mobile_notification',
@@ -136,7 +151,7 @@ final class MobileNotificationController extends FormController
                     'totalItems'  => $count,
                     'page'        => $page,
                     'limit'       => $limit,
-                    'tmpl'        => $request->get('tmpl', 'index'),
+                    'tmpl'        => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                     'permissions' => $permissions,
                     'model'       => $this->notificationModel,
                     'security'    => $this->security,
@@ -156,8 +171,6 @@ final class MobileNotificationController extends FormController
      */
     public function viewAction(Request $request, $objectId): Response
     {
-        $security = $this->security;
-
         $notification = $this->notificationModel->getEntity($objectId);
 
         // set the page we came from
@@ -171,7 +184,7 @@ final class MobileNotificationController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_mobile_notification_index',
                         'mauticContent' => 'mobile_notification',
@@ -219,7 +232,7 @@ final class MobileNotificationController extends FormController
                 'notification' => $notification,
                 'trackables'   => $trackableLinks,
                 'logs'         => $logs,
-                'permissions'  => $security->isGranted([
+                'permissions'  => $this->security->isGranted([
                     'notification:mobile_notifications:viewown',
                     'notification:mobile_notifications:viewother',
                     'notification:mobile_notifications:create',
@@ -230,10 +243,10 @@ final class MobileNotificationController extends FormController
                     'notification:mobile_notifications:publishown',
                     'notification:mobile_notifications:publishother',
                 ], 'RETURN_ARRAY'),
-                'security'    => $security,
+                'security'    => $this->security,
                 'entityViews' => $entityViews,
                 'contacts'    => $this->forward(
-                    'Mautic\NotificationBundle\Controller\MobileNotificationController::contactsAction',
+                    self::class.'::contactsAction',
                     [
                         'objectId'   => $notification->getId(),
                         'page'       => $request->getSession()->get('mautic.mobile_notification.contact.page', 1),
@@ -259,7 +272,7 @@ final class MobileNotificationController extends FormController
      *
      * @param Notification $entity
      */
-    public function newAction(Request $request, IntegrationHelper $integrationHelper, $entity = null): Response
+    public function newAction(Request $request, OneSignalIntegrationHelper $oneSignalIntegrationHelper, ?object $entity = null): Response
     {
         if (!$entity instanceof Notification) {
             /** @var Notification $entity */
@@ -279,14 +292,14 @@ final class MobileNotificationController extends FormController
         $notification = $request->request->all()['notification'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($notification['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             $entity->setNotificationType('template');
         }
 
         // create the form
-        $form = $this->notificationModel->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->notificationModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -317,16 +330,16 @@ final class MobileNotificationController extends FormController
                             'objectId'     => $entity->getId(),
                         ];
                         $returnUrl = $this->generateUrl('mautic_mobile_notification_action', $viewParameters);
-                        $template  = 'Mautic\NotificationBundle\Controller\MobileNotificationController::viewAction';
+                        $template  = self::class.'::viewAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
-                        return $this->editAction($request, $integrationHelper, $entity->getId(), true);
+                        return $this->editAction($request, $oneSignalIntegrationHelper, $entity->getId(), true);
                     }
                 }
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_mobile_notification_index', $viewParameters);
-                $template       = 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.mobile_notification.'.$entity->getId().'.content');
             }
@@ -362,7 +375,7 @@ final class MobileNotificationController extends FormController
             }
         }
 
-        $integration = $integrationHelper->getIntegrationObject('OneSignal');
+        $integration = $oneSignalIntegrationHelper->getIntegration();
 
         return $this->delegateView(
             [
@@ -387,11 +400,7 @@ final class MobileNotificationController extends FormController
         );
     }
 
-    /**
-     * @param bool $ignorePost
-     * @param bool $forceTypeSelection
-     */
-    public function editAction(Request $request, IntegrationHelper $integrationHelper, $objectId, $ignorePost = false, $forceTypeSelection = false): Response
+    public function editAction(Request $request, OneSignalIntegrationHelper $oneSignalIntegrationHelper, $objectId, bool $ignorePost = false, bool $forceTypeSelection = false): Response
     {
         $method  = $request->getMethod();
         $entity  = $this->notificationModel->getEntity($objectId);
@@ -404,7 +413,7 @@ final class MobileNotificationController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_mobile_notification_index',
                 'mauticContent' => 'mobile_notification',
@@ -445,9 +454,9 @@ final class MobileNotificationController extends FormController
         $notification = $request->request->all()['notification'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($notification['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
-        $form = $this->notificationModel->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->notificationModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $method) {
@@ -480,7 +489,7 @@ final class MobileNotificationController extends FormController
                 $this->notificationModel->unlockEntity($entity);
             }
 
-            $template    = 'Mautic\NotificationBundle\Controller\MobileNotificationController::viewAction';
+            $template    = self::class.'::viewAction';
             $passthrough = [
                 'activeLink'    => 'mautic_mobile_notification_index',
                 'mauticContent' => 'mobile_notification',
@@ -523,7 +532,7 @@ final class MobileNotificationController extends FormController
             $this->notificationModel->lockEntity($entity);
         }
 
-        $integration = $integrationHelper->getIntegrationObject('OneSignal');
+        $integration = $oneSignalIntegrationHelper->getIntegration();
 
         return $this->delegateView(
             [
@@ -553,7 +562,7 @@ final class MobileNotificationController extends FormController
     /**
      * Clone an entity.
      */
-    public function cloneAction(Request $request, IntegrationHelper $integrationHelper, $objectId): Response
+    public function cloneAction(Request $request, OneSignalIntegrationHelper $oneSignalIntegrationHelper, $objectId): Response
     {
         $entity = $this->notificationModel->getEntity($objectId);
 
@@ -571,7 +580,7 @@ final class MobileNotificationController extends FormController
             $entity      = clone $entity;
         }
 
-        return $this->newAction($request, $integrationHelper, $entity);
+        return $this->newAction($request, $oneSignalIntegrationHelper, $entity);
     }
 
     /**
@@ -586,7 +595,7 @@ final class MobileNotificationController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_mobile_notification_index',
                 'mauticContent' => 'mobile_notification',
@@ -647,7 +656,7 @@ final class MobileNotificationController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\MobileNotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_mobile_notification_index',
                 'mauticContent' => 'mobile_notification',
@@ -721,14 +730,17 @@ final class MobileNotificationController extends FormController
         );
     }
 
-    /**
-     * @param int $page
-     */
+    #[Route(
+        path: '/s/mobile_notifications/view/{objectId}/contact/{page}',
+        name: 'mautic_mobile_notification_contacts',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
-        $page = 1,
+        int $page = 1,
     ): Response {
         return $this->generateContactsGrid(
             $request,

@@ -10,11 +10,12 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
@@ -24,8 +25,12 @@ use Mautic\LeadBundle\Validator\Constraints\SegmentUsedInCampaigns;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: LeadListRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'lead_list_alias', columns: ['alias'])]
+#[ORM\Index(name: 'segment_deleted', columns: ['deleted'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     shortName: 'Segments',
     operations: [
@@ -46,153 +51,111 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class LeadList extends FormEntity implements UuidInterface
+#[UniqueUserAlias(field: 'alias', message: 'mautic.lead.list.alias.unique')]
+#[SegmentUsedInCampaigns]
+#[SegmentInUse]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'leadlist_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'lead_list_projects_xref'),
+)])]
+class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
     use ProjectTrait;
 
-    public const TABLE_NAME  = 'lead_lists';
+    public const string TABLE_NAME = 'lead_lists';
 
-    public const ENTITY_NAME = 'lists';
+    public const string ENTITY_NAME = 'lists';
 
     /**
      * @var int|null
      */
     #[Groups(['segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(name: 'public_name', type: 'string', length: 191)]
     private $publicName;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var string|null
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(type: 'string', length: 191)]
     private $alias;
 
     /**
      * @var array
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(type: 'array')]
     private $filters = [];
 
     /**
      * @var bool
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(name: 'is_global', type: 'boolean')]
     private $isGlobal = true;
 
     /**
      * @var bool
      */
     #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(name: 'is_preference_center', type: 'boolean')]
     private $isPreferenceCenter = false;
 
     /**
      * @var ArrayCollection<ListLead>
      */
+    #[ORM\OneToMany(targetEntity: ListLead::class, mappedBy: 'list', fetch: 'EXTRA_LAZY')]
     private $leads;
 
     #[Groups(['segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(name: 'last_built_date', type: 'datetime', nullable: true)]
     private \DateTime|\DateTimeInterface|null $lastBuiltDate = null;
 
     #[Groups(['segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(name: 'last_built_time', type: 'float', nullable: true)]
     private ?float $lastBuiltTime = null;
 
     #[Groups(['segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $deleted = null;
 
     public function __construct()
     {
         $this->leads = new ArrayCollection();
         $this->initializeProjects();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(LeadListRepository::class)
-            ->addIndex(['alias'], 'lead_list_alias')
-            ->addIndex(['deleted'], 'segment_deleted');
-
-        $builder->addIdColumns();
-
-        $builder->addField('alias', 'string');
-
-        $builder->createField('publicName', 'string')
-            ->columnName('public_name')
-            ->build();
-
-        $builder->addCategory();
-
-        $builder->addField('filters', 'array');
-
-        $builder->createField('isGlobal', 'boolean')
-            ->columnName('is_global')
-            ->build();
-
-        $builder->createField('isPreferenceCenter', 'boolean')
-            ->columnName('is_preference_center')
-            ->build();
-
-        $builder->createOneToMany('leads', 'ListLead')
-            ->mappedBy('list')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createField('lastBuiltDate', 'datetime')
-            ->columnName('last_built_date')
-            ->nullable()
-            ->build();
-
-        $builder->createField('lastBuiltTime', 'float')
-            ->columnName('last_built_time')
-            ->nullable()
-            ->build();
-
-        self::addProjectsField($builder, 'lead_list_projects_xref', 'leadlist_id');
-        $builder->addNullableField('deleted', 'datetime');
-
-        static::addUuidField($builder);
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(
-            message: 'mautic.core.name.required'
-        ));
-
-        $metadata->addConstraint(new UniqueUserAlias([
-            'field'   => 'alias',
-            'message' => 'mautic.lead.list.alias.unique',
-        ]));
-
-        $metadata->addConstraint(new SegmentUsedInCampaigns());
-        $metadata->addConstraint(new SegmentInUse());
     }
 
     /**
@@ -236,10 +199,7 @@ class LeadList extends FormEntity implements UuidInterface
         $this->id = $id;
     }
 
-    /**
-     * @param string|null $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -255,10 +215,7 @@ class LeadList extends FormEntity implements UuidInterface
         return $this->name;
     }
 
-    /**
-     * @param string|null $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -295,10 +252,7 @@ class LeadList extends FormEntity implements UuidInterface
         return $this->publicName;
     }
 
-    /**
-     * @param string|null $publicName
-     */
-    public function setPublicName($publicName): static
+    public function setPublicName(?string $publicName): static
     {
         $this->isChanged('publicName', $publicName);
         $this->publicName = $publicName;
@@ -314,10 +268,7 @@ class LeadList extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getFilters()
+    public function getFilters(): array
     {
         if (is_array($this->filters)) {
             return $this->setFirstFilterGlueToAnd($this->addLegacyParams($this->filters)); // @phpstan-ignore method.deprecated
@@ -343,19 +294,10 @@ class LeadList extends FormEntity implements UuidInterface
 
     public function hasFilterTypeOf(string $type): bool
     {
-        foreach ($this->getFilters() as $filter) {
-            if ($filter['type'] === $type) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($this->getFilters(), fn ($filter): bool => $filter['type'] === $type);
     }
 
-    /**
-     * @param bool $isGlobal
-     */
-    public function setIsGlobal($isGlobal): static
+    public function setIsGlobal(bool|int|string|null $isGlobal): static
     {
         $this->isChanged('isGlobal', (bool) $isGlobal);
         $this->isGlobal = (bool) $isGlobal;
@@ -381,10 +323,7 @@ class LeadList extends FormEntity implements UuidInterface
         return $this->isGlobal;
     }
 
-    /**
-     * @param string|null $alias
-     */
-    public function setAlias($alias): static
+    public function setAlias(?string $alias): static
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -401,9 +340,9 @@ class LeadList extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return \Doctrine\Common\Collections\Collection
+     * @return Collection<int, ListLead>
      */
-    public function getLeads()
+    public function getLeads(): Collection
     {
         return $this->leads;
     }
@@ -430,10 +369,7 @@ class LeadList extends FormEntity implements UuidInterface
         return $this->isPreferenceCenter;
     }
 
-    /**
-     * @param bool $isPreferenceCenter
-     */
-    public function setIsPreferenceCenter($isPreferenceCenter): void
+    public function setIsPreferenceCenter(bool|int|string|null $isPreferenceCenter): void
     {
         $this->isChanged('isPreferenceCenter', (bool) $isPreferenceCenter);
         $this->isPreferenceCenter = (bool) $isPreferenceCenter;
@@ -444,6 +380,8 @@ class LeadList extends FormEntity implements UuidInterface
      *
      * This is needed go keep BC after we moved 'filter' and 'display' params
      * to the 'properties' array.
+     *
+     * @param mixed[][] $filters
      */
     private function addLegacyParams(array $filters): array
     {
@@ -479,7 +417,7 @@ class LeadList extends FormEntity implements UuidInterface
 
     public function setLastBuiltDateToCurrentDatetime(): void
     {
-        $now = (new DateTimeHelper())->getUtcDateTime();
+        $now = new DateTimeHelper()->getUtcDateTime();
         $this->setLastBuiltDate($now);
     }
 

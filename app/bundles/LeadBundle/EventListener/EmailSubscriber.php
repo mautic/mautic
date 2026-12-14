@@ -2,17 +2,17 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CoreBundle\Event\BuilderEvent;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\CoreBundle\Helper\BuilderTokenHelperFactory;
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Event\OnEmailAddressTokenReplacementEvent;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class EmailSubscriber implements EventSubscriberInterface
+final class EmailSubscriber
 {
     private static string $contactFieldRegex = '{contactfield=(.*?)}';
 
@@ -22,26 +22,25 @@ final class EmailSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_BUILD                     => ['onEmailBuild', 0],
-            EmailEvents::EMAIL_ON_SEND                      => ['onEmailGenerate', 0],
-            EmailEvents::EMAIL_ON_DISPLAY                   => ['onEmailDisplay', 0],
-            EmailEvents::ON_EMAIL_ADDRESS_TOKEN_REPLACEMENT => ['onEmailAddressReplacement', 0],
-        ];
-    }
-
-    public function onEmailBuild(EmailBuilderEvent $event): void
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    public function onEmailBuild(EmailOnBuildEvent $event): void
     {
         $this->addContactFieldTokens($event);
     }
 
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function onEmailDisplay(EmailSendEvent $event): void
     {
         $this->onEmailGenerate($event);
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
     public function onEmailGenerate(EmailSendEvent $event): void
     {
         // Combine all possible content to find tokens across them
@@ -59,12 +58,15 @@ final class EmailSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: OnEmailAddressTokenReplacementEvent::class,
+    )]
     public function onEmailAddressReplacement(TokenReplacementEvent $event): void
     {
         $event->setContent(TokenHelper::findLeadTokens($event->getContent(), $event->getLead()->getProfileFields(), true));
     }
 
-    private function addContactFieldTokens(BuilderEvent $event): void
+    private function addContactFieldTokens(EmailOnBuildEvent $event): void
     {
         $tokenHelper = $this->builderTokenHelperFactory->getBuilderTokenHelper('lead.field', 'lead:fields', 'MauticLeadBundle');
         // the permissions are for viewing contact data, not for managing contact fields

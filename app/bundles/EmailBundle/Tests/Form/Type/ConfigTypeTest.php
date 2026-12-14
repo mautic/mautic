@@ -22,6 +22,7 @@ use Mautic\LeadBundle\Validator\CustomFieldValidator;
 use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Form\Type\PreferenceCenterListType;
 use Mautic\PageBundle\Model\PageModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -32,6 +33,7 @@ use Symfony\Component\Validator\ConstraintValidatorFactory;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ConfigTypeTest extends TypeTestCase
 {
     private Mailbox&MockObject $mailbox;
@@ -40,9 +42,15 @@ final class ConfigTypeTest extends TypeTestCase
     {
         // Some local environments do not have ext-imap loaded, but Mailbox uses these
         // constants in method signatures and class loading fails without them.
-        defined('SORTARRIVAL') || define('SORTARRIVAL', 0);
-        defined('SE_UID') || define('SE_UID', 1);
-        defined('FT_PEEK') || define('FT_PEEK', 2);
+        if (!defined('SORTARRIVAL')) {
+            define('SORTARRIVAL', 0);
+        }
+        if (!defined('SE_UID')) {
+            define('SE_UID', 1);
+        }
+        if (!defined('FT_PEEK')) {
+            define('FT_PEEK', 2);
+        }
 
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->method('trans')->willReturnArgument(0);

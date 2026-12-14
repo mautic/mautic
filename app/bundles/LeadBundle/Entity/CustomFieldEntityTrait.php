@@ -2,8 +2,6 @@
 
 namespace Mautic\LeadBundle\Entity;
 
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
-use Mautic\LeadBundle\Field\SchemaDefinition;
 use Mautic\LeadBundle\Helper\CustomFieldHelper;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 
@@ -11,25 +9,19 @@ trait CustomFieldEntityTrait
 {
     /**
      * Used by Mautic to populate the fields pulled from the DB.
-     *
-     * @var array
      */
-    protected $fields = [];
+    protected array $fields = [];
 
     /**
      * Just a place to store updated field values so we don't have to loop through them again comparing.
-     *
-     * @var array
      */
-    protected $updatedFields = [];
+    protected array $updatedFields = [];
 
     /**
      * A place events can use to pass data around on the object to prevent issues like creating a contact and having it processed to be sent back
      * to the origin of creation in a webhook.
-     *
-     * @var array
      */
-    protected $eventData = [];
+    protected array $eventData = [];
 
     /**
      * @return bool
@@ -77,12 +69,7 @@ trait CustomFieldEntityTrait
         $this->fields = CustomFieldValueHelper::normalizeValues($fields);
     }
 
-    /**
-     * @param bool $ungroup
-     *
-     * @return array
-     */
-    public function getFields($ungroup = false)
+    public function getFields(bool $ungroup = false): array
     {
         if ($ungroup && isset($this->fields['core'])) {
             $return = [];
@@ -99,11 +86,12 @@ trait CustomFieldEntityTrait
     /**
      * Add an updated field to persist to the DB and to note changes.
      *
-     * @param string $oldValue
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $value
+     * @param string                                                $oldValue
      *
      * @return $this
      */
-    public function addUpdatedField($alias, $value, $oldValue = null)
+    public function addUpdatedField($alias, \DateTimeInterface|array|string|int|float|bool|null $value, $oldValue = null)
     {
         // Don't allow overriding ID
         if ('id' === $alias) {
@@ -158,10 +146,8 @@ trait CustomFieldEntityTrait
 
     /**
      * Get the array of updated fields.
-     *
-     * @return array
      */
-    public function getUpdatedFields()
+    public function getUpdatedFields(): array
     {
         return $this->updatedFields;
     }
@@ -193,15 +179,7 @@ trait CustomFieldEntityTrait
         return null;
     }
 
-    /**
-     * Get field details.
-     *
-     * @param string $key
-     * @param string $group
-     *
-     * @return array|false
-     */
-    public function getField($key, $group = null)
+    public function getField(string $key, ?string $group = null): array|false
     {
         if ($group && isset($this->fields[$group][$key])) {
             return $this->fields[$group][$key];
@@ -221,7 +199,7 @@ trait CustomFieldEntityTrait
     /**
      * @return mixed[]
      */
-    public function getProfileFields()
+    public function getProfileFields(): array
     {
         if (isset($this->fields['core'])) {
             $fieldValues = [
@@ -263,24 +241,5 @@ trait CustomFieldEntityTrait
         $this->eventData[$key] = $value;
 
         return $this;
-    }
-
-    protected static function loadFixedFieldMetadata(ClassMetadataBuilder $builder, array $fields, array $customFieldDefinitions): void
-    {
-        foreach ($fields as $fieldProperty) {
-            $field = (defined('self::FIELD_ALIAS')) ? self::FIELD_ALIAS.$fieldProperty : $fieldProperty;
-
-            $type = 'text';
-            if (isset($customFieldDefinitions[$field]) && !empty($customFieldDefinitions[$field]['type'])) {
-                $type = $customFieldDefinitions[$field]['type'];
-            }
-
-            $builder->addNamedField(
-                $fieldProperty,
-                SchemaDefinition::getSchemaDefinition($field, $type, !empty($customFieldDefinitions[$field]['unique']))['type'],
-                $field,
-                true
-            );
-        }
     }
 }

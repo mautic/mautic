@@ -2,6 +2,7 @@
 
 namespace MauticPlugin\MauticCrmBundle\Integration;
 
+use Exception;
 use MauticPlugin\MauticCrmBundle\Api\VtigerApi;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Form;
@@ -10,7 +11,7 @@ use Symfony\Component\Form\FormBuilder;
 /**
  * @extends CrmAbstractIntegration<VtigerApi>
  */
-class VtigerIntegration extends CrmAbstractIntegration
+final class VtigerIntegration extends CrmAbstractIntegration
 {
     private string $authorzationError = '';
 
@@ -67,7 +68,7 @@ class VtigerIntegration extends CrmAbstractIntegration
     /**
      * @return bool|array<mixed>|string
      */
-    public function isAuthorized()
+    public function isAuthorized(): bool|string|array
     {
         if (!isset($this->keys['url'])) {
             return false;
@@ -117,11 +118,8 @@ class VtigerIntegration extends CrmAbstractIntegration
 
     /**
      * Retrieves and stores tokens returned from oAuthLogin.
-     *
-     * @param array $settings
-     * @param array $parameters
      */
-    public function authCallback($settings = [], $parameters = []): string|bool
+    public function authCallback(array $settings = [], array $parameters = []): string|false
     {
         $success = $this->isAuthorized();
         if (!$success) {
@@ -163,9 +161,7 @@ class VtigerIntegration extends CrmAbstractIntegration
                         }
 
                         // Create the array if it doesn't exist to prevent PHP notices
-                        if (!isset($vTigerFields[$object])) {
-                            $vTigerFields[$object] = [];
-                        }
+                        $vTigerFields[$object] ??= [];
 
                         $leadFields = $this->getApiHelper()->getLeadFields($object);
                         if (isset($leadFields['fields'])) {
@@ -190,7 +186,7 @@ class VtigerIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->logIntegrationError($e);
 
             if (!$silenceExceptions) {
@@ -204,7 +200,7 @@ class VtigerIntegration extends CrmAbstractIntegration
     /**
      * @return array<mixed>
      */
-    public function getFormNotes($section)
+    public function getFormNotes($section): array
     {
         if ('leadfield_match' == $section) {
             return ['mautic.vtiger.form.field_match_notes', 'info'];
@@ -223,10 +219,9 @@ class VtigerIntegration extends CrmAbstractIntegration
 
     /**
      * @param Form|FormBuilder $builder
-     * @param array            $data
      * @param string           $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('features' == $formArea) {
             $builder->add(
@@ -250,10 +245,8 @@ class VtigerIntegration extends CrmAbstractIntegration
 
     /**
      * Get available company fields for choices in the config UI.
-     *
-     * @param array $settings
      */
-    public function getFormCompanyFields($settings = []): array
+    public function getFormCompanyFields(array $settings = []): array
     {
         return parent::getAvailableLeadFields(['cache_suffix' => '.company']);
     }

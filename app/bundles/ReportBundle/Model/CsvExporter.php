@@ -8,20 +8,19 @@ use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 use Mautic\ReportBundle\Crate\ReportDataResult;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class CsvExporter
+final readonly class CsvExporter
 {
     public function __construct(
-        protected FormatterHelper $formatterHelper,
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly TranslatorInterface $translator,
+        private FormatterHelper $formatterHelper,
+        private CoreParametersHelper $coreParametersHelper,
+        private TranslatorInterface $translator,
     ) {
     }
 
     /**
      * @param resource $handle
-     * @param int      $page
      */
-    public function export(ReportDataResult $reportDataResult, $handle, $page = 1): void
+    public function export(ReportDataResult $reportDataResult, $handle, ?int $page = 1): void
     {
         if (1 === $page) {
             $this->putHeader($reportDataResult, $handle);

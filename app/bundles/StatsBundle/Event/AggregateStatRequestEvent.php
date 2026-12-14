@@ -10,11 +10,8 @@ final class AggregateStatRequestEvent extends Event
 {
     private readonly StatCollection $statCollection;
 
-    /**
-     * @param string $statName
-     */
     public function __construct(
-        private $statName,
+        private readonly string $statName,
         private readonly \DateTimeInterface $fromDateTime,
         private readonly \DateTimeInterface $toDateTime,
         private readonly FetchOptions $options,
@@ -30,10 +27,7 @@ final class AggregateStatRequestEvent extends Event
         $this->stopPropagation();
     }
 
-    /**
-     * @return string
-     */
-    public function getStatName()
+    public function getStatName(): string
     {
         return $this->statName;
     }
@@ -81,12 +75,6 @@ final class AggregateStatRequestEvent extends Event
 
     public function checkContextPrefixes(array $prefixes): bool
     {
-        foreach ($prefixes as $string) {
-            if (str_starts_with($this->statName, $string)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($prefixes, fn ($string): bool => str_starts_with($this->statName, $string));
     }
 }

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\EventListener;
 
 use Mautic\CoreBundle\Entity\AuditLogRepository;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\CoreBundle\Tests\CommonMocks;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -21,19 +22,21 @@ use Mautic\LeadBundle\Entity\LeadNoteRepository;
 use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Entity\UtmTagRepository;
-use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
 use Mautic\LeadBundle\EventListener\LeadSubscriber;
 use Mautic\LeadBundle\Helper\LeadChangeEventDispatcher;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Twig\Helper\DncReasonHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class LeadSubscriberTest extends CommonMocks
+#[AllowMockObjectsWithoutExpectations]
+final class LeadSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&AuditLogModel
@@ -52,13 +55,13 @@ final class LeadSubscriberTest extends CommonMocks
      */
     private MockObject $translator;
 
-    private LeadListRepository&\PHPUnit\Framework\MockObject\Stub $leadListRepository;
+    private LeadListRepository&Stub $leadListRepository;
 
-    private SegmentCountCacheHelper&\PHPUnit\Framework\MockObject\Stub $segmentCountCacheHelper;
+    private SegmentCountCacheHelper&Stub $segmentCountCacheHelper;
 
-    private CoreParametersHelper&\PHPUnit\Framework\MockObject\Stub $coreParametersHelper;
+    private CoreParametersHelper&Stub $coreParametersHelper;
 
-    private CompanyLeadRepository&\PHPUnit\Framework\MockObject\Stub $companyLeadRepository;
+    private CompanyLeadRepository&Stub $companyLeadRepository;
 
     protected function setUp(): void
     {
@@ -141,7 +144,7 @@ final class LeadSubscriberTest extends CommonMocks
             $this->createStub(AuditLogRepository::class),
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
 
         $this->assertEmpty($lead->getChanges()); // changes were reset after they were processed.
     }
@@ -196,7 +199,7 @@ final class LeadSubscriberTest extends CommonMocks
         $matcher   = $this->exactly(2);
 
         $this->leadEventLogRepository->expects($matcher)
-            ->method('getEvents')->willReturnCallback(function (...$parameters) use ($matcher, $lead, $leadEvent, $logs) {
+            ->method('getEvents')->willReturnCallback(function (...$parameters) use ($matcher, $lead, $leadEvent, $logs): array {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame($lead, $parameters[0]);
                     $this->assertSame('lead', $parameters[1]);
@@ -215,6 +218,8 @@ final class LeadSubscriberTest extends CommonMocks
 
                     return ['total' => 0, 'results' => []];
                 }
+
+                return [];
             });
 
         $subscriber = new LeadSubscriber(
@@ -241,9 +246,9 @@ final class LeadSubscriberTest extends CommonMocks
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
 
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -351,12 +356,12 @@ final class LeadSubscriberTest extends CommonMocks
             true
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
-        $subscriber->onLeadPostSave(new LeadEvent($lead2));
-        $subscriber->onLeadPostSave(new LeadEvent($lead2));
-        $subscriber->onLeadPostSave(new LeadEvent($lead3));
-        $subscriber->onLeadPostSave(new LeadEvent($lead3));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead2));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead2));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead3));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead3));
     }
 
     public function testManipulatorLogged(): void
@@ -421,6 +426,6 @@ final class LeadSubscriberTest extends CommonMocks
             true
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 }

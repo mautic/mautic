@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Form\Type\ButtonGroupType;
 use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\FormBundle\Form\Type\FormFieldRatingType;
 use Mautic\LeadBundle\Form\Type\CompanyChangeScoreActionType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\Twig\Extension\FormExtension;
 use Symfony\Bridge\Twig\Extension\TranslationExtension;
@@ -28,6 +29,7 @@ use Twig\TwigFilter;
 use Twig\TwigFunction;
 use Twig\TwigTest;
 
+#[AllowMockObjectsWithoutExpectations]
 final class BootstrapMarkupTest extends TestCase
 {
     private Environment $twig;
@@ -39,7 +41,7 @@ final class BootstrapMarkupTest extends TestCase
         $this->defaultLocale = \Locale::getDefault();
         $loader = new FilesystemLoader(__DIR__.'/../../../Resources/views');
         $loader->addPath(__DIR__.'/../../../Resources/views', 'MauticCore');
-        $loader->addPath(dirname((new \ReflectionClass(FormExtension::class))->getFileName(), 2).'/Resources/views/Form');
+        $loader->addPath(dirname(new \ReflectionClass(FormExtension::class)->getFileName(), 2).'/Resources/views/Form');
         $this->twig = new Environment($loader, ['autoescape' => 'html']);
         $this->twig->addExtension(new TranslationExtension());
         $this->twig->addExtension(new FormExtension());
@@ -74,6 +76,30 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertCount(0, $crawler->filter('[data-toggle], .tab-pane.in'));
     }
 
+    public function testTabsHelperIgnoresRemovedVerticalLayoutOptions(): void
+    {
+        $context = [
+            'tabs' => [
+                ['id' => 'first', 'name' => 'First', 'content' => 'first content', 'active' => true],
+            ],
+            'button' => [
+                'id' => 'add-tab',
+                'icon' => 'ri-add-line',
+                'text' => 'Add tab',
+                'attr' => '',
+                'extra' => '',
+            ],
+        ];
+        $defaultHtml = $this->twig->render('Helper/tabs.html.twig', $context);
+        $html = $this->twig->render('Helper/tabs.html.twig', $context + ['vertical' => 'left', 'verticalTabColWidth' => 4]);
+        $crawler = new Crawler($html);
+
+        $this->assertSame($defaultHtml, $html);
+        $this->assertCount(1, $crawler->filter('.nav-tabs.tabs-horizontal'));
+        $this->assertCount(1, $crawler->filter('.tab-button'));
+        $this->assertSame('first', $crawler->filter('.tab-pane.active.show')->attr('id'));
+    }
+
     public function testButtonGroupUsesSiblingInputsAndLabelsWithoutJavascript(): void
     {
         $form = Forms::createFormFactory()->createNamed('direction', ButtonGroupType::class, 'outgoing', [
@@ -100,7 +126,7 @@ final class BootstrapMarkupTest extends TestCase
             'choice_translation_domain' => false,
         ]);
         $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
-        $checkedChoices = (new Crawler($html))->filter('input.btn-check:checked');
+        $checkedChoices = new Crawler($html)->filter('input.btn-check:checked');
 
         $this->assertCount(1, $checkedChoices);
         $this->assertSame('0', $checkedChoices->attr('value'));
@@ -152,7 +178,7 @@ final class BootstrapMarkupTest extends TestCase
         ]);
         $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
 
-        $this->assertCount(2, (new Crawler($html))->filter('input.btn-check:disabled + label.btn'));
+        $this->assertCount(2, new Crawler($html)->filter('input.btn-check:disabled + label.btn'));
     }
 
     public function testPartitionBarEscapesDynamicAttributesAcrossVariants(): void
@@ -181,7 +207,7 @@ final class BootstrapMarkupTest extends TestCase
                 $this->assertStringContainsString($attribute, $html);
             }
 
-            $this->assertSame($items[0]['href'], (new Crawler($html))->filter('a[href]')->attr('href'));
+            $this->assertSame($items[0]['href'], new Crawler($html)->filter('a[href]')->attr('href'));
 
             if ('linked' !== $variant) {
                 $this->assertStringContainsString('Contacts &amp; accounts', $html);
@@ -209,7 +235,7 @@ final class BootstrapMarkupTest extends TestCase
             'attr'         => ['size' => 'sm', 'digits' => 5],
         ]);
         $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
-        $input = (new Crawler($html))->filter('input[type="number"]');
+        $input = new Crawler($html)->filter('input[type="number"]');
 
         $this->assertSame('1234', $input->attr('value'));
         $this->assertSame('1', $input->attr('step'));
@@ -245,7 +271,7 @@ final class BootstrapMarkupTest extends TestCase
             ->getFormFactory();
         $form = $factory->createNamed('action', CompanyChangeScoreActionType::class, ['score' => 1234]);
         $html = $this->twig->createTemplate('{{ form_row(form.score) }}')->render(['form' => $form->createView()]);
-        $input = (new Crawler($html))->filter('input[name="action[score]"]');
+        $input = new Crawler($html)->filter('input[name="action[score]"]');
 
         $this->assertSame('1234', $input->attr('value'));
         $this->assertSame('1', $input->attr('step'));
@@ -393,7 +419,7 @@ final class BootstrapMarkupTest extends TestCase
             ->getForm();
         $html = $this->twig->createTemplate('{{ form_widget(form.weight) }}')->render(['form' => $form->createView()]);
 
-        $this->assertSame('0', (new Crawler($html))->filter('input[type="range"]')->attr('value'));
+        $this->assertSame('0', new Crawler($html)->filter('input[type="range"]')->attr('value'));
     }
 
     public function testSegmentedControlGetsLockedClassWhenReadonly(): void

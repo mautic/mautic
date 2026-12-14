@@ -14,12 +14,15 @@ use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Event\PluginIntegrationKeyEvent;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\PluginBundle\Model\PluginModel;
 use Mautic\PluginBundle\PluginEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ConfigFormTest extends KernelTestCase
 {
     protected function setUp(): void
@@ -42,6 +45,10 @@ final class ConfigFormTest extends KernelTestCase
         $plugins = $this->getIntegrationObject()->getIntegrationObjects();
 
         foreach ($plugins as $plugin) {
+            if (!$plugin instanceof AbstractIntegration) {
+                continue;
+            }
+
             $featureSettings = $plugin->getFormSettings();
 
             $this->assertArrayHasKey('requires_callback', $featureSettings);
@@ -72,7 +79,6 @@ final class ConfigFormTest extends KernelTestCase
 
         $expected                = [];
         $expected['Connectwise'] = $this->getOauthData('', ['clientId' => $connectWiseHeader['appcookie']]);
-        $expected['OneSignal']   = $this->getOauthData('');
         $expected['Twilio']      = $this->getOauthData('');
         $expected['Vtiger']      = $this->getOauthData('sessionName');
         $expected['Dynamics']    = $this->getOauthData('access_token');
@@ -82,6 +88,10 @@ final class ConfigFormTest extends KernelTestCase
         $expected['Hubspot']     = $this->getOauthData('hapikey');
 
         foreach ($plugins as $index => $integration) {
+            if (!$integration instanceof AbstractIntegration) {
+                continue;
+            }
+
             $this->assertSame($expected[$index], $integration->prepareRequest($url, $parameters, $method, ['appcookie' => 'ololo'], $authType));
         }
     }
@@ -138,7 +148,7 @@ final class ConfigFormTest extends KernelTestCase
 
         $bundleHelper->method('getMauticBundles')->willReturn(array_merge($mauticPlugins, $registeredPluginBundles));
 
-        $pluginModel->method('getEntities')
+        $pluginModel->expects($this->once())->method('getEntities')
             ->with(
                 [
                     'hydration_mode' => 'hydrate_array',

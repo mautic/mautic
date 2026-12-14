@@ -10,33 +10,33 @@ use Symfony\Component\Process\Exception\RuntimeException;
 /**
  * @note   This class is based on Sensio\Bundle\DistributionBundle\Configurator\Configurator
  */
-class Configurator
+final class Configurator
 {
     /**
      * Configuration filename.
      */
-    protected string $filename;
+    private readonly string $filename;
 
     /**
      * Array containing the steps.
      *
      * @var array<int, StepInterface[]>
      */
-    protected $steps = [];
+    private array $steps = [];
 
     /**
      * Array containing the sorted steps.
      *
      * @var StepInterface[]
      */
-    protected $sortedSteps = [];
+    private array $sortedSteps = [];
 
     /**
      * Configuration parameters.
      *
      * @var array<string, mixed>
      */
-    protected array $parameters;
+    private array $parameters;
 
     public function __construct(PathsHelper $pathsHelper)
     {
@@ -60,14 +60,10 @@ class Configurator
 
     /**
      * Add a step to the configurator.
-     *
-     * @param int $priority
      */
-    public function addStep(StepInterface $step, $priority = 0): void
+    public function addStep(StepInterface $step, int $priority = 0): void
     {
-        if (!isset($this->steps[$priority])) {
-            $this->steps[$priority] = [];
-        }
+        $this->steps[$priority] ??= [];
 
         $this->steps[$priority][] = $step;
         $this->sortedSteps        = [];
@@ -76,13 +72,11 @@ class Configurator
     /**
      * Retrieves the specified step.
      *
-     * @param int $index
-     *
      * @return StepInterface[]
      *
      * @throws \InvalidArgumentException
      */
-    public function getStep($index)
+    public function getStep(int $index): array
     {
         if (isset($this->steps[$index])) {
             return $this->steps[$index];
@@ -96,7 +90,7 @@ class Configurator
      *
      * @return StepInterface[]
      */
-    public function getSteps()
+    public function getSteps(): array
     {
         if ([] === $this->sortedSteps) {
             $this->sortedSteps = $this->getSortedSteps();
@@ -216,9 +210,8 @@ class Configurator
 
     /**
      * @param array<mixed> $array
-     * @param int          $level
      */
-    protected function renderArray($array, $level = 1): string
+    private function renderArray(array $array, int|float $level = 1): string
     {
         $string = "array(\n";
 
@@ -227,12 +220,12 @@ class Configurator
             if ($counter === $count) {
                 $string .= str_repeat("\t", $level + 1);
             }
-            $string .= '\''.$key.'\' => ';
+            $string .= "'".$key."' => ";
 
             if (is_array($value)) {
                 $string .= $this->renderArray($value, $level + 1);
             } else {
-                $string .= '\''.addcslashes((string) $value, '\\\'').'\'';
+                $string .= "'".addcslashes((string) $value, '\\\'')."'";
             }
 
             --$counter;
@@ -269,7 +262,7 @@ class Configurator
      *
      * @return array<string, mixed>
      */
-    protected function read(): array
+    private function read(): array
     {
         if (!file_exists($this->filename)) {
             return [];

@@ -2,8 +2,8 @@
 
 namespace Mautic\EmailBundle\MonitoredEmail;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\ParseEmailEvent;
+use Mautic\EmailBundle\Event\PreFetchEmailEvent;
 use Mautic\EmailBundle\MonitoredEmail\Accessor\ConfigAccessor;
 use Mautic\EmailBundle\MonitoredEmail\Organizer\MailboxOrganizer;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -13,6 +13,9 @@ final class Fetcher
 {
     private ?array $mailboxes = null;
 
+    /**
+     * @var string[]
+     */
     private array $log = [];
 
     private int $processedMessageCounter = 0;
@@ -36,11 +39,11 @@ final class Fetcher
      */
     public function fetch($limit = null): void
     {
-        /** @var ParseEmailEvent $event */
-        $event = $this->dispatcher->dispatch(new ParseEmailEvent(), EmailEvents::EMAIL_PRE_FETCH);
+        /** @var PreFetchEmailEvent $preFetchEvent */
+        $preFetchEvent = $this->dispatcher->dispatch(new PreFetchEmailEvent());
 
         // Get a list of criteria and group by it
-        $organizer = new MailboxOrganizer($event, $this->getConfigs());
+        $organizer = new MailboxOrganizer($preFetchEvent, $this->getConfigs());
         $organizer->organize();
 
         if (!$containers = $organizer->getContainers()) {
@@ -63,9 +66,7 @@ final class Fetcher
                     $processed = count($messages);
 
                     if ([] !== $messages) {
-                        $event->setMessages($messages)
-                            ->setKeys($mailboxes);
-                        $this->dispatcher->dispatch($event, EmailEvents::EMAIL_PARSE);
+                        $this->dispatcher->dispatch(new ParseEmailEvent($messages, $mailboxes));
                     }
 
                     $this->log[] = $this->translator->trans(
@@ -83,16 +84,15 @@ final class Fetcher
         }
     }
 
+    /**
+     * @return string[]
+     */
     public function getLog(): array
     {
         return $this->log;
     }
 
-    /**
-     * @param int  $limit
-     * @param bool $markAsSeen
-     */
-    private function getMessages(array $mailIds, $limit, $markAsSeen): array
+    private function getMessages(array $mailIds, ?int $limit, bool $markAsSeen): array
     {
         if (!count($mailIds)) {
             return [];

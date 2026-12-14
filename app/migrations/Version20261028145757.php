@@ -8,12 +8,14 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
+use Mautic\CoreBundle\Doctrine\Schema\ColumnIntrospector;
 use Mautic\CoreBundle\Loader\ParameterLoader;
 
 final class Version20261028145757 extends AbstractMauticMigration
 {
-    protected const TABLE_NAME = Asset::TABLE_NAME;
-    private const COLUMN_NAME  = 'track_downloads';
+    protected const string TABLE_NAME = Asset::TABLE_NAME;
+
+    private const string COLUMN_NAME  = 'track_downloads';
 
     public function getDescription(): string
     {
@@ -32,7 +34,7 @@ final class Version20261028145757 extends AbstractMauticMigration
     public function postUp(Schema $schema): void
     {
         // A dry run doesn't add the column, so there's nothing to backfill yet
-        $columns = $this->connection->createSchemaManager()->listTableColumns($this->getPrefixedTableName());
+        $columns = ColumnIntrospector::listColumns($this->connection->createSchemaManager(), $this->getPrefixedTableName());
         if (!array_key_exists(self::COLUMN_NAME, $columns)) {
             return;
         }
@@ -53,7 +55,7 @@ final class Version20261028145757 extends AbstractMauticMigration
 
     private function isDownloadTrackingOffGlobally(): bool
     {
-        $localParameters = (new ParameterLoader())->getLocalParameterBag();
+        $localParameters = new ParameterLoader()->getLocalParameterBag();
 
         return $localParameters->has('track_asset_downloads') && !$localParameters->get('track_asset_downloads');
     }

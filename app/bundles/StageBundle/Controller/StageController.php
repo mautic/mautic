@@ -12,10 +12,10 @@ use Mautic\StageBundle\Form\Type\StageMergeType;
 use Mautic\StageBundle\Helper\StageSearchScopeProvider;
 use Mautic\StageBundle\Model\StageModel;
 use Mautic\StageBundle\Security\Permissions\StagePermissions;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class StageController extends AbstractFormController
@@ -35,6 +35,23 @@ final class StageController extends AbstractFormController
         $this->stageRepository = $stageRepository;
     }
 
+    #[Route(
+        path: '/s/stages/{objectAction}/{objectId}',
+        name: 'mautic_stage_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/stages/{page}',
+        name: 'mautic_stage_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, StageSearchScopeProvider $stageSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -90,7 +107,7 @@ final class StageController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\StageBundle\Controller\StageController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_stage_index',
                         'mauticContent' => 'stage',
@@ -101,7 +118,7 @@ final class StageController extends AbstractFormController
 
         $pageHelper->rememberPage($page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         [$funnelStages, $funnelCounts] = $permissions['lead:leads:viewother'] && 'index' === $tmpl
             ? $this->stageModel->getPublishedEntitiesWithContactCounts()
             : [[], []];
@@ -141,7 +158,7 @@ final class StageController extends AbstractFormController
      *
      * @param Stage $entity
      */
-    public function newAction(Request $request, FormFactoryInterface $formFactory, $entity = null): Response
+    public function newAction(Request $request, ?object $entity = null): Response
     {
         if (!$entity instanceof Stage) {
             /** @var Stage $entity */
@@ -161,7 +178,6 @@ final class StageController extends AbstractFormController
         $actions    = $this->stageModel->getStageActions();
         $form       = $this->stageModel->createForm(
             $entity,
-            $formFactory,
             $action,
             [
                 'stageActions' => $actions,
@@ -196,15 +212,15 @@ final class StageController extends AbstractFormController
 
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $returnUrl = $this->generateUrl('mautic_stage_index', $viewParameters);
-                        $template  = 'Mautic\StageBundle\Controller\StageController::indexAction';
+                        $template  = self::class.'::indexAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
-                        return $this->editAction($request, $formFactory, $entity->getId(), true);
+                        return $this->editAction($request, $entity->getId(), true);
                     }
                 }
             } else {
                 $returnUrl = $this->generateUrl('mautic_stage_index', $viewParameters);
-                $template  = 'Mautic\StageBundle\Controller\StageController::indexAction';
+                $template  = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -232,7 +248,7 @@ final class StageController extends AbstractFormController
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'tmpl'         => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'         => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'entity'       => $entity,
                     'form'         => $form->createView(),
                     'actions'      => $actions['actions'],
@@ -258,9 +274,8 @@ final class StageController extends AbstractFormController
      * Generates edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, FormFactoryInterface $formFactory, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         $entity = $this->stageModel->getEntity($objectId);
 
@@ -275,7 +290,7 @@ final class StageController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'Mautic\StageBundle\Controller\StageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_stage_index',
                 'mauticContent' => 'stage',
@@ -312,7 +327,6 @@ final class StageController extends AbstractFormController
         $actions = $this->stageModel->getStageActions();
         $form    = $this->stageModel->createForm(
             $entity,
-            $formFactory,
             $action,
             [
                 'stageActions' => $actions,
@@ -345,7 +359,7 @@ final class StageController extends AbstractFormController
 
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $returnUrl = $this->generateUrl('mautic_stage_index', $viewParameters);
-                        $template  = 'Mautic\StageBundle\Controller\StageController::indexAction';
+                        $template  = self::class.'::indexAction';
                     }
                 }
             } else {
@@ -353,7 +367,7 @@ final class StageController extends AbstractFormController
                 $this->stageModel->unlockEntity($entity);
 
                 $returnUrl = $this->generateUrl('mautic_stage_index', $viewParameters);
-                $template  = 'Mautic\StageBundle\Controller\StageController::indexAction';
+                $template  = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -383,7 +397,7 @@ final class StageController extends AbstractFormController
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'tmpl'         => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'         => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'entity'       => $entity,
                     'form'         => $form->createView(),
                     'actions'      => $actions['actions'],
@@ -410,7 +424,7 @@ final class StageController extends AbstractFormController
      *
      * @param int $objectId
      */
-    public function cloneAction(Request $request, FormFactoryInterface $formFactory, $objectId): Response
+    public function cloneAction(Request $request, $objectId): Response
     {
         $entity = $this->stageModel->getEntity($objectId);
 
@@ -423,10 +437,10 @@ final class StageController extends AbstractFormController
             $entity->setIsPublished(false);
         }
 
-        return $this->newAction($request, $formFactory, $entity);
+        return $this->newAction($request, $entity);
     }
 
-    public function mergeAction(Request $request, FormFactoryInterface $formFactory, StageModel $model, int $objectId): Response
+    public function mergeAction(Request $request, StageModel $model, int $objectId): Response
     {
         $secondaryStage = $model->getEntity($objectId);
         $page           = $request->getSession()->get('mautic.stage.page', 1);
@@ -435,7 +449,7 @@ final class StageController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\\StageBundle\\Controller\\StageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_stage_index',
                 'mauticContent' => 'stage',
@@ -458,13 +472,21 @@ final class StageController extends AbstractFormController
 
         $stages = $this->stageRepository->getStages(false, (string) $secondaryStage->getId());
         $action = $this->generateUrl('mautic_stage_action', ['objectAction' => 'merge', 'objectId' => $secondaryStage->getId()]);
-        $form   = $formFactory->create(StageMergeType::class, [], ['stages' => $stages, 'action' => $action]);
+
+        $form = $this->createForm(
+            StageMergeType::class,
+            [],
+            [
+                'stages' => $stages,
+                'action' => $action,
+            ]
+        );
 
         if (Request::METHOD_POST === $request->getMethod()) {
             return $this->handleMergeFormSubmission($request, $form, $model, $secondaryStage, $postActionVars, $page);
         }
 
-        $tmpl = $request->get('tmpl', 'index');
+        $tmpl = $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
 
         return $this->delegateView([
             'viewParameters' => [
@@ -498,7 +520,7 @@ final class StageController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\StageBundle\Controller\StageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_stage_index',
                 'mauticContent' => 'stage',
@@ -555,7 +577,7 @@ final class StageController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\StageBundle\Controller\StageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_stage_index',
                 'mauticContent' => 'stage',
@@ -627,7 +649,7 @@ final class StageController extends AbstractFormController
         if (!$this->isFormValid($form)) {
             return $this->delegateView([
                 'viewParameters' => [
-                    'tmpl'         => $request->get('tmpl', 'index'),
+                    'tmpl'         => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                     'action'       => $this->generateUrl('mautic_stage_action', ['objectAction' => 'merge', 'objectId' => $secondaryStage->getId()]),
                     'form'         => $form->createView(),
                     'currentRoute' => $this->generateUrl('mautic_stage_action', [
@@ -638,7 +660,7 @@ final class StageController extends AbstractFormController
                 'contentTemplate' => '@MauticStage/Stage/merge.html.twig',
                 'passthroughVars' => [
                     'route'  => false,
-                    'target' => ('update' === $request->get('tmpl', 'index')) ? '.stage-merge-options' : null,
+                    'target' => ('update' === ($request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index')) ? '.stage-merge-options' : null,
                 ],
             ]);
         }
@@ -676,7 +698,7 @@ final class StageController extends AbstractFormController
         return $this->postActionRedirect([
             'returnUrl'       => $this->generateUrl('mautic_stage_index', $viewParameters),
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'Mautic\\StageBundle\\Controller\\StageController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'closeModal'    => 1,
                 'activeLink'    => '#mautic_stage_index',
@@ -713,7 +735,7 @@ final class StageController extends AbstractFormController
     {
         $limit  = $pageHelper->getLimit();
         $start  = $pageHelper->getStart();
-        $search = $request->get('search', $request->getSession()->get($sessionFilterKey, ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get($sessionFilterKey, '');
         $filter = ['string' => $search, 'force' => []];
 
         return [$limit, $start, $search, $filter];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\ConfigBundle\Tests\Controller;
 
 use Mautic\ConfigBundle\Form\Helper\RestrictionHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -17,11 +18,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 {
-    private const SUBDOMAIN_URL = 'subdomain_url.com';
+    private const string SUBDOMAIN_URL = 'subdomain_url.com';
 
     private string $prefix;
-
-    protected $useCleanupRollback = false;
 
     protected function setUp(): void
     {
@@ -35,7 +34,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
 
         if ('testRestrictedAssetFieldIsNotRenderedInConfigForm' === $this->name()) {
-            $translator        = self::getContainer()->get(TranslatorInterface::class);
+            $translator        = $this->getService(TranslatorInterface::class);
             $restrictionHelper = new RestrictionHelper(
                 $translator,
                 ['upload_dir'],
@@ -196,7 +195,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
     private function getConfigPath(): string
     {
         /** @var \AppKernel $kernel */
-        $kernel = self::getContainer()->get(KernelInterface::class);
+        $kernel = $this->getService(KernelInterface::class);
 
         return $kernel->getLocalConfigFile();
     }
@@ -217,12 +216,13 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         return str_replace('%', '%%', $value);
     }
 
+    #[ResetDatabase]
     public function testConfigNotFoundPageConfiguration(): void
     {
         // insert published record
         $this->connection->insert($this->prefix.'pages', [
             'is_published' => 1,
-            'date_added'   => (new \DateTime())->format('Y-m-d H:i:s'),
+            'date_added'   => new \DateTime()->format('Y-m-d H:i:s'),
             'title'        => 'page1',
             'alias'        => 'page1',
             'template'     => 'blank',
@@ -238,7 +238,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         // insert unpublished record
         $this->connection->insert($this->prefix.'pages', [
             'is_published' => 0,
-            'date_added'   => (new \DateTime())->format('Y-m-d H:i:s'),
+            'date_added'   => new \DateTime()->format('Y-m-d H:i:s'),
             'title'        => 'page2',
             'alias'        => 'page2',
             'template'     => 'blank',
@@ -254,7 +254,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         // insert published record
         $this->connection->insert($this->prefix.'pages', [
             'is_published' => 1,
-            'date_added'   => (new \DateTime())->format('Y-m-d H:i:s'),
+            'date_added'   => new \DateTime()->format('Y-m-d H:i:s'),
             'title'        => 'page3',
             'alias'        => 'page3',
             'template'     => 'blank',

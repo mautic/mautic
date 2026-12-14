@@ -6,12 +6,11 @@ use Mautic\CoreBundle\DTO\TokenFormatOptions;
 use Mautic\CoreBundle\Helper\BuilderTokenHelperFactory;
 use Mautic\PageBundle\Event\PageBuilderEvent;
 use Mautic\PageBundle\Event\PageDisplayEvent;
-use Mautic\PageBundle\PageEvents;
 use MauticPlugin\MauticFocusBundle\Helper\TokenHelper;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class PageSubscriber implements EventSubscriberInterface
+final class PageSubscriber
 {
     private string $regex = '{focus=(.*?)}';
 
@@ -22,17 +21,12 @@ final class PageSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PageEvents::PAGE_ON_DISPLAY => ['onPageDisplay', 0],
-            PageEvents::PAGE_ON_BUILD   => ['onPageBuild', 0],
-        ];
-    }
-
     /**
      * Add forms to available page tokens.
      */
+    #[AsEventListener(
+        event: PageBuilderEvent::class,
+    )]
     public function onPageBuild(PageBuilderEvent $event): void
     {
         if ($event->tokensRequested($this->regex)) {
@@ -49,6 +43,9 @@ final class PageSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: PageDisplayEvent::class,
+    )]
     public function onPageDisplay(PageDisplayEvent $event): void
     {
         $event->setContent(strtr($event->getContent(), $this->tokenHelper->findFocusTokens($event->getContent())));

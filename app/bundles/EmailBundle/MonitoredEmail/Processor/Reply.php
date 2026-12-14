@@ -4,9 +4,9 @@ namespace Mautic\EmailBundle\MonitoredEmail\Processor;
 
 use Doctrine\ORM\EntityNotFoundException;
 use Mautic\CoreBundle\Helper\EmailAddressHelper;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\EmailReply;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailReplyEvent;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Exception\ReplyNotFound;
@@ -22,6 +22,7 @@ final readonly class Reply implements ProcessorInterface
 {
     public function __construct(
         private EmailStatModel $emailStatModel,
+        private StatRepository $statRepository,
         private ContactFinder $contactFinder,
         private EventDispatcherInterface $dispatcher,
         private LoggerInterface $logger,
@@ -71,17 +72,16 @@ final readonly class Reply implements ProcessorInterface
         if (null !== $stat->getLead()) {
             $this->leadRepository->detachEntity($stat->getLead());
         }
-        $this->emailStatModel->getRepository()->detachEntity($stat);
+        $this->statRepository->detachEntity($stat);
     }
 
     /**
      * @param string $trackingHash
-     * @param string $messageId
      */
-    public function createReplyByHash($trackingHash, $messageId): void
+    public function createReplyByHash($trackingHash, string $messageId): void
     {
         /** @var Stat|null $stat */
-        $stat = $this->emailStatModel->getRepository()->findOneBy(['trackingHash' => $trackingHash]);
+        $stat = $this->statRepository->findOneBy(['trackingHash' => $trackingHash]);
 
         if (null === $stat) {
             throw new EntityNotFoundException("Email Stat with tracking hash {$trackingHash} was not found");
@@ -120,11 +120,11 @@ final readonly class Reply implements ProcessorInterface
 
     private function dispatchEvent(Stat $stat): void
     {
-        if ($this->dispatcher->hasListeners(EmailEvents::EMAIL_ON_REPLY)) {
+        if ($this->dispatcher->hasListeners(EmailReplyEvent::class)) {
             $this->contactTracker->setTrackedContact($stat->getLead());
 
             $event = new EmailReplyEvent($stat);
-            $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_REPLY);
+            $this->dispatcher->dispatch($event);
             unset($event);
         }
     }

@@ -3,9 +3,9 @@
 namespace Mautic\CoreBundle\Menu;
 
 use Knp\Menu\FactoryInterface;
+use Knp\Menu\ItemInterface;
 use Knp\Menu\Loader\ArrayLoader;
 use Knp\Menu\Matcher\MatcherInterface;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MenuEvent;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
@@ -34,16 +34,13 @@ final readonly class MenuBuilder
     /**
      * Used by breadcrumbs to determine active link.
      *
-     * @param \Knp\Menu\ItemInterface $menu
-     * @param string                  $forRouteUri
-     * @param string                  $forRouteName
-     *
-     * @return \Knp\Menu\ItemInterface|null
+     * @param string $forRouteUri
+     * @param string $forRouteName
      */
-    public function getCurrentMenuItem($menu, $forRouteUri, $forRouteName)
+    public function getCurrentMenuItem(ItemInterface $menu, $forRouteUri, $forRouteName): ?ItemInterface
     {
         try {
-            /** @var \Knp\Menu\ItemInterface $item */
+            /** @var ItemInterface $item */
             foreach ($menu as $item) {
                 if ('current' == $forRouteUri && $this->matcher->isCurrent($item)) {
                     // current match
@@ -81,7 +78,7 @@ final readonly class MenuBuilder
 
             // dispatch the MENU_BUILD event to retrieve bundle menu items
             $event = new MenuEvent($this->menuHelper, $name);
-            $this->dispatcher->dispatch($event, CoreEvents::BUILD_MENU);
+            $this->dispatcher->dispatch($event);
 
             $menuItems    = $event->getMenuItems();
 

@@ -43,7 +43,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsAvailableForPublishedStartedVariant(): void
     {
         [$parent, $variant] = $this->createManualWinnerPagePair(true, true);
-        $router             = self::getContainer()->get(RouterInterface::class);
+        $router             = $this->getService(RouterInterface::class);
         $winnerUrl          = $router->generate('mautic_page_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
@@ -76,7 +76,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsUnavailableForUnpublishedVariant(): void
     {
         [$parent, $variant] = $this->createManualWinnerPagePair(false, true);
-        $winnerUrl          = self::getContainer()->get(RouterInterface::class)->generate('mautic_page_action', [
+        $winnerUrl          = $this->getService(RouterInterface::class)->generate('mautic_page_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
         ]);
@@ -89,7 +89,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsUnavailableBeforeAbTestStarts(): void
     {
         [$parent, $variant] = $this->createManualWinnerPagePair(true, false);
-        $winnerUrl          = self::getContainer()->get(RouterInterface::class)->generate('mautic_page_action', [
+        $winnerUrl          = $this->getService(RouterInterface::class)->generate('mautic_page_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
         ]);
@@ -147,7 +147,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $filters
+     * @param array<int, array<string, int[]|null[]|string|null>> $filters
      */
     private function createDynamicContentWithSegmentFilter(array $filters = []): DynamicContent
     {
@@ -188,7 +188,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/pages/edit/'.$page->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/pages/edit/'.$page->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['page[projects]']->setValue((string) $project->getId());
 
@@ -235,7 +235,7 @@ final class PageControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->assertPageVersion($page->getId(), $version);
 
-        $crawler = $this->client->request('GET', '/s/pages/edit/'.$page->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/pages/edit/'.$page->getId());
         $form    = $crawler->selectButton('Save')->form();
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();

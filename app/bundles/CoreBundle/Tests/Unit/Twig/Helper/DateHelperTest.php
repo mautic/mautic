@@ -8,10 +8,12 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DateHelperTest extends TestCase
 {
     private TranslatorInterface&MockObject $translator;
@@ -22,21 +24,21 @@ final class DateHelperTest extends TestCase
 
     private CoreParametersHelper&MockObject $coreParametersHelper;
 
-    private const TEN_MINUTES_AGO    = '-10 minutes';
+    private const string TEN_MINUTES_AGO    = '-10 minutes';
 
-    private const TEN_MINUTES_IN     = '+10 minutes';
+    private const string TEN_MINUTES_IN     = '+10 minutes';
 
-    private const MINUTES_AGO        = 'minute(s) ago';
+    private const string MINUTES_AGO        = 'minute(s) ago';
 
-    private const MINUTES            = 'minute(s)';
+    private const string MINUTES            = 'minute(s)';
 
-    private const REGEX_MINUTES_AGO  = '/\d+ minute\(s\) ago/';
+    private const string REGEX_MINUTES_AGO  = '/\d+ minute\(s\) ago/';
 
-    private const REGEX_MINUTES_IN   = '/in \d+ minute\(s\)/';
+    private const string REGEX_MINUTES_IN   = '/in \d+ minute\(s\)/';
 
-    private const TIMEZONE_NEW_YORK  = 'America/New_York';
+    private const string TIMEZONE_NEW_YORK  = 'America/New_York';
 
-    private const DATE_FORMAT_CUSTOM = 'Y/m/d H:i';
+    private const string DATE_FORMAT_CUSTOM = 'Y/m/d H:i';
 
     public static function setUpBeforeClass(): void
     {
@@ -134,9 +136,10 @@ final class DateHelperTest extends TestCase
             ->method('getLocalDateTime')
             ->willReturn($now);
 
-        ReflectionHelper::setValue($this->helper, 'helper', $dateTimeHelperMock);
+        // Inject the mock DateTimeHelper into DateHelper
+        $helper = $this->createDateHelperWithDateTimeHelper($dateTimeHelperMock);
 
-        $result = $this->helper->toText($now);
+        $result = $helper->toText($now);
 
         $this->assertSame('Today', $result);
         $this->assertStringStartsWith('Today', $result);
@@ -295,10 +298,11 @@ final class DateHelperTest extends TestCase
             ->method('getTextDate')
             ->willReturn('today');
 
-        ReflectionHelper::setValue($this->helper, 'helper', $dateTimeHelperMock);
+        // Inject the mock DateTimeHelper into DateHelper
+        $helper = $this->createDateHelperWithDateTimeHelper($dateTimeHelperMock);
 
         $now    = new \DateTime('now', new \DateTimeZone('UTC'));
-        $result = $this->helper->toTextShort($now);
+        $result = $helper->toTextShort($now);
 
         $this->assertSame('Today', $result);
     }
@@ -312,13 +316,15 @@ final class DateHelperTest extends TestCase
         $dateTimeHelperMock->expects($this->once())
             ->method('getTextDate')
             ->willReturn(false);
-        $dateTimeHelperMock->method('toLocalString')
+        // Mock toLocalString() which is called by format() when getTextDate returns false
+        $dateTimeHelperMock->expects($this->once())->method('toLocalString')
             ->willReturn('December 31, 2023');
 
-        ReflectionHelper::setValue($this->helper, 'helper', $dateTimeHelperMock);
+        // Inject the mock DateTimeHelper into DateHelper
+        $helper = $this->createDateHelperWithDateTimeHelper($dateTimeHelperMock);
 
         $olderDate = '2023-12-31 23:59:59';
-        $result    = $this->helper->toTextShort($olderDate, 'UTC', 'Y-m-d H:i:s');
+        $result    = $helper->toTextShort($olderDate, 'UTC', 'Y-m-d H:i:s');
 
         $this->assertStringContainsString('2023', $result);
         $this->assertStringContainsString('December', $result);
@@ -339,6 +345,19 @@ final class DateHelperTest extends TestCase
     {
         $result = $this->helper->toTextShort('');
         $this->assertSame('', $result);
+    }
+
+    private function createDateHelperWithDateTimeHelper(DateTimeHelper $dateTimeHelper): DateHelper
+    {
+        return new DateHelper(
+            'F j, Y g:i a T',
+            'D, M d',
+            'F j, Y',
+            'g:i a',
+            $this->translator,
+            $this->coreParametersHelper,
+            $dateTimeHelper,
+        );
     }
 
     private function setDefaultLocalTimezone(string $timezone): void

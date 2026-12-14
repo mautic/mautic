@@ -44,14 +44,14 @@ final class PublishStateServiceTest extends MauticMysqlTestCase
 
         $this->saveAuditLogs($this->em, $auditLogs, $campaign);
 
-        $unpublishStateService = $this->getContainer()->get(PublishStateService::class);
-        $this->assertInstanceOf(PublishStateService::class, $unpublishStateService);
+        $unpublishStateService = $this->getService(PublishStateService::class);
 
         $this->assertSame($expectedunpublishedranges, array_map(
             fn (PublishStateDateRange $range): array => [
                 'fromDate' => $range->getFromDate()->format(DateTimeHelper::FORMAT_DB),
                 'toDate'   => $range->getToDate()?->format(DateTimeHelper::FORMAT_DB),
-            ], $unpublishStateService->generateUnpublishDateRanges($campaign)
+            ],
+            $unpublishStateService->generateUnpublishDateRanges($campaign)
         ));
 
         $this->assertSame($expectedLastPublishedDate, $unpublishStateService->getLastPublishDate($campaign)?->format(DateTimeHelper::FORMAT_DB));

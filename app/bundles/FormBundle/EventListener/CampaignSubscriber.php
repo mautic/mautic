@@ -2,9 +2,9 @@
 
 namespace Mautic\FormBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ConditionEvent;
+use Mautic\CampaignBundle\Event\DecisionEvent;
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\FormBundle\Entity\Form;
@@ -16,9 +16,9 @@ use Mautic\FormBundle\Form\Type\CampaignEventFormSubmitType;
 use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Model\FormModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class CampaignSubscriber implements EventSubscriberInterface
+final readonly class CampaignSubscriber
 {
     public function __construct(
         private FormModel $formModel,
@@ -29,19 +29,12 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD         => ['onCampaignBuild', 0],
-            FormEvents::FORM_ON_SUBMIT                => ['onFormSubmit', 0],
-            FormEvents::ON_CAMPAIGN_TRIGGER_DECISION  => ['onCampaignTriggerDecision', 0],
-            FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION => ['onCampaignTriggerCondition', 0],
-        ];
-    }
-
     /**
      * Add the option to the list.
      */
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function onCampaignBuild(CampaignBuilderEvent $event): void
     {
         $trigger = [
@@ -65,6 +58,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     /**
      * Trigger campaign event for when a form is submitted.
      */
+    #[AsEventListener(
+        event: SubmissionEvent::class,
+    )]
     public function onFormSubmit(SubmissionEvent $event): void
     {
         if (null === $event->getLead()) {
@@ -75,77 +71,84 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         $this->realTimeExecutioner->execute('form.submit', $form, 'form', $form->getId());
     }
 
-    public function onCampaignTriggerDecision(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: FormEvents::ON_CAMPAIGN_TRIGGER_DECISION,
+    )]
+    public function onCampaignTriggerDecision(DecisionEvent $event): void
     {
-        $eventDetails = $event->getEventDetails();
+        $eventDetails = $event->getPassthrough();
 
         if (null === $eventDetails) {
-            $event->setResult(true);
+            $event->setAsApplicable();
 
             return;
         }
 
         if (!$eventDetails instanceof Form) {
-            $event->setResult(false);
-
             return;
         }
 
-        $limitToForms = $event->getConfig()['forms'];
+        $limitToForms = $event->getEvent()->getProperties()['forms'];
 
         // check against selected forms
         if (!empty($limitToForms) && !in_array($eventDetails->getId(), $limitToForms)) {
-            $event->setResult(false);
-
             return;
         }
 
-        $event->setResult(true);
+        $event->setAsApplicable();
     }
 
-    public function onCampaignTriggerCondition(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION,
+    )]
+    public function onCampaignTriggerCondition(ConditionEvent $event): void
     {
         $lead = $event->getLead();
 
         if (!$lead || !$lead->getId()) {
-            $event->setResult(false);
+            $event->fail();
 
             return;
         }
 
         $operators = $this->formModel->getFilterExpressionFunctions();
-        $form      = $this->formRepository->findOneById($event->getConfig()['form']);
+        $form      = $this->formRepository->findOneById($event->getEvent()->getProperties()['form']);
 
         if (!$form || !$form->getId()) {
-            $event->setResult(false);
+            $event->fail();
 
             return;
         }
 
-        $field = $this->formModel->findFormFieldByAlias($form, $event->getConfig()['field']);
+        $field = $this->formModel->findFormFieldByAlias($form, $event->getEvent()->getProperties()['field']);
 
         // The field can be gone from the form, e.g. after it was edited
         if (!$field) {
-            $event->setResult(false);
+            $event->fail();
 
             return;
         }
 
         $filter = $this->formFieldHelper->getFieldFilter($field->getType());
-        $value  = InputHelper::_($event->getConfig()['value'], $filter);
+        $value  = InputHelper::_($event->getEvent()->getProperties()['value'], $filter);
 
         $result = $this->submissionRepository->compareValue(
             $lead->getId(),
             $form->getId(),
             $form->getAlias(),
-            $event->getConfig()['field'],
+            $event->getEvent()->getProperties()['field'],
             $value,
-            $operators[$event->getConfig()['operator']]['expr'],
+            $operators[$event->getEvent()->getProperties()['operator']]['expr'],
             $field->getType()
         );
 
-        $event->setChannel('form', $form->getId());
+        $event->getLog()->setChannel('form');
+        $event->getLog()->setChannelId($form->getId());
 
-        $event->setResult($result);
+        if ($result) {
+            $event->pass();
+        } else {
+            $event->fail();
+        }
     }
 }

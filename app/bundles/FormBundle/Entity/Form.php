@@ -15,8 +15,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -24,8 +24,10 @@ use Mautic\FormBundle\Validator\Constraint\IsPostActionRedirectUrl;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: FormRepository::class)]
+#[ORM\Table(name: 'forms')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('form:forms:viewown')"),
@@ -45,159 +47,178 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Form extends FormEntity implements UuidInterface
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'form_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'form_projects_xref'),
+)])]
+class Form extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
     use ProjectTrait;
 
-    public const ENTITY_NAME = 'forms';
+    public const string ENTITY_NAME = 'forms';
 
-    public const TABLE_NAME  = 'forms';
+    public const string TABLE_NAME  = 'forms';
 
     /**
      * @var int
      */
     #[Groups(['form:read', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'lang', type: 'string', length: 191, nullable: true)]
     private ?string $language = null;
 
     /**
      * @var string
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[Assert\NotBlank(message: 'mautic.core.name.required', groups: ['form'])]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'form_attr', type: 'string', length: 191, nullable: true)]
     private $formAttributes;
 
     /**
      * @var string|null
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: 'string', length: 191)]
     private $alias;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['form:read', 'form:write', 'campaign:read', 'email:read'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var string|null
      */
     #[Groups(['form:read', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'cached_html', type: 'text', nullable: true)]
     private $cachedHtml;
 
     /**
      * @var string
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'post_action', type: 'string', length: 191)]
     private $postAction = 'message';
 
     /**
      * @var string|null
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[Assert\NotBlank(message: 'mautic.form.form.postactionproperty_message.notblank', groups: ['messageRequired'])]
+    #[Assert\NotBlank(message: 'mautic.form.form.postactionproperty_redirect.notblank', groups: ['urlRequired'])]
+    #[Assert\NotBlank(message: 'mautic.form.form.postactionproperty_hideform.notblank', groups: ['hideformRequired'])]
+    #[IsPostActionRedirectUrl(groups: ['urlRequired'])]
+    #[ORM\Column(name: 'post_action_property', type: Types::TEXT, nullable: true)]
     private $postActionProperty;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
     private $publishUp;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private $publishDown;
 
     /**
      * @var ArrayCollection<int, Field>
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\OneToMany(targetEntity: Field::class, mappedBy: 'form', cascade: ['all'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\OrderBy(value: ['order' => 'ASC', 'id' => 'ASC'])]
     private $fields;
 
     /**
      * @var ArrayCollection<string, Action>
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\OneToMany(targetEntity: Action::class, mappedBy: 'form', cascade: ['all'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\OrderBy(value: ['order' => 'ASC'])]
     private $actions;
 
     /**
      * @var string|null
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $template;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
-    private $inKioskMode = false;
+    #[ORM\Column(name: 'in_kiosk_mode', type: 'boolean', nullable: true)]
+    private ?bool $inKioskMode = false;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
-    private $renderStyle = false;
+    #[ORM\Column(name: 'render_style', type: 'boolean', nullable: true)]
+    private ?bool $renderStyle = false;
 
     /**
      * @var Collection<int, Submission>
      */
     #[Groups(['form:read', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\OneToMany(targetEntity: Submission::class, mappedBy: 'form', fetch: 'EXTRA_LAZY')]
+    #[ORM\OrderBy(value: ['dateSubmitted' => 'DESC'])]
     private Collection $submissions;
 
     #[Groups(['form:read', 'download:read', 'campaign:read', 'email:read'])]
     public int $submission_count = 0;
 
-    /**
-     * @var string|null
-     *
-     * @deprecated since Mautic 7.1, will be removed in 8.0. Form types are no longer used.
-     */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
-    private $formType = 'standalone';
-
-    /**
-     * @var bool|null
-     */
-    #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
-    private $noIndex = true;
+    #[ORM\Column(name: 'no_index', type: 'boolean', nullable: true)]
+    private ?bool $noIndex = true;
 
     /**
      * @var int|null
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[Assert\GreaterThan(value: 0, message: 'mautic.form.form.progressive_profiling_limit.error', groups: ['progressiveProfilingLimit'])]
+    #[ORM\Column(name: 'progressive_profiling_limit', type: Types::INTEGER, nullable: true)]
     private $progressiveProfilingLimit;
 
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'submission_limit', type: Types::INTEGER, nullable: true)]
     private ?int $submissionLimit = null;
 
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read', 'email:read'])]
+    #[ORM\Column(name: 'submission_limit_message', type: Types::TEXT, nullable: true)]
     private ?string $submissionLimitMessage = null;
 
+    #[ORM\Column(name: 'submission_count', type: Types::INTEGER)]
     private int $submissionCount = 0;
 
     /**
      * This var is used to cache the result once gained from the loop.
-     *
-     * @var bool
      */
     #[Groups(['form:read', 'form:write', 'download:read', 'campaign:read'])]
-    private $usesProgressiveProfiling;
+    private ?bool $usesProgressiveProfiling = null;
 
     public function __clone()
     {
@@ -214,117 +235,9 @@ class Form extends FormEntity implements UuidInterface
         $this->initializeProjects();
     }
 
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('forms')
-            ->setCustomRepositoryClass(FormRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->addField('alias', 'string');
-
-        $builder->createField('language', 'string')
-            ->columnName('lang')
-            ->nullable()
-            ->build();
-
-        $builder->addNullableField('formAttributes', 'string', 'form_attr');
-
-        $builder->addCategory();
-
-        $builder->createField('cachedHtml', 'text')
-            ->columnName('cached_html')
-            ->nullable()
-            ->build();
-
-        $builder->createField('postAction', 'string')
-            ->columnName('post_action')
-            ->build();
-
-        $builder->createField('postActionProperty', Types::TEXT)
-            ->columnName('post_action_property')
-            ->nullable()
-            ->build();
-
-        $builder->addPublishDates();
-
-        $builder->createOneToMany('fields', 'Field')
-            ->setIndexBy('id')
-            ->setOrderBy(['order' => 'ASC', 'id' => 'ASC'])
-            ->mappedBy('form')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('actions', 'Action')
-            ->setIndexBy('id')
-            ->setOrderBy(['order' => 'ASC'])
-            ->mappedBy('form')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createField('template', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('inKioskMode', 'boolean')
-            ->columnName('in_kiosk_mode')
-            ->nullable()
-            ->build();
-
-        $builder->createField('renderStyle', 'boolean')
-            ->columnName('render_style')
-            ->nullable()
-            ->build();
-
-        $builder->createOneToMany('submissions', 'Submission')
-            ->setOrderBy(['dateSubmitted' => 'DESC'])
-            ->mappedBy('form')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->addNullableField('submissionLimit', Types::INTEGER, 'submission_limit');
-        $builder->createField('submissionLimitMessage', Types::TEXT)
-            ->columnName('submission_limit_message')
-            ->nullable()
-            ->build();
-        $builder->createField('submissionCount', Types::INTEGER)
-            ->columnName('submission_count')
-            ->build();
-
-        $builder->addNullableField('formType', 'string', 'form_type');
-
-        $builder->createField('noIndex', 'boolean')
-            ->columnName('no_index')
-            ->nullable()
-            ->build();
-
-        $builder->addNullableField('progressiveProfilingLimit', Types::INTEGER, 'progressive_profiling_limit');
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'form_projects_xref', 'form_id');
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(message: 'mautic.core.name.required', groups: ['form']));
-
-        $metadata->addPropertyConstraint('postActionProperty', new Assert\NotBlank(message: 'mautic.form.form.postactionproperty_message.notblank', groups: ['messageRequired']));
-
-        $metadata->addPropertyConstraint('postActionProperty', new Assert\NotBlank(message: 'mautic.form.form.postactionproperty_redirect.notblank', groups: ['urlRequired']));
-
-        $metadata->addPropertyConstraint('postActionProperty', new IsPostActionRedirectUrl(groups: ['urlRequired']));
-
-        $metadata->addPropertyConstraint('postActionProperty', new Assert\NotBlank(message: 'mautic.form.form.postactionproperty_hideform.notblank', groups: ['hideformRequired']));
-
-        $metadata->addPropertyConstraint('progressiveProfilingLimit', new Assert\GreaterThan(value: 0, message: 'mautic.form.form.progressive_profiling_limit.error', groups: ['progressiveProfilingLimit']));
-    }
-
     public static function determineValidationGroups(\Symfony\Component\Form\Form $form): array
     {
+        /** @var self $data */
         $data   = $form->getData();
         $groups = ['form'];
 
@@ -370,7 +283,6 @@ class Form extends FormEntity implements UuidInterface
                     'template',
                     'inKioskMode',
                     'renderStyle',
-                    'formType',
                     'postAction',
                     'postActionProperty',
                     'noIndex',
@@ -383,7 +295,7 @@ class Form extends FormEntity implements UuidInterface
         self::addProjectsInLoadApiMetadata($metadata, 'form');
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         if ('actions' == $prop || 'fields' == $prop) {
             // changes are already computed so just add them
@@ -401,10 +313,7 @@ class Form extends FormEntity implements UuidInterface
         return $this->id;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -420,10 +329,7 @@ class Form extends FormEntity implements UuidInterface
         return $this->name;
     }
 
-    /**
-     * @param string $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -434,7 +340,7 @@ class Form extends FormEntity implements UuidInterface
     /**
      * @return string|null
      */
-    public function getDescription($truncate = false, $length = 45)
+    public function getDescription(bool $truncate = false, ?int $length = 45)
     {
         if ($truncate) {
             if (strlen($this->description) > $length) {
@@ -463,10 +369,7 @@ class Form extends FormEntity implements UuidInterface
         return $this->cachedHtml;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getRenderStyle()
+    public function getRenderStyle(): ?bool
     {
         return $this->renderStyle;
     }
@@ -490,10 +393,7 @@ class Form extends FormEntity implements UuidInterface
         return $this->postAction;
     }
 
-    /**
-     * @param string $postActionProperty
-     */
-    public function setPostActionProperty($postActionProperty): static
+    public function setPostActionProperty(?string $postActionProperty): static
     {
         $this->isChanged('postActionProperty', $postActionProperty);
         $this->postActionProperty = $postActionProperty;
@@ -578,9 +478,9 @@ class Form extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return ArrayCollection<int, Field>
+     * @return Collection<int, Field>
      */
-    public function getFields()
+    public function getFields(): Collection
     {
         return $this->fields;
     }
@@ -588,10 +488,9 @@ class Form extends FormEntity implements UuidInterface
     public function getFieldAliases(): array
     {
         $aliases = [];
-        $fields  = $this->fields;
 
-        if ($fields) {
-            foreach ($fields as $field) {
+        if ($this->fields) {
+            foreach ($this->fields as $field) {
                 $aliases[] = $field->getAlias();
             }
         }
@@ -637,10 +536,7 @@ class Form extends FormEntity implements UuidInterface
         );
     }
 
-    /**
-     * @param string $alias
-     */
-    public function setAlias($alias): static
+    public function setAlias(string $alias): static
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -703,25 +599,19 @@ class Form extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return ArrayCollection<string, Action>
+     * @return Collection<string, Action>
      */
-    public function getActions()
+    public function getActions(): Collection
     {
         return $this->actions;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param mixed $category
-     */
-    public function setCategory($category): void
+    public function setCategory(?Category $category): void
     {
         $this->category = $category;
     }
@@ -734,69 +624,29 @@ class Form extends FormEntity implements UuidInterface
         return $this->template;
     }
 
-    /**
-     * @param mixed $template
-     */
-    public function setTemplate($template): void
+    public function setTemplate(?string $template): void
     {
         $this->template = $template;
     }
 
-    /**
-     * @return bool
-     */
-    public function getInKioskMode()
+    public function getInKioskMode(): ?bool
     {
         return $this->inKioskMode;
     }
 
-    /**
-     * @param mixed $inKioskMode
-     */
-    public function setInKioskMode($inKioskMode): void
+    public function setInKioskMode(?bool $inKioskMode): void
     {
         $this->inKioskMode = $inKioskMode;
     }
 
-    /**
-     * @param mixed $renderStyle
-     */
-    public function setRenderStyle($renderStyle): void
+    public function setRenderStyle(?bool $renderStyle): void
     {
         $this->renderStyle = $renderStyle;
     }
 
-    /**
-     * @return bool
-     */
-    public function isInKioskMode()
+    public function isInKioskMode(): ?bool
     {
         return $this->inKioskMode;
-    }
-
-    /**
-     * @deprecated since Mautic 7.1, will be removed in 8.0. Form types are no longer used.
-     *
-     * @return string|null
-     */
-    public function getFormType()
-    {
-        trigger_deprecation('mautic/mautic', '7.1', 'Form::getFormType() is deprecated and will be removed in 8.0.');
-
-        return $this->formType;
-    }
-
-    /**
-     * @deprecated since Mautic 7.1, will be removed in 8.0. Form types are no longer used.
-     *
-     * @param mixed $formType
-     */
-    public function setFormType($formType): static
-    {
-        trigger_deprecation('mautic/mautic', '7.1', 'Form::setFormType() is deprecated and will be removed in 8.0.');
-        $this->formType = $formType;
-
-        return $this;
     }
 
     /**
@@ -809,10 +659,7 @@ class Form extends FormEntity implements UuidInterface
         $this->noIndex = $sanitizedNoIndex;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getNoIndex()
+    public function getNoIndex(): ?bool
     {
         return $this->noIndex;
     }
@@ -850,16 +697,6 @@ class Form extends FormEntity implements UuidInterface
     }
 
     /**
-     * @deprecated since Mautic 7.1, will be removed in 8.0. All forms can now be used in campaigns.
-     */
-    public function isStandalone(): bool
-    {
-        trigger_deprecation('mautic/mautic', '7.1', 'Form::isStandalone() is deprecated and will be removed in 8.0.');
-
-        return 'campaign' != $this->formType;
-    }
-
-    /**
      * Generate a form name for HTML attributes.
      *
      * @param string[] $allowedCharacters
@@ -882,10 +719,8 @@ class Form extends FormEntity implements UuidInterface
 
     /**
      * Check if some Progressive Profiling setting is turned on on any of the form fields.
-     *
-     * @return bool
      */
-    public function usesProgressiveProfiling()
+    public function usesProgressiveProfiling(): bool
     {
         if (null !== $this->usesProgressiveProfiling) {
             return $this->usesProgressiveProfiling;
@@ -914,10 +749,7 @@ class Form extends FormEntity implements UuidInterface
         return $this->usesProgressiveProfiling;
     }
 
-    /**
-     * @param int $progressiveProfilingLimit
-     */
-    public function setProgressiveProfilingLimit($progressiveProfilingLimit): static
+    public function setProgressiveProfilingLimit(?int $progressiveProfilingLimit): static
     {
         $this->isChanged('progressiveProfilingLimit', $progressiveProfilingLimit);
         $this->progressiveProfilingLimit = $progressiveProfilingLimit;

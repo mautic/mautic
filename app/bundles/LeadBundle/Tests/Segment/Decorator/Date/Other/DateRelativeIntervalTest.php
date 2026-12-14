@@ -12,9 +12,10 @@ use Mautic\LeadBundle\Segment\Decorator\Date\Other\DateRelativeInterval;
 use Mautic\LeadBundle\Segment\Decorator\Date\TimezoneResolver;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(DateRelativeInterval::class)]
-final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
+final class DateRelativeIntervalTest extends TestCase
 {
     public function testGetOperatorEqual(): void
     {
@@ -53,7 +54,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
         $dateDecorator    = $this->createMock(DateDecorator::class);
         $timezoneResolver = $this->createStub(TimezoneResolver::class);
 
-        $dateDecorator->method('getOperator')
+        $dateDecorator->expects($this->once())->method('getOperator')
             ->with()
             ->willReturn('==<<'); // Test that value is really returned from Decorator
 
@@ -75,7 +76,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -97,7 +98,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -119,7 +120,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -141,7 +142,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -163,7 +164,7 @@ final class DateRelativeIntervalTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 

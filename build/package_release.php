@@ -167,7 +167,7 @@ if (!isset($args['repackage'])) {
         'media/bundles/'                              => true,
         'app/bundles/CoreBundle/Assets/pictograms/'   => true,
     ];
-    $modifiedFiles = $modifiedFiles + $assetFiles;
+    $modifiedFiles += $assetFiles;
 
     // Package the vendor folder if the lock changed
     if ($vendorsChanged) {
@@ -225,7 +225,8 @@ if (!isset($args['repackage'])) {
     // Compare the lists
     $result = null;
 
-    exec(sprintf('comm -23 %s %s 2>&1',
+    exec(sprintf(
+        'comm -23 %s %s 2>&1',
         escapeshellarg($oldVendorFiles),
         escapeshellarg($newVendorFiles)
     ), $vendorDeletedFiles, $result);
@@ -242,9 +243,7 @@ if (!isset($args['repackage'])) {
     if (0 === $result) {
         $deletedFiles = array_unique(array_merge(
             $deletedFiles,
-            array_filter($vendorDeletedFiles, function ($path) {
-                return str_starts_with($path, 'vendor/');
-            })
+            array_filter($vendorDeletedFiles, fn ($path) => str_starts_with($path, 'vendor/'))
         ));
         sort($deletedFiles);
     }

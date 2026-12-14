@@ -12,13 +12,10 @@ use Symfony\Component\Form\Extension\Core\Type\TimeType;
 /**
  * @implements DataTransformerInterface<array<mixed>, array<mixed>>
  */
-final class ReportFilterDataTransformer implements DataTransformerInterface
+final readonly class ReportFilterDataTransformer implements DataTransformerInterface
 {
-    /**
-     * @param array $columns
-     */
     public function __construct(
-        private $columns,
+        private array $columns,
     ) {
     }
 

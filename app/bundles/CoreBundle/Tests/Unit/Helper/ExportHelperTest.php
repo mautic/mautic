@@ -12,12 +12,15 @@ use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StageBundle\Entity\Stage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ExportHelperTest extends TestCase
 {
     private MockObject&TranslatorInterface $translatorInterfaceMock;
@@ -89,7 +92,7 @@ final class ExportHelperTest extends TestCase
 
         $response = $this->exportHelper->downloadAsZip($zipFilePath, 'exported.zip');
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertSame('attachment; filename="exported.zip"', $response->headers->get('Content-Disposition'));
     }
@@ -177,7 +180,7 @@ final class ExportHelperTest extends TestCase
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_CSV, 'demo-file.csv');
 
-        $this->assertSame(200, $stream->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
         $this->assertFalse($stream->isEmpty());
 
         ob_start();
@@ -199,7 +202,7 @@ final class ExportHelperTest extends TestCase
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_EXCEL, 'demo-file.xlsx');
 
-        $this->assertSame(200, $stream->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
         $this->assertFalse($stream->isEmpty());
 
         ob_start();
@@ -260,7 +263,8 @@ final class ExportHelperTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->translatorInterfaceMock->expects($this->once())->method('trans')
             ->with(
-                'mautic.error.invalid.specific.export.type', [
+                'mautic.error.invalid.specific.export.type',
+                [
                     '%type%'          => 'xls',
                     '%expected_type%' => ExportHelper::EXPORT_TYPE_EXCEL,
                 ]
@@ -274,7 +278,7 @@ final class ExportHelperTest extends TestCase
     public function testExportDataAsExcel(): void
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_EXCEL, 'demo.xlsx');
-        $this->assertSame(200, $stream->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
         $this->assertFalse($stream->isEmpty());
 
         ob_start();
@@ -308,7 +312,8 @@ final class ExportHelperTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->translatorInterfaceMock->expects($this->once())->method('trans')->with(
-            'mautic.error.invalid.specific.export.type', [
+            'mautic.error.invalid.specific.export.type',
+            [
                 '%type%'          => ExportHelper::EXPORT_TYPE_EXCEL,
                 '%expected_type%' => ExportHelper::EXPORT_TYPE_CSV,
             ]
@@ -325,9 +330,9 @@ final class ExportHelperTest extends TestCase
 
     public function testExportDataIntoFileCsvWithExistingFileNameWithZip(): void
     {
-        $this->coreParametersHelperMock->method('get')->with('contact_export_dir')->willReturn('/tmp');
+        $this->coreParametersHelperMock->expects($this->exactly(2))->method('get')->with('contact_export_dir')->willReturn('/tmp');
 
-        $this->filePathResolver->method('createDirectory')->with('/tmp');
+        $this->filePathResolver->expects($this->exactly(2))->method('createDirectory')->with('/tmp');
 
         $iteratorExportDataModelMock1 = $this->iteratorDataMock($this->dummyData);
         $this->filePaths[]            = $filePath = $this->exportHelper->exportDataIntoFile(

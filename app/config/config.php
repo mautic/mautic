@@ -185,7 +185,7 @@ if (!empty($localConfigParameterBag->get('db_host_ro'))) {
 }
 
 // Use the new Pdo\Mysql namespace for PHP 8.4+, fallback to legacy constant for older versions
-$unbufferedQueryConstant = class_exists('Pdo\Mysql') ? Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
+$unbufferedQueryConstant = class_exists(\Pdo\Mysql::class) ? Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
 
 $container->loadFromExtension('doctrine', [
     'dbal' => [
@@ -200,14 +200,13 @@ $container->loadFromExtension('doctrine', [
             ]),
         ],
         'types'    => [
-            Types::ARRAY                  => Type\ArrayType::class,
+            Type\ArrayType::ARRAY         => Type\ArrayType::class,
             Types::DATETIME_MUTABLE       => Type\UTCDateTimeType::class,
             Types::DATETIME_IMMUTABLE     => Type\UTCDateTimeImmutableType::class,
             Type\GeneratedType::GENERATED => Type\GeneratedType::class,
         ],
     ],
     'orm'  => [
-        'auto_generate_proxy_classes' => '%kernel.debug%',
         'auto_mapping'                => true,
         'mappings'                    => $bundleMetadataBuilder->getOrmConfig(),
         'dql'                         => [
@@ -248,10 +247,10 @@ $container->loadFromExtension('oneup_uploader', [
     // ),
     'mappings' => [
         'asset' => [
-            'error_handler'   => 'mautic.asset.upload.error.handler',
+            'error_handler'   => Mautic\AssetBundle\ErrorHandler\DropzoneErrorHandler::class,
             'frontend'        => 'custom',
             'custom_frontend' => [
-                'class' => 'Mautic\AssetBundle\Controller\UploadController',
+                'class' => Mautic\AssetBundle\Controller\UploadController::class,
                 'name'  => 'mautic',
             ],
             // 'max_size' => ($maxSize * 1000000),
@@ -313,21 +312,17 @@ $container->loadFromExtension('framework', [
 
 $container->setParameter(
     'jms_serializer.camel_case_naming_strategy.class',
-    'JMS\Serializer\Naming\IdenticalPropertyNamingStrategy'
+    \JMS\Serializer\Naming\IdenticalPropertyNamingStrategy::class
 );
 
 // Monolog formatter
-$container->register('mautic.monolog.fulltrace.formatter', 'Monolog\Formatter\LineFormatter')
+$container->register('mautic.monolog.fulltrace.formatter', \Monolog\Formatter\LineFormatter::class)
     ->addMethodCall('includeStacktraces', [true])
     ->addMethodCall('ignoreEmptyContextAndExtra', [true]);
 
 // Register command line logging
-$container->setParameter(
-    'console_error_listener.class',
-    ConsoleErrorListener::class
-);
 $definitionConsoleErrorListener = new Definition(
-    '%console_error_listener.class%',
+    ConsoleErrorListener::class,
     [new Reference('monolog.logger.mautic')]
 );
 $definitionConsoleErrorListener->addTag(
@@ -339,12 +334,8 @@ $container->setDefinition(
     $definitionConsoleErrorListener
 );
 
-$container->setParameter(
-    'console_terminate_listener.class',
-    ConsoleTerminateListener::class
-);
 $definitionConsoleErrorListener = new Definition(
-    '%console_terminate_listener.class%',
+    ConsoleTerminateListener::class,
     [new Reference('monolog.logger.mautic')]
 );
 $definitionConsoleErrorListener->addTag(
@@ -390,7 +381,7 @@ $container->loadFromExtension('fm_elfinder', [
                         'path'          => '',
                         'flysystem'     => [
                             'type'            => 'custom',
-                            'adapter_service' => 'mautic.core.service.local_file_adapter',
+                            'adapter_service' => Mautic\CoreBundle\Service\LocalFileAdapterService::class,
                             'options'         => [],
                         ],
                         'upload_allow'  => ['image/png', 'image/jpg', 'image/jpeg', 'image/gif'],
@@ -470,10 +461,10 @@ $container->loadFromExtension('api_platform', [
         ],
     ],
     'exception_to_status' => [
-        'Symfony\Component\Serializer\Exception\ExceptionInterface'       => 400,
+        \Symfony\Component\Serializer\Exception\ExceptionInterface::class       => 400,
         'ApiPlatform\Exception\InvalidArgumentException'                  => Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST,
-        'ApiPlatform\Validator\Exception\ValidationException'             => 400,
-        'Doctrine\ORM\OptimisticLockException'                            => 409,
-        'Symfony\Component\Security\Core\Exception\AccessDeniedException' => 403,
+        \ApiPlatform\Validator\Exception\ValidationException::class             => 400,
+        \Doctrine\ORM\OptimisticLockException::class                            => 409,
+        \Symfony\Component\Security\Core\Exception\AccessDeniedException::class => 403,
     ],
 ]);

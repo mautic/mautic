@@ -24,12 +24,14 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Internal\MauticSyncProcess;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Internal\ObjectChangeGenerator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MauticSyncProcessTest extends TestCase
 {
-    private const INTEGRATION_NAME = 'Test';
+    private const string INTEGRATION_NAME = 'Test';
 
     /**
      * @var MockObject&SyncDateHelper
@@ -59,11 +61,10 @@ final class MauticSyncProcessTest extends TestCase
     public function testThatMauticGetSyncReportIsCalledBasedOnRequest(): void
     {
         $objectName    = 'Contact';
-        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME);
         $objectMapping = new ObjectMappingDAO(Contact::NAME, $objectName);
         $objectMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
         $objectMapping->addFieldMapping('firstname', 'first_name');
-        $mappingManual->addObjectMapping($objectMapping);
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, [$objectMapping]);
 
         $fromSyncDateTime = new \DateTimeImmutable();
         $this->syncDateHelper->expects($this->once())
@@ -100,7 +101,7 @@ final class MauticSyncProcessTest extends TestCase
     public function testThatMauticGetSyncReportIsNotCalledBasedOnRequest(): void
     {
         $objectName    = 'Contact';
-        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME);
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, []);
 
         $this->syncDateHelper->expects($this->never())
             ->method('getSyncFromDateTime')
@@ -112,17 +113,16 @@ final class MauticSyncProcessTest extends TestCase
 
         $report = $this->createMauticSyncProcess($mappingManual)->getSyncReport(1);
 
-        $this->assertEquals(MauticSyncDataExchange::NAME, $report->getIntegration());
+        $this->assertSame(MauticSyncDataExchange::NAME, $report->getIntegration());
     }
 
     public function testGetSyncOrder(): void
     {
         $objectName    = 'Contact';
-        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME);
         $objectMapping = new ObjectMappingDAO(Contact::NAME, $objectName);
         $objectMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
         $objectMapping->addFieldMapping('firstname', 'first_name');
-        $mappingManual->addObjectMapping($objectMapping);
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, [$objectMapping]);
 
         $toSyncDateTime = new \DateTimeImmutable();
         $this->syncDateHelper->expects($this->once())
@@ -159,11 +159,10 @@ final class MauticSyncProcessTest extends TestCase
     public function testGetSyncOrderObjectDeleted(): void
     {
         $objectName    = 'Contact';
-        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME);
         $objectMapping = new ObjectMappingDAO(Contact::NAME, $objectName);
         $objectMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
         $objectMapping->addFieldMapping('firstname', 'first_name');
-        $mappingManual->addObjectMapping($objectMapping);
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, [$objectMapping]);
 
         $toSyncDateTime = new \DateTimeImmutable();
         $this->syncDateHelper->expects($this->once())
@@ -189,11 +188,10 @@ final class MauticSyncProcessTest extends TestCase
     public function testGetSyncOrderObjectSkipped(): void
     {
         $objectName    = 'Contact';
-        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME);
         $objectMapping = new ObjectMappingDAO(Contact::NAME, $objectName);
         $objectMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
         $objectMapping->addFieldMapping('firstname', 'first_name');
-        $mappingManual->addObjectMapping($objectMapping);
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, [$objectMapping]);
 
         $toSyncDateTime = new \DateTimeImmutable();
         $this->syncDateHelper->expects($this->once())
@@ -228,7 +226,6 @@ final class MauticSyncProcessTest extends TestCase
 
     public function testThatItDoesntSyncOtherEntityTypesWhenIDsForSomeEntityAreSpecified(): void
     {
-        $mappingManual         = new MappingManualDAO(self::INTEGRATION_NAME);
         $this->inputOptionsDAO = new InputOptionsDAO([
             'integration'      => self::INTEGRATION_NAME,
             'mautic-object-id' => ['contact:1'],
@@ -236,15 +233,14 @@ final class MauticSyncProcessTest extends TestCase
 
         $contactMapping = new ObjectMappingDAO(Contact::NAME, 'Contact');
         $contactMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
-        $mappingManual->addObjectMapping($contactMapping);
 
         $leadMapping = new ObjectMappingDAO(Contact::NAME, 'Lead');
         $leadMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
-        $mappingManual->addObjectMapping($leadMapping);
 
         $companyMapping = new ObjectMappingDAO(Company::NAME, 'Account');
         $companyMapping->addFieldMapping('email', 'email', ObjectMappingDAO::SYNC_BIDIRECTIONALLY, true);
-        $mappingManual->addObjectMapping($companyMapping);
+
+        $mappingManual = new MappingManualDAO(self::INTEGRATION_NAME, [$contactMapping, $leadMapping, $companyMapping]);
 
         $fromSyncDateTime = new \DateTimeImmutable();
         $this->syncDateHelper->expects($this->once())
@@ -274,7 +270,7 @@ final class MauticSyncProcessTest extends TestCase
             );
 
         $syncReport = $this->createMauticSyncProcess($mappingManual)->getSyncReport(1);
-        $this->assertEquals(self::INTEGRATION_NAME, $syncReport->getIntegration());
+        $this->assertSame(self::INTEGRATION_NAME, $syncReport->getIntegration());
     }
 
     private function createMauticSyncProcess(MappingManualDAO $mappingManualDAO): MauticSyncProcess

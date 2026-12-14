@@ -7,23 +7,22 @@ use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\ReportBundle\Entity\Scheduler;
 use Mautic\ReportBundle\Event\PermanentReportFileCreatedEvent;
 use Mautic\ReportBundle\Exception\FileTooBigException;
-use Mautic\ReportBundle\ReportEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class SendSchedule
+final readonly class SendSchedule
 {
-    private readonly MailHelper $mailer;
+    private MailHelper $mailer;
 
     public function __construct(
         MailHelper $mailer,
-        private readonly MessageSchedule $messageSchedule,
-        private readonly FileHandler $fileHandler,
-        private readonly EventDispatcherInterface $eventDispatcher,
+        private MessageSchedule $messageSchedule,
+        private FileHandler $fileHandler,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
         $this->mailer = $mailer->getMailer();
     }
 
-    public function send(Scheduler $scheduler, $csvFilePath): void
+    public function send(Scheduler $scheduler, string $csvFilePath): void
     {
         $this->mailer->reset(true);
 
@@ -48,7 +47,7 @@ class SendSchedule
                 $this->fileHandler->moveZipToPermanentLocation($report, $zipFilePath);
                 $message = $this->messageSchedule->getMessageForLinkedFile($report);
                 $event   = new PermanentReportFileCreatedEvent($report);
-                $this->eventDispatcher->dispatch($event, ReportEvents::REPORT_PERMANENT_FILE_CREATED);
+                $this->eventDispatcher->dispatch($event);
             }
         }
 

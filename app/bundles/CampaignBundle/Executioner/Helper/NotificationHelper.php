@@ -12,14 +12,14 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class NotificationHelper
+final readonly class NotificationHelper
 {
     public function __construct(
-        private readonly UserModel $userModel,
-        private readonly NotificationModel $notificationModel,
-        private readonly TranslatorInterface $translator,
-        private readonly RouterInterface $router,
-        private readonly CoreParametersHelper $coreParametersHelper,
+        private UserModel $userModel,
+        private NotificationModel $notificationModel,
+        private TranslatorInterface $translator,
+        private RouterInterface $router,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
@@ -116,10 +116,7 @@ class NotificationHelper
         }
     }
 
-    /**
-     * @return User|null
-     */
-    private function getUser(Lead $contact, Event $event)
+    private function getUser(Lead $contact, Event $event): ?User
     {
         // Default is to notify the contact owner
         if ($owner = $contact->getOwner()) {

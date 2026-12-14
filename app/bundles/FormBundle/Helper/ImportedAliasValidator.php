@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Helper;
 
-use Doctrine\DBAL\Connection;
+use Mautic\CoreBundle\Doctrine\ReservedWords;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Exception\InvalidImportAliasException;
@@ -20,10 +20,9 @@ final readonly class ImportedAliasValidator
      * The characters FormModel::cleanAlias() leaves. Forms saved without it can have a longer alias than the generated
      * one, and FieldModel::generateAlias() can add a number or a prefix, so only the longest MySQL name limits the length.
      */
-    private const ALIAS_PATTERN = '/^[a-z0-9_]{1,64}\z/';
+    private const string ALIAS_PATTERN = '/^[a-z0-9_]{1,64}\z/';
 
     public function __construct(
-        private Connection $connection,
         private TranslatorInterface $translator,
     ) {
     }
@@ -89,7 +88,7 @@ final readonly class ImportedAliasValidator
             return false;
         }
 
-        return !$this->connection->getDatabasePlatform()->getReservedKeywordsList()->isKeyword($alias);
+        return !ReservedWords::isReserved($alias);
     }
 
     /**

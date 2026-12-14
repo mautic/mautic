@@ -6,7 +6,6 @@ namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\SyncDataExchange\Internal\Re
 
 use Mautic\IntegrationsBundle\Entity\FieldChangeRepository;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\InputOptionsDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\FieldDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Request\ObjectDAO;
@@ -24,13 +23,15 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ReportBuilder\Parti
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PartialObjectReportBuilderTest extends TestCase
 {
-    private const INTEGRATION_NAME = 'Test';
+    private const string INTEGRATION_NAME = 'Test';
 
     /**
      * @var MockObject&FieldChangeRepository
@@ -157,8 +158,7 @@ final class PartialObjectReportBuilderTest extends TestCase
                     ]);
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                })
             );
 
         $report  = $this->reportBuilder->buildReport($requestDAO);
@@ -248,8 +248,7 @@ final class PartialObjectReportBuilderTest extends TestCase
                     ]);
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                })
             );
 
         $report  = $this->reportBuilder->buildReport($requestDAO);
@@ -386,8 +385,7 @@ final class PartialObjectReportBuilderTest extends TestCase
                     ]);
 
                     return true;
-                }),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                })
             );
 
         $report  = $this->reportBuilder->buildReport($requestDAO);

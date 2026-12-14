@@ -49,9 +49,7 @@ trait MatchFilterForLeadTrait
              * If we are checking the first filter in a group
              * assume that the group will not match.
              */
-            if (null === $groups[$groupNum]) {
-                $groups[$groupNum] = false;
-            }
+            $groups[$groupNum] ??= false;
 
             if ('leadlist' === $data['type'] && property_exists($this, 'segmentRepository') && $this->segmentRepository instanceof LeadListRepository) {
                 $groups[$groupNum] = $this->isContactSegmentRelationshipValid($this->segmentRepository, (int) $lead['id'], $data['operator'], $data['filter']);
@@ -218,9 +216,9 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * @param mixed $leadVal
+     * @param mixed[]|string|int|float|bool|null $leadVal
      */
-    private function isLeadValueEmpty($leadVal, ?string $type): bool
+    private function isLeadValueEmpty(array|string|int|float|bool|null $leadVal, ?string $type): bool
     {
         if (null === $leadVal || [] === $leadVal) {
             return true;
@@ -235,10 +233,10 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * @param mixed $leadVal
-     * @param mixed $filterVal
+     * @param mixed[]|string|int|float|bool|null $leadVal
+     * @param mixed[]|string|int|float|bool|null $filterVal
      */
-    private function checkLeadValueIsInFilter($leadVal, $filterVal, bool $defaultFlag): bool
+    private function checkLeadValueIsInFilter(array|string|int|float|bool|null $leadVal, array|string|int|float|bool|null $filterVal, bool $defaultFlag): bool
     {
         $leadVal    = !is_array($leadVal) ? [$leadVal] : $leadVal;
         $filterVal  = !is_array($filterVal) ? [$filterVal] : $filterVal;
@@ -255,10 +253,10 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * @param mixed $leadVal
-     * @param mixed $filterVal
+     * @param mixed[]|string|int|float|bool|null $leadVal
+     * @param mixed[]|string|int|float|bool|null $filterVal
      */
-    private function checkAllLeadValuesAreInFilter($leadVal, $filterVal, bool $defaultFlag): bool
+    private function checkAllLeadValuesAreInFilter(array|string|int|float|bool|null $leadVal, array|string|int|float|bool|null $filterVal, bool $defaultFlag): bool
     {
         $leadVal       = !is_array($leadVal) ? [$leadVal] : $leadVal;
         $filterVal     = !is_array($filterVal) ? [$filterVal] : $filterVal;

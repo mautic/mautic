@@ -2,15 +2,19 @@
 
 namespace Mautic\CampaignBundle\Command;
 
+use Doctrine\ORM\Query\QueryException;
 use Exception;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Event\CampaignTriggerEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException;
+use Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException;
 use Mautic\CampaignBundle\Executioner\InactiveExecutioner;
 use Mautic\CampaignBundle\Executioner\KickoffExecutioner;
 use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
+use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
 use Mautic\CoreBundle\Command\ModeratedCommand;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\ExitCode;
@@ -54,18 +58,18 @@ final class TriggerCampaignCommand extends ModeratedCommand
     private ?Campaign $campaign = null;
 
     public function __construct(
-        private CampaignRepository $campaignRepository,
-        private EventDispatcherInterface $dispatcher,
-        private TranslatorInterface $translator,
-        private KickoffExecutioner $kickoffExecutioner,
-        private ScheduledExecutioner $scheduledExecutioner,
-        private InactiveExecutioner $inactiveExecutioner,
-        private LoggerInterface $logger,
-        private FormatterHelper $formatterHelper,
-        private SegmentCountCacheHelper $segmentCountCacheHelper,
+        private readonly CampaignRepository $campaignRepository,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly TranslatorInterface $translator,
+        private readonly KickoffExecutioner $kickoffExecutioner,
+        private readonly ScheduledExecutioner $scheduledExecutioner,
+        private readonly InactiveExecutioner $inactiveExecutioner,
+        private readonly LoggerInterface $logger,
+        private readonly FormatterHelper $formatterHelper,
+        private readonly SegmentCountCacheHelper $segmentCountCacheHelper,
         PathsHelper $pathsHelper,
-        private CoreParametersHelper $coreParametersHelper,
-        private ProcessSignalService $processSignalService,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly ProcessSignalService $processSignalService,
         private readonly LeadListRepository $leadListRepository,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
@@ -219,7 +223,9 @@ final class TriggerCampaignCommand extends ModeratedCommand
 
         $this->limiter = new ContactLimiter($batchLimit, $contactId, $contactMinId, $contactMaxId, $contactIds, $threadId, $maxThreads, $campaignLimit);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $moderationKey = sprintf('%s-%s', $id, $threadId);
         if (!$this->checkRunStatus($input, $this->output, $moderationKey)) {
@@ -260,7 +266,7 @@ final class TriggerCampaignCommand extends ModeratedCommand
                 ];
             }
 
-            /** @var \Doctrine\ORM\Internal\Hydration\IterableResult $campaigns */
+            /** @var iterable<Campaign> $campaigns */
             $campaigns = $this->campaignRepository->getEntities($filter);
 
             foreach ($campaigns as $campaign) {
@@ -285,11 +291,10 @@ final class TriggerCampaignCommand extends ModeratedCommand
      */
     private function dispatchTriggerEvent(Campaign $campaign)
     {
-        if ($this->dispatcher->hasListeners(CampaignEvents::CAMPAIGN_ON_TRIGGER)) {
+        if ($this->dispatcher->hasListeners(CampaignTriggerEvent::class)) {
             /** @var CampaignTriggerEvent $event */
             $event = $this->dispatcher->dispatch(
-                new CampaignTriggerEvent($campaign),
-                CampaignEvents::CAMPAIGN_ON_TRIGGER
+                new CampaignTriggerEvent($campaign)
             );
 
             return $event->shouldTrigger();
@@ -359,10 +364,10 @@ final class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeKickoff(): void
     {
@@ -375,11 +380,11 @@ final class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Doctrine\ORM\Query\QueryException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws QueryException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeScheduled(): void
     {
@@ -391,10 +396,10 @@ final class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeInactive(): void
     {

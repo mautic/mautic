@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Controller\Api;
 
+use Doctrine\ORM\Exception\ORMException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyChangeLog;
-use Mautic\LeadBundle\Entity\CompanyLead;
+use Mautic\LeadBundle\Entity\CompanyChangeLogRepository;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -19,6 +23,7 @@ use Mautic\LeadBundle\Tests\TestEntityCreationTrait;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,7 +39,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         TestEntityCreationTrait::createCompany insteadof CreateTestEntitiesTrait;
     }
 
-    private const SALES_USER = 'sales';
+    private const string SALES_USER = 'sales';
 
     private CompanyModel $companyModel;
 
@@ -49,8 +54,8 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $this->companyModel = self::getContainer()->get(CompanyModel::class);
-        $this->leadModel    = self::getContainer()->get(LeadModel::class);
+        $this->companyModel = $this->getService(CompanyModel::class);
+        $this->leadModel    = $this->getService(LeadModel::class);
     }
 
     public function testBatchNewEndpoint(): void
@@ -70,7 +75,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // create 3 new companies
-        $this->client->request('POST', '/api/companies/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
 
         self::assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -95,7 +100,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // use unique field to not create new company
-        $this->client->request('POST', '/api/companies/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
 
         self::assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -116,7 +121,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // use both unique fields and create new, because use AND operator between unique fields
-        $this->client->request('POST', '/api/companies/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
 
         self::assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -135,7 +140,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             'companyname'            => 'API',
         ];
 
-        $this->client->request('POST', '/api/companies/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $companyId      = $response['company']['id'];
@@ -143,7 +148,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['companyname'], $response['company']['fields']['all']['companyname']);
 
         // Lets try to create the same company
-        $this->client->request('POST', '/api/companies/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -155,7 +160,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Lets try to create the new company because use unique fields with AND operator
-        $this->client->request('POST', '/api/companies/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -171,7 +176,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testCreateCompanyViaApiPlatform(array $companyData, int $expectedStatusCode): void
     {
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/api/v2/companies',
             [],
             [],
@@ -193,7 +198,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertArrayHasKey('score', $responseData);
 
             // Verify the company was actually created in the database
-            $companyRepository = $this->em->getRepository(Company::class);
+            $companyRepository = $this->getService(CompanyRepository::class);
             $company           = $companyRepository->find($responseData['id']);
 
             $this->assertInstanceOf(Company::class, $company);
@@ -236,7 +241,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             'companyphone'    => '123456789',
             'companywebsite'  => 'https://company.com',
         ];
-        $this->client->request('POST', '/api/companies/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/new', $payload);
 
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
@@ -277,7 +282,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
                 'companywebsite'  => 'https://company.b.com',
             ],
         ];
-        $this->client->request('POST', '/api/companies/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/companies/batch/new', $payload);
 
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
@@ -298,7 +303,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testDeleteCompanyInBackground(): void
     {
         $company = $this->createCompany();
-        $this->client->request('DELETE', sprintf('/api/companies/%d/delete', $company->getId()));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/companies/%d/delete', $company->getId()));
 
         $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -312,7 +317,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $company   = $this->createCompany();
         $companyId = $company->getId();
-        $this->client->request('DELETE', sprintf('/api/companies/%d/delete', $company->getId()));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/companies/%d/delete', $company->getId()));
 
         $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -333,7 +338,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             $companyId2,
         ];
 
-        $this->client->request('DELETE', sprintf('/api/companies/batch/delete?ids=%s', implode(',', $payload)));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/companies/batch/delete?ids=%s', implode(',', $payload)));
 
         $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -353,7 +358,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             $company2->getId(),
         ];
 
-        $this->client->request('DELETE', sprintf('/api/companies/batch/delete?ids=%s', implode(',', $payload)));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/companies/batch/delete?ids=%s', implode(',', $payload)));
 
         $this->client->getResponse();
         $this->assertResponseIsSuccessful();
@@ -394,7 +399,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('PATCH', '/api/companies/batch/edit', $payload);
+        $this->client->request(Request::METHOD_PATCH, '/api/companies/batch/edit', $payload);
         $this->client->getResponse();
         $this->em->clear();
 
@@ -427,7 +432,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             'companyname' => $company1UpdatedName,
         ];
 
-        $this->client->request('PATCH', sprintf('/api/companies/%d/edit', $company1Id), $payload);
+        $this->client->request(Request::METHOD_PATCH, sprintf('/api/companies/%d/edit', $company1Id), $payload);
         $this->client->getResponse();
         $this->em->clear();
 
@@ -592,7 +597,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         $company      = $this->createNamedCompany('Batch Co E', 'batch-co-e@example.com');
         $this->em->flush();
 
-        $salesUser = $this->em->getRepository(User::class)->findOneBy(['username' => self::SALES_USER]);
+        $salesUser = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => self::SALES_USER]);
         $this->assertInstanceOf(User::class, $salesUser);
         $this->setLeadPermissions($salesUser, ['editown']);
 
@@ -614,7 +619,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testBatchAddContactsGlobalForbiddenWithoutEditPermission(): void
     {
-        $salesUser = $this->em->getRepository(User::class)->findOneBy(['username' => self::SALES_USER]);
+        $salesUser = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => self::SALES_USER]);
         $this->assertInstanceOf(User::class, $salesUser);
         $this->setLeadPermissions($salesUser, ['viewown', 'viewother']);
 
@@ -720,7 +725,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         $contact = $this->leadModel->getEntity($contactId);
         $this->assertInstanceOf(Lead::class, $contact);
 
-        return $this->em->getRepository(CompanyChangeLog::class)->findBy(
+        return $this->getContainer()->get(CompanyChangeLogRepository::class)->findBy(
             ['lead' => $contact],
             ['dateAdded' => 'ASC']
         );
@@ -733,7 +738,7 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Lead::class, $contact);
         $this->assertInstanceOf(Company::class, $company);
 
-        return null !== $this->em->getRepository(CompanyLead::class)->findOneBy([
+        return null !== $this->getContainer()->get(CompanyLeadRepository::class)->findOneBy([
             'lead'    => $contact,
             'company' => $company,
         ]);
@@ -751,24 +756,25 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
             ->delete(Permission::class, 'p')
             ->where('p.bundle = :bundle')
             ->andWhere('p.role = :role_id')
-            ->setParameters(['bundle' => 'lead', 'role_id' => $role->getId()])
+            ->setParameter('bundle', 'lead')
+            ->setParameter('role_id', $role->getId())
             ->getQuery()
             ->execute();
 
         $role->setIsAdmin(false);
-        $roleModel = self::getContainer()->get(RoleModel::class);
+        $roleModel = $this->getService(RoleModel::class);
         $roleModel->setRolePermissions($role, ['lead:leads' => $permissions]);
         $this->em->persist($role);
         $this->em->flush();
     }
 
     /**
-     * @throws \Doctrine\ORM\Exception\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @throws ORMException
+     * @throws OptimisticLockException
      */
     protected function markCompanyEmailAsUnique(): void
     {
-        $fieldRepository   = $this->em->getRepository(LeadField::class);
+        $fieldRepository   = $this->getService(LeadFieldRepository::class);
         $companyEmailField = $fieldRepository->findOneBy(['alias' => 'companyemail']);
         $this->assertInstanceOf(LeadField::class, $companyEmailField);
         $companyEmailField->setIsUniqueIdentifer(true);
@@ -779,12 +785,12 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
     private function getCompanyRepository(): CompanyRepository
     {
         /** @var CompanyRepository */
-        return $this->em->getRepository(Company::class);
+        return $this->getService(CompanyRepository::class);
     }
 
     private function getContactRepository(): LeadRepository
     {
         /** @var LeadRepository */
-        return $this->em->getRepository(Lead::class);
+        return $this->getService(LeadRepository::class);
     }
 }

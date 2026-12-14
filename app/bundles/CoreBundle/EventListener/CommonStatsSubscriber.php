@@ -3,29 +3,25 @@
 namespace Mautic\CoreBundle\EventListener;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Event\StatsEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-abstract class CommonStatsSubscriber implements EventSubscriberInterface
+abstract class CommonStatsSubscriber
 {
     /**
      * @var mixed[]
      */
-    protected $repositories = [];
+    protected array $repositories = [];
 
     /**
      * @var array<string, mixed>
      */
     protected array $selects = [];
 
-    /**
-     * @var array
-     */
-    protected $permissions = [];
+    protected array $permissions = [];
 
     public function __construct(
         protected CorePermissions $security,
@@ -33,13 +29,9 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::LIST_STATS => ['onStatsFetch', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: StatsEvent::class,
+    )]
     public function onStatsFetch(StatsEvent $event): void
     {
         /** @var CommonRepository<object> $repository */
@@ -104,6 +96,7 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
     /**
      * Restrict stats based on contact permissions.
      *
+     * @param class-string[] $repoNames
      * @return $this
      */
     protected function addContactRestrictedRepositories(array $repoNames)
@@ -111,12 +104,16 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
         return $this->addRestrictedRepostories($repoNames, ['lead' => 'lead:leads']);
     }
 
+    /**
+     * @param class-string[] $repoNames
+     * @param array<string, string> $permissions
+     */
     protected function addRestrictedRepostories(array $repoNames, array $permissions)
     {
         foreach ($repoNames as $repoName) {
-            $repo                      = $this->entityManager->getRepository($repoName);
-            $this->repositories[]      = $repo;
-            $table                     = $repo->getTableName();
+            $repository                      = $this->entityManager->getRepository($repoName);
+            $this->repositories[]      = $repository;
+            $table                     = $repository->getTableName();
             $this->permissions[$table] = $permissions;
         }
 

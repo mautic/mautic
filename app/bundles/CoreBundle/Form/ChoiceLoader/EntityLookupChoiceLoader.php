@@ -29,10 +29,10 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         private readonly ModelFactory $modelFactory,
         private readonly TranslatorInterface $translator,
         private readonly Connection $connection,
-        private $options = [],
+        private Options|array $options = [],
     ) {
         if (is_array($options)) {
-            $options = (new OptionsResolver())->setDefaults($options);
+            $options = new OptionsResolver()->setDefaults($options);
         }
 
         $this->options = $options;
@@ -41,7 +41,7 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
     /**
      * @param Options<array<mixed>>|array<mixed> $options
      */
-    public function setOptions($options): void
+    public function setOptions(Options|array $options): void
     {
         $this->options = $options;
     }
@@ -77,16 +77,9 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         $this->selected = $this->sanitizeIds($event->getData());
     }
 
-    /**
-     * @param array|null $data
-     *
-     * @return array
-     */
-    private function getChoices($data = null, bool $includeNew = false)
+    private function getChoices(?array $data = null, bool $includeNew = false): array
     {
-        if (null === $data) {
-            $data = $this->selected;
-        }
+        $data ??= $this->selected;
 
         // Ensure we only work with scalar numeric IDs to prevent array-to-string conversions
         $data = $this->sanitizeIds($data);
@@ -137,16 +130,13 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         array_multisort($prepped_keys, SORT_NATURAL | SORT_FLAG_CASE, $prepped);
 
         if ($includeNew && $modalRoute) {
-            $prepped = array_replace([$this->translator->trans('mautic.core.createnew') => 'new'], $prepped);
+            return array_replace([$this->translator->trans('mautic.core.createnew') => 'new'], $prepped);
         }
 
         return $prepped;
     }
 
-    /**
-     * @return array
-     */
-    private function prepareChoices($choices)
+    private function prepareChoices(array $choices): array
     {
         $prepped   = $choices;
         $isGrouped = false;
@@ -180,9 +170,11 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
     }
 
     /**
+     * @param int[] $data
+     *
      * @return array|mixed
      */
-    private function fetchChoices($modelName, array $data = [])
+    private function fetchChoices(string $modelName, array $data = [])
     {
         $labelColumn = $this->options['entity_label_column'];
         $idColumn    = $this->options['entity_id_column'];
@@ -196,7 +188,7 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         }
 
         $args = $this->options['lookup_arguments'] ?? [];
-        if ($dataPlaceholder = array_search('$data', $args)) {
+        if ($dataPlaceholder = array_search('$data', $args, true)) {
             $args[$dataPlaceholder] = $data;
         }
 
@@ -221,7 +213,7 @@ final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
             $composite = null;
 
             $limit = 100;
-            if ($data) {
+            if ([] !== $data) {
                 $composite = CompositeExpression::and(
                     $expr->in($alias.'.id', ':dataIds')
                 );

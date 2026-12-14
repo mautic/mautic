@@ -2,6 +2,7 @@
 
 namespace Mautic\AssetBundle\Controller;
 
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Helper\AssetSearchScopeProvider;
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\AssetBundle\Service\ArchiveBuilder;
@@ -9,8 +10,8 @@ use Mautic\AssetBundle\Service\BatchDownloadRequestValidator;
 use Mautic\AssetBundle\Service\BatchDownloadResponder;
 use Mautic\AssetBundle\Service\BatchFileCollector;
 use Mautic\AssetBundle\Service\Exception\BatchDownloadException;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
-use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FileHelper;
@@ -21,20 +22,40 @@ use Oneup\UploaderBundle\Templating\Helper\UploaderHelper;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class AssetController extends FormController
+final class AssetController extends AbstractStandardFormController
 {
     use CategoryListFiltersTrait;
 
     private AuditLogModel $auditLogModel;
 
     #[Required]
-    public function autowireAssetController(AuditLogModel $auditLogModel): void
+    public function autowireAssetController(
+        AuditLogModel $auditLogModel
+    ): void
     {
         $this->auditLogModel = $auditLogModel;
     }
 
+    #[Route(
+        path: '/s/assets/{objectAction}/{objectId}',
+        name: 'mautic_asset_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/assets/{page}',
+        name: 'mautic_asset_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, CoreParametersHelper $parametersHelper, AssetModel $assetModel, AssetSearchScopeProvider $assetSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -67,7 +88,7 @@ final class AssetController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $request->getSession()->get('mautic.asset.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.asset.filter', '');
         $request->getSession()->set('mautic.asset.filter', $search);
 
         $filter = ['string' => $search, 'force' => []];
@@ -115,7 +136,7 @@ final class AssetController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['asset' => $lastPage],
-                'contentTemplate' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_asset_index',
                     'mauticContent' => 'asset',
@@ -126,7 +147,7 @@ final class AssetController extends FormController
         // set what asset currently on so that we can return here after form submission/cancellation
         $request->getSession()->set('mautic.asset.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView([
             'viewParameters' => [
@@ -163,10 +184,10 @@ final class AssetController extends FormController
         // set the asset we came from
         $page = $request->getSession()->get('mautic.asset.page', 1);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'details') : 'details';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'details' : 'details';
 
         // Init the date range filter form
-        $dateRangeValues = $request->get('daterange', []);
+        $dateRangeValues = $request->attributes->all()['daterange'] ?? $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_asset_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
 
@@ -177,7 +198,7 @@ final class AssetController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_asset_index',
                     'mauticContent' => 'asset',
@@ -290,8 +311,10 @@ final class AssetController extends FormController
 
     /**
      * Generates new form and processes post data.
+     *
+     * @param Asset $entity
      */
-    public function newAction(Request $request, CoreParametersHelper $parametersHelper, UploaderHelper $uploaderHelper, IntegrationHelper $integrationHelper, AssetModel $model, $entity = null): Response
+    public function newAction(Request $request, CoreParametersHelper $parametersHelper, UploaderHelper $uploaderHelper, IntegrationHelper $integrationHelper, AssetModel $model, ?object $entity = null): Response
     {
         if (null == $entity) {
             $entity = $model->getEntity();
@@ -330,7 +353,7 @@ final class AssetController extends FormController
         $uploadEndpoint = $uploaderHelper->endpoint('asset');
 
         // create the form
-        $form = $model->createForm($entity, $this->formFactory, $action);
+        $form = $model->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -366,12 +389,12 @@ final class AssetController extends FormController
                         'objectId'     => $entity->getId(),
                     ];
                     $returnUrl = $this->generateUrl('mautic_asset_action', $viewParameters);
-                    $template  = 'Mautic\AssetBundle\Controller\AssetController::viewAction';
+                    $template  = self::class.'::viewAction';
                 }
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_asset_index', $viewParameters);
-                $template       = 'Mautic\AssetBundle\Controller\AssetController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -388,7 +411,7 @@ final class AssetController extends FormController
         }
 
         // Check for integrations to cloud providers
-        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage']);
+        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage'], false, null, true);
 
         return $this->delegateView([
             'viewParameters' => [
@@ -417,9 +440,8 @@ final class AssetController extends FormController
      * Generates edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, UploaderHelper $uploaderHelper, IntegrationHelper $integrationHelper, AssetModel $model, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, UploaderHelper $uploaderHelper, IntegrationHelper $integrationHelper, AssetModel $model, $objectId, bool $ignorePost = false): Response
     {
         $entity = $model->getEntity($objectId);
 
@@ -452,7 +474,7 @@ final class AssetController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_asset_index',
                 'mauticContent' => 'asset',
@@ -474,7 +496,9 @@ final class AssetController extends FormController
             );
         }
         if (!$this->security->hasEntityAccess(
-            'asset:assets:viewown', 'asset:assets:viewother', $entity->getCreatedBy()
+            'asset:assets:viewown',
+            'asset:assets:viewother',
+            $entity->getCreatedBy()
         )
         ) {
             $this->throwAccessDenied();
@@ -490,7 +514,7 @@ final class AssetController extends FormController
 
         // Create the form
         $action = $this->generateUrl('mautic_asset_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $model->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $method) {
@@ -521,7 +545,7 @@ final class AssetController extends FormController
                         'objectId'     => $entity->getId(),
                     ]);
                     $viewParams = ['objectId' => $entity->getId()];
-                    $template   = 'Mautic\AssetBundle\Controller\AssetController::viewAction';
+                    $template   = self::class.'::viewAction';
                 }
             } else {
                 // clear any modified content
@@ -531,7 +555,7 @@ final class AssetController extends FormController
 
                 $returnUrl  = $this->generateUrl('mautic_asset_index', ['page' => $page]);
                 $viewParams = ['page' => $page];
-                $template   = 'Mautic\AssetBundle\Controller\AssetController::indexAction';
+                $template   = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -549,7 +573,7 @@ final class AssetController extends FormController
         }
 
         // Check for integrations to cloud providers
-        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage']);
+        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage'], false, null, true);
 
         return $this->delegateView([
             'viewParameters' => [
@@ -589,7 +613,9 @@ final class AssetController extends FormController
         if (null != $entity) {
             if (!$this->security->isGranted('asset:assets:create')
                 || !$this->security->hasEntityAccess(
-                    'asset:assets:viewown', 'asset:assets:viewother', $entity->getCreatedBy()
+                    'asset:assets:viewown',
+                    'asset:assets:viewother',
+                    $entity->getCreatedBy()
                 )
             ) {
                 $this->throwAccessDenied();
@@ -619,7 +645,7 @@ final class AssetController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_asset_index',
                 'mauticContent' => 'asset',
@@ -724,7 +750,7 @@ final class AssetController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_asset_index',
                 'mauticContent' => 'asset',
@@ -746,7 +772,9 @@ final class AssetController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'asset:assets:deleteown', 'asset:assets:deleteother', $entity->getCreatedBy()
+                    'asset:assets:deleteown',
+                    'asset:assets:deleteother',
+                    $entity->getCreatedBy()
                 )
                 ) {
                     $flashes[] = $this->getAccessDeniedFlash();
@@ -781,12 +809,16 @@ final class AssetController extends FormController
     /**
      * Renders the container for the remote file browser.
      */
+    #[Route(
+        path: '/s/assets/remote',
+        name: 'mautic_asset_remote',
+    )]
     public function remoteAction(Request $request, IntegrationHelper $integrationHelper): Response
     {
         // Check for integrations to cloud providers
-        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage']);
+        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage'], false, null, true);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView([
             'viewParameters' => [
@@ -802,7 +834,7 @@ final class AssetController extends FormController
         ]);
     }
 
-    public function getModelName(): string
+    protected function getModelName(): string
     {
         return 'asset';
     }

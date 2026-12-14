@@ -117,10 +117,8 @@ final class SysinfoModel
 
     /**
      * Method to tail (a few last rows) of a file.
-     *
-     * @param int $lines
      */
-    public function getLogTail($lines = 10): ?string
+    public function getLogTail(int $lines = 10): ?string
     {
         $log = $this->coreParametersHelper->get('log_path').'/mautic_'.MAUTIC_ENV.'-'.date('Y-m-d').'.php';
 
@@ -131,6 +129,9 @@ final class SysinfoModel
         return $this->tail($log, $lines);
     }
 
+    /**
+     * @return array{version: mixed, driver: mixed, platform: class-string}
+     */
     public function getDbInfo(): array
     {
         return [
@@ -142,11 +143,8 @@ final class SysinfoModel
 
     /**
      * Method to tail (a few last rows) of a file.
-     *
-     * @param int $lines
-     * @param int $buffer
      */
-    public function tail($filename, $lines = 10, $buffer = 4096): string
+    public function tail($filename, int $lines = 10, int $buffer = 4096): string
     {
         $f      = fopen($filename, 'rb');
         $output = '';

@@ -7,7 +7,6 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\SmsBundle\Callback\CallbackInterface;
 use Mautic\SmsBundle\Event\ReplyEvent;
 use Mautic\SmsBundle\Exception\NumberNotFoundException;
-use Mautic\SmsBundle\SmsEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,11 +33,9 @@ final readonly class ReplyHelper
     }
 
     /**
-     * @return Response
-     *
      * @throws \Exception
      */
-    public function handleRequest(CallbackInterface $handler, Request $request)
+    public function handleRequest(CallbackInterface $handler, Request $request): Response
     {
         // Set the default response
         $response = new Response();
@@ -62,9 +59,9 @@ final readonly class ReplyHelper
                 }
             }
         } catch (BadRequestHttpException) {
-            return new Response('invalid request', 400);
+            return new Response('invalid request', Response::HTTP_BAD_REQUEST);
         } catch (NotFoundHttpException) {
-            return new Response('', 404);
+            return new Response('', Response::HTTP_NOT_FOUND);
         } catch (NumberNotFoundException $exception) {
             $this->logger->debug(
                 sprintf(
@@ -83,7 +80,7 @@ final readonly class ReplyHelper
     {
         $replyEvent = new ReplyEvent($contact, trim($message));
 
-        $this->eventDispatcher->dispatch($replyEvent, SmsEvents::ON_REPLY);
+        $this->eventDispatcher->dispatch($replyEvent);
 
         return $replyEvent->getResponse();
     }

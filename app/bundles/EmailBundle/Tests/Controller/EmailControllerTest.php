@@ -20,9 +20,9 @@ use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Helper\FakeContactHelper;
-use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -31,17 +31,16 @@ use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormFactory;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Flash\FlashBagInterface;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\Routing\Router;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EmailControllerTest extends TestCase
 {
-    /**
-     * @var string
-     */
-    public const NEW_CATEGORY_TITLE = 'New category';
+    public const string NEW_CATEGORY_TITLE = 'New category';
 
     /**
      * @var MockObject&Session
@@ -63,10 +62,7 @@ final class EmailControllerTest extends TestCase
      */
     private MockObject $modelMock;
 
-    /**
-     * @var MockObject&Email
-     */
-    private MockObject $emailMock;
+    private Email $email;
 
     private EmailController $controller;
 
@@ -100,7 +96,7 @@ final class EmailControllerTest extends TestCase
         $this->containerMock = $this->createMock(Container::class);
         $this->routerMock    = $this->createMock(Router::class);
         $this->modelMock     = $this->createMock(EmailModel::class);
-        $this->emailMock     = $this->createMock(Email::class);
+        $this->email         = new Email();
         $this->twigMock      = $this->createMock(Environment::class);
 
         $this->formFactoryMock            = $this->createMock(FormFactory::class);
@@ -153,16 +149,13 @@ final class EmailControllerTest extends TestCase
             ->method('generate')
             ->willReturn('https://some.url');
 
-        $this->emailMock->expects($this->never())
-            ->method('isPublished');
-
         $request = $this->createMock(Request::class);
         $request->expects($this->once())
             ->method('getSession')
             ->willReturn($this->sessionMock);
         $this->requestStack->push($request);
         $response = $this->controller->sendAction($request, 5);
-        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testSendActionWhenEntityFoundButNotPublished(): void
@@ -175,18 +168,13 @@ final class EmailControllerTest extends TestCase
         $this->modelMock->expects($this->once())
             ->method('getEntity')
             ->with(5)
-            ->willReturn($this->emailMock);
+            ->willReturn($this->email);
 
         $this->routerMock
             ->method('generate')
             ->willReturn('https://some.url');
 
-        $this->emailMock->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(false);
-
-        $this->emailMock->expects($this->never())
-            ->method('getEmailType');
+        $this->email->setIsPublished(false);
 
         $request = $this->createMock(Request::class);
         $request->expects($this->once())
@@ -194,15 +182,11 @@ final class EmailControllerTest extends TestCase
             ->willReturn($this->sessionMock);
         $this->requestStack->push($request);
         $response = $this->controller->sendAction($request, 5);
-        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testThatExampleEmailsHaveTestStringInTheirSubject(): void
     {
-        $this->emailMock->expects($this->once())
-            ->method('setSubject')
-            ->with($this->stringStartsWith(EmailController::EXAMPLE_EMAIL_SUBJECT_PREFIX));
-
         $services = [
             ['router', Container::EXCEPTION_ON_INVALID_REFERENCE, $this->routerMock],
             ['form.factory', Container::EXCEPTION_ON_INVALID_REFERENCE, $this->formFactoryMock],
@@ -217,7 +201,7 @@ final class EmailControllerTest extends TestCase
         $this->modelMock->expects($this->once())
             ->method('getEntity')
             ->with(1)
-            ->willReturn($this->emailMock);
+            ->willReturn($this->email);
 
         $this->corePermissionsMock->expects($this->once())
             ->method('hasEntityAccess')
@@ -234,7 +218,8 @@ final class EmailControllerTest extends TestCase
 
         $this->formFactoryMock->expects($this->once())
             ->method('create')
-            ->with(ExampleSendType::class,
+            ->with(
+                ExampleSendType::class,
                 [
                     'emails' => [
                         'list' => [
@@ -254,7 +239,9 @@ final class EmailControllerTest extends TestCase
 
         $request = new Request();
         $this->requestStack->push($request);
-        $this->controller->sendExampleAction($request, 1, $this->corePermissionsMock, $this->modelMock, $this->createStub(LeadModel::class), $this->createStub(FakeContactHelper::class));
+        $this->controller->sendExampleAction($request, 1, $this->corePermissionsMock, $this->modelMock, $this->createStub(FakeContactHelper::class));
+
+        $this->assertStringStartsWith(EmailController::EXAMPLE_EMAIL_SUBJECT_PREFIX, (string) $this->email->getSubject());
     }
 
     public function testWinnerActionForDispatchManualWinnerEvent(): void
@@ -281,18 +268,14 @@ final class EmailControllerTest extends TestCase
             ->method('getMethod')
             ->willReturn(Request::METHOD_POST);
 
-        $this->emailMock->expects($this->once())
-            ->method('getVariantParent')
-            ->willReturn($this->emailMock);
-
         $this->modelMock->expects($this->once())
             ->method('getEntity')
             ->with(5)
-            ->willReturn($this->emailMock);
+            ->willReturn($this->email);
 
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with(new ManualWinnerEvent($this->emailMock));
+            ->with(new ManualWinnerEvent($this->email));
 
         $this->requestStack->push($request);
         $this->controller->winnerAction($request, 5);

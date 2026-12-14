@@ -9,13 +9,15 @@ use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AuditLogControllerTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
-    private const SALES_USER = 'sales';
+    private const string SALES_USER = 'sales';
 
     /**
      * @throws OptimisticLockException
@@ -27,7 +29,7 @@ final class AuditLogControllerTest extends MauticMysqlTestCase
         $this->em->persist($contact);
         $this->em->flush();
 
-        $this->client->request('GET', '/s/contacts/auditlog/batchExport/'.$contact->getId());
+        $this->client->request(Request::METHOD_GET, '/s/contacts/auditlog/batchExport/'.$contact->getId());
         $this->assertResponseIsSuccessful();
     }
 
@@ -37,10 +39,10 @@ final class AuditLogControllerTest extends MauticMysqlTestCase
         $this->em->persist($contact);
         $this->em->flush();
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => self::SALES_USER]);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => self::SALES_USER]);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
-        $this->client->request('GET', '/s/contacts/auditlog/batchExport/'.$contact->getId());
+        $this->client->request(Request::METHOD_GET, '/s/contacts/auditlog/batchExport/'.$contact->getId());
         $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 }

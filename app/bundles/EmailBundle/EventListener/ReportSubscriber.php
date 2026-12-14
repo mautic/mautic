@@ -5,7 +5,9 @@ namespace Mautic\EmailBundle\EventListener;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
+use LogicException;
 use Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\BarChart;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -21,34 +23,34 @@ use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportDataEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
-use Mautic\ReportBundle\ReportEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ReportSubscriber implements EventSubscriberInterface
+final readonly class ReportSubscriber
 {
-    public const CONTEXT_EMAILS       = 'emails';
+    public const string CONTEXT_EMAILS       = 'emails';
 
-    public const CONTEXT_EMAIL_STATS  = 'email.stats';
+    public const string CONTEXT_EMAIL_STATS  = 'email.stats';
 
-    public const EMAILS_PREFIX        = 'e';
+    public const string EMAILS_PREFIX        = 'e';
 
-    public const EMAIL_STATS_PREFIX   = 'es';
+    public const string EMAIL_STATS_PREFIX   = 'es';
 
-    public const EMAIL_VARIANT_PREFIX = 'vp';
+    public const string EMAIL_VARIANT_PREFIX = 'vp';
 
-    public const DNC_PREFIX           = 'dnc';
+    public const string DNC_PREFIX           = 'dnc';
 
-    public const DNC_COUNT_PREFIX     = 'dnc_count';
+    public const string DNC_COUNT_PREFIX     = 'dnc_count';
 
-    public const CLICK_PREFIX         = 'cut';
+    public const string CLICK_PREFIX         = 'cut';
 
-    public const TRACKABLE_PREFIX     = 'tr';
+    public const string TRACKABLE_PREFIX     = 'tr';
 
-    public const REDIRECT_PREFIX      = 'pr';
+    public const string REDIRECT_PREFIX      = 'pr';
 
-    public const CLICK_THROUGH_PREFIX = 'ct';
+    public const string CLICK_THROUGH_PREFIX = 'ct';
 
-    public const DNC_COLUMNS = [
+    public const array DNC_COLUMNS = [
         'unsubscribed' => [
             'alias'   => 'unsubscribed',
             'label'   => 'mautic.email.report.unsubscribed',
@@ -59,14 +61,14 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
             'alias'   => 'unsubscribed_ratio',
             'label'   => 'mautic.email.report.unsubscribed_ratio',
             'type'    => 'string',
-            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.unsubscribed/'.self::EMAILS_PREFIX.'.sent_count)*100, 1), \'0.0\')',
+            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.unsubscribed/'.self::EMAILS_PREFIX.".sent_count)*100, 1), '0.0')",
             'suffix'  => '%',
         ],
         'unsubscribed_to_open_ratio' => [
             'alias'   => 'unsubscribed_to_open_ratio',
             'label'   => 'mautic.email.report.unsubscribed_to_open_ratio',
             'type'    => 'string',
-            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.unsubscribed/'.self::EMAILS_PREFIX.'.read_count)*100, 1), \'0.0\')',
+            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.unsubscribed/'.self::EMAILS_PREFIX.".read_count)*100, 1), '0.0')",
             'suffix'  => '%',
         ],
         'bounced' => [
@@ -79,12 +81,12 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
             'alias'   => 'bounced_ratio',
             'label'   => 'mautic.email.report.bounced_ratio',
             'type'    => 'string',
-            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.bounced/'.self::EMAILS_PREFIX.'.sent_count)*100, 1), \'0.0\')',
+            'formula' => 'IFNULL(ROUND(('.self::DNC_COUNT_PREFIX.'.bounced/'.self::EMAILS_PREFIX.".sent_count)*100, 1), '0.0')",
             'suffix'  => '%',
         ],
     ];
 
-    public const EMAIL_STATS_COLUMNS = [
+    public const array EMAIL_STATS_COLUMNS = [
         self::EMAIL_STATS_PREFIX.'.email_address' => [
             'label' => 'mautic.email.report.stat.email_address',
             'type'  => 'email',
@@ -125,7 +127,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         ],
     ];
 
-    public const EMAIL_VARIANT_COLUMNS = [
+    public const array EMAIL_VARIANT_COLUMNS = [
         self::EMAIL_VARIANT_PREFIX.'.id' => [
             'label' => 'mautic.email.report.variant_parent_id',
             'type'  => 'int',
@@ -136,7 +138,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         ],
     ];
 
-    public const CLICK_COLUMNS = [
+    public const array CLICK_COLUMNS = [
         'hits' => [
             'alias'   => 'hits',
             'label'   => 'mautic.email.report.hits_count',
@@ -153,14 +155,14 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
             'alias'   => 'hits_ratio',
             'label'   => 'mautic.email.report.hits_ratio',
             'type'    => 'string',
-            'formula' => 'IFNULL(ROUND('.self::CLICK_PREFIX.'.hits/('.self::EMAILS_PREFIX.'.sent_count)*100, 1), \'0.0\')',
+            'formula' => 'IFNULL(ROUND('.self::CLICK_PREFIX.'.hits/('.self::EMAILS_PREFIX.".sent_count)*100, 1), '0.0')",
             'suffix'  => '%',
         ],
         'unique_ratio' => [
             'alias'   => 'unique_ratio',
             'label'   => 'mautic.email.report.unique_ratio',
             'type'    => 'string',
-            'formula' => 'IFNULL(ROUND('.self::CLICK_PREFIX.'.unique_hits/('.self::EMAILS_PREFIX.'.sent_count)*100, 1), \'0.0\')',
+            'formula' => 'IFNULL(ROUND('.self::CLICK_PREFIX.'.unique_hits/('.self::EMAILS_PREFIX.".sent_count)*100, 1), '0.0')",
             'suffix'  => '%',
         ],
     ];
@@ -176,19 +178,12 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ReportEvents::REPORT_ON_BUILD          => ['onReportBuilder', 0],
-            ReportEvents::REPORT_ON_GENERATE       => ['onReportGenerate', 0],
-            ReportEvents::REPORT_ON_GRAPH_GENERATE => ['onReportGraphGenerate', 0],
-            ReportEvents::REPORT_ON_DISPLAY        => ['onReportDisplay', 0],
-        ];
-    }
-
     /**
      * Add available tables and columns to the report builder lookup.
      */
+    #[AsEventListener(
+        event: ReportBuilderEvent::class,
+    )]
     public function onReportBuilder(ReportBuilderEvent $event): void
     {
         if (!$event->checkContext([self::CONTEXT_EMAILS, self::CONTEXT_EMAIL_STATS])) {
@@ -213,7 +208,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 'alias'   => 'read_ratio',
                 'label'   => 'mautic.email.report.read_ratio',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND(('.$prefix.'read_count/'.$prefix.'sent_count)*100, 1), \'0.0\')',
+                'formula' => 'IFNULL(ROUND(('.$prefix.'read_count/'.$prefix."sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             $prefix.'sent_count' => [
@@ -247,14 +242,14 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 'alias'   => 'click_through_rate',
                 'label'   => 'mautic.email.report.click_through_rate',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND('.self::CLICK_THROUGH_PREFIX.'.click_through_count/'.$prefix.'sent_count * 100, 1), \'0.0\')',
+                'formula' => 'IFNULL(ROUND('.self::CLICK_THROUGH_PREFIX.'.click_through_count/'.$prefix."sent_count * 100, 1), '0.0')",
                 'suffix'  => '%',
             ],
             'click_to_open_rate' => [
                 'alias'   => 'click_to_open_rate',
                 'label'   => 'mautic.email.report.click_to_open_rate',
                 'type'    => 'string',
-                'formula' => 'IFNULL(ROUND('.self::CLICK_THROUGH_PREFIX.'.click_through_count/'.$prefix.'read_count * 100, 1), \'0.0\')',
+                'formula' => 'IFNULL(ROUND('.self::CLICK_THROUGH_PREFIX.'.click_through_count/'.$prefix."read_count * 100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];
@@ -309,7 +304,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 'alias'   => 'read_delay',
                 'label'   => 'mautic.email.report.read.delay',
                 'type'    => 'string',
-                'formula' => 'IF(es.date_read IS NOT NULL, TIMEDIFF(es.date_read, es.date_sent), \'-\')',
+                'formula' => "IF(es.date_read IS NOT NULL, TIMEDIFF(es.date_read, es.date_sent), '-')",
             ];
 
             $columns = array_merge(
@@ -350,10 +345,13 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGeneratorEvent::class,
+    )]
     public function onReportGenerate(ReportGeneratorEvent $event): void
     {
         $context    = $event->getContext();
-        $qb         = $event->getQueryBuilder();
+        $qb         = $this->trackingBuilder($event->getQueryBuilder());
         $hasGroupBy = $event->hasGroupBy();
 
         $qbcut                  = $this->db->createQueryBuilder(); // channel_url_trackables subquery
@@ -382,7 +380,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                         'cut2.channel_id'
                     )
                         ->from(MAUTIC_TABLE_PREFIX.'channel_url_trackables', 'cut2')
-                        ->where('cut2.channel = \'email\'')
+                        ->where("cut2.channel = 'email'")
                         ->groupBy('cut2.channel_id');
                     $qb->leftJoin(self::EMAILS_PREFIX, sprintf('(%s)', $qbcut->getSQL()), self::CLICK_PREFIX, 'e.id = cut.channel_id');
                 }
@@ -398,7 +396,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     )
                         ->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
                         ->innerJoin('ph', MAUTIC_TABLE_PREFIX.'channel_url_trackables', 'cut', 'cut.redirect_id = ph.redirect_id AND cut.channel_id = ph.source_id')
-                        ->where('cut.channel = \'email\' AND ph.source = \'email\'')
+                        ->where("cut.channel = 'email' AND ph.source = 'email'")
                         ->groupBy('cut.channel_id');
                     $qb->leftJoin(self::EMAILS_PREFIX, sprintf('(%s)', $qbct->getSQL()), self::CLICK_THROUGH_PREFIX, 'e.id = ct.channel_id');
                 }
@@ -452,7 +450,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                             'ph',
                             'cut2.redirect_id = ph.redirect_id AND cut2.channel_id = ph.source_id'
                         )
-                        ->where('cut2.channel = \'email\' AND ph.source = \'email\'')
+                        ->where("cut2.channel = 'email' AND ph.source = 'email'")
                         ->groupBy('cut2.channel_id, ph.lead_id');
 
                     if ($event->hasFilter('e.id')) {
@@ -494,6 +492,9 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGraphEvent::class,
+    )]
     public function onReportGraphGenerate(ReportGraphEvent $event): void
     {
         $graphs = $event->getRequestedGraphs();
@@ -509,9 +510,12 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $qb = $event->getQueryBuilder();
+        $qb = $this->trackingBuilder($event->getQueryBuilder());
+
         foreach ($graphs as $g) {
             $options      = $event->getOptions($g);
+            /** @var TranslatorInterface $translator */
+            $translator = $options['translator'];
             $queryBuilder = clone $qb;
             /** @var ChartQuery $chartQuery */
             $chartQuery   = clone $options['chartQuery'];
@@ -538,9 +542,9 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     $sends  = $chartQuery->loadAndBuildTimeData($sendQuery);
                     $reads  = $chartQuery->loadAndBuildTimeData($readQuery);
                     $failes = $chartQuery->loadAndBuildTimeData($failedQuery);
-                    $chart->setDataset($options['translator']->trans('mautic.email.sent.emails'), $sends);
-                    $chart->setDataset($options['translator']->trans('mautic.email.read.emails'), $reads);
-                    $chart->setDataset($options['translator']->trans('mautic.email.failed.emails'), $failes);
+                    $chart->setDataset($translator->trans('mautic.email.sent.emails'), $sends);
+                    $chart->setDataset($translator->trans('mautic.email.read.emails'), $reads);
+                    $chart->setDataset($translator->trans('mautic.email.failed.emails'), $failes);
                     $data         = $chart->render();
                     $data['name'] = $g;
 
@@ -548,13 +552,13 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     break;
 
                 case 'mautic.email.graph.pie.ignored.read.failed':
-                    $queryBuilder->resetQueryPart('groupBy');
+                    $queryBuilder->resetGroupBy();
                     $counts = $this->statRepository->getIgnoredReadFailed($queryBuilder);
                     $chart  = new PieChart();
-                    $chart->setDataset($options['translator']->trans('mautic.email.read.emails'), $counts['read']);
-                    $chart->setDataset($options['translator']->trans('mautic.email.failed.emails'), $counts['failed']);
+                    $chart->setDataset($translator->trans('mautic.email.read.emails'), $counts['read']);
+                    $chart->setDataset($translator->trans('mautic.email.failed.emails'), $counts['failed']);
                     $chart->setDataset(
-                        $options['translator']->trans('mautic.email.ignored.emails'),
+                        $translator->trans('mautic.email.ignored.emails'),
                         $counts['ignored']
                     );
                     $event->setGraph(
@@ -577,11 +581,11 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     $chart  = new SeriesPieChart();
                     $chart->setTotalCount($counts['sent_count']);
                     $chart->setLabels([
-                        $chart->buildFullLabel($options['translator']->trans('mautic.email.report.unsubscribed'), $unsubCount['unsubscribed']),
-                        $chart->buildFullLabel($options['translator']->trans('mautic.email.clicked'), $clicked),
-                        $chart->buildFullLabel($options['translator']->trans('mautic.email.stat.read'), $counts['read_count']),
-                        $chart->buildFullLabel($options['translator']->trans('mautic.email.stat.notread'), $counts['not_read']),
-                        $chart->buildFullLabel($options['translator']->trans('mautic.email.stat.sent'), $counts['sent_count']),
+                        $chart->buildFullLabel($translator->trans('mautic.email.report.unsubscribed'), $unsubCount['unsubscribed']),
+                        $chart->buildFullLabel($translator->trans('mautic.email.clicked'), $clicked),
+                        $chart->buildFullLabel($translator->trans('mautic.email.stat.read'), $counts['read_count']),
+                        $chart->buildFullLabel($translator->trans('mautic.email.stat.notread'), $counts['not_read']),
+                        $chart->buildFullLabel($translator->trans('mautic.email.stat.sent'), $counts['sent_count']),
                     ]);
 
                     $chart->setDataset([$unsubCount['unsubscribed'], 0, $unsubCount['vsRead'], $unsubCount['vsNotRead'], 0]);
@@ -599,7 +603,8 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     );
                     break;
                 case 'mautic.email.graph.bar.read.clicked.unsubscribed.bounced':
-                    $queryBuilder->select('e.id, e.name, e.sent_count, e.read_count,
+                    $queryBuilder->select(
+                        'e.id, e.name, e.sent_count, e.read_count,
                         count(CASE WHEN '.self::DNC_PREFIX.'.id and '.self::DNC_PREFIX.'.reason = '.DoNotContact::UNSUBSCRIBED.' THEN 1 ELSE null END) as unsubscribed,
                         count(CASE WHEN '.self::DNC_PREFIX.'.id and '.self::DNC_PREFIX.'.reason = '.DoNotContact::BOUNCED.' THEN 1 ELSE null END) as bounced'
                     )
@@ -639,29 +644,30 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                     }
                     break;
                 case 'mautic.email.graph.pie.read.ingored.unsubscribed.bounced':
-                    $queryBuilder->select('SUM(DISTINCT e.sent_count) as sent_count,
+                    $queryBuilder->select(
+                        'SUM(DISTINCT e.sent_count) as sent_count,
                         SUM(DISTINCT e.read_count) as read_count,
                         count(CASE WHEN '.self::DNC_PREFIX.'.id and '.self::DNC_PREFIX.'.reason = '.DoNotContact::UNSUBSCRIBED.' THEN 1 ELSE null END) as unsubscribed,
                         count(CASE WHEN '.self::DNC_PREFIX.'.id and '.self::DNC_PREFIX.'.reason = '.DoNotContact::BOUNCED.' THEN 1 ELSE null END) as bounced'
                     );
                     $this->addDNCTableForEmails($queryBuilder);
-                    $queryBuilder->resetQueryPart('groupBy');
+                    $queryBuilder->resetGroupBy();
                     $counts = $queryBuilder->executeQuery()->fetchAssociative();
                     $chart  = new PieChart();
                     $chart->setDataset(
-                        $options['translator']->trans('mautic.email.stat.read'),
+                        $translator->trans('mautic.email.stat.read'),
                         $counts['read_count'] ?? 0
                     );
                     $chart->setDataset(
-                        $options['translator']->trans('mautic.email.graph.pie.ignored.read.failed.ignored'),
+                        $translator->trans('mautic.email.graph.pie.ignored.read.failed.ignored'),
                         ($counts['sent_count'] ?? 0) - ($counts['read_count'] ?? 0)
                     );
                     $chart->setDataset(
-                        $options['translator']->trans('mautic.email.unsubscribed'),
+                        $translator->trans('mautic.email.unsubscribed'),
                         $counts['unsubscribed'] ?? 0
                     );
                     $chart->setDataset(
-                        $options['translator']->trans('mautic.email.bounced'),
+                        $translator->trans('mautic.email.bounced'),
                         $counts['bounced'] ?? 0
                     );
 
@@ -809,6 +815,9 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: ReportDataEvent::class,
+    )]
     public function onReportDisplay(ReportDataEvent $event): void
     {
         $data = $event->getData();
@@ -828,6 +837,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
      */
     private function countVsRead(int $value, string $label, array $emailCounts): array
     {
+        $result = [];
         if (($emailCounts['read_count'] - $value) > 0) {
             $result['vsRead']    = $emailCounts['read_count'] - $value;
             $result['vsNotRead'] = $emailCounts['not_read'];
@@ -841,7 +851,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         return $result;
     }
 
-    private function joinEmailsTableIfMissing(QueryBuilder $queryBuilder, ReportGraphEvent $event): void
+    private function joinEmailsTableIfMissing(TrackingQueryBuilder $queryBuilder, ReportGraphEvent $event): void
     {
         if ($event->checkContext(self::CONTEXT_EMAIL_STATS) && !$this->isJoined($queryBuilder, MAUTIC_TABLE_PREFIX.'emails', self::EMAIL_STATS_PREFIX, self::EMAILS_PREFIX)) {
             $queryBuilder->leftJoin(self::EMAIL_STATS_PREFIX, MAUTIC_TABLE_PREFIX.'emails', self::EMAILS_PREFIX, 'e.id = es.email_id');
@@ -851,7 +861,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Add the Do Not Contact table to the query builder.
      */
-    private function addDNCTableForEmails(QueryBuilder $qb): void
+    private function addDNCTableForEmails(TrackingQueryBuilder $qb): void
     {
         $table = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
 
@@ -860,7 +870,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 self::EMAILS_PREFIX,
                 $table,
                 self::DNC_PREFIX,
-                'e.id = dnc.channel_id AND dnc.channel=\'email\''
+                "e.id = dnc.channel_id AND dnc.channel='email'"
             );
         }
     }
@@ -868,7 +878,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Add the per-email Do Not Contact counts to the query builder.
      */
-    private function addDncCountTableForEmails(QueryBuilder $qb): void
+    private function addDncCountTableForEmails(TrackingQueryBuilder $qb): void
     {
         // Group by the non-nullable emails.id instead of the nullable lead_donotcontact.channel_id,
         // so MySQL ONLY_FULL_GROUP_BY detects that the counts depend on e.id.
@@ -880,12 +890,12 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         )
             ->from(MAUTIC_TABLE_PREFIX.'lead_donotcontact', 'dnc2')
             ->innerJoin('dnc2', MAUTIC_TABLE_PREFIX.'emails', 'e2', 'e2.id = dnc2.channel_id')
-            ->where('dnc2.channel = \'email\'')
+            ->where("dnc2.channel = 'email'")
             ->groupBy('e2.id');
         $qb->leftJoin(self::EMAILS_PREFIX, sprintf('(%s)', $qbdnc->getSQL()), self::DNC_COUNT_PREFIX, 'e.id = dnc_count.channel_id');
     }
 
-    private function addTrackableTablesForEmailStats(QueryBuilder $qb): void
+    private function addTrackableTablesForEmailStats(TrackingQueryBuilder $qb): void
     {
         $trTable = MAUTIC_TABLE_PREFIX.'channel_url_trackables';
         $prTable = MAUTIC_TABLE_PREFIX.'page_redirects';
@@ -895,7 +905,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 self::EMAILS_PREFIX,
                 $trTable,
                 self::TRACKABLE_PREFIX,
-                'e.id = tr.channel_id AND tr.channel = \'email\''
+                "e.id = tr.channel_id AND tr.channel = 'email'"
             );
         }
         if (!$this->isJoined($qb, $prTable, self::TRACKABLE_PREFIX, self::REDIRECT_PREFIX)) {
@@ -911,7 +921,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Add the Do Not Contact table to the query builder.
      */
-    private function addDNCTableForEmailStats(QueryBuilder $qb): void
+    private function addDNCTableForEmailStats(TrackingQueryBuilder $qb): void
     {
         $table = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
 
@@ -920,12 +930,27 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                 self::EMAIL_STATS_PREFIX,
                 $table,
                 self::DNC_PREFIX,
-                'es.email_id = dnc.channel_id AND dnc.channel=\'email\' AND es.lead_id = dnc.lead_id'
+                "es.email_id = dnc.channel_id AND dnc.channel='email' AND es.lead_id = dnc.lead_id"
             );
         }
     }
 
-    private function isJoined(QueryBuilder $query, string $table, string $fromAlias, string $alias): bool
+    /**
+     * Only Mautic's builder records its parts, and this subscriber reads a query back to
+     * see whether a table is already joined. Connections hand out the tracking builder,
+     * so this never fires in practice; it is here because the event types its builder as
+     * the DBAL one, which cannot be read back.
+     */
+    private function trackingBuilder(QueryBuilder $queryBuilder): TrackingQueryBuilder
+    {
+        if (!$queryBuilder instanceof TrackingQueryBuilder) {
+            throw new LogicException(sprintf('%s needs a query builder that records its parts, got %s.', self::class, $queryBuilder::class));
+        }
+
+        return $queryBuilder;
+    }
+
+    private function isJoined(TrackingQueryBuilder $query, string $table, string $fromAlias, string $alias): bool
     {
         $joins = $query->getQueryParts()['join'];
         if (empty($joins) || empty($joins[$fromAlias])) {

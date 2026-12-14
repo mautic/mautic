@@ -3,8 +3,15 @@
 namespace Mautic\CoreBundle\Model;
 
 use Doctrine\ORM\UnitOfWork;
+use Mautic\CoreBundle\Doctrine\ReservedWords;
 use Mautic\CoreBundle\Entity\SkipModifiedInterface;
+use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\CoreBundle\Event\DependencyErrorEventInterface;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreDelete;
+use Mautic\CoreBundle\Event\EntityPreSave;
+use Mautic\CoreBundle\Event\EntityTogglePublishEvent;
 use Mautic\CoreBundle\Exception\DeleteEntitiesDependencyException;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -13,20 +20,34 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
- * @template T of object
+ * @template TEntity of object
  *
- * @extends AbstractCommonModel<T>
+ * @extends AbstractCommonModel<TEntity>
  */
 class FormModel extends AbstractCommonModel
 {
+    public static function getName(): string
+    {
+        return 'core.form';
+    }
+
+    protected FormFactoryInterface $formFactory;
+
+    #[Required]
+    public function autowireFormModel(
+        FormFactoryInterface $formFactory,
+    ): void {
+        $this->formFactory = $formFactory;
+    }
+
     /**
+     * @param TEntity $entity
      * Lock an entity to prevent multiple people from editing.
-     *
-     * @param object $entity
      */
-    public function lockEntity($entity): void
+    public function lockEntity(object $entity): void
     {
         // lock the row if applicable
         if (method_exists($entity, 'setCheckedOut') && method_exists($entity, 'getId') && $entity->getId()) {
@@ -41,10 +62,9 @@ class FormModel extends AbstractCommonModel
 
     /**
      * Check to see if the entity is locked.
-     *
-     * @param object $entity
+     * @param TEntity $entity
      */
-    public function isLocked($entity): bool
+    public function isLocked(object $entity): bool
     {
         if (method_exists($entity, 'getCheckedOut')) {
             $checkedOut = $entity->getCheckedOut();
@@ -76,10 +96,10 @@ class FormModel extends AbstractCommonModel
     /**
      * Unlock an entity that prevents multiple people from editing.
      *
-     * @param object $entity
-     * @param mixed  $extra  Can be used by model to determine what to unlock
+     * @param TEntity                     $entity
+     * @param mixed[]|string|false|null $extra  Can be used by model to determine what to unlock
      */
-    public function unlockEntity($entity, $extra = null): void
+    public function unlockEntity(object $entity, array|string|false|null $extra = null): void
     {
         // unlock the row if applicable
         if (method_exists($entity, 'setCheckedOut') && method_exists($entity, 'getId') && $entity->getId()) {
@@ -97,10 +117,9 @@ class FormModel extends AbstractCommonModel
     /**
      * Create/edit entity.
      *
-     * @param T    $entity
-     * @param bool $unlock
+     * @param TEntity $entity
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $isNew = $this->isNewEntity($entity);
 
@@ -113,11 +132,10 @@ class FormModel extends AbstractCommonModel
     }
 
     /**
+     * @param TEntity $entity
      * Create/edit entity then detach to preserve RAM.
-     *
-     * @param bool $unlock
      */
-    public function saveAndDetachEntity($entity, $unlock = true): void
+    public function saveAndDetachEntity(object $entity, bool $unlock = true): void
     {
         $this->saveEntity($entity, $unlock);
 
@@ -127,10 +145,9 @@ class FormModel extends AbstractCommonModel
     /**
      * Save an array of entities.
      *
-     * @param iterable<T> $entities
-     * @param bool        $unlock
+     * @param iterable<TEntity> $entities
      */
-    public function saveEntities($entities, $unlock = true): void
+    public function saveEntities(iterable $entities, bool $unlock = true): void
     {
         // iterate over the results so the events are dispatched on each delete
         $batchSize             = 20;
@@ -142,7 +159,7 @@ class FormModel extends AbstractCommonModel
             $this->setTimestamps($entity, $isNew, $unlock);
 
             // Pre save single dispatcher
-            $preEvent                = $this->dispatchEventFromBatch('pre_save', $entity, $isNew);
+            $preEvent                = $this->dispatchEvent('pre_save', $entity, $isNew);
             $entitiesPreSaveParams[] = ['entity' => $entity, 'isNew' => $isNew, 'event' => $preEvent];
         }
 
@@ -165,7 +182,7 @@ class FormModel extends AbstractCommonModel
         $entitiesPostSaveParams = [];
         foreach ($entitiesPreSaveParams as &$entityParams) {
             // Post save single dispatcher after flush
-            $postEvent                = $this->dispatchEventFromBatch('post_save', $entityParams['entity'], $entityParams['isNew'], $entityParams['event']);
+            $postEvent                = $this->dispatchEvent('post_save', $entityParams['entity'], $entityParams['isNew'], $entityParams['event']);
             $entitiesPostSaveParams[] = ['entity' => $entityParams['entity'], 'isNew' => $entityParams['isNew'], 'event' => $postEvent];
         }
 
@@ -175,12 +192,9 @@ class FormModel extends AbstractCommonModel
 
     /**
      * Determines if an entity is new or not.
-     *
-     * @param mixed $entity
-     *
-     * @return bool
+     * @param TEntity $entity
      */
-    public function isNewEntity($entity)
+    public function isNewEntity(object $entity): bool
     {
         if (method_exists($entity, 'isNew')) {
             return $entity->isNew();
@@ -196,11 +210,10 @@ class FormModel extends AbstractCommonModel
     /**
      * Toggles entity publish status.
      *
-     * @param object $entity
-     *
+     * @param TEntity $entity
      * @return bool Force browser refresh
      */
-    public function togglePublishStatus($entity): bool
+    public function togglePublishStatus(object $entity): bool
     {
         if (method_exists($entity, 'setIsPublished')) {
             $status = $entity->getPublishStatus();
@@ -219,11 +232,11 @@ class FormModel extends AbstractCommonModel
 
             // set timestamp changes
             $this->setTimestamps($entity, false, false);
-        } elseif (method_exists($entity, 'setIsEnabled')) {
+        } elseif (method_exists($entity, 'setIsEnabled') && method_exists($entity, 'getIsEnabled')) {
             $entity->setIsEnabled(!$entity->getIsEnabled());
         }
 
-        $this->dispatchEvent('on_toggle_publish', $entity);
+        $this->dispatcher->dispatch(new EntityTogglePublishEvent($entity));
 
         // hit up event listeners
         $event = $this->dispatchEvent('pre_save', $entity);
@@ -236,11 +249,9 @@ class FormModel extends AbstractCommonModel
     /**
      * Set timestamps and user ids.
      *
-     * @param object $entity
-     * @param bool   $isNew
-     * @param bool   $unlock
+     * @param TEntity $entity
      */
-    public function setTimestamps(&$entity, $isNew, $unlock = true): void
+    public function setTimestamps(object &$entity, bool $isNew, bool $unlock = true): void
     {
         // unlock the row if applicable
         if ($unlock && method_exists($entity, 'setCheckedOut')) {
@@ -275,6 +286,9 @@ class FormModel extends AbstractCommonModel
         }
     }
 
+    /**
+     * @param TEntity $entity
+     */
     private function setModifiedData(object $entity): void
     {
         if (method_exists($entity, 'setDateModified') && method_exists($entity, 'getDateModified') && !$entity->getDateModified()) {
@@ -293,9 +307,9 @@ class FormModel extends AbstractCommonModel
     }
 
     /**
-     * @param object $entity
+     * @param TEntity $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         // take note of ID before doctrine wipes it out
         $id    = $entity->getId();
@@ -319,7 +333,7 @@ class FormModel extends AbstractCommonModel
      *
      * @return mixed[]
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
         $deleted        = [];
         $unableToDelete = [];
@@ -359,15 +373,14 @@ class FormModel extends AbstractCommonModel
     /**
      * Creates the appropriate form per the model.
      *
-     * @param object      $entity
-     * @param string|null $action
-     * @param array       $options
+     * @param TEntity|array<string, mixed> $entity
+     * @param string|null                  $action
      *
      * @return FormInterface<mixed>
      *
      * @throws NotFoundHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         throw new NotFoundHttpException('Object does not support edits.');
     }
@@ -375,31 +388,43 @@ class FormModel extends AbstractCommonModel
     /**
      * Dispatches events for child classes.
      *
-     * @param string $action
-     * @param object $entity
-     * @param bool   $isNew
+     * @param TEntity $entity
      */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
+    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $entityEvent = null): ?Event
     {
-        // ...
+        $eventClass = match ($action) {
+            'pre_save'    => EntityPreSave::class,
+            'post_save'   => EntityPostSave::class,
+            'pre_delete'  => EntityPreDelete::class,
+            'post_delete' => EntityPostDelete::class,
+            default       => null,
+        };
+
+        if (null === $eventClass) {
+            return null;
+        }
+
+        if (!$this->dispatcher->hasListeners($eventClass)) {
+            return null;
+        }
+
+        $event = new $eventClass($entity, $isNew);
+
+        if ($entityEvent instanceof CommonEvent) {
+            $event->inheritStateFrom($entityEvent);
+        }
+
+        $this->dispatcher->dispatch($event);
 
         return $event;
     }
 
     /**
-     * Dispatches events for child classes.
-     */
-    protected function dispatchEventFromBatch(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        return $this->dispatchEvent($action, $entity, $isNew, $event);
-    }
-
-    /**
      * Dispatches batch events for child classes.
      *
-     * @param mixed[] $entitiesBatchParams
+     * @param array<int, array<string, object|bool|null>>|array<int, array<string, mixed>> $entitiesBatchParams
      */
-    protected function dispatchBatchEvent(string $action, array &$entitiesBatchParams, ?Event $event = null): ?Event
+    protected function dispatchBatchEvent(string $action, array $entitiesBatchParams, ?Event $event = null): ?Event
     {
         return $event;
     }
@@ -407,10 +432,10 @@ class FormModel extends AbstractCommonModel
     /**
      * Set default subject for user contact form.
      *
+     * @param TEntity $entity
      * @param string $subject
-     * @param object $entity
      */
-    public function getUserContactSubject($subject, $entity): string
+    public function getUserContactSubject($subject, object $entity): string
     {
         $msg = match ($subject) {
             'locked' => 'mautic.user.user.contact.locked',
@@ -472,11 +497,8 @@ class FormModel extends AbstractCommonModel
         }
 
         // Check that alias is SQL safe since it will be used for the column name
-        $databasePlatform = $this->em->getConnection()->getDatabasePlatform();
-        $reservedWords    = $databasePlatform->getReservedKeywordsList();
-
-        if ($reservedWords->isKeyword($alias) || is_numeric($alias)) {
-            $alias = $prefix.$alias;
+        if (ReservedWords::isReserved($alias) || is_numeric($alias)) {
+            return $prefix.$alias;
         }
 
         return $alias;

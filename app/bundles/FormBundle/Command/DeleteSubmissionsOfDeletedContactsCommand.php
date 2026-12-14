@@ -48,9 +48,9 @@ TXT
 )]
 final class DeleteSubmissionsOfDeletedContactsCommand extends Command
 {
-    public const COMMAND_NAME = 'mautic:forms:delete-submissions-of-deleted-contacts';
+    public const string COMMAND_NAME = 'mautic:forms:delete-submissions-of-deleted-contacts';
 
-    private const DEFAULT_BATCH_LIMIT = 1000;
+    private const int DEFAULT_BATCH_LIMIT = 1000;
 
     public function __construct(
         private readonly FormRepository $formRepository,

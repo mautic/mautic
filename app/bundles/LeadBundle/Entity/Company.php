@@ -12,16 +12,17 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\LeadBundle\Form\Validator\Constraints\UniqueCustomField;
-use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: CompanyRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     shortName: 'Companies',
     operations: [
@@ -41,109 +42,137 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Company extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface
+#[UniqueCustomField(object: 'company')]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'company_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'company_projects_xref'),
+)])]
+class Company extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface, IdentifierInterface
 {
     use CustomFieldEntityTrait;
     use ProjectTrait;
 
-    public const FIELD_ALIAS = 'company';
+    public const string FIELD_ALIAS = 'company';
 
-    public const TABLE_NAME  = 'companies';
+    public const string TABLE_NAME  = 'companies';
 
     /**
      * @var int
      */
     #[Groups(['company:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer')]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var int|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[Assert\Range(min: 0, max: 2147483647)]
+    #[ORM\Column(type: 'integer', nullable: true)]
     private $score = 0;
 
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'owner_id', onDelete: 'SET NULL')]
     private ?User $owner = null;
 
     /**
      * @var mixed[]
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'social_cache', type: 'array', nullable: true)]
     private $socialCache = [];
 
     /**
      * @var ?string
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyemail', type: 'string', length: 191, nullable: true)]
     private $email;
 
     /**
      * @var ?string
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyaddress1', type: 'string', length: 191, nullable: true)]
     private $address1;
 
     /**
      * @var ?string
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyaddress2', type: 'string', length: 191, nullable: true)]
     private $address2;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyphone', type: 'string', length: 191, nullable: true)]
     private $phone;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companycity', type: 'string', length: 191, nullable: true)]
     private $city;
 
     /**
      * @var ?string
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companystate', type: 'string', length: 191, nullable: true)]
     private $state;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyzipcode', type: 'string', length: 191, nullable: true)]
     private $zipcode;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companycountry', type: 'string', length: 191, nullable: true)]
     private $country;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyname', type: 'string', length: 191, nullable: true)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companywebsite', type: 'string', length: 191, nullable: true)]
     private $website;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companyindustry', type: 'string', length: 191, nullable: true)]
     private $industry;
 
     /**
      * @var string|null
      */
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(name: 'companydescription', type: 'text', nullable: true)]
     private $description;
 
     #[Groups(['company:read', 'company:write'])]
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $deleted = null;
 
     public function __construct()
@@ -161,7 +190,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
     /**
      * @return mixed[]
      */
-    public function getSocialCache()
+    public function getSocialCache(): array
     {
         return $this->socialCache;
     }
@@ -169,58 +198,9 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
     /**
      * @param mixed[] $cache
      */
-    public function setSocialCache($cache): void
+    public function setSocialCache(array $cache): void
     {
         $this->socialCache = $cache;
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(CompanyRepository::class);
-
-        $builder->createField('id', 'integer')
-            ->makePrimaryKey()
-            ->generatedValue()
-            ->build();
-
-        $builder->createField('socialCache', 'array')
-            ->columnName('social_cache')
-            ->nullable()
-            ->build();
-
-        $builder->createManyToOne('owner', User::class)
-            ->cascadeMerge()
-            ->addJoinColumn('owner_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->createField('score', 'integer')
-            ->nullable()
-            ->build();
-
-        $builder->addNullableField('deleted', Types::DATETIME_MUTABLE);
-
-        self::loadFixedFieldMetadata(
-            $builder,
-            [
-                'email',
-                'address1',
-                'address2',
-                'phone',
-                'city',
-                'state',
-                'zipcode',
-                'country',
-                'name',
-                'website',
-                'industry',
-                'description',
-            ],
-            FieldModel::$coreCompanyFields
-        );
-
-        self::addProjectsField($builder, 'company_projects_xref', 'company_id');
     }
 
     /**
@@ -260,12 +240,6 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         self::addProjectsInLoadApiMetadata($metadata, 'company');
     }
 
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addConstraint(new UniqueCustomField(object: 'company'));
-        $metadata->addPropertyConstraint('score', new Assert\Range(min: 0, max: 2147483647));
-    }
-
     public static function getDefaultIdentifierFields(): array
     {
         return [
@@ -278,7 +252,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         ];
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $prefix = 'company';
 
@@ -290,14 +264,16 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
             }
         } elseif ('owner' === $prop) {
             $current = $this->owner;
-            if ($current && !$val) {
-                $this->changes['owner'] = [$current->getName().' ('.$current->getId().')', $val];
-            } elseif (!$current && $val) {
-                $this->changes['owner'] = [$current, $val->getName().' ('.$val->getId().')'];
-            } elseif ($current && $current->getId() != $val->getId()) {
+            /** @var User|null $owner */
+            $owner = $val;
+            if ($current && !$owner) {
+                $this->changes['owner'] = [$current->getName().' ('.$current->getId().')', $owner];
+            } elseif (!$current && $owner) {
+                $this->changes['owner'] = [$current, $owner->getName().' ('.$owner->getId().')'];
+            } elseif ($current && $current->getId() != $owner->getId()) {
                 $this->changes['owner'] = [
                     $current->getName().'('.$current->getId().')',
-                    $val->getName().'('.$val->getId().')',
+                    $owner->getName().'('.$owner->getId().')',
                 ];
             }
         } else {
@@ -353,10 +329,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->owner ?? $this->getCreatedBy();
     }
 
-    /**
-     * @param int $score
-     */
-    public function setScore($score): static
+    public function setScore(?int $score): static
     {
         $score = (int) $score;
 
@@ -382,10 +355,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->name;
     }
 
-    /**
-     * @param string|null $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('companyname', $name);
         $this->name = $name;
@@ -401,10 +371,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->email;
     }
 
-    /**
-     * @param string|null $email
-     */
-    public function setEmail($email): static
+    public function setEmail(?string $email): static
     {
         $this->isChanged('companyemail', $email);
         $this->email = $email;
@@ -420,10 +387,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->address1;
     }
 
-    /**
-     * @param string|null $address1
-     */
-    public function setAddress1($address1): static
+    public function setAddress1(?string $address1): static
     {
         $this->isChanged('companyaddress1', $address1);
         $this->address1 = $address1;
@@ -439,10 +403,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->address2;
     }
 
-    /**
-     * @param string|null $address2
-     */
-    public function setAddress2($address2): static
+    public function setAddress2(?string $address2): static
     {
         $this->isChanged('companyaddress2', $address2);
         $this->address2 = $address2;
@@ -458,10 +419,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->phone;
     }
 
-    /**
-     * @param string|null $phone
-     */
-    public function setPhone($phone): static
+    public function setPhone(?string $phone): static
     {
         $this->isChanged('companyphone', $phone);
         $this->phone = $phone;
@@ -477,10 +435,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->city;
     }
 
-    /**
-     * @param string|null $city
-     */
-    public function setCity($city): static
+    public function setCity(?string $city): static
     {
         $this->isChanged('companycity', $city);
         $this->city = $city;
@@ -496,10 +451,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->state;
     }
 
-    /**
-     * @param string|null $state
-     */
-    public function setState($state): static
+    public function setState(?string $state): static
     {
         $this->isChanged('companystate', $state);
         $this->state = $state;
@@ -515,10 +467,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->zipcode;
     }
 
-    /**
-     * @param string|null $zipcode
-     */
-    public function setZipcode($zipcode): static
+    public function setZipcode(?string $zipcode): static
     {
         $this->isChanged('companyzipcode', $zipcode);
         $this->zipcode = $zipcode;
@@ -534,10 +483,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->country;
     }
 
-    /**
-     * @param string|null $country
-     */
-    public function setCountry($country): static
+    public function setCountry(?string $country): static
     {
         $this->isChanged('companycountry', $country);
         $this->country = $country;
@@ -553,10 +499,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->website;
     }
 
-    /**
-     * @param string|null $website
-     */
-    public function setWebsite($website): static
+    public function setWebsite(?string $website): static
     {
         $this->isChanged('companywebsite', $website);
         $this->website = $website;
@@ -572,10 +515,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->industry;
     }
 
-    /**
-     * @param string|null $industry
-     */
-    public function setIndustry($industry): static
+    public function setIndustry(?string $industry): static
     {
         $this->isChanged('companyindustry', $industry);
         $this->industry = $industry;
@@ -591,10 +531,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
         return $this->description;
     }
 
-    /**
-     * @param string|null $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('companydescription', $description);
         $this->description = $description;

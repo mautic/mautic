@@ -21,7 +21,7 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
         $this->createSegmentMember($segmentA, $lead);
         $this->createSegmentMember($segmentB, $lead, true);
 
-        $leadListRepository = self::getContainer()->get(LeadListRepository::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $result = $leadListRepository->checkLeadSegmentsByIds($lead, [$segmentA->getId()]);
         $this->assertTrue($result);
@@ -54,7 +54,7 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
         $staticSegment  = $this->createSegment('StaticSearch');
 
         /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadListRepository::class);
 
         $commands = $leadListRepository->getSearchCommands();
         $this->assertContains('mautic.lead.list.searchcommand.dynamic', $commands);

@@ -2,18 +2,17 @@
 
 namespace Mautic\EmailBundle\Helper;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailValidationEvent;
 use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class EmailValidator
+final readonly class EmailValidator
 {
     public function __construct(
-        protected TranslatorInterface $translator,
-        protected EventDispatcherInterface $dispatcher,
+        private TranslatorInterface $translator,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -21,12 +20,10 @@ class EmailValidator
      * Validate that an email is the correct format, doesn't have invalid characters, a MX record is associated with the domain, and
      * leverage integrations to validate.
      *
-     * @param bool $doDnsCheck
-     *
      * @throws UnexpectedValueException
      * @throws InvalidEmailException
      */
-    public function validate($address, $doDnsCheck = false): void
+    public function validate(?string $address, bool $doDnsCheck = false): void
     {
         if (!is_string($address)) {
             throw new UnexpectedValueException($address, 'string');
@@ -80,11 +77,10 @@ class EmailValidator
      *
      * @throws InvalidEmailException
      */
-    public function doPluginValidation($address): void
+    public function doPluginValidation(string $address): void
     {
         $event = $this->dispatcher->dispatch(
-            new EmailValidationEvent($address),
-            EmailEvents::ON_EMAIL_VALIDATION
+            new EmailValidationEvent($address)
         );
 
         if (!$event->isValid()) {

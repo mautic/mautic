@@ -21,6 +21,8 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -55,18 +57,22 @@ final class NotificationApiController extends CommonApiController
     /**
      * Receive Web Push subscription request.
      */
+    #[Route(
+        path: '/notification/subscribe',
+        name: 'mautic_subscribe_notification',
+    )]
     public function subscribeAction(Request $request): JsonResponse
     {
-        $osid = $request->get('osid');
+        $osid = $request->attributes->all()['osid'] ?? $request->query->all()['osid'] ?? $request->request->all()['osid'] ?? null;
         if ($osid) {
             if ($currentLead = $this->contactTracker->getContact()) {
                 $currentLead->addPushIDEntry($osid);
                 $this->leadModel->saveEntity($currentLead);
             }
 
-            return new JsonResponse(['success' => true, 'osid' => $osid], 200, ['Access-Control-Allow-Origin' => '*']);
+            return new JsonResponse(['success' => true, 'osid' => $osid], Response::HTTP_OK, ['Access-Control-Allow-Origin' => '*']);
         }
 
-        return new JsonResponse(['success' => 'false'], 200, ['Access-Control-Allow-Origin' => '*']);
+        return new JsonResponse(['success' => 'false'], Response::HTTP_OK, ['Access-Control-Allow-Origin' => '*']);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Mautic\EmailBundle\Helper;
 
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
 
@@ -12,7 +13,10 @@ final readonly class PointEventHelper
     ) {
     }
 
-    public static function validateEmail($eventDetails, array $action): bool
+    /**
+     * @param array<string, mixed> $action
+     */
+    public static function validateEmail(?Email $eventDetails, array $action): bool
     {
         if (null === $eventDetails) {
             return false;
@@ -28,6 +32,9 @@ final readonly class PointEventHelper
         return empty($limitToEmails) || in_array($emailId, $limitToEmails);
     }
 
+    /**
+     * @param array<string, mixed> $event
+     */
     public function sendEmail(array $event, Lead $lead): bool
     {
         $properties = $event['properties'];

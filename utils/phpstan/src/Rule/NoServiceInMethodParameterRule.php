@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Utils\PHPStan\Rule;
 
+use FOS\OAuthServerBundle\Controller\AuthorizeController;
+use Mautic\CoreBundle\Entity\CommonEntity;
+use Mautic\CoreBundle\Model\FormModel;
 use PhpParser\Node;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Analyser\Scope;
-use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPUnit\Framework\TestCase;
+use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Service\Attribute\Required;
+use Twig\Extension\AbstractExtension;
+use Utils\PHPStan\ServiceTypeDetector;
 
 /**
  * A shared service must be injected, not passed around as a method parameter.
@@ -23,68 +31,24 @@ use PHPStan\Rules\RuleErrorBuilder;
  * Only the injection entry points are allowed to take a service: "__construct()" and "autowire*()"/#[Required] methods.
  *
  * @implements Rule<ClassMethod>
+ *
+ * @see \Utils\PHPStan\Tests\Rule\NoServiceInMethodParameterRuleTest
  */
-final class NoServiceInMethodParameterRule implements Rule
+final readonly class NoServiceInMethodParameterRule implements Rule
 {
-    /**
-     * Services that are always container-provided singletons. Subtypes are matched too, so RouterInterface covers
-     * UrlGeneratorInterface implementations as well. Value objects that Symfony passes by design - Request, Response,
-     * events, form builders, console input/output - are deliberately absent.
-     *
-     * @var string[]
-     */
-    private const SERVICE_TYPES = [
-        'Doctrine\\ORM\\EntityManagerInterface',
-        'Doctrine\\Persistence\\ManagerRegistry',
-        'Psr\\Cache\\CacheItemPoolInterface',
-        'Psr\\Log\\LoggerInterface',
-        'Symfony\\Component\\Filesystem\\Filesystem',
-        'Symfony\\Component\\Form\\FormFactoryInterface',
-        'Symfony\\Component\\HttpFoundation\\RequestStack',
-        'Symfony\\Component\\HttpKernel\\KernelInterface',
-        'Symfony\\Component\\Mailer\\MailerInterface',
-        'Symfony\\Component\\Messenger\\MessageBusInterface',
-        'Symfony\\Component\\PasswordHasher\\Hasher\\UserPasswordHasherInterface',
-        'Symfony\\Component\\Routing\\Generator\\UrlGeneratorInterface',
-        'Symfony\\Component\\Security\\Core\\Authentication\\Token\\Storage\\TokenStorageInterface',
-        'Symfony\\Component\\Security\\Core\\Authorization\\AuthorizationCheckerInterface',
-        'Symfony\\Component\\Security\\Csrf\\CsrfTokenManagerInterface',
-        'Symfony\\Component\\Serializer\\SerializerInterface',
-        'Symfony\\Component\\Validator\\Validator\\ValidatorInterface',
-        'Symfony\\Contracts\\Cache\\CacheInterface',
-        'Symfony\\Contracts\\EventDispatcher\\EventDispatcherInterface',
-        'Symfony\\Contracts\\HttpClient\\HttpClientInterface',
-        'Symfony\\Contracts\\Translation\\TranslatorInterface',
-        'Twig\\Environment',
-    ];
-
-    /**
-     * The container builder is only ever handed to a DI extension or a compiler pass, both of which get it as a
-     * method parameter by Symfony design - there is nothing to inject there. The Mautic translator is a different
-     * kind of translator than the contract one, and is passed around on purpose.
-     *
-     * @var string[]
-     */
-    private const SKIPPED_TYPES = [
-        'Symfony\\Component\\DependencyInjection\\ContainerBuilder',
-        'Mautic\\CoreBundle\\Translation\\Translator',
-    ];
-
     /**
      * Methods whose signature is dictated by a shared parent class, so a single child cannot drop the service
      * parameter on its own.
      *
      * @var array<string, string>
      */
-    private const SKIPPED_PARENT_CLASS_METHODS = ['Mautic\\CoreBundle\\Model\\FormModel' => 'createform'];
+    private const array SKIPPED_PARENT_CLASS_METHODS = [FormModel::class => 'createform'];
 
     /**
      * A test case has no container to inject from - it fetches services itself and hands them to its own data
      * builders and helper methods.
-     *
-     * @var string
      */
-    private const TEST_CASE_CLASS = 'PHPUnit\\Framework\\TestCase';
+    private const string TEST_CASE_CLASS = TestCase::class;
 
     /**
      * An event or an entity is created by the code that uses it, never by the container, so a service it needs can
@@ -94,47 +58,34 @@ final class NoServiceInMethodParameterRule implements Rule
      *
      * @var string[]
      */
-    private const SKIPPED_CLASS_TYPES = [
-        'Symfony\\Contracts\\EventDispatcher\\Event',
+    private const array SKIPPED_CLASS_TYPES = [
+        Event::class,
         'Symfony\\Component\\EventDispatcher\\Event',
-        'Mautic\\CoreBundle\\Entity\\CommonEntity',
-        'Twig\\Extension\\AbstractExtension',
-        'FOS\\OAuthServerBundle\\Controller\\AuthorizeController',
+        CommonEntity::class,
+        AbstractExtension::class,
+        AuthorizeController::class,
     ];
 
     /**
      * A controller action gets its services from the Symfony argument resolver, which is a container injection of
      * its own - there is no call site that would have to carry the service.
-     *
-     * @var string
      */
-    private const CONTROLLER_SUFFIX = 'Controller';
+    private const string CONTROLLER_SUFFIX = 'Controller';
 
-    /**
-     * @var string
-     */
-    private const ACTION_SUFFIX = 'action';
+    private const string ACTION_SUFFIX = 'action';
 
     /**
      * A create*() method is a factory: it builds the object for its caller, so the service it builds with belongs to
      * the caller, not to the factory.
-     *
-     * @var string
      */
-    private const CREATE_PREFIX = 'create';
+    private const string CREATE_PREFIX = 'create';
 
-    /**
-     * @var string
-     */
-    private const AUTOWIRE_PREFIX = 'autowire';
+    private const string AUTOWIRE_PREFIX = 'autowire';
 
-    /**
-     * @var string
-     */
-    private const REQUIRED_ATTRIBUTE = 'Symfony\\Contracts\\Service\\Attribute\\Required';
+    private const string REQUIRED_ATTRIBUTE = Required::class;
 
     public function __construct(
-        private readonly ReflectionProvider $reflectionProvider,
+        private ServiceTypeDetector $serviceTypeDetector,
     ) {
     }
 
@@ -194,7 +145,7 @@ final class NoServiceInMethodParameterRule implements Rule
             }
 
             $paramType = $scope->resolveName($param->type);
-            if (!$this->isServiceType($paramType)) {
+            if (!$this->serviceTypeDetector->isServiceType($paramType)) {
                 continue;
             }
 
@@ -245,19 +196,13 @@ final class NoServiceInMethodParameterRule implements Rule
     private function isInheritedParentClassMethod(ClassMethod $classMethod, Scope $scope): bool
     {
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return false;
         }
 
         $methodName = $classMethod->name->toLowerString();
 
-        foreach (self::SKIPPED_PARENT_CLASS_METHODS as $parentClass => $skippedMethodName) {
-            if ($methodName === $skippedMethodName && $classReflection->is($parentClass)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(self::SKIPPED_PARENT_CLASS_METHODS, fn (string $skippedMethodName, $parentClass): bool => $methodName === $skippedMethodName && $classReflection->is($parentClass));
     }
 
     private function isControllerAction(ClassMethod $classMethod, Scope $scope): bool
@@ -267,7 +212,7 @@ final class NoServiceInMethodParameterRule implements Rule
         }
 
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return false;
         }
 
@@ -277,49 +222,20 @@ final class NoServiceInMethodParameterRule implements Rule
     private function isInSkippedClassType(Scope $scope): bool
     {
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return false;
         }
 
-        foreach (self::SKIPPED_CLASS_TYPES as $skippedClassType) {
-            if ($classReflection->is($skippedClassType)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(self::SKIPPED_CLASS_TYPES, fn (string $skippedClassType): bool => $classReflection->is($skippedClassType));
     }
 
     private function isInTestCase(Scope $scope): bool
     {
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return false;
         }
 
         return $classReflection->is(self::TEST_CASE_CLASS);
-    }
-
-    private function isServiceType(string $className): bool
-    {
-        if (!$this->reflectionProvider->hasClass($className)) {
-            return false;
-        }
-
-        $classReflection = $this->reflectionProvider->getClass($className);
-
-        foreach (self::SKIPPED_TYPES as $skippedType) {
-            if ($classReflection->is($skippedType)) {
-                return false;
-            }
-        }
-
-        foreach (self::SERVICE_TYPES as $serviceType) {
-            if ($classReflection->is($serviceType)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

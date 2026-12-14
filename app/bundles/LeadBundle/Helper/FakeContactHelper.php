@@ -6,10 +6,10 @@ namespace Mautic\LeadBundle\Helper;
 
 use Mautic\LeadBundle\Field\FieldList;
 
-class FakeContactHelper
+final readonly class FakeContactHelper
 {
     public function __construct(
-        private readonly FieldList $fieldList,
+        private FieldList $fieldList,
     ) {
     }
 
@@ -46,7 +46,7 @@ class FakeContactHelper
         ]);
 
         array_walk($fields, function (&$field): void {
-            $field = "[$field]";
+            $field = "[{$field}]";
         });
 
         $fields['id'] = 0;

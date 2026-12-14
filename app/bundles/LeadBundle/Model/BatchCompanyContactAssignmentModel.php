@@ -11,32 +11,32 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
-class BatchCompanyContactAssignmentModel
+final readonly class BatchCompanyContactAssignmentModel
 {
-    private const MESSAGE_ADDED             = 'Contact added to company';
+    private const string MESSAGE_ADDED             = 'Contact added to company';
 
-    private const MESSAGE_CONTACT_NOT_FOUND = 'Contact not found';
+    private const string MESSAGE_CONTACT_NOT_FOUND = 'Contact not found';
 
-    private const MESSAGE_COMPANY_NOT_FOUND = 'Company not found';
+    private const string MESSAGE_COMPANY_NOT_FOUND = 'Company not found';
 
-    private const MESSAGE_ACCESS_DENIED     = 'Access denied';
+    private const string MESSAGE_ACCESS_DENIED     = 'Access denied';
 
-    private const MESSAGE_UNEXPECTED        = 'An unexpected error occurred';
+    private const string MESSAGE_UNEXPECTED        = 'An unexpected error occurred';
 
-    private const LOG_TYPE                  = 'api';
+    private const string LOG_TYPE                  = 'api';
 
-    private const LOG_EVENT_NAME_BATCH      = 'API batch assignment';
+    private const string LOG_EVENT_NAME_BATCH      = 'API batch assignment';
 
-    private const LOG_EVENT_NAME_SINGLE     = 'API assignment';
+    private const string LOG_EVENT_NAME_SINGLE     = 'API assignment';
 
-    private const LOG_ACTION_PREFIX         = 'Lead added to the company, ';
+    private const string LOG_ACTION_PREFIX         = 'Lead added to the company, ';
 
     public function __construct(
-        private readonly CompanyModel $companyModel,
-        private readonly LeadModel $leadModel,
-        private readonly CorePermissions $security,
-        private readonly LeadRepository $leadRepository,
-        private readonly LoggerInterface $logger,
+        private CompanyModel $companyModel,
+        private LeadModel $leadModel,
+        private CorePermissions $security,
+        private LeadRepository $leadRepository,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -259,7 +259,6 @@ class BatchCompanyContactAssignmentModel
         $indexed = [];
 
         foreach ($companies as $company) {
-            \assert($company instanceof Company);
             $indexed[$company->getId()] = $company;
         }
 

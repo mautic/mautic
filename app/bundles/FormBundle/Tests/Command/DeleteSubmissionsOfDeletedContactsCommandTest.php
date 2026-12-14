@@ -38,7 +38,7 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
 
     protected function beforeTearDown(): void
     {
-        (new Filesystem())->remove($this->uploadDirectories);
+        new Filesystem()->remove($this->uploadDirectories);
     }
 
     public function testSubmissionsOfDeletedContactsAreDeletedInAllForms(): void
@@ -444,7 +444,7 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $this->assertInstanceOf(Field::class, $field);
 
         $filePath = self::getContainer()->get(FormUploader::class)->getCompleteFilePath($field, $fileName);
-        (new Filesystem())->dumpFile($filePath, 'Personal data');
+        new Filesystem()->dumpFile($filePath, 'Personal data');
         $this->uploadDirectories[] = dirname($filePath, 2);
 
         return $filePath;

@@ -11,11 +11,13 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class LanguageHelperTest extends TestCase
 {
     /**
@@ -48,7 +50,7 @@ final class LanguageHelperTest extends TestCase
         $this->pathsHelper = $this->createMock(PathsHelper::class);
         $this->pathsHelper->method('getSystemPath')
             ->willReturnCallback(
-                function ($path) {
+                function (string $path) {
                     switch ($path) {
                         case 'translations_root':
                             return $this->translationsPath;
@@ -142,7 +144,7 @@ final class LanguageHelperTest extends TestCase
         $langFile  = $this->tmpPath.'/../languageList.txt';
         file_put_contents($langFile, json_encode($languages));
 
-        $this->coreParametersHelper->method('get')
+        $this->coreParametersHelper->expects($this->once())->method('get')
             ->with('translations_fetch_url')
             ->willReturn('https://languages.test/');
 

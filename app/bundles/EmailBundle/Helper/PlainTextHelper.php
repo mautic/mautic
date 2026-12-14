@@ -4,7 +4,7 @@ namespace Mautic\EmailBundle\Helper;
 
 final class PlainTextHelper
 {
-    public const ENCODING = 'UTF-8';
+    public const string ENCODING = 'UTF-8';
 
     /**
      * Contains the HTML content to convert.
@@ -21,6 +21,8 @@ final class PlainTextHelper
      * used in conjunction with $replace.
      *
      * @see $replace
+     *
+     * @var string[]
      */
     private array $search = [
         "/\r/",                                           // Non-legal carriage return
@@ -51,6 +53,8 @@ final class PlainTextHelper
      * List of pattern replacements corresponding to patterns searched.
      *
      * @see $search
+     *
+     * @var string[]
      */
     private array $replace = [
         '',                              // Non-legal carriage return
@@ -82,6 +86,8 @@ final class PlainTextHelper
      * used in conjunction with $entReplace.
      *
      * @see $entReplace
+     *
+     * @var string[]
      */
     private array $entSearch = [
         '/&#153;/i',                                     // TM symbol in win-1252
@@ -94,6 +100,8 @@ final class PlainTextHelper
      * List of pattern replacements corresponding to patterns searched.
      *
      * @see $entSearch
+     *
+     * @var string[]
      */
     private array $entReplace = [
         '™',         // TM symbol
@@ -105,6 +113,8 @@ final class PlainTextHelper
     /**
      * List of preg* regular expression patterns to search for
      * and replace using callback function.
+     *
+     * @var string[]
      */
     private array $callbackSearch = [
         '/<(h)[123456]( [^>]*)?>(.*?)<\/h[123456]>/i',           // h1 - h6
@@ -119,6 +129,8 @@ final class PlainTextHelper
      * used in conjunction with $preReplace.
      *
      * @see $preReplace
+     *
+     * @var string[]
      */
     private array $preSearch = [
         "/\n/",
@@ -132,6 +144,8 @@ final class PlainTextHelper
      * List of pattern replacements corresponding to patterns searched for PRE body.
      *
      * @see $preSearch
+     *
+     * @var string[]
      */
     private array $preReplace = [
         '<br>',
@@ -157,6 +171,8 @@ final class PlainTextHelper
      * Contains URL addresses from links to be rendered in plain text.
      *
      * @see buildlinkList()
+     *
+     * @var string[]
      */
     private array $linkList = [];
 
@@ -282,12 +298,8 @@ final class PlainTextHelper
      * text, with numeric indices to the original point in the text they
      * appeared. Also makes an effort at identifying and handling absolute
      * and relative links.
-     *
-     * @param string $display Part of the text to associate number with
-     *
-     * @return string
      */
-    private function buildlinkList(string $link, $display, ?string $linkOverride = null)
+    private function buildlinkList(string $link, string $display, ?string $linkOverride = null): string
     {
         $linkMethod = $linkOverride ?: $this->options['do_links'];
         if ('none' == $linkMethod) {
@@ -310,7 +322,7 @@ final class PlainTextHelper
         }
 
         if ('table' == $linkMethod) {
-            if (false === ($index = array_search($url, $this->linkList))) {
+            if (false === ($index = array_search($url, $this->linkList, true))) {
                 $index            = count($this->linkList);
                 $this->linkList[] = $url;
             }
@@ -415,7 +427,7 @@ final class PlainTextHelper
     /**
      * Callback function for preg_replace_callback use.
      *
-     * @param array $matches PREG matches
+     * @param array<int, mixed> $matches PREG matches
      *
      * @return string
      */
@@ -446,10 +458,8 @@ final class PlainTextHelper
 
     /**
      * Callback function for preg_replace_callback use in PRE content handler.
-     *
-     * @param array $matches PREG matches
      */
-    private function pregPreCallback($matches): ?string
+    private function pregPreCallback(): ?string
     {
         return $this->preContent;
     }
@@ -496,11 +506,7 @@ final class PlainTextHelper
         return htmlspecialchars($str, ENT_COMPAT, self::ENCODING);
     }
 
-    /**
-     * @param string     $breakline
-     * @param bool|false $cut
-     */
-    private function linewrap(string $text, int $width, $breakline = "\n", $cut = false): string
+    private function linewrap(string $text, int $width, string $breakline = "\n", bool $cut = false): string
     {
         $lines = explode("\n", $text);
         $text  = '';

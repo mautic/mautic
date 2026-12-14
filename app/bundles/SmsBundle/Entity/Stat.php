@@ -4,133 +4,88 @@ declare(strict_types=1);
 
 namespace Mautic\SmsBundle\Entity;
 
+use DateTime;
+use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 
+#[ORM\Entity(repositoryClass: StatRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'stat_sms_search', columns: ['sms_id', 'lead_id'])]
+#[ORM\Index(name: 'stat_sms_hash_search', columns: ['tracking_hash'])]
+#[ORM\Index(name: 'stat_sms_source_search', columns: ['source', 'source_id'])]
+#[ORM\Index(name: 'stat_sms_failed_search', columns: ['is_failed'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Stat
 {
-    public const TABLE_NAME = 'sms_message_stats';
+    public const string TABLE_NAME = 'sms_message_stats';
 
     /**
-     * @var string
+     * @var int|string
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
-    /**
-     * @var Sms|null
-     */
-    private $sms;
+    #[ORM\ManyToOne(targetEntity: Sms::class, inversedBy: 'stats')]
+    #[ORM\JoinColumn(name: 'sms_id', onDelete: 'SET NULL')]
+    private ?Sms $sms = null;
+
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', onDelete: 'SET NULL')]
+    private ?Lead $lead = null;
+
+    #[ORM\ManyToOne(targetEntity: LeadList::class)]
+    #[ORM\JoinColumn(name: 'list_id', onDelete: 'SET NULL')]
+    private ?LeadList $list = null;
+
+    #[ORM\ManyToOne(targetEntity: IpAddress::class, cascade: ['persist', 'detach'])]
+    #[ORM\JoinColumn(name: 'ip_id', onDelete: 'SET NULL')]
+    private ?IpAddress $ipAddress = null;
 
     /**
-     * @var Lead|null
+     * @var DateTimeInterface
      */
-    private $lead;
-
-    /**
-     * @var LeadList|null
-     */
-    private $list;
-
-    /**
-     * @var IpAddress|null
-     */
-    private $ipAddress;
-
-    /**
-     * @var \DateTimeInterface
-     */
+    #[ORM\Column(name: 'date_sent', type: 'datetime')]
     private $dateSent;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'tracking_hash', type: 'string', length: 191, nullable: true)]
     private $trackingHash;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $source;
 
     /**
      * @var int|null
      */
+    #[ORM\Column(name: 'source_id', type: 'integer', nullable: true)]
     private $sourceId;
 
     /**
      * @var array
      */
+    #[ORM\Column(type: 'array', nullable: true)]
     private $tokens = [];
 
     /**
      * @var array
      */
+    #[ORM\Column(type: Types::JSON)]
     private $details = [];
 
-    /**
-     * @var bool|null
-     */
-    private $isFailed = false;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(StatRepository::class)
-            ->addIndex(['sms_id', 'lead_id'], 'stat_sms_search')
-            ->addIndex(['tracking_hash'], 'stat_sms_hash_search')
-            ->addIndex(['source', 'source_id'], 'stat_sms_source_search')
-            ->addIndex(['is_failed'], 'stat_sms_failed_search');
-
-        $builder->addBigIntIdField();
-
-        $builder->createManyToOne('sms', 'Sms')
-            ->inversedBy('stats')
-            ->addJoinColumn('sms_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->addLead(true, 'SET NULL');
-
-        $builder->createManyToOne('list', LeadList::class)
-            ->addJoinColumn('list_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->addIpAddress(true);
-
-        $builder->createField('dateSent', 'datetime')
-            ->columnName('date_sent')
-            ->build();
-
-        $builder->createField('isFailed', 'boolean')
-            ->columnName('is_failed')
-            ->nullable()
-            ->build();
-
-        $builder->createField('trackingHash', 'string')
-            ->columnName('tracking_hash')
-            ->nullable()
-            ->build();
-
-        $builder->createField('source', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('sourceId', 'integer')
-            ->columnName('source_id')
-            ->nullable()
-            ->build();
-
-        $builder->createField('tokens', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->addField('details', Types::JSON);
-    }
+    #[ORM\Column(name: 'is_failed', type: 'boolean', nullable: true)]
+    private ?bool $isFailed = false;
 
     /**
      * Prepares the metadata for API usage.
@@ -160,10 +115,7 @@ class Stat
         return (int) $this->id;
     }
 
-    /**
-     * @return Sms|null
-     */
-    public function getSms()
+    public function getSms(): ?Sms
     {
         return $this->sms;
     }
@@ -175,10 +127,7 @@ class Stat
         return $this;
     }
 
-    /**
-     * @return Lead|null
-     */
-    public function getLead()
+    public function getLead(): ?Lead
     {
         return $this->lead;
     }
@@ -190,10 +139,7 @@ class Stat
         return $this;
     }
 
-    /**
-     * @return LeadList|null
-     */
-    public function getList()
+    public function getList(): ?LeadList
     {
         return $this->list;
     }
@@ -205,10 +151,7 @@ class Stat
         return $this;
     }
 
-    /**
-     * @return IpAddress|null
-     */
-    public function getIpAddress()
+    public function getIpAddress(): ?IpAddress
     {
         return $this->ipAddress;
     }
@@ -221,7 +164,7 @@ class Stat
     }
 
     /**
-     * @return \DateTimeInterface|null
+     * @return DateTimeInterface|null
      */
     public function getDateSent()
     {
@@ -229,9 +172,9 @@ class Stat
     }
 
     /**
-     * @param \DateTime $dateSent
+     * @param DateTime $dateSent
      */
-    public function setDateSent($dateSent): static
+    public function setDateSent(DateTimeInterface $dateSent): static
     {
         $this->dateSent = $dateSent;
 
@@ -246,10 +189,7 @@ class Stat
         return $this->trackingHash;
     }
 
-    /**
-     * @param string $trackingHash
-     */
-    public function setTrackingHash($trackingHash): static
+    public function setTrackingHash(string $trackingHash): static
     {
         $this->trackingHash = $trackingHash;
 
@@ -295,7 +235,7 @@ class Stat
     /**
      * @return array<array-key, mixed>
      */
-    public function getTokens()
+    public function getTokens(): array
     {
         return $this->tokens;
     }
@@ -307,20 +247,14 @@ class Stat
         return $this;
     }
 
-    /**
-     * @param bool $isFailed
-     */
-    public function setIsFailed($isFailed): static
+    public function setIsFailed(bool $isFailed): static
     {
         $this->isFailed = $isFailed;
 
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function isFailed()
+    public function isFailed(): ?bool
     {
         return $this->isFailed;
     }
@@ -328,15 +262,12 @@ class Stat
     /**
      * @return array<array-key, mixed>
      */
-    public function getDetails()
+    public function getDetails(): array
     {
         return $this->details;
     }
 
-    /**
-     * @param array $details
-     */
-    public function setDetails($details): static
+    public function setDetails(array $details): static
     {
         $this->details = $details;
 

@@ -16,9 +16,10 @@ use Symfony\Component\Intl\Countries;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
 final class FormFieldTelTypeTest extends TypeTestCase
 {
-    private const COUNTRY_UNITED_STATES = 'US';
+    private const string COUNTRY_UNITED_STATES = 'US';
 
     private MockObject&TranslatorInterface $translator;
 

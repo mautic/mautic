@@ -11,8 +11,13 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends FormModel<IntegrationEntity>
  */
-class IntegrationEntityModel extends FormModel
+final class IntegrationEntityModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'plugin.integration_entity';
+    }
+
     private IntegrationEntityRepository $integrationEntityRepository;
 
     #[Required]
@@ -20,15 +25,6 @@ class IntegrationEntityModel extends FormModel
         IntegrationEntityRepository $integrationEntityRepository,
     ): void {
         $this->integrationEntityRepository = $integrationEntityRepository;
-    }
-
-    public function getIntegrationEntityRepository(): IntegrationEntityRepository
-    {
-        return $this->integrationEntityRepository;
-    }
-
-    public function logDataSync(IntegrationObject $integrationObject): void
-    {
     }
 
     public function getSyncedRecords(IntegrationObject $integrationObject, $integrationName, $recordList, $internalEntityId = null): array
@@ -51,23 +47,7 @@ class IntegrationEntityModel extends FormModel
         );
     }
 
-    /**
-     * @return array<mixed, array<'id', mixed>>
-     */
-    public function getRecordList($integrationObject): array
-    {
-        $recordList = [];
-
-        foreach ($integrationObject->getRecords() as $record) {
-            $recordList[$record['Id']] = [
-                'id' => $record['Id'],
-            ];
-        }
-
-        return $recordList;
-    }
-
-    public function formatListOfContacts($recordList): ?string
+    public function formatListOfContacts(array|string $recordList): ?string
     {
         if (empty($recordList)) {
             return null;
@@ -99,11 +79,9 @@ class IntegrationEntityModel extends FormModel
     }
 
     /**
-     * @param int $id
-     *
      * @return IntegrationEntity|null
      */
-    public function getEntityByIdAndSetSyncDate($id, \DateTime $dateTime)
+    public function getEntityByIdAndSetSyncDate(int $id, \DateTime $dateTime): ?object
     {
         $entity = $this->integrationEntityRepository->find($id);
         if ($entity) {

@@ -31,7 +31,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class ConfigType extends AbstractType
 {
-    private const DISABLED_IF = '{"config_userconfig_open_id_is_enabled_0":"checked"}';
+    private const string DISABLED_IF = '{"config_userconfig_open_id_is_enabled_0":"checked"}';
 
     public function __construct(
         private readonly CoreParametersHelper $parameters,
@@ -46,7 +46,9 @@ final class ConfigType extends AbstractType
         if (!empty($this->parameters->get('mautic.subdomain_url'))) {
             $samlEntityIdChoices[] = rtrim($this->parameters->get('mautic.subdomain_url'), '/');
         }
-        $builder->add('saml_idp_entity_id', ChoiceType::class,
+        $builder->add(
+            'saml_idp_entity_id',
+            ChoiceType::class,
             [
                 'choices'    => array_combine($samlEntityIdChoices, $samlEntityIdChoices),
                 'label'      => 'mautic.user.config.form.saml.idp_entity_id_label',
@@ -56,7 +58,8 @@ final class ConfigType extends AbstractType
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-            ]);
+            ]
+        );
 
         $builder->add(
             'saml_idp_metadata',

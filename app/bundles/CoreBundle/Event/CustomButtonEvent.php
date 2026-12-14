@@ -45,9 +45,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
         }
 
         foreach ($buttons as $button) {
-            if (!isset($button['priority'])) {
-                $button['priority'] = 0;
-            }
+            $button['priority'] ??= 0;
 
             $this->buttons[$this->generateButtonKey($button)] = $button;
         }
@@ -58,18 +56,16 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
     /**
      * Add a single button.
      *
-     * @param string|null $location
-     * @param string|null $route
+     * @param string|null          $route
+     * @param array<string, mixed> $button
      */
-    public function addButton(array $button, $location = null, $route = null): static
+    public function addButton(array $button, ?string $location = null, array|string|null $route = null): static
     {
         if (!$this->checkLocationContext($location) || !$this->checkRouteContext($route)) {
             return $this;
         }
 
-        if (!isset($button['priority'])) {
-            $button['priority'] = 0;
-        }
+        $button['priority'] ??= 0;
 
         $this->buttons[$this->generateButtonKey($button)] = $button;
 
@@ -108,6 +104,8 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
 
     /**
      * Generate a button ID that can be overridden by other plugins.
+     *
+     * @param array<string, mixed> $button
      */
     private function generateButtonKey(array $button): string
     {

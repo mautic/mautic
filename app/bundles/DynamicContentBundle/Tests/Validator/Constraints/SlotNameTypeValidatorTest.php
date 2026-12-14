@@ -8,15 +8,14 @@ use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\DynamicContentBundle\Validator\Constraints\SlotNameType;
 use Mautic\DynamicContentBundle\Validator\Constraints\SlotNameTypeValidator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Validator\Test\ConstraintValidatorTestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SlotNameTypeValidatorTest extends ConstraintValidatorTestCase
 {
-    /**
-     * @var DynamicContentModel|MockObject
-     */
-    private ?MockObject $dynamicContentModel = null;
+    private DynamicContentModel&MockObject $dynamicContentModel;
 
     protected function createValidator(): SlotNameTypeValidator
     {
@@ -39,7 +38,7 @@ final class SlotNameTypeValidatorTest extends ConstraintValidatorTestCase
 
         $this->dynamicContentModel->method('checkEntityBySlotName')->willReturn(false);
 
-        $this->validator->validate($dynamicContent, new SlotNameType());
+        $this->validate($dynamicContent, new SlotNameType());
 
         $this->assertNoViolation();
     }
@@ -59,7 +58,7 @@ final class SlotNameTypeValidatorTest extends ConstraintValidatorTestCase
         $this->dynamicContentModel->method('checkEntityBySlotName')->willReturn(true);
 
         $constraint = new SlotNameType();
-        $this->validator->validate($dynamicContent, $constraint);
+        $this->validate($dynamicContent, $constraint);
 
         $this->buildViolation($constraint->message)
             ->atPath('property.path.type')

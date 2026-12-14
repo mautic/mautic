@@ -4,6 +4,7 @@ namespace MauticPlugin\MauticCrmBundle\Api;
 
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
+use Exception;
 use Mautic\PluginBundle\Exception\ApiErrorException;
 use MauticPlugin\MauticCrmBundle\Api\Salesforce\Exception\RetryRequestException;
 use MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper\RequestUrl;
@@ -17,10 +18,8 @@ final class SalesforceApi extends CrmApi
 {
     /**
      * This regular expression parses missing field's name from the error message.
-     *
-     * @var string
      */
-    public const REGEXP_MISSING_FIELD = "/ERROR\sat\sRow.+No\ssuch\scolumn\s'([^']+)'\son\sentity\s'([^']+)'/m";
+    public const string REGEXP_MISSING_FIELD = "/ERROR\sat\sRow.+No\ssuch\scolumn\s'([^']+)'\son\sentity\s'([^']+)'/m";
 
     private string $object          = 'Lead';
 
@@ -46,15 +45,11 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
-     * @param array  $elementData
-     * @param string $method
-     * @param bool   $isRetry
-     *
      * @return mixed|string
      *
      * @throws ApiErrorException
      */
-    public function request($operation, $elementData = [], $method = 'GET', $isRetry = false, $object = null, $queryUrl = null)
+    public function request(?string $operation, array $elementData = [], string $method = 'GET', bool $isRetry = false, $object = null, $queryUrl = null)
     {
         if (!$object) {
             $object = $this->object;
@@ -63,7 +58,7 @@ final class SalesforceApi extends CrmApi
         $requestUrl = RequestUrl::get($this->integration->getApiUrl(), $queryUrl, $operation, $object);
 
         $settings   = $this->requestSettings;
-        if ('PATCH' == $method) {
+        if ('PATCH' === $method) {
             $settings['headers'] = ['Sforce-Auto-Assign' => 'FALSE'];
         }
 
@@ -98,6 +93,8 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
+     * @param array<string, mixed> $data
+     *
      * @throws ApiErrorException
      */
     public function getPerson(array $data): array
@@ -112,10 +109,10 @@ final class SalesforceApi extends CrmApi
         // try searching for lead as this has been changed before in updated done to the plugin
         if (isset($config['objects']) && in_array('Contact', $config['objects']) && !empty($data['Contact']['Email'])) {
             $fields      = $this->integration->getFieldsForQuery('Contact');
-            unset($fields[array_search('HasOptedOutOfEmail', $fields)]);
+            unset($fields[array_search('HasOptedOutOfEmail', $fields, true)]);
             $fields[]    = 'Id';
             $fields      = implode(', ', array_unique($fields));
-            $findContact = 'select '.$fields.' from Contact where email = \''.$this->escapeQueryValue($data['Contact']['Email']).'\'';
+            $findContact = 'select '.$fields." from Contact where email = '".$this->escapeQueryValue($data['Contact']['Email'])."'";
             $response    = $this->request('query', ['q' => $findContact], 'GET', false, null, $queryUrl);
 
             if (!empty($response['records'])) {
@@ -125,10 +122,10 @@ final class SalesforceApi extends CrmApi
 
         if (!empty($data['Lead']['Email'])) {
             $fields   = $this->integration->getFieldsForQuery('Lead');
-            unset($fields[array_search('HasOptedOutOfEmail', $fields)]);
+            unset($fields[array_search('HasOptedOutOfEmail', $fields, true)]);
             $fields[] = 'Id';
             $fields   = implode(', ', array_unique($fields));
-            $findLead = 'select '.$fields.' from Lead where email = \''.$this->escapeQueryValue($data['Lead']['Email']).'\' and ConvertedContactId = NULL';
+            $findLead = 'select '.$fields." from Lead where email = '".$this->escapeQueryValue($data['Lead']['Email'])."' and ConvertedContactId = NULL";
             $response = $this->request('queryAll', ['q' => $findLead], 'GET', false, null, $queryUrl);
 
             if (!empty($response['records'])) {
@@ -140,6 +137,8 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
+     * @param array<string, mixed> $data
+     *
      * @throws ApiErrorException
      */
     public function getCompany(array $data): array
@@ -157,18 +156,18 @@ final class SalesforceApi extends CrmApi
             $fields = $this->integration->getFieldsForQuery('Account');
 
             if (!empty($data['company']['BillingCountry'])) {
-                $appendToQuery .= ' and BillingCountry =  \''.$this->escapeQueryValue($data['company']['BillingCountry']).'\'';
+                $appendToQuery .= " and BillingCountry =  '".$this->escapeQueryValue($data['company']['BillingCountry'])."'";
             }
             if (!empty($data['company']['BillingCity'])) {
-                $appendToQuery .= ' and BillingCity =  \''.$this->escapeQueryValue($data['company']['BillingCity']).'\'';
+                $appendToQuery .= " and BillingCity =  '".$this->escapeQueryValue($data['company']['BillingCity'])."'";
             }
             if (!empty($data['company']['BillingState'])) {
-                $appendToQuery .= ' and BillingState =  \''.$this->escapeQueryValue($data['company']['BillingState']).'\'';
+                $appendToQuery .= " and BillingState =  '".$this->escapeQueryValue($data['company']['BillingState'])."'";
             }
 
             $fields[] = 'Id';
             $fields   = implode(', ', array_unique($fields));
-            $query    = 'select '.$fields.' from Account where Name = \''.$this->escapeQueryValue($data['company']['Name']).'\''.$appendToQuery;
+            $query    = 'select '.$fields." from Account where Name = '".$this->escapeQueryValue($data['company']['Name'])."'".$appendToQuery;
             $response = $this->request('queryAll', ['q' => $query], 'GET', false, null, $queryUrl);
 
             if (!empty($response['records'])) {
@@ -180,27 +179,29 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
+     * @param array<string, mixed> $data
+     *
      * @return array|mixed|string
      *
      * @throws ApiErrorException
      */
     public function createLead(array $data)
     {
-        $createdLeadData = [];
-
         if (isset($data['Email'])) {
-            $createdLeadData = $this->createObject($data, 'Lead');
+            return $this->createObject($data, 'Lead');
         }
 
-        return $createdLeadData;
+        return [];
     }
 
     /**
+     * @param non-empty-array<string, mixed> $data
+     *
      * @return mixed|string
      *
      * @throws ApiErrorException
      */
-    public function createObject(array $data, $sfObject)
+    public function createObject(array $data, string $sfObject)
     {
         $objectData = $this->request('', $data, 'POST', false, $sfObject);
         $this->integration->getLogger()->debug('SALESFORCE: POST createObject '.$sfObject.' '.var_export($data, true).var_export($objectData, true));
@@ -230,6 +231,8 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
+     * @param array<array<string, mixed>, mixed> $data
+     *
      * @return mixed|string
      *
      * @throws ApiErrorException
@@ -256,8 +259,10 @@ final class SalesforceApi extends CrmApi
         if ([] !== $activity) {
             foreach ($activity as $sfId => $records) {
                 foreach ($records['records'] as $record) {
-                    $body = [
-                        $namespace.'ActivityDate__c' => $record['dateAdded']->format('c'),
+                    /** @var \DateTimeInterface $recordDateAdded */
+                    $recordDateAdded = $record['dateAdded'];
+                    $body            = [
+                        $namespace.'ActivityDate__c' => $recordDateAdded->format('c'),
                         $namespace.'Description__c'  => $record['description'],
                         'Name'                       => substr($record['name'], 0, 80),
                         $namespace.'Mautic_url__c'   => $records['leadUrl'],
@@ -304,14 +309,13 @@ final class SalesforceApi extends CrmApi
     /**
      * Get Salesforce leads.
      *
-     * @param mixed  $query  String for a SOQL query or array to build query
-     * @param string $object
+     * @param string|array $query String for a SOQL query or array to build query
      *
-     * @return mixed|string
+     * @return array{totalSize: int, records: array<mixed>}|mixed|string
      *
      * @throws ApiErrorException
      */
-    public function getLeads($query, $object)
+    public function getLeads(string|array $query, string $object)
     {
         $queryUrl = $this->integration->getQueryUrl();
 
@@ -367,7 +371,7 @@ final class SalesforceApi extends CrmApi
 
         $ignoreConvertedLeads = ('Lead' === $object) ? ' and ConvertedContactId = NULL' : '';
         if (!$this->optOutFieldAccessible) { // If not opt-out is supported; unset it
-            unset($fields[array_search('HasOptedOutOfEmail', $fields)]);
+            unset($fields[array_search('HasOptedOutOfEmail', $fields, true)]);
         }
 
         $baseQuery = 'SELECT %s from '.$object.' where SystemModStamp>='.$query['start'].' and SystemModStamp<='.$query['end'].' and isDeleted = false'
@@ -409,13 +413,11 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
-     * @param mixed $modifiedSince
-     *
      * @return mixed|string
      *
      * @throws ApiErrorException
      */
-    public function getCampaignMembers($campaignId, $modifiedSince = null, $queryUrl = null)
+    public function getCampaignMembers($campaignId, ?string $modifiedSince = null, $queryUrl = null)
     {
         $defaultSettings = $this->requestSettings;
 
@@ -423,9 +425,7 @@ final class SalesforceApi extends CrmApi
         // Mautic IntegrationEntity objects
         $this->requestSettings['headers']['Sforce-Query-Options'] = 'batchSize=200';
 
-        if (null === $queryUrl) {
-            $queryUrl = $this->integration->getQueryUrl().'/query';
-        }
+        $queryUrl ??= $this->integration->getQueryUrl().'/query';
 
         $query = "Select CampaignId, ContactId, LeadId, isDeleted from CampaignMember where CampaignId = '".trim($campaignId)."'";
         if ($modifiedSince) {
@@ -491,7 +491,7 @@ final class SalesforceApi extends CrmApi
     {
         $names     = array_map($this->escapeQueryValue(...), $names);
         $queryUrl  = $this->integration->getQueryUrl();
-        $findQuery = 'select Id, '.$requiredFieldString.' from Account where isDeleted = false and Name in (\''.implode("','", $names).'\')';
+        $findQuery = 'select Id, '.$requiredFieldString." from Account where isDeleted = false and Name in ('".implode("','", $names)."')";
 
         return $this->request('query', ['q' => $findQuery], 'GET', false, null, $queryUrl);
     }
@@ -503,20 +503,17 @@ final class SalesforceApi extends CrmApi
      */
     public function getCompaniesById(array $ids, $requiredFieldString)
     {
-        $findQuery = 'select isDeleted, Id, '.$requiredFieldString.' from Account where  Id in (\''.implode("','", $ids).'\')';
+        $findQuery = 'select isDeleted, Id, '.$requiredFieldString." from Account where  Id in ('".implode("','", $ids)."')";
         $queryUrl  = $this->integration->getQueryUrl();
 
         return $this->request('queryAll', ['q' => $findQuery], 'GET', false, null, $queryUrl);
     }
 
     /**
-     * @param mixed $response
-     * @param bool  $isRetry
-     *
      * @throws ApiErrorException
      * @throws RetryRequestException
      */
-    private function analyzeResponse($response, $isRetry): void
+    private function analyzeResponse(mixed $response, bool $isRetry): void
     {
         if (is_array($response)) {
             if (!empty($response['errors'])) {
@@ -550,12 +547,12 @@ final class SalesforceApi extends CrmApi
     }
 
     /**
-     * @return string|false
+     * @param non-empty-array<mixed, mixed> $error
      *
      * @throws ApiErrorException
      * @throws RetryRequestException
      */
-    private function processError(array $error, bool $isRetry)
+    private function processError(array $error, bool $isRetry): string|false
     {
         switch ($error['errorCode']) {
             case 'INVALID_SESSION_ID':
@@ -654,7 +651,7 @@ final class SalesforceApi extends CrmApi
     private function handleQueryAll(string $baseQuery, array $fields, string $queryUrl, int $tries = 0, bool $isRetry = false): mixed
     {
         if (10 === $tries) {
-            $this->integration->logIntegrationError(new \Exception(
+            $this->integration->logIntegrationError(new Exception(
                 'Maximum tries exceeded for handling missing field scenarios'
             ));
         }
@@ -668,7 +665,7 @@ final class SalesforceApi extends CrmApi
             }
             if ('HasOptedOutOfEmail' == $missingField) {
                 // Unset field as it is not accessible
-                unset($fields[array_search('HasOptedOutOfEmail', $fields)]);
+                unset($fields[array_search('HasOptedOutOfEmail', $fields, true)]);
 
                 // Disable the use of the HasOptedOutOfEmail field for future requests
                 $this->setOptOutFieldAccessible(false);
@@ -694,7 +691,7 @@ final class SalesforceApi extends CrmApi
                     $entityManager->flush();
 
                     // Remove the missing field from the request
-                    $missingFieldIndex = array_search($missingField, $fields);
+                    $missingFieldIndex = array_search($missingField, $fields, true);
                     if (false !== $missingFieldIndex) {
                         unset($fields[$missingFieldIndex]);
                     }

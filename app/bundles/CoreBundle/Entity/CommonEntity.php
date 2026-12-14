@@ -4,26 +4,21 @@ namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CategoryBundle\Entity\Category;
 
-class CommonEntity implements \Stringable
+#[ORM\MappedSuperclass]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
+abstract class CommonEntity implements \Stringable
 {
     /**
      * @var mixed[]
      */
-    protected $changes = [];
+    protected array $changes = [];
 
     /**
-     * @var array
+     * @var mixed[]
      */
-    protected $pastChanges = [];
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setMappedSuperClass();
-    }
+    protected array $pastChanges = [];
 
     /**
      * Wrapper function for isProperty methods.
@@ -56,15 +51,16 @@ class CommonEntity implements \Stringable
 
     /**
      * @param string $prop
-     * @param mixed  $val
      *
      * @return void
      */
-    protected function isChanged($prop, $val)
+    protected function isChanged($prop, mixed $val)
     {
         $getter  = (method_exists($this, $prop)) ? $prop : 'get'.ucfirst($prop);
         $current = $this->{$getter}();
         if ('category' == $prop) {
+            /** @var Category|null $current */
+            /** @var Category|null $val */
             $currentId = ($current) ? $current->getId() : '';
             $newId     = ($val) ? $val->getId() : null;
             if ($currentId != $newId) {
@@ -72,12 +68,10 @@ class CommonEntity implements \Stringable
             }
         } elseif ($current !== $val) {
             if ($current instanceof Collection || $val instanceof Collection) {
-                if (!isset($this->changes[$prop])) {
-                    $this->changes[$prop] = [
-                        'added'   => [],
-                        'removed' => [],
-                    ];
-                }
+                $this->changes[$prop] ??= [
+                    'added'   => [],
+                    'removed' => [],
+                ];
 
                 if (is_object($val)) {
                     // Entity is getting added to the collection
@@ -107,7 +101,7 @@ class CommonEntity implements \Stringable
         }
     }
 
-    protected function addChange($key, $value)
+    protected function addChange($key, array $value)
     {
         if (isset($this->changes[$key]) && is_array($this->changes[$key]) && [0, 1] !== array_keys($this->changes[$key])) {
             $this->changes[$key] = array_merge($this->changes[$key], $value);
@@ -117,13 +111,11 @@ class CommonEntity implements \Stringable
     }
 
     /**
-     * @param bool $includePast
-     *
      * @return mixed[]
      */
-    public function getChanges($includePast = false)
+    public function getChanges(bool $includePast = false): array
     {
-        if ($includePast && empty($this->changes) && !empty($this->pastChanges)) {
+        if ($includePast && $this->changes === [] && $this->pastChanges !== []) {
             return $this->pastChanges;
         }
 

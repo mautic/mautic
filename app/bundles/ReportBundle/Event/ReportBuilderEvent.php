@@ -52,21 +52,19 @@ class ReportBuilderEvent extends AbstractReportEvent
      * 'display_name' => The translation key to display in the select list
      * 'columns'      => An array containing the table's columns
      *
-     * @param string $context Context for data
-     * @param array  $data    Data array for the table
+     * @param string               $context Context for data
+     * @param array<string, mixed> $data    Data array for the table
      */
-    public function addTable($context, array $data, $group = null): static
+    public function addTable(string $context, array $data, ?string $group = null): static
     {
         $data['group'] = (null == $group) ? $context : $group;
 
         foreach ($data['columns'] as $column => &$d) {
             $d['label'] = null !== $d['label'] ? $this->translator->trans($d['label']) : '';
-            if (!isset($d['alias'])) {
-                $d['alias'] = substr(
-                    $column,
-                    false !== ($pos = strpos($column, '.')) ? $pos + 1 : 0
-                );
-            }
+            $d['alias'] ??= substr(
+                $column,
+                false !== ($pos = strpos($column, '.')) ? $pos + 1 : 0
+            );
         }
 
         uasort($data['columns'], fn ($a, $b): int => strnatcmp((string) $a['label'], (string) $b['label']));
@@ -74,12 +72,10 @@ class ReportBuilderEvent extends AbstractReportEvent
         if (isset($data['filters'])) {
             foreach ($data['filters'] as $column => &$d) {
                 $d['label'] = $this->translator->trans($d['label']);
-                if (!isset($d['alias'])) {
-                    $d['alias'] = substr(
-                        $column,
-                        false !== ($pos = strpos($column, '.')) ? $pos + 1 : 0
-                    );
-                }
+                $d['alias'] ??= substr(
+                    $column,
+                    false !== ($pos = strpos($column, '.')) ? $pos + 1 : 0
+                );
             }
 
             uasort($data['filters'], fn ($a, $b): int => strnatcmp((string) $a['label'], (string) $b['label']));
@@ -117,7 +113,7 @@ class ReportBuilderEvent extends AbstractReportEvent
      *
      * @return array<string,array<string,string>>
      */
-    public function getStandardColumns(string $prefix, array $removeColumns = [], $idLink = null): array
+    public function getStandardColumns(string $prefix, array $removeColumns = [], ?string $idLink = null): array
     {
         return $this->reportHelper->getStandardColumns($prefix, $removeColumns, (string) $idLink);
     }
@@ -125,7 +121,7 @@ class ReportBuilderEvent extends AbstractReportEvent
     /**
      * Returns lead columns.
      */
-    public function getLeadColumns($prefix = 'l.'): array
+    public function getLeadColumns(string $prefix = 'l.'): array
     {
         $fields = [];
 
@@ -148,10 +144,8 @@ class ReportBuilderEvent extends AbstractReportEvent
 
     /**
      * Get IP Address column.
-     *
-     * @param string $prefix
      */
-    public function getIpColumn($prefix = 'i.'): array
+    public function getIpColumn(string $prefix = 'i.'): array
     {
         return [
             $prefix.'ip_address' => [
@@ -163,10 +157,8 @@ class ReportBuilderEvent extends AbstractReportEvent
 
     /**
      * Add category columns.
-     *
-     * @param string $prefix
      */
-    public function getCategoryColumns($prefix = 'c.'): array
+    public function getCategoryColumns(string $prefix = 'c.'): array
     {
         return [
             $prefix.'id' => [
@@ -184,6 +176,8 @@ class ReportBuilderEvent extends AbstractReportEvent
 
     /**
      * Add campaign columns joined by the campaign lead event log table.
+     *
+     * @return array<string, array<string, string>>
      */
     public function getCampaignByChannelColumns(): array
     {
@@ -267,10 +261,7 @@ class ReportBuilderEvent extends AbstractReportEvent
         return $channelColumns;
     }
 
-    /**
-     * @param array $options
-     */
-    public function addGraph($context, $type, $graphId, $options = []): static
+    public function addGraph(string $context, string $type, string $graphId, array $options = []): static
     {
         if (in_array($type, $this->supportedGraphs)) {
             $this->graphArray[$context][$graphId] = [

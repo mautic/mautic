@@ -11,7 +11,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 
 final readonly class CampaignContactCountHelper
 {
-    private const CACHE_TTL = 43200;
+    private const int CACHE_TTL = 43200;
 
     public function __construct(
         private CacheProviderInterface $cacheProvider,
@@ -48,7 +48,7 @@ final readonly class CampaignContactCountHelper
 
             $contactCountDetail = [
                 'contactCount'   => (int) $count['contact_count'],
-                'countFetchedAt' => (new DateTimeHelper())->getUtcDateTime()->format(DATE_ATOM),
+                'countFetchedAt' => new DateTimeHelper()->getUtcDateTime()->format(DATE_ATOM),
             ];
             $contactCounts[$campaignId] = $contactCountDetail;
             $this->setContactCountInCache($campaignId, $contactCountDetail);
@@ -58,7 +58,7 @@ final readonly class CampaignContactCountHelper
     }
 
     /**
-     * @param mixed[] $contactCountDetail
+     * @param array<string, int>|array<string, string> $contactCountDetail
      */
     private function setContactCountInCache(int $campaignId, array $contactCountDetail): void
     {

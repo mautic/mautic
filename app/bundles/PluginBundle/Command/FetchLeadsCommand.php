@@ -84,8 +84,10 @@ final class FetchLeadsCommand extends Command
 
         $integrationObject = $this->integrationHelper->getIntegrationObject($integration);
         if (!$integrationObject instanceof UnifiedIntegrationInterface) {
-            $availableIntegrations = array_filter($this->integrationHelper->getIntegrationObjects(),
-                fn (UnifiedIntegrationInterface $availableIntegration) => $availableIntegration->isConfigured());
+            $availableIntegrations = array_filter(
+                $this->integrationHelper->getIntegrationObjects(),
+                fn (UnifiedIntegrationInterface $availableIntegration) => $availableIntegration->isConfigured()
+            );
             throw new \RuntimeException(sprintf('The Integration "%s" is not one of the available integrations (%s)', $integration, implode(', ', array_keys($availableIntegrations))));
         }
 
@@ -115,12 +117,13 @@ final class FetchLeadsCommand extends Command
         $config            = $integrationObject->mergeConfigToFeatureSettings();
         $supportedFeatures = $integrationObject->getIntegrationSettings()->getSupportedFeatures();
 
-        defined('MAUTIC_CONSOLE_VERBOSITY') || define('MAUTIC_CONSOLE_VERBOSITY', $output->getVerbosity());
-
-        if (!isset($config['objects'])) {
-            $config['objects'] = [];
+        if (!defined('MAUTIC_CONSOLE_VERBOSITY')) {
+            define('MAUTIC_CONSOLE_VERBOSITY', $output->getVerbosity());
         }
 
+        $config['objects'] ??= [];
+
+        $params             = [];
         $params['start']    = $startDate;
         $params['end']      = $endDate;
         $params['limit']    = $limit;

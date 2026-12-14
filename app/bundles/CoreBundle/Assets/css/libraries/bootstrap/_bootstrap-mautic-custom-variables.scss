@@ -75,18 +75,6 @@ $headings-line-height:    1.2;
 $headings-color:          inherit;
 
 
-//== Iconography
-//
-//## Specify custom location and filename of the included Glyphicons icon font. Useful for those including Bootstrap via Bower.
-
-//** Load fonts from this directory.
-$icon-font-path:          "libraries/bootstrap/";
-//** File name for all font files.
-$icon-font-name:          "glyphicons-halflings-regular";
-//** Element ID within SVG icon file.
-$icon-font-svg-id:        "glyphicons_halflingsregular";
-
-
 //== Components
 //
 //## Define common padding and border radius sizes and more. Values based on 14px text and 1.428 line-height (~20px to start).
@@ -860,14 +848,6 @@ $text-muted:                  $gray-light;
 $abbr-border-color:           $gray-light;
 //** Headings small color
 $headings-small-color:        var(--text-secondary);
-//** Blockquote small color
-$blockquote-small-color:      var(--text-secondary);
-//** Blockquote font size
-$blockquote-font-size:        ($font-size-base * 1.25);
-//** Blockquote border color
-$blockquote-border-color:     var(--border-no-color);
-//** Page header border color
-$page-header-border-color:    $gray-lighter;
 //** Width of horizontal description list titles
 $dl-horizontal-offset:        $component-offset-horizontal;
 //** Point at which .dl-horizontal becomes horizontal

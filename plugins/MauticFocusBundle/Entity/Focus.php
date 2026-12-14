@@ -11,18 +11,26 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use DateTimeInterface;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: FocusRepository::class)]
+#[ORM\Table(name: 'focus')]
+#[ORM\Index(name: 'focus_type', columns: ['focus_type'])]
+#[ORM\Index(name: 'focus_style', columns: ['style'])]
+#[ORM\Index(name: 'focus_form', columns: ['form_id'])]
+#[ORM\Index(name: 'focus_name', columns: ['name'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(uriTemplate: '/focus_items', security: "is_granted('focus:items:viewown')"),
@@ -41,100 +49,128 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Focus extends FormEntity implements UuidInterface
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'focus_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'focus_projects_xref'),
+)])]
+class Focus extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['focus:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string|null
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string|null
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $editor;
 
     /**
      * @var string|null
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $html;
 
     /**
      * @var string|null
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(name: 'html_mode', type: 'string', length: 191, nullable: true)]
     private $htmlMode;
 
     /**
      * @var string
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     #[Groups(['focus:read', 'focus:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var string
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[NotBlank(message: 'mautic.focus.error.select_type')]
+    #[ORM\Column(name: 'focus_type', type: 'string', length: 191)]
     private $type;
 
     /**
      * @var string|null
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $website;
 
     /**
      * @var string
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[NotBlank(message: 'mautic.focus.error.select_style')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $style;
 
     /**
-     * @var \DateTimeInterface
+     * @var DateTimeInterface
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
     private $publishUp;
 
     /**
-     * @var \DateTimeInterface
+     * @var DateTimeInterface
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private $publishDown;
 
     /**
      * @var array<mixed>
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(type: 'array', nullable: true)]
     private $properties = [];
 
     /**
      * @var array
      */
     #[Groups(['focus:read', 'focus:write'])]
+    #[ORM\Column(name: 'utm_tags', type: 'array', nullable: true)]
     private $utmTags = [];
 
     /**
      * @var int|null
      */
+    #[ORM\Column(name: 'form_id', type: 'integer', nullable: true)]
     private $form;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'text', nullable: true)]
     private $cache;
 
     public function __construct()
@@ -142,82 +178,11 @@ class Focus extends FormEntity implements UuidInterface
         $this->initializeProjects();
     }
 
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint(
-            'name',
-            new NotBlank(
-                message: 'mautic.core.name.required'
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'type',
-            new NotBlank(
-                message: 'mautic.focus.error.select_type'
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'style',
-            new NotBlank(
-                message: 'mautic.focus.error.select_style'
-            )
-        );
-    }
-
     public function __clone()
     {
         $this->id = null;
 
         parent::__clone();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('focus')
-            ->setCustomRepositoryClass(FocusRepository::class)
-            ->addIndex(['focus_type'], 'focus_type')
-            ->addIndex(['style'], 'focus_style')
-            ->addIndex(['form_id'], 'focus_form')
-            ->addIndex(['name'], 'focus_name');
-
-        $builder->addIdColumns();
-
-        $builder->addCategory();
-
-        $builder->addNamedField('type', 'string', 'focus_type');
-
-        $builder->addField('style', 'string');
-
-        $builder->addNullableField('website', 'string');
-
-        $builder->addPublishDates();
-
-        $builder->addNullableField('properties', 'array');
-
-        $builder->createField('utmTags', 'array')
-            ->columnName('utm_tags')
-            ->nullable()
-            ->build();
-
-        $builder->addNamedField('form', 'integer', 'form_id', true);
-
-        $builder->addNullableField('cache', 'text');
-
-        $builder->createField('htmlMode', 'string')
-            ->columnName('html_mode')
-            ->nullable()
-            ->build();
-
-        $builder->addNullableField('editor', 'text');
-
-        $builder->addNullableField('html', 'text');
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'focus_projects_xref', 'focus_id');
     }
 
     /**
@@ -276,10 +241,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->description;
     }
 
-    /**
-     * @param mixed $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
 
@@ -296,7 +258,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->editor;
     }
 
-    public function setEditor($editor): static
+    public function setEditor(?string $editor): static
     {
         $this->isChanged('editor', $editor);
 
@@ -313,7 +275,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->html;
     }
 
-    public function setHtml($html): static
+    public function setHtml(?string $html): static
     {
         $this->isChanged('html', $html);
 
@@ -330,7 +292,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->htmlMode;
     }
 
-    public function setHtmlMode($htmlMode): static
+    public function setHtmlMode(?string $htmlMode): static
     {
         $this->isChanged('htmlMode', $htmlMode);
 
@@ -347,10 +309,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->name;
     }
 
-    /**
-     * @param mixed $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
 
@@ -359,18 +318,12 @@ class Focus extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param mixed $category
-     */
-    public function setCategory($category): static
+    public function setCategory(?Category $category): static
     {
         $this->isChanged('category', $category);
 
@@ -387,10 +340,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->publishUp;
     }
 
-    /**
-     * @param mixed $publishUp
-     */
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
 
@@ -407,10 +357,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->publishDown;
     }
 
-    /**
-     * @param mixed $publishDown
-     */
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
 
@@ -422,7 +369,7 @@ class Focus extends FormEntity implements UuidInterface
     /**
      * @return array<mixed>
      */
-    public function getProperties()
+    public function getProperties(): array
     {
         return $this->properties;
     }
@@ -430,7 +377,7 @@ class Focus extends FormEntity implements UuidInterface
     /**
      * @param array<mixed> $properties
      */
-    public function setProperties($properties): static
+    public function setProperties(array $properties): static
     {
         $this->isChanged('properties', $properties);
 
@@ -439,18 +386,12 @@ class Focus extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getUtmTags()
+    public function getUtmTags(): array
     {
         return $this->utmTags;
     }
 
-    /**
-     * @param array $utmTags
-     */
-    public function setUtmTags($utmTags): static
+    public function setUtmTags(array $utmTags): static
     {
         $this->isChanged('utmTags', $utmTags);
         $this->utmTags = $utmTags;
@@ -466,10 +407,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->type;
     }
 
-    /**
-     * @param mixed $type
-     */
-    public function setType($type): static
+    public function setType(?string $type): static
     {
         $this->isChanged('type', $type);
 
@@ -486,10 +424,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->style;
     }
 
-    /**
-     * @param mixed $style
-     */
-    public function setStyle($style): static
+    public function setStyle(?string $style): static
     {
         $this->isChanged('style', $style);
 
@@ -506,10 +441,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->website;
     }
 
-    /**
-     * @param mixed $website
-     */
-    public function setWebsite($website): static
+    public function setWebsite(?string $website): static
     {
         $this->isChanged('website', $website);
 
@@ -526,10 +458,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->form;
     }
 
-    /**
-     * @param mixed $form
-     */
-    public function setForm($form): static
+    public function setForm(Form|int|null $form): static
     {
         if ($form instanceof Form) {
             $form = $form->getId();
@@ -550,10 +479,7 @@ class Focus extends FormEntity implements UuidInterface
         return $this->cache;
     }
 
-    /**
-     * @param mixed $cache
-     */
-    public function setCache($cache): static
+    public function setCache(?string $cache): static
     {
         $this->cache = $cache;
 

@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Controller;
 
-use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
 use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\AppVersion;
+use Mautic\CoreBundle\Helper\AssetGenerationHelper;
+use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Helper\CookieHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
-use Mautic\CoreBundle\Helper\ThemeHelper;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
+use Mautic\InstallBundle\Install\InstallService;
+use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
 use Mautic\LeadBundle\Tracker\ContactTracker;
@@ -31,9 +39,10 @@ use Mautic\PageBundle\Helper\TrackingHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\Tracking404Model;
-use Mautic\PageBundle\PageEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Asset\Packages;
@@ -45,20 +54,21 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PublicControllerTest extends TestCase
 {
     private MockObject&Container $internalContainer;
 
-    private \PHPUnit\Framework\MockObject\Stub&LoggerInterface $logger;
+    private Stub&LoggerInterface $logger;
 
     /**
-     * @var ModelFactory<object>&\PHPUnit\Framework\MockObject\Stub
+     * @var ModelFactory<object>&Stub
      */
-    private \PHPUnit\Framework\MockObject\Stub&ModelFactory $modelFactory;
+    private Stub&ModelFactory $modelFactory;
 
     private MockObject&RedirectModel $redirectModel;
 
-    private MockObject&Redirect $redirect;
+    private Redirect $redirect;
 
     private Request $request;
 
@@ -77,7 +87,7 @@ final class PublicControllerTest extends TestCase
         $this->logger               = $this->createStub(LoggerInterface::class);
         $this->modelFactory         = $this->createStub(ModelFactory::class);
         $this->redirectModel        = $this->createMock(RedirectModel::class);
-        $this->redirect             = $this->createMock(Redirect::class);
+        $this->redirect             = new Redirect();
         $this->ipLookupHelper       = $this->createMock(IpLookupHelper::class);
         $this->pageModel            = $this->createMock(PageModel::class);
         $this->contactRequestHelper = $this->createMock(ContactRequestHelper::class);
@@ -129,63 +139,42 @@ final class PublicControllerTest extends TestCase
 
     private function getVariantContent(int $aCount, int $bCount, int $cCount): string
     {
-        $pageEntityB = $this->createMock(Page::class);
-        $pageEntityB->method('getId')
-            ->willReturn(2);
-        $pageEntityB->method('isPublished')
-            ->willReturn(true);
-        $pageEntityB->method('getVariantHits')
-            ->willReturn($bCount);
-        $pageEntityB->method('getTranslations')
-            ->willReturn([]);
-        $pageEntityB->method('isTranslation')
-            ->willReturn(false);
-        $pageEntityB->method('getContent')
-            ->willReturn(null);
-        $pageEntityB->method('getCustomHtml')
-            ->willReturn('pageB');
-        $pageEntityB->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
+        $pageEntityA = new Page();
+        ReflectionHelper::setEntityId($pageEntityA, 1);
+        $pageEntityA->setVariantHits($aCount);
+        $pageEntityA->setCustomHtml('pageA');
 
-        $pageEntityC = $this->createMock(Page::class);
-        $pageEntityC->method('getId')
-            ->willReturn(3);
-        $pageEntityC->method('isPublished')
-            ->willReturn(true);
-        $pageEntityC->method('getVariantHits')
-            ->willReturn($cCount);
-        $pageEntityC->method('getTranslations')
-            ->willReturn([]);
-        $pageEntityC->method('isTranslation')
-            ->willReturn(false);
-        $pageEntityC->method('getContent')
-            ->willReturn(null);
-        $pageEntityC->method('getCustomHtml')
-            ->willReturn('pageC');
-        $pageEntityC->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
+        $pageEntityB = new Page();
+        ReflectionHelper::setEntityId($pageEntityB, 2);
+        $pageEntityB->setVariantParent($pageEntityA);
+        $pageEntityB->setVariantHits($bCount);
+        $pageEntityB->setCustomHtml('pageB');
+        $pageEntityB->setVariantSettings(['weight' => '25']);
 
-        $pageEntityA = $this->createMock(Page::class);
-        $pageEntityA->method('getId')
-            ->willReturn(1);
-        $pageEntityA->method('isPublished')
-            ->willReturn(true);
-        $pageEntityA->method('getVariants')
-            ->willReturn([$pageEntityA, [2 => $pageEntityB, 3 => $pageEntityC]]);
-        $pageEntityA->method('getVariantHits')
-            ->willReturn($aCount);
-        $pageEntityA->method('getTranslations')
-            ->willReturn([]);
-        $pageEntityA->method('isTranslation')
-            ->willReturn(false);
-        $pageEntityA->method('getContent')
-            ->willReturn(null);
-        $pageEntityA->method('getCustomHtml')
-            ->willReturn('pageA');
-        $pageEntityA->method('getVariantSettings')
-            ->willReturn(['weight' => '50']);
+        $pageEntityC = new Page();
+        ReflectionHelper::setEntityId($pageEntityC, 3);
+        $pageEntityC->setVariantParent($pageEntityA);
+        $pageEntityC->setVariantHits($cCount);
+        $pageEntityC->setCustomHtml('pageC');
+        $pageEntityC->setVariantSettings(['weight' => '25']);
 
-        $assetHelper = new AssetsHelper($this->createStub(Packages::class));
+        $variantChildren = new \ReflectionProperty($pageEntityA, 'variantChildren');
+        $variantChildren->setValue($pageEntityA, new ArrayCollection([2 => $pageEntityB, 3 => $pageEntityC]));
+
+        $pathsHelper = $this->createStub(PathsHelper::class);
+        $assetHelper = new AssetsHelper(
+            $this->createStub(Packages::class),
+            $pathsHelper,
+            new AssetGenerationHelper(
+                $this->createStub(BundleHelper::class),
+                $pathsHelper,
+                $this->createStub(CoreParametersHelper::class),
+                $this->createStub(AppVersion::class),
+            ),
+            $this->createStub(BuilderIntegrationsHelper::class),
+            $this->createStub(InstallService::class),
+            '',
+        );
 
         $mauticSecurity = $this->createMock(CorePermissions::class);
         $mauticSecurity->method('hasEntityAccess')
@@ -205,9 +194,6 @@ final class PublicControllerTest extends TestCase
             ->willReturn(new Lead());
 
         $this->request->attributes->set('ignore_mismatch', true);
-        $themeHelper = $this->createMock(ThemeHelper::class);
-        $themeHelper->expects($this->never())
-            ->method('checkForTwigTemplate');
 
         $controller = new PublicController(
             $this->createStub(ManagerRegistry::class),
@@ -228,7 +214,6 @@ final class PublicControllerTest extends TestCase
             $this->createStub(CookieHelper::class),
             $analyticsHelper,
             $assetHelper,
-            $themeHelper,
             $this->createStub(Tracking404Model::class),
             $this->router,
             $this->createStub(DeviceTrackingServiceInterface::class),
@@ -250,14 +235,8 @@ final class PublicControllerTest extends TestCase
             ->with($redirectId)
             ->willReturn($this->redirect);
 
-        $this->redirect->expects($this->once())
-            ->method('isPublished')
-            ->with(false)
-            ->willReturn(true);
-
-        $this->redirect->expects($this->once())
-            ->method('getUrl')
-            ->willReturn($redirectUrl);
+        $this->redirect->setIsPublished(true);
+        $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
             ->method('isRequestTrackable')
@@ -325,14 +304,8 @@ final class PublicControllerTest extends TestCase
             ->with($redirectId)
             ->willReturn($this->redirect);
 
-        $this->redirect->expects($this->once())
-            ->method('isPublished')
-            ->with(false)
-            ->willReturn(true);
-
-        $this->redirect->expects($this->once())
-            ->method('getUrl')
-            ->willReturn($redirectUrl);
+        $this->redirect->setIsPublished(true);
+        $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
             ->method('isRequestTrackable')
@@ -387,7 +360,7 @@ final class PublicControllerTest extends TestCase
             $redirectId
         );
         $this->assertSame($targetUrl, $response->getTargetUrl());
-        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testRedirectStillWorksWhenCountingAnUntrackedClickFails(): void
@@ -395,8 +368,8 @@ final class PublicControllerTest extends TestCase
         $redirectId = 'dummy_redirect_id';
 
         $this->redirectModel->method('getRedirectById')->willReturn($this->redirect);
-        $this->redirect->method('isPublished')->willReturn(true);
-        $this->redirect->method('getUrl')->willReturn('https://someurl.test/');
+        $this->redirect->setIsPublished(true);
+        $this->redirect->setUrl('https://someurl.test/');
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(false);
         $this->router->method('generate')->willReturn('/asset');
         $this->internalContainer->expects($this->atLeast(1))->method('get')->willReturnMap([
@@ -405,7 +378,7 @@ final class PublicControllerTest extends TestCase
 
         $this->pageModel->expects($this->once())
             ->method('countUntrackedClick')
-            ->willThrowException(new DBALException('Deadlock found when trying to get lock'));
+            ->willThrowException(new DeadlockException($this->createStub(DriverExceptionInterface::class), null));
 
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())->method('error');
@@ -435,7 +408,7 @@ final class PublicControllerTest extends TestCase
             $redirectId
         );
 
-        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('https://someurl.test/', $response->getTargetUrl());
     }
 
@@ -469,7 +442,7 @@ final class PublicControllerTest extends TestCase
         $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
         $eventDispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($event, PageEvents::ON_CONTACT_TRACKED)
+            ->with($event)
             ->willReturnCallback(
                 function (TrackingEvent $event): TrackingEvent {
                     $contact  = $event->getContact()->getEmail();
@@ -477,7 +450,7 @@ final class PublicControllerTest extends TestCase
                     $response = $event->getResponse();
 
                     $response->set('tracking', $contact);
-                    $response->set('foo', $request->get('foo'));
+                    $response->set('foo', $request->attributes->all()['foo'] ?? $request->query->all()['foo'] ?? $request->request->all()['foo'] ?? null);
 
                     return $event;
                 }

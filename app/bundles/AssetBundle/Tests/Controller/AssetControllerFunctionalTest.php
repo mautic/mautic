@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\AssetBundle\Tests\Controller;
 
 use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Entity\AssetRepository;
 use Mautic\AssetBundle\Service\ArchiveBuilder;
 use Mautic\AssetBundle\Service\BatchDownloadRequestValidator;
 use Mautic\AssetBundle\Tests\Asset\AbstractAssetTestCase;
@@ -12,12 +13,14 @@ use Mautic\AssetBundle\Tests\RemoteFileServerTrait;
 use Mautic\CoreBundle\Tests\Traits\ControllerTrait;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\PageBundle\Tests\Controller\PageControllerTest;
+use Mautic\PluginBundle\Entity\Integration;
+use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\ProjectBundle\Entity\Project;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -31,11 +34,11 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     use ControllerTrait;
     use RemoteFileServerTrait;
 
-    private const SALES_USER = 'sales';
+    private const string SALES_USER = 'sales';
 
-    private const ADMIN_USER = 'admin';
+    private const string ADMIN_USER = 'admin';
 
-    private const BATCH_DOWNLOAD_PATH = '/s/assets/batchDownload';
+    private const string BATCH_DOWNLOAD_PATH = '/s/assets/batchDownload';
 
     protected function setUp(): void
     {
@@ -64,12 +67,86 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $this->client->request(Request::METHOD_POST, self::BATCH_DOWNLOAD_PATH, $parameters);
     }
 
+    public static function cloudProviderPublishedStateProvider(): iterable
+    {
+        yield 'unpublished cloud provider hides remote browse' => [false, 0];
+        yield 'published cloud provider shows remote browse'   => [true, 1];
+    }
+
+    #[DataProvider('cloudProviderPublishedStateProvider')]
+    public function testNewAssetRemoteBrowseFollowsCloudProviderPublishedState(bool $isPublished, int $expectedCount): void
+    {
+        $this->createCloudStorageIntegration($isPublished);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/assets/new');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#asset_storageLocation_1'));
+        $this->assertCount($expectedCount, $crawler->filter('#remote-button a'));
+    }
+
+    #[DataProvider('cloudProviderPublishedStateProvider')]
+    public function testEditAssetRemoteBrowseFollowsCloudProviderPublishedState(bool $isPublished, int $expectedCount): void
+    {
+        $asset = $this->createAsset(['title' => 'Local asset for remote browse']);
+        $this->createCloudStorageIntegration($isPublished);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/assets/edit/'.$asset->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount($expectedCount, $crawler->filter('#remote-button a'));
+    }
+
+    #[DataProvider('cloudProviderPublishedStateProvider')]
+    public function testRemoteBrowseModalListsCloudProviderFollowingPublishedState(bool $isPublished, int $expectedCount): void
+    {
+        $this->createCloudStorageIntegration($isPublished);
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/assets/remote?tmpl=modal');
+        $this->assertResponseIsSuccessful();
+        $responseData = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $crawler      = new Crawler($responseData['newContent']);
+        $this->assertCount($expectedCount, $crawler->filter('#tabAmazonS3'));
+    }
+
+    public function testFetchRemoteFilesRejectsUnpublishedCloudProvider(): void
+    {
+        $this->createCloudStorageIntegration(false);
+
+        $this->client->xmlHttpRequest(
+            Request::METHOD_POST,
+            '/s/ajax',
+            ['action' => 'asset:fetchRemoteFiles', 'provider' => 'AmazonS3', 'path' => ''],
+            [],
+            $this->createAjaxHeaders()
+        );
+        $this->assertResponseIsSuccessful();
+        $responseData = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame(0, $responseData['success']);
+        $this->assertArrayNotHasKey('message', $responseData);
+    }
+
+    private function createCloudStorageIntegration(bool $isPublished): void
+    {
+        $plugin = new Plugin();
+        $plugin->setName('Cloud Storage');
+        $plugin->setBundle('MauticCloudStorageBundle');
+        $this->em->persist($plugin);
+
+        $integration = new Integration();
+        $integration->setName('AmazonS3');
+        $integration->setIsPublished($isPublished);
+        $integration->setPlugin($plugin);
+        $integration->setSupportedFeatures(['cloud_storage']);
+        $this->em->persist($integration);
+
+        $this->em->flush();
+    }
+
     public function testCreateAndEditRemoteImageAssetWithQueryString(): void
     {
         $title   = 'Remote image asset with query string';
         $fileUrl = $this->serveRemoteFile('image.jpg').'?hmac=SoX9UoHhN8HyklRA4A3vcCWJMVtiBXUg0W4ljWTor7s';
 
-        $crawlerCreate = $this->client->request('GET', '/s/assets/new');
+        $crawlerCreate = $this->client->request(Request::METHOD_GET, '/s/assets/new');
         $createForm    = $crawlerCreate->selectButton('Save')->form();
         $createForm->setValues([
             'asset[title]'           => $title,
@@ -82,10 +159,10 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $createErrors = $crawlerAfterSubmit->filter('div.has-error')->each(static fn ($node): string => trim($node->text()));
         $this->assertCount(0, $createErrors, 'Expected no validation errors for valid remote image URL with query string, got: '.implode(' | ', $createErrors));
 
-        $asset = $this->em->getRepository(Asset::class)->findOneBy(['title' => $title]);
+        $asset = $this->getService(AssetRepository::class)->findOneBy(['title' => $title]);
         $this->assertInstanceOf(Asset::class, $asset, 'Asset should be created successfully');
 
-        $crawlerEdit = $this->client->request('GET', '/s/assets/edit/'.$asset->getId());
+        $crawlerEdit = $this->client->request(Request::METHOD_GET, '/s/assets/edit/'.$asset->getId());
         $editForm    = $crawlerEdit->selectButton('Save')->form();
 
         $crawlerAfterEdit = $this->client->submit($editForm);
@@ -152,7 +229,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
             (string) $this->client->getResponse()->getContent()
         );
 
-        $asset = $this->em->getRepository(Asset::class)->findOneBy(['title' => $assetTitle]);
+        $asset = $this->getService(AssetRepository::class)->findOneBy(['title' => $assetTitle]);
         $this->assertInstanceOf(Asset::class, $asset);
         $this->assertSame('zip', strtolower((string) $asset->getExtension()));
 
@@ -223,7 +300,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
 
     public function testAssetSizes(): void
     {
-        $this->client->request('GET', '/s/ajax?action=email:getAttachmentsSize&assets%5B%5D='.$this->asset->getId());
+        $this->client->request(Request::METHOD_GET, '/s/ajax?action=email:getAttachmentsSize&assets%5B%5D='.$this->asset->getId());
         $this->assertResponseIsSuccessful();
         $this->assertSame('{"size":"178 bytes"}', $this->client->getResponse()->getContent());
     }
@@ -283,7 +360,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $this->requestBatchDownload();
 
         $response   = $this->client->getResponse();
-        $translator = self::getContainer()->get(Translator::class);
+        $translator = $this->getService(Translator::class);
 
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
 
@@ -309,7 +386,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
 
         $content    = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $translator = self::getContainer()->get(Translator::class);
+        $translator = $this->getService(Translator::class);
 
         $this->assertSame(
             $translator->trans('mautic.asset.asset.batch_download.error.too_many', [], 'flashes'),
@@ -320,7 +397,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     public function testBatchDownloadRejectsAssetsAboveMaximumTotalSize(): void
     {
         $file = fopen($this->csvPath, 'c+');
-        \assert(false !== $file);
+        $this->assertNotFalse($file);
 
         try {
             $this->assertTrue(ftruncate($file, ArchiveBuilder::MAX_TOTAL_ASSET_SIZE_BYTES + 1));
@@ -338,7 +415,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
             self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
 
             $content    = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
-            $translator = self::getContainer()->get(Translator::class);
+            $translator = $this->getService(Translator::class);
 
             $this->assertSame(
                 $translator->trans('mautic.asset.asset.batch_download.error.too_large', [], 'flashes'),
@@ -374,7 +451,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $zipContent = $this->client->getInternalResponse()->getContent();
 
         $zipPath = tempnam(sys_get_temp_dir(), 'mautic_asset_batch_test_');
-        \assert(false !== $zipPath);
+        $this->assertNotFalse($zipPath);
         file_put_contents($zipPath, $zipContent);
 
         $zipArchive = new \ZipArchive();
@@ -409,7 +486,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
 
         $content    = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $translator = self::getContainer()->get(Translator::class);
+        $translator = $this->getService(Translator::class);
 
         $this->assertSame(
             $translator->trans('mautic.asset.asset.batch_download.error.remote_unsupported', [], 'flashes'),
@@ -422,7 +499,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
      */
     public function testPreviewActionStreamByDefault(): void
     {
-        $this->client->request('GET', '/s/assets/preview/'.$this->asset->getId());
+        $this->client->request(Request::METHOD_GET, '/s/assets/preview/'.$this->asset->getId());
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -440,7 +517,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
      */
     public function testPreviewActionStreamIsZero(): void
     {
-        $this->client->request('GET', '/s/assets/preview/'.$this->asset->getId().'?stream=0&download=1');
+        $this->client->request(Request::METHOD_GET, '/s/assets/preview/'.$this->asset->getId().'?stream=0&download=1');
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -457,7 +534,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
      */
     public function testPreviewActionStreamDownloadAreZero(): void
     {
-        $this->client->request('GET', '/s/assets/preview/'.$this->asset->getId().'?stream=0&download=0');
+        $this->client->request(Request::METHOD_GET, '/s/assets/preview/'.$this->asset->getId().'?stream=0&download=0');
         ob_start();
         $response = $this->client->getResponse();
         $response->sendContent();
@@ -591,7 +668,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $tmpDir = 'tmp_'.substr(md5(uniqid()), 0, 13);
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/_uploader/asset/upload',
             ['tempId' => '../../'.$tmpDir],
             ['file'   => $uploadedFile],
@@ -631,7 +708,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
 
     private function getUser(string $username): User
     {
-        $repository = $this->em->getRepository(User::class);
+        $repository = $this->getService(UserRepository::class);
 
         return $repository->findOneBy(['username' => $username]);
     }
@@ -649,15 +726,14 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
             ->delete(Permission::class, 'p')
             ->where('p.bundle = :bundle')
             ->andWhere('p.role = :role_id')
-            ->setParameters(['bundle' => 'asset', 'role_id' => $role->getId()])
+            ->setParameter('bundle', 'asset')
+            ->setParameter('role_id', $role->getId())
             ->getQuery()
             ->execute();
 
         // Set new permissions
         $role->setIsAdmin(false);
-        /** @var RoleModel $roleModel */
-        $roleModel = self::getContainer()->get(RoleModel::class);
-        $this->assertInstanceOf(RoleModel::class, $roleModel);
+        $roleModel = $this->getService(RoleModel::class);
         $roleModel->setRolePermissions($role, $permissions);
         $this->em->persist($role);
         $this->em->flush();
@@ -736,7 +812,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/assets/edit/'.$asset->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/assets/edit/'.$asset->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['asset[projects]']->setValue((string) $project->getId());
 
@@ -763,7 +839,7 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
     public function testCreateNewRemoteAssetWithValidateRemoteDomainsEnabled(string $file, bool $isAllowed): void
     {
         $message = 'The remote domain in the URL is not allowed due to security reasons.';
-        $crawler = $this->client->request('GET', '/s/assets/new');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/assets/new');
         $form    = $crawler->selectButton('Save')->form();
         $form->setValues([
             'asset[title]'           => 'Title',

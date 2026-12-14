@@ -2,18 +2,20 @@
 
 namespace Mautic\CategoryBundle\EventListener;
 
-use Mautic\CategoryBundle\CategoryEvents;
-use Mautic\CategoryBundle\Event\CategoryEvent;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CategoryBundle\Event\CategoryTypeEntityEvent;
 use Mautic\CategoryBundle\Event\CategoryTypesEvent;
 use Mautic\CategoryBundle\Model\CategoryModel;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreDelete;
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class CategorySubscriber implements EventSubscriberInterface
+final readonly class CategorySubscriber
 {
     public function __construct(
         private BundleHelper $bundleHelper,
@@ -24,20 +26,12 @@ final readonly class CategorySubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD => ['onCategoryBundleListBuild', 0],
-            CategoryEvents::CATEGORY_POST_SAVE            => ['onCategoryPostSave', 0],
-            CategoryEvents::CATEGORY_POST_DELETE          => ['onCategoryDelete', 0],
-            CategoryEvents::CATEGORY_PRE_DELETE           => ['onCategoryPreDelete', 0],
-            CategoryTypeEntityEvent::class                => ['onCategoryTypeEntity', 0],
-        ];
-    }
-
     /**
      * Add bundle to the category.
      */
+    #[AsEventListener(
+        event: CategoryTypesEvent::class,
+    )]
     public function onCategoryBundleListBuild(CategoryTypesEvent $event): void
     {
         $bundles = $this->bundleHelper->getMauticBundles(true);
@@ -54,9 +48,15 @@ final readonly class CategorySubscriber implements EventSubscriberInterface
     /**
      * Add an entry to the audit log.
      */
-    public function onCategoryPostSave(CategoryEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onCategoryPostSave(EntityPostSave $event): void
     {
-        $category = $event->getCategory();
+        $category = $event->getEntity();
+        if (!$category instanceof Category) {
+            return;
+        }
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'category',
@@ -73,10 +73,16 @@ final readonly class CategorySubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onCategoryDelete(CategoryEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onCategoryDelete(EntityPostDelete $event): void
     {
-        $category = $event->getCategory();
-        $log      = [
+        $category = $event->getEntity();
+        if (!$category instanceof Category) {
+            return;
+        }
+        $log = [
             'bundle'    => 'category',
             'object'    => 'category',
             'objectId'  => $category->deletedId,
@@ -87,20 +93,31 @@ final readonly class CategorySubscriber implements EventSubscriberInterface
         $this->auditLogModel->writeToLog($log);
     }
 
-    public function onCategoryPreDelete(CategoryEvent $event): void
+    #[AsEventListener(
+        event: EntityPreDelete::class,
+    )]
+    public function onCategoryPreDelete(EntityPreDelete $event): void
     {
-        if ($usage = $this->categoryModel->getUsage($event->getCategory())) {
+        $category = $event->getEntity();
+        if (!$category instanceof Category) {
+            return;
+        }
+        if ($usage = $this->categoryModel->getUsage($category)) {
             $message = $this->translator->trans(
                 'mautic.category.is_in_use.delete',
                 [
                     '%entities%'     => implode(', ', array_map(fn (array $entity): string => $this->translator->trans($entity['label']).' Id: '.$entity['id'], $usage)),
-                    '%categoryName%' => $event->getCategory()->getTitle(),
+                    '%categoryName%' => $category->getTitle(),
                 ],
-                'validators');
+                'validators'
+            );
             $event->addDependencyError($message);
         }
     }
 
+    #[AsEventListener(
+        event: CategoryTypeEntityEvent::class,
+    )]
     public function onCategoryTypeEntity(CategoryTypeEntityEvent $event): void
     {
         $bundles = $this->bundleHelper->getMauticBundles(true);

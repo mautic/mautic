@@ -4,6 +4,9 @@ namespace Mautic\PageBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
+use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\Lead;
@@ -12,7 +15,7 @@ use Mautic\LeadBundle\Entity\TimelineTrait;
 /**
  * @extends CommonRepository<Hit>
  */
-class HitRepository extends CommonRepository
+final class HitRepository extends CommonRepository
 {
     use TimelineTrait;
 
@@ -32,7 +35,7 @@ class HitRepository extends CommonRepository
 
         // If we know the lead, use that to determine uniqueness
         if (null !== $lead && $lead->getId()) {
-            $expr = CompositeExpression::and($q2->expr()->eq('h.lead_id', $lead->getId()));
+            $expr = CompositeExpression::and($q2->expr()->eq('h.lead_id', (string) $lead->getId()));
         } else {
             $expr = CompositeExpression::and($q2->expr()->eq('h.tracking_id', ':id'));
             $q->setParameter('id', $trackingId);
@@ -40,11 +43,11 @@ class HitRepository extends CommonRepository
 
         if ($page instanceof Page) {
             $expr = $expr->with(
-                $q2->expr()->eq('h.page_id', $page->getId())
+                $q2->expr()->eq('h.page_id', (string) $page->getId())
             );
         } elseif ($page instanceof Redirect) {
             $expr = $expr->with(
-                $q2->expr()->eq('h.redirect_id', $page->getId())
+                $q2->expr()->eq('h.redirect_id', (string) $page->getId())
             );
         }
 
@@ -59,11 +62,10 @@ class HitRepository extends CommonRepository
     /**
      * Get a lead's page hits.
      *
-     * @param int|null $leadId
-     *
-     * @return array
+     * @param int|null             $leadId
+     * @param array<string, mixed> $options
      */
-    public function getLeadHits($leadId = null, array $options = [])
+    public function getLeadHits($leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -92,47 +94,11 @@ class HitRepository extends CommonRepository
     }
 
     /**
-     * @return array
-     */
-    public function getHitCountForSource($source, $sourceId = null, $fromDate = null, $code = 200)
-    {
-        $query = $this->createQueryBuilder('h');
-        $query->select('count(distinct(h.trackingId)) as hitCount');
-        $query->andWhere($query->expr()->eq('h.source', $query->expr()->literal($source)));
-
-        if (null != $sourceId) {
-            if (is_array($sourceId)) {
-                $query->andWhere($query->expr()->in('h.sourceId', ':sourceIds'))
-                    ->setParameter('sourceIds', $sourceId);
-            } else {
-                $query->andWhere('h.sourceId = :sourceId')
-                ->setParameter('sourceId', $sourceId);
-            }
-        }
-
-        if (null != $fromDate) {
-            $query->andwhere($query->expr()->gte('h.dateHit', ':date'))
-                ->setParameter('date', $fromDate);
-        }
-
-        $query->andWhere('h.code = :code')
-        ->setParameter('code', $code);
-
-        return $query->getQuery()->getArrayResult();
-    }
-
-    /**
      * Get an array of hits via an email clickthrough.
-     *
-     * @param int $code
      */
-    public function getEmailClickthroughHitCount($emailIds, ?\DateTime $fromDate = null, $code = 200, ?\DateTime $toDate = null): array
+    public function getEmailClickthroughHitCount(array $emailIds, ?\DateTimeInterface $fromDate = null, int $code = 200, ?\DateTime $toDate = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
-
-        if (!is_array($emailIds)) {
-            $emailIds = [$emailIds];
-        }
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(distinct(h.tracking_id)) as hit_count, h.email_id')
             ->from(MAUTIC_TABLE_PREFIX.'page_hits', 'h')
@@ -152,7 +118,7 @@ class HitRepository extends CommonRepository
                 ->setParameter('dateTo', $dateHelper->toUtcString());
         }
 
-        $q->andWhere($q->expr()->eq('h.code', (int) $code));
+        $q->andWhere($q->expr()->eq('h.code', (string) $code));
 
         $results = $q->executeQuery()->fetchAllAssociative();
 
@@ -178,10 +144,7 @@ class HitRepository extends CommonRepository
         return count($results);
     }
 
-    /**
-     * @return int
-     */
-    public function countEmailClickthrough()
+    public function countEmailClickthrough(): int
     {
         $q = $this->createQueryBuilder('h');
         $q->select('COUNT(h.email) as clicks');
@@ -227,9 +190,9 @@ class HitRepository extends CommonRepository
      *     second_to_last?: int|null
      * } $options
      */
-    public function getLatestHit($options): ?\DateTime
+    public function getLatestHit(array $options): ?\DateTime
     {
-        $sq = $this->_em->getConnection()->createQueryBuilder();
+        $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $sq->select('h.date_hit')
             ->from(MAUTIC_TABLE_PREFIX.'page_hits', 'h')
             ->orderBy('h.date_hit', 'DESC')
@@ -237,7 +200,7 @@ class HitRepository extends CommonRepository
 
         if (isset($options['leadId'])) {
             $sq->andWhere(
-                $sq->expr()->eq('h.lead_id', $options['leadId'])
+                $sq->expr()->eq('h.lead_id', (string) $options['leadId'])
             );
         }
         if (isset($options['urls']) && $options['urls']) {
@@ -248,7 +211,7 @@ class HitRepository extends CommonRepository
             }
         }
         if (isset($options['second_to_last'])) {
-            $sq->andWhere($sq->expr()->neq('h.id', $options['second_to_last']));
+            $sq->andWhere($sq->expr()->neq('h.id', (string) $options['second_to_last']));
         }
 
         $latestHit = $sq->executeQuery()->fetchOne();
@@ -264,11 +227,10 @@ class HitRepository extends CommonRepository
      * Get the number of bounces.
      *
      * @param array|string $pageIds
-     * @param bool         $isVariantCheck
      *
      * @return mixed[]
      */
-    public function getBounces($pageIds, ?\DateTime $fromDate = null, $isVariantCheck = false): array
+    public function getBounces($pageIds, ?\DateTimeInterface $fromDate = null, bool $isVariantCheck = false): array
     {
         $inOrEq = (!is_array($pageIds)) ? 'eq' : 'in';
 
@@ -295,7 +257,7 @@ class HitRepository extends CommonRepository
         $q    = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $expr = $q->expr()->and(
             $q->expr()->{$inOrEq}('h.page_id', $pageIds),
-            $q->expr()->eq('h.code', 200),
+            $q->expr()->eq('h.code', '200'),
             $q->expr()->isNull('h.date_left')
         );
 
@@ -327,6 +289,8 @@ class HitRepository extends CommonRepository
 
     /**
      * Get array of dwell time labels with ranges.
+     *
+     * @return array<int, array<string, string|int>>
      */
     public function getDwellTimeLabels(): array
     {
@@ -357,10 +321,12 @@ class HitRepository extends CommonRepository
 
     /**
      * Get the dwell times for bunch of pages.
+     *
+     * @param array<string, mixed> $options
      */
     public function getDwellTimesForPages(array $pageIds, array $options): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
             ->leftJoin('ph', MAUTIC_TABLE_PREFIX.'pages', 'p', 'ph.page_id = p.id')
             ->select('ph.page_id, ph.date_hit, ph.date_left, p.title')
@@ -408,11 +374,12 @@ class HitRepository extends CommonRepository
     /**
      * Get the dwell times for bunch of URLs.
      *
-     * @param string $url
+     * @param string               $url
+     * @param array<string, mixed> $options
      */
     public function getDwellTimesForUrl($url, array $options): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
             ->leftJoin('ph', MAUTIC_TABLE_PREFIX.'pages', 'p', 'ph.page_id = p.id')
             ->select('ph.id, ph.page_id, ph.date_hit, ph.date_left, ph.tracking_id, ph.page_language, p.title')
@@ -422,7 +389,7 @@ class HitRepository extends CommonRepository
 
         if (isset($options['leadId']) && $options['leadId']) {
             $q->andWhere(
-                $q->expr()->eq('ph.lead_id', (int) $options['leadId'])
+                $q->expr()->eq('ph.lead_id', (string) ((int) $options['leadId']))
             );
         }
 
@@ -442,9 +409,9 @@ class HitRepository extends CommonRepository
     /**
      * Count stats from hit times.
      *
-     * @param array $times
+     * @return array<string, mixed>
      */
-    public function countStats($times): array
+    public function countStats(array $times): array
     {
         return [
             'sum'     => array_sum($times),
@@ -463,7 +430,7 @@ class HitRepository extends CommonRepository
     public function updateHitDateLeft($lastHitId): void
     {
         $dt = new DateTimeHelper();
-        $q  = $this->_em->getConnection()->createQueryBuilder();
+        $q  = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'page_hits')
             ->set('date_left', ':datetime')
             ->where('id = '.(int) $lastHitId)
@@ -474,14 +441,10 @@ class HitRepository extends CommonRepository
     /**
      * Get list of referers ordered by it's count.
      *
-     * @param \Doctrine\DBAL\Query\QueryBuilder $query
-     * @param int                               $limit
-     * @param int                               $offset
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getReferers($query, $limit = 10, $offset = 0): array
+    public function getReferers(QueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query->select('ph.referer, count(ph.referer) as sessions')
             ->groupBy('ph.referer')
@@ -495,16 +458,10 @@ class HitRepository extends CommonRepository
     /**
      * Get list of referers ordered by it's count.
      *
-     * @param \Doctrine\DBAL\Query\QueryBuilder $query
-     * @param int                               $limit
-     * @param int                               $offset
-     * @param string                            $column
-     * @param string                            $as
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getMostVisited($query, $limit = 10, $offset = 0, $column = 'p.hits', $as = ''): array
+    public function getMostVisited(QueryBuilder $query, int $limit = 10, int $offset = 0, string $column = 'p.hits', string $as = ''): array
     {
         if ($as) {
             $as = ' as "'.$as.'"';
@@ -522,7 +479,7 @@ class HitRepository extends CommonRepository
 
     public function updateLeadByTrackingId($leadId, $newTrackingId, $oldTrackingId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'page_hits')
             ->set('lead_id', (int) $leadId)
             ->set('tracking_id', ':newTrackingId')
@@ -541,16 +498,16 @@ class HitRepository extends CommonRepository
      */
     public function updateLead($fromLeadId, $toLeadId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'page_hits')
             ->set('lead_id', (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
             ->executeStatement();
     }
 
-    public function getLatestHitDateByLead(int $leadId, ?string $trackingId = null): ?\DateTime
+    public function getLatestHitDateByLead(int|string $leadId, ?string $trackingId = null): ?\DateTime
     {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('MAX(date_hit)')
             ->from(MAUTIC_TABLE_PREFIX.'page_hits')
             ->where('lead_id = :leadId')

@@ -3,6 +3,8 @@
 namespace Mautic\DynamicContentBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\TimelineTrait;
@@ -16,7 +18,7 @@ final class StatRepository extends CommonRepository
 
     public function getSentStats($dynamicContentId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.lead_id')
             ->from(MAUTIC_TABLE_PREFIX.'dynamic_content_stats', 's')
             ->where('s.dynamic_content_id = :dynamic_content')
@@ -38,12 +40,10 @@ final class StatRepository extends CommonRepository
 
     /**
      * @param int|array $dynamicContentIds
-     *
-     * @return int
      */
-    public function getSentCount($dynamicContentIds = null)
+    public function getSentCount($dynamicContentIds = null): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(s.id) as sent_count')
             ->from(MAUTIC_TABLE_PREFIX.'dynamic_content_stats', 's');
@@ -65,12 +65,10 @@ final class StatRepository extends CommonRepository
 
     /**
      * Get sent counts based grouped by dynamic content Id.
-     *
-     * @param array $dynamicContentIds
      */
-    public function getSentCounts($dynamicContentIds = [], ?\DateTime $fromDate = null): array
+    public function getSentCounts(array $dynamicContentIds = [], ?\DateTime $fromDate = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.dynamic_content_id, count(s.id) as sent_count')
             ->from(MAUTIC_TABLE_PREFIX.'dynamic_content_stats', 's')
             ->andWhere(
@@ -102,14 +100,13 @@ final class StatRepository extends CommonRepository
     /**
      * Get a lead's dynamic content stat.
      *
-     * @param int|null $leadId
+     * @param int|null             $leadId
+     * @param array<string, mixed> $options
      *
-     * @return array
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getLeadStats($leadId = null, array $options = [])
+    public function getLeadStats($leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -135,7 +132,7 @@ final class StatRepository extends CommonRepository
      */
     public function updateLead($fromLeadId, $toLeadId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'dynamic_content_stats')
             ->set('lead_id', (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
@@ -144,7 +141,7 @@ final class StatRepository extends CommonRepository
 
     public function deleteStat($id): void
     {
-        $this->_em->getConnection()->delete(MAUTIC_TABLE_PREFIX.'dynamic_content_stats', ['id' => (int) $id]);
+        $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'dynamic_content_stats', ['id' => (int) $id]);
     }
 
     public function getTableAlias(): string

@@ -4,8 +4,7 @@ namespace MauticPlugin\MauticFocusBundle\Model;
 
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\EntityManagerInterface;
-use MatthiasMullie\Minify;
-use Mautic\CoreBundle\Event\TokenReplacementEvent;
+use MatthiasMullie\Minify\JS;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -15,12 +14,14 @@ use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\ProgressiveProfiling\DisplayManager;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper as LeadTokenHelper;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Model\TrackableModel;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
@@ -28,33 +29,35 @@ use MauticPlugin\MauticFocusBundle\Entity\FocusRepository;
 use MauticPlugin\MauticFocusBundle\Entity\Stat;
 use MauticPlugin\MauticFocusBundle\Entity\StatRepository;
 use MauticPlugin\MauticFocusBundle\Enum\FocusJsScope;
-use MauticPlugin\MauticFocusBundle\Event\FocusEvent;
-use MauticPlugin\MauticFocusBundle\FocusEvents;
+use MauticPlugin\MauticFocusBundle\Event\FocusTokenReplacementEvent;
 use MauticPlugin\MauticFocusBundle\Form\Type\FocusType;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
 use Twig\Runtime\EscaperRuntime;
 
 /**
  * @extends FormModel<Focus>
  */
-class FocusModel extends FormModel implements GlobalSearchInterface
+final class FocusModel extends FormModel implements GlobalSearchInterface
 {
-    private const ANONYMOUS_CONTACT_TOKEN_MODIFIERS = ['true', 'datetime', 'date', 'time', 'label'];
+    private const array ANONYMOUS_CONTACT_TOKEN_MODIFIERS = ['true', 'datetime', 'date', 'time', 'label'];
+
+    public static function getName(): string
+    {
+        return 'focus.focus';
+    }
 
     public function __construct(
-        protected \Mautic\FormBundle\Model\FormModel $formModel,
-        protected TrackableModel $trackableModel,
-        protected Environment $twig,
-        protected FieldModel $leadFieldModel,
-        protected ContactTracker $contactTracker,
+        private readonly \Mautic\FormBundle\Model\FormModel $formModel,
+        private readonly TrackableModel $trackableModel,
+        private readonly Environment $twig,
+        private readonly FieldModel $leadFieldModel,
+        private readonly ContactTracker $contactTracker,
         EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
@@ -82,13 +85,12 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param object      $entity
-     * @param string|null $action
-     * @param array       $options
+     * @param Focus|array<string, mixed> $entity
+     * @param string|null                $action
      *
      * @throws NotFoundHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Focus) {
             throw new MethodNotAllowedHttpException(['Focus']);
@@ -98,17 +100,12 @@ class FocusModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(FocusType::class, $entity, $options);
+        return $this->formFactory->create(FocusType::class, $entity, $options);
     }
 
     public function getRepository(): FocusRepository
     {
         return $this->focusRepository;
-    }
-
-    public function getStatRepository(): StatRepository
-    {
-        return $this->statRepository;
     }
 
     /**
@@ -125,9 +122,8 @@ class FocusModel extends FormModel implements GlobalSearchInterface
 
     /**
      * @param Focus $entity
-     * @param bool  $unlock
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         parent::saveEntity($entity, $unlock);
         $this->generateTrackableUrl($entity);
@@ -136,10 +132,9 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     /**
      * Without the tracking scope, the item shows without tracking and loads it once Mautic tracking is enabled on the page.
      *
-     * @param bool           $isPreview
      * @param FocusJsScope[] $acceptedScopes
      */
-    public function generateJavascript(Focus $focus, $isPreview = false, array $acceptedScopes = [
+    public function generateJavascript(Focus $focus, bool $isPreview = false, array $acceptedScopes = [
         FocusJsScope::RUNTIME,
         FocusJsScope::DISPLAY,
     ]): string
@@ -150,7 +145,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         $focusArray      = $focus->toArray();
         $url             = $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
         $trackableUrl    = $trackingEnabled ? $this->generateTrackableUrl($focus, $lead) : null;
-        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, (bool) $isPreview, $url);
+        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, $isPreview, $url);
 
         $javascript = $this->twig->render(
             '@MauticFocus/Builder/generate.js.twig',
@@ -177,7 +172,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
             ]
         );
 
-        $javascript = (new Minify\JS($javascript))->minify();
+        $javascript = new JS($javascript)->minify();
 
         if ($trackingEnabled) {
             return $javascript;
@@ -204,12 +199,12 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     private function getContentShownWithoutTracking(Focus $focus, array $focusArray, bool $isPreview, string $url): array
     {
         $content    = $this->getContent($focusArray, $isPreview, $url, false);
-        $tokenEvent = new TokenReplacementEvent(
+        $tokenEvent = new FocusTokenReplacementEvent(
             $this->replaceContactTokensWithDefaults(InputHelper::minifyHTML($content['focus'])),
             null,
             ['focus_id' => $focus->getId()]
         );
-        $this->dispatcher->dispatch($tokenEvent, FocusEvents::TOKEN_REPLACEMENT);
+        $this->dispatcher->dispatch($tokenEvent);
 
         return [
             'focus' => $tokenEvent->getContent(),
@@ -247,12 +242,9 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param bool   $isPreview
-     * @param string $url
-     *
-     * @return array
+     * @return string|array{focus: string, form: string}
      */
-    public function getContent(array $focus, $isPreview = false, $url = '#', bool $trackingEnabled = true)
+    public function getContent(array $focus, bool $isPreview = false, string $url = '#', bool $trackingEnabled = true)
     {
         $form = (!empty($focus['form']) && 'form' === $focus['type']) ? $this->formModel->getEntity($focus['form']) : null;
 
@@ -288,7 +280,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
             $viewOnlyFields = $this->formModel->getCustomComponents()['viewOnlyFields'];
             $displayManager = new DisplayManager($form, !empty($viewOnlyFields) ? $viewOnlyFields : []);
         }
-        $formContent        = ($form instanceof \Mautic\FormBundle\Entity\Form) ? $this->twig->render(
+        $formContent        = ($form instanceof Form) ? $this->twig->render(
             '@MauticFocus/Builder/form.html.twig',
             [
                 'form'           => $form,
@@ -328,7 +320,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     /**
      * Get whether the color is light or dark.
      */
-    public static function isLightColor($hex, $level = 200): bool
+    public static function isLightColor(string $hex, int $level = 200): bool
     {
         $hex = str_replace('#', '', $hex);
         $r   = hexdec(substr($hex, 0, 2));
@@ -343,11 +335,9 @@ class FocusModel extends FormModel implements GlobalSearchInterface
     /**
      * Add a stat entry.
      *
-     * @param mixed                                                    $type
-     * @param mixed                                                    $data
      * @param array<int|string|array<int|string>>|Lead|Submission|null $lead
      */
-    public function addStat(Focus $focus, $type, $data = null, $lead = null): ?Stat
+    public function addStat(Focus $focus, string $type, ?object $data = null, $lead = null): ?Stat
     {
         if (empty($lead)) {
             return null;
@@ -368,7 +358,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         switch ($type) {
             case Stat::TYPE_FORM:
             case Stat::TYPE_CLICK:
-                /** @var \Mautic\PageBundle\Entity\Hit|Submission $data */
+                /** @var Hit|Submission $data */
                 $typeId = $data->getId();
                 break;
             case Stat::TYPE_NOTIFICATION:
@@ -388,50 +378,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         return $stat;
     }
 
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Focus) {
-            throw new MethodNotAllowedHttpException(['Focus']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = FocusEvents::PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = FocusEvents::POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = FocusEvents::PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = FocusEvents::POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new FocusEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param bool $canViewOthers
-     */
-    public function getStats(Focus $focus, $unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $canViewOthers = true): array
+    public function getStats(Focus $focus, ?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, bool $canViewOthers = true): array
     {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo, $unit);

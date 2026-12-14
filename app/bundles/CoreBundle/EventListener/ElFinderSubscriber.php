@@ -6,13 +6,13 @@ namespace Mautic\CoreBundle\EventListener;
 
 use FM\ElfinderBundle\Controller\ElFinderController;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ElFinderSubscriber implements EventSubscriberInterface
+final readonly class ElFinderSubscriber
 {
     public function __construct(
         private CorePermissions $corePermissions,
@@ -20,13 +20,7 @@ final readonly class ElFinderSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::CONTROLLER => ['onKernelController', 0],
-        ];
-    }
-
+    #[AsEventListener(event: KernelEvents::CONTROLLER)]
     public function onKernelController(ControllerEvent $event): void
     {
         $controller = $event->getController();

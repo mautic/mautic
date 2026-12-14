@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticCrmBundle\Tests\Integration;
 
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Event\PluginIntegrationKeyEvent;
 use Mautic\PluginBundle\PluginEvents;
 use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class HubspotIntegrationTest extends AbstractIntegrationTestCase
 {
     private HubspotIntegration $integration;
@@ -37,6 +41,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             $this->integrationEntityModel,
             $this->doNotContact,
             $this->fieldsWithUniqueIdentifier,
+            new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
         );
     }
 
@@ -59,7 +64,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertNull($this->integration->getBearerToken());
     }
 
@@ -79,7 +84,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertSame($token, $this->integration->getBearerToken());
     }
 
@@ -105,7 +110,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertSame('key', $this->integration->getAuthenticationType());
     }
 
@@ -123,7 +128,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertSame('oauth2', $this->integration->getAuthenticationType());
     }
 
@@ -141,7 +146,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertFalse($this->integration->isAuthorized());
     }
 
@@ -159,7 +164,7 @@ final class HubspotIntegrationTest extends AbstractIntegrationTestCase
             )
             ->willReturn($event);
 
-        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], $this->createStub(Integration::class));
+        $this->integration->encryptAndSetApiKeys([HubspotIntegration::ACCESS_KEY], new Integration());
         $this->assertTrue($this->integration->isAuthorized());
     }
 

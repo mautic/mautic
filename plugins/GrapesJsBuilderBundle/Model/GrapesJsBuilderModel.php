@@ -18,7 +18,7 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends AbstractCommonModel<GrapesJsBuilder>
  */
-class GrapesJsBuilderModel extends AbstractCommonModel
+final class GrapesJsBuilderModel extends AbstractCommonModel
 {
     private RequestStack $requestStack;
 
@@ -80,7 +80,7 @@ class GrapesJsBuilderModel extends AbstractCommonModel
             return;
         }
 
-        $grapesJsBuilder = $this->getRepository()->findOneBy(['email' => $entity]);
+        $grapesJsBuilder = $this->grapesJsBuilderRepository->findOneBy(['email' => $entity]);
 
         if (!$grapesJsBuilder) {
             $grapesJsBuilder = new GrapesJsBuilder();
@@ -92,13 +92,11 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         }
 
         $this->updateEntityEditorState($entity, $data);
-        $this->getRepository()->saveEntity($grapesJsBuilder);
+        $this->grapesJsBuilderRepository->saveEntity($grapesJsBuilder);
 
         $emailForm  = $request->request->all('emailform');
         $customHtml = is_array($emailForm) ? ($emailForm['customHtml'] ?? null) : null;
-        if (null === $customHtml) {
-            $customHtml = $request->request->get('customHtml') ?? null;
-        }
+        $customHtml ??= $request->request->get('customHtml') ?? null;
 
         $entity->setCustomHtml($customHtml);
         $this->emailRepository->saveEntity($entity);
@@ -178,7 +176,7 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         }
 
         $content['grapesjsbuilder']['editorState'] = $editorState;
-        $content['grapesjsbuilder']['updatedAt']   = (new \DateTime())->format('c');
+        $content['grapesjsbuilder']['updatedAt']   = new \DateTime()->format('c');
 
         return $content;
     }
@@ -200,10 +198,11 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         return true;
     }
 
-    public function getGrapesJsFromEmailId(?int $emailId)
+    public function getGrapesJsFromEmailId(?int $emailId): ?object
     {
         if ($email = $this->emailModel->getEntity($emailId)) {
-            return $this->getRepository()->findOneBy(['email' => $email]);
+            return $this->grapesJsBuilderRepository->findOneBy(['email' => $email]);
         }
+        return null;
     }
 }

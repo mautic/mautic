@@ -12,8 +12,6 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class ImportCommandTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     /**
      * @var array|string[][]
      */
@@ -53,7 +51,7 @@ final class ImportCommandTest extends MauticMysqlTestCase
         // See the notifications.
         $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/import');
         $html    = $crawler->filterXPath('//div[contains(@id, "notifications")]')->html();
-        $this->assertStringContainsString('Import failed. Reason: The import hasn\'t been updated in 2 hours by the background job. It\'s considered failed', $html, $html);
+        $this->assertStringContainsString("Import failed. Reason: The import hasn't been updated in 2 hours by the background job. It's considered failed", $html, $html);
     }
 
     private function generateSmallCSV(): string
@@ -117,8 +115,7 @@ final class ImportCommandTest extends MauticMysqlTestCase
         ];
         $import->setProperties($properties);
 
-        /** @var ImportModel $importModel */
-        $importModel = self::getContainer()->get(ImportModel::class);
+        $importModel = $this->getService(ImportModel::class);
         $importModel->saveEntity($import);
 
         return $import;

@@ -8,10 +8,12 @@ use Mautic\CoreBundle\Exception\UpdateFailedException;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UpdateHelper;
 use Mautic\CoreBundle\Update\Step\InstallNewFilesStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InstallNewFilesStepTest extends AbstractStepTestCase
 {
     /**
@@ -67,7 +69,7 @@ final class InstallNewFilesStepTest extends AbstractStepTestCase
             ->method('getRootPath')
             ->willReturn($resourcePath);
 
-        $this->translator
+        $this->translator->expects($this->exactly(4))
             ->method('trans')
             ->willReturn('');
 
@@ -103,7 +105,7 @@ final class InstallNewFilesStepTest extends AbstractStepTestCase
             ->with('update-package')
             ->willReturn($resourcePath.'/update-test.zip');
 
-        $this->translator
+        $this->translator->expects($this->exactly(3))
             ->method('trans')
             ->willReturn('');
 
@@ -148,7 +150,7 @@ final class InstallNewFilesStepTest extends AbstractStepTestCase
                 ]
             );
 
-        $this->translator
+        $this->translator->expects($this->exactly(5))
             ->method('trans')
             ->willReturn('');
 

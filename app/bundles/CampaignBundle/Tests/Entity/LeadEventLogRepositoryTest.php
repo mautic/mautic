@@ -11,9 +11,11 @@ use Doctrine\ORM\UnitOfWork;
 use Mautic\CampaignBundle\Entity\FailedLeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class LeadEventLogRepositoryTest extends TestCase
 {
     use RepositoryConfiguratorTrait;
@@ -30,7 +32,9 @@ final class LeadEventLogRepositoryTest extends TestCase
         $unitOfWorkMock->method('getEntityPersister')
             ->willReturn($entityPersisterMock);
 
-        $entityPersisterMock->method('load')
+        $entityPersisterMock
+            ->expects($this->once())
+            ->method('load')
             ->with(['lead' => 42, 'event' => 4242], null, null, [], null, 1, ['dateTriggered' => 'DESC'])
             ->willReturn($leadEventLog);
 

@@ -21,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
 {
-    private const TRACKING_COOKIES = ['mautic_device_id', 'mtc_id', 'mautic_referer_id'];
+    private const array TRACKING_COOKIES = ['mautic_device_id', 'mtc_id', 'mautic_referer_id'];
 
-    private const EXISTING_TRACKING_ID = 'existingtrackingid000000';
+    private const string EXISTING_TRACKING_ID = 'existingtrackingid000000';
 
     protected $useCleanupRollback = false;
 
@@ -58,7 +58,7 @@ final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
 
         // The submission is not linked to the tracked contact, which stays anonymous
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertNull($submission->getTrackingId());
         $this->assertSame('visitor@example.com', $submission->getLead()?->getEmail());
@@ -80,7 +80,7 @@ final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
         $this->assertNoTrackingCookie($this->client->getResponse()->headers->getCookies());
 
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertNotInstanceOf(IpAddress::class, $submission->getIpAddress());
         $this->assertSame('visitor@example.com', $submission->getLead()?->getEmail());
@@ -102,13 +102,13 @@ final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
         $this->assertNoTrackingCookie($this->client->getCookieJar()->all());
 
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $resultsTable = $this->connection->fetchOne('SHOW TABLES LIKE ?', [MAUTIC_TABLE_PREFIX."form_results\\_{$formId}\\_%"]);
         $results      = $this->connection->fetchFirstColumn("SELECT comment FROM {$resultsTable} WHERE submission_id = ?", [$submission->getId()]);
         $this->assertSame(['Hello'], $results);
         $this->assertNotInstanceOf(Lead::class, $submission->getLead());
-        $this->assertSame([], $this->em->getRepository(Lead::class)->findAll());
+        $this->assertSame([], $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->findAll());
     }
 
     /**
@@ -135,13 +135,13 @@ final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
 
         // The submitted data still creates the contact, without an IP address or device
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertNull($submission->getTrackingId());
         $this->assertNotInstanceOf(IpAddress::class, $submission->getIpAddress());
         $this->assertSame('visitor@example.com', $submission->getLead()?->getEmail());
-        $this->assertSame([], $this->em->getRepository(LeadDevice::class)->findAll());
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => '203.0.113.10']));
+        $this->assertSame([], $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadDeviceRepository::class)->findAll());
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(\Mautic\CoreBundle\Entity\IpAddressRepository::class)->findOneBy(['ipAddress' => '203.0.113.10']));
     }
 
     public function testTrackedVisitorIsStillTrackedWhileTheOptionIsOn(): void
@@ -159,7 +159,7 @@ final class FormSubmitWithoutTrackingFunctionalTest extends MauticMysqlTestCase
 
         // The submission identifies the tracked contact, like before
         $this->em->clear();
-        $submission = $this->em->getRepository(Submission::class)->findOneBy(['form' => $formId]);
+        $submission = $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findOneBy(['form' => $formId]);
         $this->assertInstanceOf(Submission::class, $submission);
         $this->assertInstanceOf(IpAddress::class, $submission->getIpAddress());
         $this->assertSame($trackedContact->getId(), $submission->getLead()?->getId());

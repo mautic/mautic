@@ -24,16 +24,21 @@ use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Form\Type\CampaignEventJumpToEventType;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
+use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Form\Type\PointActionType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
-final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class EventExecutionerTest extends TestCase
 {
     /**
      * @var MockObject&EventCollector
@@ -146,7 +151,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->eventLogger->expects($this->exactly(2))
             ->method('fetchRotationAndGenerateLogsFromContacts')
             ->willReturnCallback(
-                function (Event $event, ActionAccessor $config, ArrayCollection $contacts, $isInactiveEntry): ArrayCollection {
+                function (Event $event, ActionAccessor $config, ArrayCollection $contacts, bool $isInactiveEntry): ArrayCollection {
                     $logs = new ArrayCollection();
                     foreach ($contacts as $contact) {
                         $log = new LeadEventLog();
@@ -192,6 +197,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LoggerInterface::class),
             $this->eventScheduler,
             $this->createStub(RemovedContactTracker::class),
+            $this->createStub(SummaryModel::class),
             $this->optimisticLockService
         );
     }
@@ -206,20 +212,15 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
             ->setCampaign($campaign)
             ->setProperties(['jumpToEvent' => 999]);
 
-        $lead = $this->createMock(Lead::class);
-        $lead->method('getId')
-            ->willReturn(1);
+        $lead = new Lead();
+        $lead->setId(1);
 
-        $log = $this->createMock(LeadEventLog::class);
-        $log->method('getLead')
-            ->willReturn($lead);
-        $log->method('setIsScheduled')
-            ->willReturn($log);
-        $log->method('getEvent')
-            ->willReturn($event);
-        $log->method('getId')
-            ->willReturn(1);
+        $log = new LeadEventLog();
+        $log->setLead($lead);
+        $log->setEvent($event);
+        ReflectionHelper::setEntityId($log, 1);
 
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection(
             [
                 1 => $log,
@@ -278,7 +279,6 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         );
 
         $this->eventCollector->method('getEventConfig')
-            ->with($event)
             ->willReturn($config);
 
         $executedLog = $this->createMock(LeadEventLog::class);
@@ -287,6 +287,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $failedLog = $this->createMock(LeadEventLog::class);
         $failedLog->method('isExecuted')->willReturn(false);
 
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection([$executedLog, $failedLog]);
 
         $exception = new \Exception('Test exception');

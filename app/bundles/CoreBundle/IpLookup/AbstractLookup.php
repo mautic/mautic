@@ -49,7 +49,7 @@ abstract class AbstractLookup
 
     public function __construct(
         protected ?string $auth = null,
-        protected $config = null,
+        protected ?array $config = null,
         protected ?string $cacheDir = null,
         protected ?LoggerInterface $logger = null,
         protected ?Client $client = null,
@@ -57,10 +57,7 @@ abstract class AbstractLookup
     ) {
     }
 
-    /**
-     * @return $this
-     */
-    public function setIpAddress($ip)
+    public function setIpAddress($ip): static
     {
         $this->ip = $ip;
 
@@ -75,9 +72,9 @@ abstract class AbstractLookup
     /**
      * Return details of the IP address lookup.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function getDetails()
+    public function getDetails(): array
     {
         return [
             'city'         => $this->city,

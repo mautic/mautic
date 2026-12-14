@@ -19,17 +19,20 @@ final class TransportCallbackTest extends TestCase
 {
     public function testStatSave(): void
     {
-        $dncModel = new class() extends DoNotContact {
-            public function __construct()
-            {
+        $dncStub = new DNC();
+
+        $dncModel = new class($dncStub) extends DoNotContact {
+            public function __construct(
+                private readonly DNC $dncStub,
+            ) {
             }
 
-            public function addDncForContact($contactId, $channel, $reason = DNC::BOUNCED, ?string $comments = '', $persist = true, $checkCurrentStatus = true, $allowUnsubscribeOverride = false): bool
+            public function addDncForContact($contactId, $channel, $reason = DNC::BOUNCED, ?string $comments = '', bool $persist = true, bool $checkCurrentStatus = true, bool $allowUnsubscribeOverride = false): DNC
             {
                 Assert::assertSame('email', $channel);
                 Assert::assertSame(DNC::BOUNCED, $reason);
 
-                return true;
+                return $this->dncStub;
             }
         };
 

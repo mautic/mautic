@@ -1,15 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\WebhookBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Event\WebhookEvent;
+use Mautic\WebhookBundle\Event\WebhookKillEvent;
 use Mautic\WebhookBundle\Notificator\WebhookKillNotificator;
-use Mautic\WebhookBundle\WebhookEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class WebhookSubscriber implements EventSubscriberInterface
+final readonly class WebhookSubscriber
 {
     public function __construct(
         private IpLookupHelper $ipLookupHelper,
@@ -18,21 +23,16 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            WebhookEvents::WEBHOOK_POST_SAVE   => ['onWebhookSave', 0],
-            WebhookEvents::WEBHOOK_POST_DELETE => ['onWebhookDelete', 0],
-            WebhookEvents::WEBHOOK_KILL        => ['onWebhookKill', 0],
-        ];
-    }
-
     /**
      * Add an entry to the audit log.
      */
-    public function onWebhookSave(WebhookEvent $event): void
+    #[AsEventListener]
+    public function onWebhookSave(EntityPostSave $event): void
     {
-        $webhook = $event->getWebhook();
+        $webhook = $event->getEntity();
+        if (!$webhook instanceof Webhook) {
+            return;
+        }
 
         if ($details = $event->getChanges()) {
             $log = [
@@ -50,13 +50,18 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onWebhookDelete(WebhookEvent $event): void
+    #[AsEventListener]
+    public function onWebhookDelete(EntityPostDelete $event): void
     {
-        $webhook = $event->getWebhook();
-        $log     = [
+        $webhook = $event->getEntity();
+        if (!$webhook instanceof Webhook) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'webhook',
             'object'    => 'webhook',
-            'objectId'  => $event->getWebhook()->deletedId,
+            'objectId'  => $webhook->deletedId,
             'action'    => 'delete',
             'details'   => ['name' => $webhook->getName()],
             'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
@@ -67,6 +72,9 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
     /**
      * Send notification about killed webhook.
      */
+    #[AsEventListener(
+        event: WebhookKillEvent::class,
+    )]
     public function onWebhookKill(WebhookEvent $event): void
     {
         $this->webhookKillNotificator->send($event->getWebhook(), $event->getReason());

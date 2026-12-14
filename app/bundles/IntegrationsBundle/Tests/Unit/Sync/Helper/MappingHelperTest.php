@@ -7,7 +7,6 @@ namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\Helper;
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Entity\ObjectMappingRepository;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\MappingManualDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\FieldDAO;
@@ -19,10 +18,12 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Company;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MappingHelperTest extends TestCase
 {
     /**
@@ -63,7 +64,7 @@ final class MappingHelperTest extends TestCase
 
     public function testObjectReturnedIfKnownMappingExists(): void
     {
-        $mappingManual        = new MappingManualDAO('test');
+        $mappingManual        = new MappingManualDAO('test', []);
         $integrationObjectDAO = new ObjectDAO('Object', 1);
 
         $internalObjectDAO = [
@@ -79,9 +80,9 @@ final class MappingHelperTest extends TestCase
         $internalObjectName  = 'Contact';
         $foundInternalObject = $this->mappingHelper->findMauticObject($mappingManual, $internalObjectName, $integrationObjectDAO);
 
-        $this->assertEquals($internalObjectName, $foundInternalObject->getObject());
+        $this->assertSame($internalObjectName, $foundInternalObject->getObject());
         $this->assertEquals($internalObjectDAO['internal_object_id'], $foundInternalObject->getObjectId());
-        $this->assertEquals($internalObjectDAO['last_sync_date'], $foundInternalObject->getChangeDateTime()->format('Y-m-d H:i:s'));
+        $this->assertSame($internalObjectDAO['last_sync_date'], $foundInternalObject->getChangeDateTime()->format('Y-m-d H:i:s'));
     }
 
     public function testMauticObjectSearchedAndEmptyObjectReturnedIfNoIdentifierFieldsAreMapped(): void
@@ -96,7 +97,7 @@ final class MappingHelperTest extends TestCase
 
         $foundInternalObject = $this->mappingHelper->findMauticObject($mappingManual, $internalObjectName, $integrationObjectDAO);
 
-        $this->assertEquals($internalObjectName, $foundInternalObject->getObject());
+        $this->assertSame($internalObjectName, $foundInternalObject->getObject());
         $this->assertEquals(null, $foundInternalObject->getObjectId());
     }
 
@@ -136,13 +137,12 @@ final class MappingHelperTest extends TestCase
 
                         return true;
                     }
-                ),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                )
             );
 
         $foundInternalObject = $this->mappingHelper->findMauticObject($mappingManual, $internalObjectName, $integrationObjectDAO);
 
-        $this->assertEquals($internalObjectName, $foundInternalObject->getObject());
+        $this->assertSame($internalObjectName, $foundInternalObject->getObject());
         $this->assertEquals(null, $foundInternalObject->getObjectId());
     }
 
@@ -195,13 +195,12 @@ final class MappingHelperTest extends TestCase
 
                         return true;
                     }
-                ),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                )
             );
 
         $foundInternalObject = $this->mappingHelper->findMauticObject($mappingManual, $internalObjectName, $integrationObjectDAO);
 
-        $this->assertEquals($internalObjectName, $foundInternalObject->getObject());
+        $this->assertSame($internalObjectName, $foundInternalObject->getObject());
         $this->assertEquals(3, $foundInternalObject->getObjectId());
     }
 
@@ -254,8 +253,7 @@ final class MappingHelperTest extends TestCase
 
                         return true;
                     }
-                ),
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
+                )
             );
 
         $foundInternalObject = $this->mappingHelper->findMauticObject(
@@ -264,7 +262,7 @@ final class MappingHelperTest extends TestCase
             $integrationObjectDAO
         );
 
-        $this->assertEquals($internalObjectName, $foundInternalObject->getObject());
+        $this->assertSame($internalObjectName, $foundInternalObject->getObject());
         $this->assertEquals(3, $foundInternalObject->getObjectId());
     }
 
@@ -286,9 +284,9 @@ final class MappingHelperTest extends TestCase
 
         $foundIntegrationObject = $this->mappingHelper->findIntegrationObject('Test', $objectName, new ObjectDAO('Contact', 1));
 
-        $this->assertEquals($objectName, $foundIntegrationObject->getObject());
+        $this->assertSame($objectName, $foundIntegrationObject->getObject());
         $this->assertEquals($objectId, $foundIntegrationObject->getObjectId());
-        $this->assertEquals($changeDateTime, $foundIntegrationObject->getChangeDateTime()->format('Y-m-d H:i:s'));
+        $this->assertSame($changeDateTime, $foundIntegrationObject->getChangeDateTime()->format('Y-m-d H:i:s'));
     }
 
     public function testEmptyIntegrationObjectReturnedIfNotMapped(): void
@@ -300,7 +298,7 @@ final class MappingHelperTest extends TestCase
 
         $foundIntegrationObject = $this->mappingHelper->findIntegrationObject('Test', $objectName, new ObjectDAO('Contact', 1));
 
-        $this->assertEquals($objectName, $foundIntegrationObject->getObject());
+        $this->assertSame($objectName, $foundIntegrationObject->getObject());
         $this->assertEquals(null, $foundIntegrationObject->getObjectId());
         $this->assertEquals(null, $foundIntegrationObject->getChangeDateTime());
     }

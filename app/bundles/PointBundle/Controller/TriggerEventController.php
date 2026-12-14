@@ -2,13 +2,14 @@
 
 namespace Mautic\PointBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Form\Type\TriggerEventType;
 use Mautic\PointBundle\Model\TriggerModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class TriggerEventController extends CommonFormController
@@ -20,6 +21,17 @@ final class TriggerEventController extends CommonFormController
         TriggerModel $triggerModel,
     ): void {
         $this->triggerModel = $triggerModel;
+    }
+
+    #[Route(
+        path: '/s/points/triggers/events/{objectAction}/{objectId}',
+        name: 'mautic_pointtriggerevent_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
@@ -266,7 +278,7 @@ final class TriggerEventController extends CommonFormController
     public function deleteAction(Request $request, $objectId): JsonResponse
     {
         $session   = $request->getSession();
-        $triggerId = $request->get('triggerId');
+        $triggerId = $request->attributes->all()['triggerId'] ?? $request->query->all()['triggerId'] ?? $request->request->all()['triggerId'] ?? null;
         $events    = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $delete    = $session->get('mautic.point.'.$triggerId.'.triggerevents.deleted', []);
 
@@ -325,7 +337,7 @@ final class TriggerEventController extends CommonFormController
     public function undeleteAction(Request $request, $objectId): JsonResponse
     {
         $session   = $request->getSession();
-        $triggerId = $request->get('triggerId');
+        $triggerId = $request->attributes->all()['triggerId'] ?? $request->query->all()['triggerId'] ?? $request->request->all()['triggerId'] ?? null;
         $events    = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $delete    = $session->get('mautic.point.'.$triggerId.'.triggerevents.deleted', []);
 
@@ -344,7 +356,7 @@ final class TriggerEventController extends CommonFormController
         if ('POST' === $request->getMethod() && null !== $triggerEvent) {
             // add the field to the delete list
             if (in_array($objectId, $delete)) {
-                $key = array_search($objectId, $delete);
+                $key = array_search($objectId, $delete, true);
                 unset($delete[$key]);
                 $session->set('mautic.point.'.$triggerId.'.triggerevents.deleted', $delete);
             }

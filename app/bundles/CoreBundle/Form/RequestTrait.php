@@ -19,7 +19,6 @@ use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\TimeType;
-use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormInterface;
 
 trait RequestTrait
@@ -139,13 +138,13 @@ trait RequestTrait
                         case DateTimeType::class:
                         case PublishUpDateType::class:
                         case PublishDownDateType::class:
-                            $params[$name] = (new \DateTime(date('Y-m-d H:i:s', $timestamp)))->format('Y-m-d H:i:s');
+                            $params[$name] = new \DateTime(date('Y-m-d H:i:s', $timestamp))->format('Y-m-d H:i:s');
                             break;
                         case DateType::class:
-                            $params[$name] = (new \DateTime(date('Y-m-d', $timestamp)))->format('Y-m-d');
+                            $params[$name] = new \DateTime(date('Y-m-d', $timestamp))->format('Y-m-d');
                             break;
                         case TimeType::class:
-                            $params[$name] = (new \DateTime(date('H:i:s', $timestamp)))->format('H:i:s');
+                            $params[$name] = new \DateTime(date('H:i:s', $timestamp))->format('H:i:s');
                             break;
                     }
                     break;
@@ -155,10 +154,7 @@ trait RequestTrait
             }
         }
 
-        if (!isset($masks['description'])) {
-            // Add description to support strict HTML
-            $masks['description'] = 'strict_html';
-        }
+        $masks['description'] ??= 'strict_html';
 
         if (!isset($masks['content'])) {
             // Assume HTML
@@ -199,13 +195,13 @@ trait RequestTrait
                     if ($timestamp) {
                         switch ($leadField['type']) {
                             case 'datetime':
-                                $fieldData[$leadField['alias']] = (new \DateTime(date('Y-m-d H:i:s', $timestamp)))->format('Y-m-d H:i:s');
+                                $fieldData[$leadField['alias']] = new \DateTime(date('Y-m-d H:i:s', $timestamp))->format('Y-m-d H:i:s');
                                 break;
                             case 'date':
-                                $fieldData[$leadField['alias']] = (new \DateTime(date('Y-m-d', $timestamp)))->format('Y-m-d');
+                                $fieldData[$leadField['alias']] = new \DateTime(date('Y-m-d', $timestamp))->format('Y-m-d');
                                 break;
                             case 'time':
-                                $fieldData[$leadField['alias']] = (new \DateTime(date('H:i:s', $timestamp)))->format('H:i:s');
+                                $fieldData[$leadField['alias']] = new \DateTime(date('H:i:s', $timestamp))->format('H:i:s');
                                 break;
                         }
                     }

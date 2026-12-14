@@ -11,10 +11,9 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\SmsBundle\Event\DncEvent;
 use Mautic\SmsBundle\Event\FilterEvent;
 use Mautic\SmsBundle\Event\QueueEvent;
-use Mautic\SmsBundle\SmsEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class SendSmsSubscriber implements EventSubscriberInterface
+final readonly class SendSmsSubscriber
 {
     public function __construct(
         private DoNotContactRepository $dncRepo,
@@ -22,18 +21,9 @@ final readonly class SendSmsSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    /**
-     * @return array<string, array<mixed>>
-     */
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            SmsEvents::DNC_FILTER_CONTACTS_ON_SEND   => ['dncFilter', 0],
-            SmsEvents::QUEUE_FILTER_CONTACTS_ON_SEND => ['queueFilter', 0],
-            SmsEvents::FILTER_CONTACTS_ON_SEND       => ['genericFilter', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: DncEvent::class,
+    )]
     public function dncFilter(DncEvent $event): void
     {
         $dnc = $this->dncRepo->getChannelList('sms', array_keys($event->getContacts()));
@@ -45,6 +35,9 @@ final readonly class SendSmsSubscriber implements EventSubscriberInterface
         $event->removeContacts(array_keys($dnc));
     }
 
+    #[AsEventListener(
+        event: QueueEvent::class,
+    )]
     public function queueFilter(QueueEvent $event): void
     {
         $options         = $event->getOptions();
@@ -67,6 +60,9 @@ final readonly class SendSmsSubscriber implements EventSubscriberInterface
         $event->queueContacts($queuedContacts);
     }
 
+    #[AsEventListener(
+        event: FilterEvent::class,
+    )]
     public function genericFilter(FilterEvent $event): void
     {
         $contactsWithoutNumbers = array_filter($event->getContacts(), fn (Lead $contact): bool => empty($contact->getLeadPhoneNumber()));

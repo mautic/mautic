@@ -17,7 +17,7 @@ final class CategoryListFiltersTraitTest extends TestCase
     /**
      * @var array<int, array{id: int, alias: string, title: string}>
      */
-    private const CATEGORIES = [
+    private const array CATEGORIES = [
         ['id' => 11, 'alias' => 'first-category', 'title' => 'First category'],
         ['id' => 22, 'alias' => 'second-category', 'title' => 'Second category'],
     ];
@@ -170,11 +170,11 @@ final class CategoryListFiltersTraitTest extends TestCase
 
     private function createController(): object
     {
-        $categoryModel = $this->createMock(CategoryModel::class);
+        $categoryModel = $this->createStub(CategoryModel::class);
         $categoryModel->method('getLookupResults')
             ->willReturn(self::CATEGORIES);
 
-        $translator = $this->createMock(Translator::class);
+        $translator = $this->createStub(Translator::class);
         $translator->method('trans')
             ->willReturnMap([
                 ['mautic.core.searchcommand.category', [], null, null, 'Category'],

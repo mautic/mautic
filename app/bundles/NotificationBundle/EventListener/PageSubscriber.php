@@ -3,37 +3,28 @@
 namespace Mautic\NotificationBundle\EventListener;
 
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
 use Mautic\PageBundle\Event\PageDisplayEvent;
-use Mautic\PageBundle\PageEvents;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class PageSubscriber implements EventSubscriberInterface
+final readonly class PageSubscriber
 {
     public function __construct(
         private AssetsHelper $assetsHelper,
-        private IntegrationHelper $integrationHelper,
+        private OneSignalIntegrationHelper $oneSignalIntegrationHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener(
+        event: PageDisplayEvent::class,
+    )]
+    public function onPageDisplay(): void
     {
-        return [
-            PageEvents::PAGE_ON_DISPLAY => ['onPageDisplay', 0],
-        ];
-    }
-
-    public function onPageDisplay(PageDisplayEvent $event): void
-    {
-        $integrationObject = $this->integrationHelper->getIntegrationObject('OneSignal');
-        $settings          = $integrationObject->getIntegrationSettings();
-        $features          = $settings->getFeatureSettings();
-
+        $features = $this->oneSignalIntegrationHelper->getIntegration()?->getIntegrationConfiguration()->getFeatureSettings() ?? [];
         $script = '';
         if (!in_array('landing_page_enabled', $features)) {
             $script = 'disable_notification = true;';
         }
-
         $this->assetsHelper->addScriptDeclaration($script, 'onPageDisplay_headClose');
     }
 }

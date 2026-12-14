@@ -3,16 +3,18 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\SearchStringHelper;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder as SegmentQueryBuilder;
 use Mautic\PointBundle\Model\TriggerModel;
@@ -22,22 +24,21 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends CommonRepository<Lead>
  */
-class LeadRepository extends CommonRepository implements CustomFieldRepositoryInterface
+final class LeadRepository extends CommonRepository implements CustomFieldRepositoryInterface
 {
     use CustomFieldRepositoryTrait {
         prepareDbalFieldsForSave as defaultPrepareDbalFieldsForSave;
     }
     use ExpressionHelperTrait;
-    use OperatorListTrait;
     use TimelineTrait;
 
-    private const EXISTS_EXPRESSION     = 'EXISTS';
+    private const string EXISTS_EXPRESSION     = 'EXISTS';
 
-    private const NOT_EXISTS_EXPRESSION = 'NOT EXISTS';
+    private const string NOT_EXISTS_EXPRESSION = 'NOT EXISTS';
 
-    private const LIST_SEARCH_COMMAND   = 'mautic.lead.lead.searchcommand.list';
+    private const string LIST_SEARCH_COMMAND   = 'mautic.lead.lead.searchcommand.list';
 
-    private const SOURCE_SEARCH_COMMAND = 'mautic.lead.lead.searchcommand.source';
+    private const string SOURCE_SEARCH_COMMAND = 'mautic.lead.lead.searchcommand.source';
 
     private CompanyRepository $companyRepository;
 
@@ -56,18 +57,17 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         LeadFieldRepository $leadFieldRepository,
         LeadListRepository $leadListRepository,
         DoNotContactRepository $doNotContactRepository,
+        EventDispatcherInterface $dispatcher,
     ): void {
         $this->companyRepository       = $companyRepository;
         $this->frequencyRuleRepository = $frequencyRuleRepository;
-        self::$leadFieldRepository     = $leadFieldRepository;
-        $this->leadListRepository      = $leadListRepository;
-        $this->doNotContactRepository  = $doNotContactRepository;
+        self::$leadFieldRepository = $leadFieldRepository;
+        $this->leadListRepository = $leadListRepository;
+        $this->doNotContactRepository = $doNotContactRepository;
+        $this->dispatcher = $dispatcher;
     }
 
-    /**
-     * @var EventDispatcherInterface
-     */
-    protected $dispatcher;
+    private EventDispatcherInterface $dispatcher;
 
     private array $availableSocialFields = [];
 
@@ -78,10 +78,14 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      */
     private ?TriggerModel $triggerModel = null;
 
-    /** @var list<int> Segment IDs resolved from the current search query's list/segment command */
+    /**
+     * @var list<int> Segment IDs resolved from the current search query's list/segment command
+     */
     private array $activeSearchSegmentIds = [];
 
-    /** @var array<string, list<int>> */
+    /**
+     * @var array<string, list<int>>
+     */
     private array $searchSegmentIdsByAlias = [];
 
     private bool $searchSegmentContextInitialized = false;
@@ -109,11 +113,6 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $this->triggerModel = $triggerModel;
     }
 
-    public function setDispatcher(EventDispatcherInterface $dispatcher): void
-    {
-        $this->dispatcher = $dispatcher;
-    }
-
     public static function getLeadFieldRepository(): LeadFieldRepository
     {
         return self::$leadFieldRepository;
@@ -122,14 +121,12 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * Get a list of leads based on field value.
      *
-     * @param string          $field
      * @param string[]|string $value
      * @param ?int            $ignoreId
-     * @param bool            $indexByColumn
      *
-     * @return array
+     * @return Lead[]
      */
-    public function getLeadsByFieldValue($field, $value, $ignoreId = null, $indexByColumn = false)
+    public function getLeadsByFieldValue(string $field, $value, $ignoreId = null, bool $indexByColumn = false): array
     {
         $results = $this->getEntities([
             'qb'               => $this->buildQueryForGetLeadsByFieldValue($field, $value, $ignoreId),
@@ -156,7 +153,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      */
     protected function buildQueryForGetLeadsByFieldValue($field, $value, $ignoreId = null)
     {
-        $col = $this->getEntityManager()->getConnection()->quoteIdentifier('l.'.$field);
+        $connection = $this->getEntityManager()->getConnection();
+        $col = $connection->quoteSingleIdentifier('l').'.'.$connection->quoteSingleIdentifier($field);
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('l.id')
@@ -198,12 +196,12 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * @return Lead[]
      */
-    public function getContactsByEmail($email)
+    public function getContactsByEmail($email): array
     {
         $contacts = $this->getLeadsByFieldValue('email', $email);
 
         // Attempt to search for contacts without a + suffix
-        if (empty($contacts) && preg_match('#^(.*?)\+(.*?)@(.*?)$#', $email, $parts)) {
+        if ($contacts === [] && preg_match('#^(.*?)\+(.*?)@(.*?)$#', $email, $parts)) {
             $email    = $parts[1].'@'.$parts[3];
             $contacts = $this->getLeadsByFieldValue('email', $email);
         }
@@ -236,9 +234,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * Get a list of lead entities.
      *
-     * @return array
+     * @return Lead[]
      */
-    public function getLeadsByUniqueFields($uniqueFieldsWithData, ?int $leadId = null, ?int $limit = null)
+    public function getLeadsByUniqueFields(iterable $uniqueFieldsWithData, int|string|null $leadId = null, ?int $limit = null): array
     {
         $results = $this->getLeadFieldsByUniqueFields($uniqueFieldsWithData, 'l.*', $leadId, $limit);
 
@@ -249,9 +247,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         // Get entities
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->select('l')
-            ->from(Lead::class, 'l');
+        $q = $this->createQueryBuilder('l');
 
         $q->where(
             $q->expr()->in('l.id', ':ids')
@@ -286,7 +282,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      *
      * @return array<array{id: string}>
      */
-    public function getLeadIdsByUniqueFields($uniqueFieldsWithData, ?int $leadId = null, ?int $limit = null): array
+    public function getLeadIdsByUniqueFields(iterable $uniqueFieldsWithData, int|string|null $leadId = null, ?int $limit = null): array
     {
         return $this->getLeadFieldsByUniqueFields($uniqueFieldsWithData, 'l.id', $leadId, $limit);
     }
@@ -296,15 +292,15 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      *
      * @return array<array<mixed>>
      */
-    private function getLeadFieldsByUniqueFields($uniqueFieldsWithData, string $select, ?int $leadId = null, ?int $limit = null): array
+    private function getLeadFieldsByUniqueFields(iterable $uniqueFieldsWithData, string $select, int|string|null $leadId = null, ?int $limit = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select($select)
             ->from(MAUTIC_TABLE_PREFIX.'leads', 'l');
 
         foreach ($uniqueFieldsWithData as $col => $val) {
-            $q->{$this->getUniqueIdentifiersWherePart()}("l.{$col} = :".$col)
-                ->setParameter($col, $val);
+            $q->{$this->getUniqueIdentifiersWherePart()}("l.{$col} = :".$col);
+            $q->setParameter($col, $val);
         }
 
         // if we have a lead ID lets use it
@@ -323,10 +319,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * @param string $email
      * @param bool   $all   Set to true to return all matching lead id's
-     *
-     * @return array|null
      */
-    public function getLeadByEmail($email, $all = false)
+    public function getLeadByEmail($email, bool $all = false): ?array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('l.id')
@@ -345,12 +339,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Get leads by IP address.
-     *
-     * @param bool $byId
-     *
-     * @return array
      */
-    public function getLeadsByIp($ip, $byId = false)
+    public function getLeadsByIp($ip, bool $byId = false): array
     {
         $q = $this->createQueryBuilder('l')
             ->leftJoin('l.ipAddresses', 'i');
@@ -368,10 +358,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         return $results;
     }
 
-    /**
-     * @return array
-     */
-    public function getLead($id)
+    public function getLead($id): array
     {
         $fq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $fq->select('l.*')
@@ -382,7 +369,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         return $results[0] ?? [];
     }
 
-    public function exists(string $id): bool
+    public function exists(int|string $id): bool
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $query->select('1')
@@ -411,6 +398,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             }
             $q->andWhere($this->getTableAlias().'.id = :id')
                 ->setParameter('id', (int) $contactId);
+            /** @var Lead $entity */
             $entity = $q->getQuery()->getSingleResult();
         } catch (\Exception) {
             $entity = null;
@@ -442,12 +430,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      *
      * The primary company data will be a flat array on the entity
      * with a key of `primaryCompany`
-     *
-     * @param mixed $entity
-     *
-     * @return mixed|null
      */
-    public function getEntityWithPrimaryCompany($entity)
+    public function getEntityWithPrimaryCompany(Lead|int $entity): ?Lead
     {
         if (is_int($entity)) {
             $entity = $this->getEntity($entity);
@@ -479,10 +463,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Get a list of leads.
-     *
-     * @return array
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $this->activeSearchSegmentIds = [];
         $this->searchSegmentIdsByAlias = [];
@@ -492,7 +474,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $contacts = $this->getEntitiesWithCustomFields(
             'lead',
             $args,
-            function ($r): void {
+            function (Lead $r): void {
                 if ($this->triggerModel instanceof TriggerModel) {
                     $r->setColor($this->triggerModel->getColorForLeadPoints($r->getPoints()));
                 }
@@ -570,27 +552,22 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         return ['core', 'social', 'personal', 'professional'];
     }
 
-    /**
-     * @return QueryBuilder
-     */
-    public function getEntitiesDbalQueryBuilder()
+    public function getEntitiesDbalQueryBuilder(): \Mautic\LeadBundle\Segment\Query\QueryBuilder
     {
         $alias = $this->getTableAlias();
 
-        return (new SegmentQueryBuilder($this->getEntityManager()->getConnection()))
+        return new SegmentQueryBuilder($this->getEntityManager()->getConnection())
             ->from(MAUTIC_TABLE_PREFIX.'leads', $alias);
     }
 
     /**
      * @param mixed[] $args
-     *
-     * @return \Doctrine\ORM\QueryBuilder
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[])
+    public function getEntitiesOrmQueryBuilder($order, array $args=[]): \Doctrine\ORM\QueryBuilder
     {
         $alias           = $this->getTableAlias();
         $select          = [$alias, 'u', $order];
-        $q               = $this->getEntityManager()->createQueryBuilder();
+        $q               = $this->createQueryBuilder($alias, $alias.'.id');
         $joinIpAddresses = $args['joinIpAddresses'] ?? true;
 
         if ($joinIpAddresses) {
@@ -598,7 +575,6 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         $q->select($select)
-            ->from(Lead::class, $alias, $alias.'.id')
             ->leftJoin($alias.'.owner', 'u')
             ->indexBy($alias, $alias.'.id');
 
@@ -612,18 +588,17 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * Get contacts for a specific channel entity.
      *
-     * @param array      $args             same as getEntity/getEntities
-     * @param string     $joinTable
-     * @param int        $entityId
-     * @param array      $filters
-     * @param string     $entityColumnName
-     * @param array|null $additionalJoins  [ ['type' => 'join|leftJoin', 'from_alias' => '', 'table' => '', 'condition' => ''], ... ]
+     * @param array<string, mixed> $args             same as getEntity/getEntities
+     * @param string               $joinTable
+     * @param int                  $entityId
+     * @param string               $entityColumnName
+     * @param array|null           $additionalJoins  [ ['type' => 'join|leftJoin', 'from_alias' => '', 'table' => '', 'condition' => ''], ... ]
      */
     public function getEntityContacts(
         array $args,
         $joinTable,
         $entityId,
-        $filters = [],
+        ?array $filters = [],
         $entityColumnName = 'id',
         ?array $additionalJoins = null,
         $contactColumnName = 'lead_id',
@@ -642,7 +617,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         if ($entityId && $entityColumnName) {
             $joinCondition = $joinCondition->with(
-                $qb->expr()->eq("entity.{$entityColumnName}", (int) $entityId)
+                $qb->expr()->eq("entity.{$entityColumnName}", (string) ((int) $entityId))
             );
         }
 
@@ -692,8 +667,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         if ($dateFrom && $dateTo) {
             $qb->andWhere('entity.date_added BETWEEN FROM_UNIXTIME(:dateFrom) AND FROM_UNIXTIME(:dateTo)')
-                ->setParameter('dateFrom', $dateFrom->getTimestamp(), \PDO::PARAM_INT)
-                ->setParameter('dateTo', $dateTo->getTimestamp(), \PDO::PARAM_INT);
+                ->setParameter('dateFrom', $dateFrom->getTimestamp(), ParameterType::INTEGER)
+                ->setParameter('dateTo', $dateTo->getTimestamp(), ParameterType::INTEGER);
         }
 
         return $this->getEntities($args);
@@ -701,10 +676,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Adds the "catch all" where clause to the QueryBuilder.
-     *
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $q
      */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $customFields       = $this->getSearchableFieldAliases(self::$leadFieldRepository, 'lead');
         $availableForSearch = array_map(fn (string $alias): string => 'l.'.$alias, $customFields);
@@ -724,10 +697,10 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $availableForSearch,
         );
 
-        return $this->addStandardCatchAllWhereClause($q, $filter, $columns);
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, $columns);
     }
 
-    protected function addAdvancedSearchWhereClause($qb, $filters): array
+    protected function addAdvancedSearchWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $qb, \stdClass $filters): array
     {
         if (!$this->searchSegmentContextInitialized) {
             $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
@@ -741,16 +714,14 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Adds the command where clause to the QueryBuilder.
-     *
-     * @param QueryBuilder $q
      */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|TrackingQueryBuilder $queryBuilder, \stdClass $filter): array
     {
         $command             = $filter->command;
         $string              = $filter->string;
         $unique              = $this->generateRandomParameterName();
         $returnParameter     = false; // returning a parameter that is not used will lead to a Doctrine error
-        [$expr, $parameters] = parent::addSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         // DBAL QueryBuilder does not have an expr()->not() function; boo!!
 
@@ -780,17 +751,17 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         switch ($command) {
             case $this->translator->trans('mautic.lead.lead.searchcommand.isanonymous'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.isanonymous', [], null, 'en_US'):
-                $expr = $q->expr()->{$nullExpr}('l.date_identified');
+                $expr = $queryBuilder->expr()->{$nullExpr}('l.date_identified');
                 break;
             case $this->translator->trans('mautic.core.searchcommand.ismine'):
             case $this->translator->trans('mautic.core.searchcommand.ismine', [], null, 'en_US'):
-                $expr = $q->expr()->{$eqExpr}('l.owner_id', $this->currentUser->getId());
+                $expr = $queryBuilder->expr()->{$eqExpr}('l.owner_id', $this->currentUser->getId());
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.isunowned'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.isunowned', [], null, 'en_US'):
-                $expr = $q->expr()->or(
-                    $q->expr()->{$eqExpr}('l.owner_id', 0),
-                    $q->expr()->{$nullExpr}('l.owner_id')
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->{$eqExpr}('l.owner_id', 0),
+                    $queryBuilder->expr()->{$nullExpr}('l.owner_id')
                 );
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.isunsegmented'):
@@ -799,9 +770,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $sq->select('1')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'llu')
                     ->where(
-                        $q->expr()->and(
-                            $q->expr()->eq('l.id', 'llu.lead_id'),
-                            $q->expr()->eq('llu.manually_removed', 0)
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->eq('l.id', 'llu.lead_id'),
+                            $queryBuilder->expr()->eq('llu.manually_removed', 0)
                         )
                     );
 
@@ -809,24 +780,24 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.owner'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.owner', [], null, 'en_US'):
-                $q->leftJoin($this->getTableAlias(), MAUTIC_TABLE_PREFIX.'users', 'u', "u.id = {$this->getTableAlias()}.owner_id");
-                $expr = $q->expr()->or(
-                    $q->expr()->{$likeExpr}('u.first_name', ':'.$unique),
-                    $q->expr()->{$likeExpr}('u.last_name', ':'.$unique)
+                $queryBuilder->leftJoin($this->getTableAlias(), MAUTIC_TABLE_PREFIX.'users', 'u', "u.id = {$this->getTableAlias()}.owner_id");
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->{$likeExpr}('u.first_name', ':'.$unique),
+                    $queryBuilder->expr()->{$likeExpr}('u.last_name', ':'.$unique)
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
-                $expr = $q->expr()->or(
-                    $q->expr()->{$likeExpr}('l.firstname', ":{$unique}"),
-                    $q->expr()->{$likeExpr}('l.lastname', ":{$unique}")
+                $expr = $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->{$likeExpr}('l.firstname', ":{$unique}"),
+                    $queryBuilder->expr()->{$likeExpr}('l.lastname', ":{$unique}")
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.core.searchcommand.email'):
             case $this->translator->trans('mautic.core.searchcommand.email', [], null, 'en_US'):
-                $expr            = $q->expr()->{$likeExpr}('l.email', ":{$unique}");
+                $expr            = $queryBuilder->expr()->{$likeExpr}('l.email', ":{$unique}");
                 $returnParameter = true;
                 break;
             case $this->translator->trans(self::LIST_SEARCH_COMMAND):
@@ -842,19 +813,20 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $sq->select('1')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'lla')
                     ->where(
-                        $q->expr()->and(
-                            $q->expr()->eq('l.id', 'lla.lead_id'),
-                            $q->expr()->eq('lla.manually_removed', 0),
-                            $q->expr()->in('lla.leadlist_id', ":{$unique}")
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->eq('l.id', 'lla.lead_id'),
+                            $queryBuilder->expr()->eq('lla.manually_removed', 0),
+                            $queryBuilder->expr()->in('lla.leadlist_id', ":{$unique}")
                         )
                     );
-                $from = $q->getQueryPart('from')[0];
-                $q->resetQueryPart('from');
-                $q->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
+                $from = $queryBuilder->getQueryPart('from')[0];
+                $queryBuilder->resetQueryPart('from');
+                $queryBuilder->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
 
                 $filter->strict  = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
-                $q->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
+                $queryBuilder->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND):
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'):
@@ -876,7 +848,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                     $manuallyAddedParam = 0;
                 } else {
                     // Unknown source value, so match nothing.
-                    $expr = $q->expr()->eq(1, 0);
+                    $expr = $queryBuilder->expr()->eq(1, 0);
                     break;
                 }
 
@@ -884,7 +856,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 // Without a segment context it returns no results to prevent unintended broad matches.
                 $activeSegmentIds = $this->activeSearchSegmentIds;
                 if ([] === $activeSegmentIds) {
-                    $expr = $q->expr()->eq(1, 0);
+                    $expr = $queryBuilder->expr()->eq(1, 0);
                     break;
                 }
 
@@ -892,26 +864,27 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $sq->select('1')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'lls')
                     ->where(
-                        $q->expr()->and(
-                            $q->expr()->eq('l.id', 'lls.lead_id'),
-                            $q->expr()->eq('lls.manually_removed', $manuallyRemoved ? 1 : 0),
-                            $q->expr()->in('lls.leadlist_id', ":lls_seg_$unique")
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->eq('l.id', 'lls.lead_id'),
+                            $queryBuilder->expr()->eq('lls.manually_removed', $manuallyRemoved ? 1 : 0),
+                            $queryBuilder->expr()->in('lls.leadlist_id', ":lls_seg_{$unique}")
                         )
                     );
 
                 if (!$manuallyRemoved) {
-                    $sq->andWhere($q->expr()->eq('lls.manually_added', ":$unique"));
-                    $q->setParameter($unique, $manuallyAddedParam, 'integer');
+                    $sq->andWhere($queryBuilder->expr()->eq('lls.manually_added', ":{$unique}"));
+                    $queryBuilder->setParameter($unique, $manuallyAddedParam, 'integer');
                 }
 
                 $filter->strict = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
-                $q->setParameter("lls_seg_$unique", $activeSegmentIds, ArrayParameterType::INTEGER);
+                // Returned rather than added with andWhere() so the predicate stays inside an OR group
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
+                $queryBuilder->setParameter("lls_seg_{$unique}", $activeSegmentIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id', [], null, 'en_US'):
                 $this->applySearchQueryRelationship(
-                    $q,
+                    $queryBuilder,
                     [
                         [
                             'from_alias' => 'l',
@@ -921,7 +894,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         ],
                     ],
                     $innerJoinTables,
-                    $this->generateFilterExpression($q, 'comp_lead.company_id', $eqExpr, $unique, null)
+                    $this->generateFilterExpression($queryBuilder, 'comp_lead.company_id', $eqExpr, $unique, null)
                 );
                 $filter->strict  = true;
                 $returnParameter = true;
@@ -930,7 +903,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             case $this->translator->trans('mautic.core.searchcommand.ip'):
             case $this->translator->trans('mautic.core.searchcommand.ip', [], null, 'en_US'):
                 $this->applySearchQueryRelationship(
-                    $q,
+                    $queryBuilder,
                     [
                         [
                             'from_alias' => 'l',
@@ -946,7 +919,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         ],
                     ],
                     $innerJoinTables,
-                    $this->generateFilterExpression($q, 'ip.ip_address', $likeExpr, $unique, null)
+                    $this->generateFilterExpression($queryBuilder, 'ip.ip_address', $likeExpr, $unique, null)
                 );
                 $returnParameter = true;
 
@@ -969,22 +942,22 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $sq->select('duplicate.lead_id')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'duplicate')
                     ->where(
-                        $q->expr()->and(
-                            $q->expr()->in('duplicate.leadlist_id', $imploder),
-                            $q->expr()->eq('duplicate.manually_removed', 0)
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->in('duplicate.leadlist_id', $imploder),
+                            $queryBuilder->expr()->eq('duplicate.manually_removed', 0)
                         )
                     )
                     ->groupBy('duplicate.lead_id')
                     ->having("COUNT(duplicate.lead_id) = {$pluck}");
 
-                $expr            = $q->expr()->{$inExpr}('l.id', sprintf('(%s)', $sq->getSQL()));
+                $expr            = $queryBuilder->expr()->{$inExpr}('l.id', sprintf('(%s)', $sq->getSQL()));
                 $returnParameter = true;
 
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.tag'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.tag', [], null, 'en_US'):
                 $this->applySearchQueryRelationship(
-                    $q,
+                    $queryBuilder,
                     [
                         [
                             'from_alias' => 'l',
@@ -1000,14 +973,14 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         ],
                     ],
                     $innerJoinTables,
-                    $this->generateFilterExpression($q, 'tag.tag', $likeExpr, $unique, null)
+                    $this->generateFilterExpression($queryBuilder, 'tag.tag', $likeExpr, $unique, null)
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.company', [], null, 'en_US'):
                 $this->applySearchQueryRelationship(
-                    $q,
+                    $queryBuilder,
                     [
                         [
                             'from_alias' => 'l',
@@ -1023,14 +996,14 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         ],
                     ],
                     $innerJoinTables,
-                    $this->generateFilterExpression($q, 'comp.companyname', $likeExpr, $unique, null)
+                    $this->generateFilterExpression($queryBuilder, 'comp.companyname', $likeExpr, $unique, null)
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.stage'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.stage', [], null, 'en_US'):
                 $this->applySearchQueryRelationship(
-                    $q,
+                    $queryBuilder,
                     [
                         [
                             'from_alias' => 'l',
@@ -1040,13 +1013,13 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         ],
                     ],
                     $innerJoinTables,
-                    $this->generateFilterExpression($q, 's.name', $likeExpr, $unique, null)
+                    $this->generateFilterExpression($queryBuilder, 's.name', $likeExpr, $unique, null)
                 );
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.stage_id'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.stage_id', [], null, 'en_US'):
-                $expr            = $this->generateFilterExpression($q, 'l.stage_id', $eqExpr, $unique, null);
+                $expr            = $this->generateFilterExpression($queryBuilder, 'l.stage_id', $eqExpr, $unique, null);
                 $filter->strict  = true;
                 $returnParameter = true;
                 break;
@@ -1057,12 +1030,12 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $sq           = $this->getEntityManager()->getConnection()->createQueryBuilder();
                 $sq->select('1')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_donotcontact', 'dnc')
-                    ->where($q->expr()->eq('l.id', 'dnc.lead_id'));
+                    ->where($queryBuilder->expr()->eq('l.id', 'dnc.lead_id'));
 
                 if ($string === $anyKeyword || $string === $anyKeywordEn) {
                     $returnParameter = false;
                 } else {
-                    $sq->andWhere($q->expr()->eq('dnc.channel', ":{$unique}"));
+                    $sq->andWhere($queryBuilder->expr()->eq('dnc.channel', ":{$unique}"));
                     $returnParameter = true;
                 }
                 $expr           = $this->getExistsExpression($filter->not).' ('.$sq->getSQL().')';
@@ -1070,7 +1043,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 break;
             case $formSearchCommand:
                 if (empty($string)) {
-                    $expr = $q->expr()->eq(1, 0);
+                    $expr = $queryBuilder->expr()->eq(1, 0);
                     break;
                 }
                 $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
@@ -1078,32 +1051,30 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                     ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fsub')
                     ->innerJoin('fsub', MAUTIC_TABLE_PREFIX.'forms', 'ffrm', 'fsub.form_id = ffrm.id')
                     ->where(
-                        $q->expr()->and(
-                            $q->expr()->eq('fsub.lead_id', 'l.id'),
-                            $q->expr()->eq('ffrm.alias', ":{$unique}")
+                        $queryBuilder->expr()->and(
+                            $queryBuilder->expr()->eq('fsub.lead_id', 'l.id'),
+                            $queryBuilder->expr()->eq('ffrm.alias', ":{$unique}")
                         )
                     );
                 $filter->strict = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
-                $q->setParameter($unique, $string);
+                $queryBuilder->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                $queryBuilder->setParameter($unique, $string);
                 break;
             default:
                 if (in_array($command, $this->availableSearchFields)) {
-                    $expr = $q->expr()->{$likeExpr}("l.{$command}", ":{$unique}");
+                    $expr = $queryBuilder->expr()->{$likeExpr}("l.{$command}", ":{$unique}");
                 }
                 $returnParameter = true;
                 break;
         }
 
-        if ($this->dispatcher) {
-            $event = new LeadBuildSearchEvent($filter->string, $filter->command, $unique, $filter->not, $q);
-            $this->dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
-            if ($event->isSearchDone()) {
-                $returnParameter = $event->getReturnParameters();
-                $filter->strict  = $event->getStrict();
-                $expr            = $event->getSubQuery();
-                $parameters      = array_merge($parameters, $event->getParameters());
-            }
+        $event = new LeadBuildSearchEvent($filter->string, $filter->command, $unique, $filter->not, $queryBuilder);
+        $this->dispatcher->dispatch($event);
+        if ($event->isSearchDone()) {
+            $returnParameter = $event->getReturnParameters();
+            $filter->strict  = $event->getStrict();
+            $expr            = $event->getSubQuery();
+            $parameters      = array_merge($parameters, $event->getParameters());
         }
 
         if ($returnParameter) {
@@ -1175,10 +1146,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Updates lead's lastActive with now date/time.
-     *
-     * @param int $leadId
      */
-    public function updateLastActive($leadId, ?\DateTimeInterface $lastActiveDate = null): void
+    public function updateLastActive(?int $leadId, ?\DateTimeInterface $lastActiveDate = null): void
     {
         if (!$leadId) {
             // Prevent unnecessary queries like:
@@ -1194,10 +1163,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Gets the ID of the latest ID.
-     *
-     * @return int
      */
-    public function getMaxLeadId()
+    public function getMaxLeadId(): ?int
     {
         $result = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('max(id) as max_lead_id')
@@ -1210,15 +1177,11 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Gets names, signature and email of the user(lead owner).
-     *
-     * @param int $ownerId
-     *
-     * @return array|false
      */
-    public function getLeadOwner($ownerId)
+    public function getLeadOwner(int $ownerId): ?array
     {
         if (!$ownerId) {
-            return false;
+            return null;
         }
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
@@ -1266,12 +1229,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         return (bool) $q->executeQuery()->fetchOne();
     }
 
-    /**
-     * @param array $ownerIds
-     */
-    public function checkLeadOwner(Lead $lead, $ownerIds = []): bool
+    public function checkLeadOwner(Lead $lead, array $ownerIds = []): bool
     {
-        if (empty($ownerIds)) {
+        if ($ownerIds === []) {
             return false;
         }
 
@@ -1303,7 +1263,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         $results = $qb->executeQuery()->fetchAllAssociative();
 
-        if ($results) {
+        if ($results !== []) {
             $contacts = [];
             foreach ($results as $result) {
                 $contacts[$result['id']] = $result;
@@ -1316,9 +1276,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * @return ArrayCollection<int, Lead>
+     * @return Collection<int, Lead>
      */
-    public function getContactCollection(array $ids): ArrayCollection
+    public function getContactCollection(array $ids): Collection
     {
         if ([] === $ids) {
             return new ArrayCollection();
@@ -1419,7 +1379,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         $qb->where(
             $qb->expr()->and(
-                $qb->expr()->gt("{$alias}.id", (int) $lastId),
+                $qb->expr()->gt("{$alias}.id", (string) ((int) $lastId)),
                 $qb->expr()->isNotNull("{$alias}.date_identified")
             )
         )
@@ -1432,12 +1392,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * @param array $tables          $tables[0] should be primary table
-     * @param bool  $innerJoinTables
-     * @param mixed $whereExpression
-     * @param mixed $having
+     * @param array<int, mixed> $tables          $tables[0] should be primary table
      */
-    public function applySearchQueryRelationship(QueryBuilder $q, array $tables, $innerJoinTables, $whereExpression = null, $having = null): void
+    public function applySearchQueryRelationship(TrackingQueryBuilder $q, array $tables, bool $innerJoinTables, string|CompositeExpression|null $whereExpression = null, string|CompositeExpression|null $having = null): void
     {
         $primaryTable = $tables[0];
         unset($tables[0]);
@@ -1486,10 +1443,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $q->groupBy('l.id');
     }
 
-    /**
-     * @param int $tries
-     */
-    protected function updateContactPoints(array $changes, $id, $tries = 1): int
+    protected function updateContactPoints(array $changes, $id, int $tries = 1): int
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')
@@ -1500,7 +1454,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         // Again ignoring Aunt Sally here (PEMDAS)
         foreach ($changes as $operator => $points) {
             $qb->set('points', 'points '.$operator.' :points'.$ph)
-                ->setParameter('points'.$ph, $points, \PDO::PARAM_INT);
+                ->setParameter('points'.$ph, $points, ParameterType::INTEGER);
 
             ++$ph;
         }
@@ -1529,7 +1483,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * @param Lead $entity
      */
-    protected function postSaveEntity($entity): void
+    protected function postSaveEntity(object $entity): void
     {
         // Check if points need to be appended
         if ($entity->getPointChanges()) {
@@ -1548,6 +1502,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
     }
 
+    /**
+     * @param array<string, mixed> $fields
+     */
     protected function prepareDbalFieldsForSave(array &$fields): void
     {
         // Do not save points as they are handled by postSaveEntity
@@ -1568,7 +1525,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         $queries = array_map(
-            fn (string $fieldAlias) => $this->getDuplicateValuesQuery([$fieldAlias])->getSQL(),
+            fn (string $fieldAlias): string => $this->getDuplicateValuesQuery([$fieldAlias])->getSQL(),
             $fieldsAliases
         );
 
@@ -1586,7 +1543,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     private function getDuplicateValuesQuery(array $fieldsAliases): QueryBuilder
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
-            ->select(array_merge(["MIN({$this->getTableAlias()}.id) as minId"], $fieldsAliases))
+            ->select(...array_merge(["MIN({$this->getTableAlias()}.id) as minId"], $fieldsAliases))
             ->from($this->getTableName(), $this->getTableAlias());
 
         $andWhere = [$qb->expr()->isNotNull($this->getTableAlias().'.date_identified')];
@@ -1596,7 +1553,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         $qb->where($qb->expr()->and(...$andWhere));
-        $qb->groupBy($fieldsAliases);
+        $qb->groupBy(...$fieldsAliases);
         $qb->having('count(*) > 1');
 
         return $qb;
@@ -1778,14 +1735,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         if (!is_array($filters)) {
             return false;
         }
-
-        foreach ($filters as $filter) {
-            if ($this->containsSegmentOrSourceCommand($filter)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($filters, fn($filter): bool => $this->containsSegmentOrSourceCommand($filter));
     }
 
     private function getExistsExpression(bool $isNegated): string

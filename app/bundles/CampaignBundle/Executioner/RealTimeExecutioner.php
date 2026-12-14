@@ -2,11 +2,13 @@
 
 namespace Mautic\CampaignBundle\Executioner;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\DecisionAccessor;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException;
 use Mautic\CampaignBundle\Executioner\Event\DecisionExecutioner as Executioner;
 use Mautic\CampaignBundle\Executioner\Exception\CampaignNotExecutableException;
 use Mautic\CampaignBundle\Executioner\Exception\DecisionNotApplicableException;
@@ -14,20 +16,18 @@ use Mautic\CampaignBundle\Executioner\Helper\DecisionHelper;
 use Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper;
 use Mautic\CampaignBundle\Executioner\Result\Responses;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
 use Mautic\CampaignBundle\Helper\ChannelExtractor;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 
-class RealTimeExecutioner
+final class RealTimeExecutioner
 {
     private ?Lead $contact = null;
 
-    /**
-     * @var array
-     */
-    private $events;
+    private ?array $events = null;
 
     private ?Responses $responses = null;
 
@@ -46,16 +46,12 @@ class RealTimeExecutioner
     }
 
     /**
-     * @param mixed       $passthrough
-     * @param string|null $channel
-     * @param int|null    $channelId
-     *
-     * @throws Dispatcher\Exception\LogNotProcessedException
-     * @throws Dispatcher\Exception\LogPassedAndFailedException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
-     * @throws Scheduler\Exception\NotSchedulableException
+     * @throws NotSchedulableException
      */
-    public function execute(string $type, $passthrough = null, $channel = null, $channelId = null): ?Responses
+    public function execute(string $type, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): ?Responses
     {
         $this->responses = new Responses();
         $now             = new \DateTime();
@@ -63,7 +59,9 @@ class RealTimeExecutioner
         $this->logger->debug('CAMPAIGN: Campaign triggered for event type '.$type.'('.$channel.' / '.$channelId.')');
 
         // Kept for BC support although not sure we need this
-        defined('MAUTIC_CAMPAIGN_NOT_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_NOT_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_NOT_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_NOT_SYSTEM_TRIGGERED', 1);
+        }
 
         try {
             $this->fetchCurrentContact();
@@ -112,12 +110,13 @@ class RealTimeExecutioner
     }
 
     /**
-     * @throws Dispatcher\Exception\LogNotProcessedException
-     * @throws Dispatcher\Exception\LogPassedAndFailedException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
-     * @throws Scheduler\Exception\NotSchedulableException
+     * @throws NotSchedulableException
+     * @param Collection<int, Event> $children
      */
-    private function executeAssociatedEvents(ArrayCollection $children, \DateTime $now): void
+    private function executeAssociatedEvents(Collection $children, \DateTime $now): void
     {
         $children = clone $children;
 
@@ -144,14 +143,10 @@ class RealTimeExecutioner
     }
 
     /**
-     * @param mixed       $passthrough
-     * @param string|null $channel
-     * @param int|null    $channelId
-     *
      * @throws DecisionNotApplicableException
      * @throws Exception\CannotProcessEventException
      */
-    private function evaluateDecisionForContact(Event $event, $passthrough = null, $channel = null, $channelId = null): void
+    private function evaluateDecisionForContact(Event $event, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): void
     {
         $this->logger->debug('CAMPAIGN: Executing '.$event->getType().' ID '.$event->getId().' for contact ID '.$this->contact->getId());
 

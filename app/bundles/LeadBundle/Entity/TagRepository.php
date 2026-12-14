@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 
 /**
@@ -16,7 +17,7 @@ class TagRepository extends CommonRepository
      * @param Tag  $entity
      * @param bool $flush  true by default; use false if persisting in batches
      */
-    public function deleteEntity($entity, $flush = true): void
+    public function deleteEntity(object $entity, bool $flush = true): void
     {
         if ($entity instanceof Tag && null !== $entity->getId()) {
             $this->deleteLeadAssociations((int) $entity->getId());
@@ -27,7 +28,7 @@ class TagRepository extends CommonRepository
 
     private function deleteLeadAssociations(int $tagId): void
     {
-        $this->_em->getConnection()->createQueryBuilder()
+        $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->delete(MAUTIC_TABLE_PREFIX.'lead_tags_xref')
             ->where('tag_id = :tagId')
             ->setParameter('tagId', $tagId)
@@ -39,8 +40,8 @@ class TagRepository extends CommonRepository
      */
     public function deleteOrphans(): void
     {
-        $qb       = $this->_em->getConnection()->createQueryBuilder();
-        $havingQb = $this->_em->getConnection()->createQueryBuilder();
+        $qb       = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $havingQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $havingQb->select('count(x.lead_id) as the_count')
             ->from(MAUTIC_TABLE_PREFIX.'lead_tags_xref', 'x')
@@ -106,7 +107,7 @@ class TagRepository extends CommonRepository
             return false;
         }
 
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('l.id')
             ->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
             ->join('l', MAUTIC_TABLE_PREFIX.'lead_tags_xref', 'x', 'l.id = x.lead_id')
@@ -125,10 +126,8 @@ class TagRepository extends CommonRepository
 
     /**
      * @param string $name
-     *
-     * @return Tag
      */
-    public function getTagByNameOrCreateNewOne($name)
+    public function getTagByNameOrCreateNewOne($name): Tag
     {
         $tag = new Tag($name, true);
 
@@ -174,7 +173,7 @@ class TagRepository extends CommonRepository
         }
 
         foreach ($leadIds as $leadId) {
-            $lead = $this->_em->find(Lead::class, $leadId);
+            $lead = $this->getEntityManager()->find(Lead::class, $leadId);
             foreach ($tags as $tag) {
                 if ('add' === $addOrRemove) {
                     $lead->addTag($tag);
@@ -183,8 +182,8 @@ class TagRepository extends CommonRepository
                 }
                 $result[$leadId][$tag->getId()] = true;
             }
-            $this->_em->persist($lead);
-            $this->_em->flush();
+            $this->getEntityManager()->persist($lead);
+            $this->getEntityManager()->flush();
         }
 
         return $result;
@@ -206,7 +205,7 @@ class TagRepository extends CommonRepository
      *
      * @param array<int>|int $tagIds
      *
-     * @return array<mixed>
+     * @return Tag[]
      */
     public function getTagById(array|int $tagIds): array
     {
@@ -218,14 +217,14 @@ class TagRepository extends CommonRepository
             $tagIds = [$tagIds];
         }
 
-        $qb         = $this->_em->getConnection()->createQueryBuilder();
+        $qb         = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $tagsIdName = $qb->select('lt.id,lt.tag')
             ->from(MAUTIC_TABLE_PREFIX.'lead_tags', 'lt')
             ->where('lt.id IN (:tag)')
             ->setParameter('tag', $tagIds, ArrayParameterType::INTEGER)
             ->executeQuery()->fetchAllKeyValue();
 
-        if (empty($tagsIdName)) {
+        if ($tagsIdName === []) {
             return [];
         }
 
@@ -235,7 +234,7 @@ class TagRepository extends CommonRepository
     /**
      * @return array<mixed>
      */
-    protected function addCatchAllWhereClause($qb, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $qb, \stdClass $filter): array
     {
         $alias = $this->getTableAlias();
 

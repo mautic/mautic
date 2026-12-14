@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-use Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass;
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
+use MauticPlugin\MauticTagManagerBundle\Integration\TagManagerIntegration;
+use MauticPlugin\MauticTagManagerBundle\Security\Permissions\TagManagerPermissions;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return function (ContainerConfigurator $configurator): void {
@@ -19,11 +20,8 @@ return function (ContainerConfigurator $configurator): void {
     $services->load('MauticPlugin\\MauticTagManagerBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
 
-    $services->load('MauticPlugin\\MauticTagManagerBundle\\Entity\\', '../Entity/*Repository.php')
-        ->tag(ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
+    $services->load('MauticPlugin\\MauticTagManagerBundle\\Entity\\', '../Entity/*Repository.php');
 
-    $services->alias('mautic.tagmanager.model.tag', MauticPlugin\MauticTagManagerBundle\Model\TagModel::class);
-    $services->alias('mautic.tagmanager.repository.tag', MauticPlugin\MauticTagManagerBundle\Entity\TagRepository::class);
-    $services->alias('mautic.integration.tagmanager', MauticPlugin\MauticTagManagerBundle\Integration\TagManagerIntegration::class);
-    $services->alias('mautic.integration.tagmanager.config', MauticPlugin\MauticTagManagerBundle\Integration\Support\ConfigSupport::class);
+    $services->alias('mautic.integration.tagmanager', TagManagerIntegration::class);
+    $services->set(TagManagerPermissions::class);
 };

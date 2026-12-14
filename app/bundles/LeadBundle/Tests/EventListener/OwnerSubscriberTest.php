@@ -12,7 +12,7 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\CopyRepository;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
@@ -27,6 +27,7 @@ use Mautic\LeadBundle\EventListener\OwnerSubscriber;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -37,6 +38,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class OwnerSubscriberTest extends TestCase
 {
     /**
@@ -90,7 +92,7 @@ final class OwnerSubscriberTest extends TestCase
     public function testOnEmailBuild(): void
     {
         $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
-        $event      = new EmailBuilderEvent($this->getMockTranslator());
+        $event      = new EmailOnBuildEvent($this->getMockTranslator());
         $subscriber->onEmailBuild($event);
 
         $tokens = $event->getTokens();
@@ -195,11 +197,11 @@ final class OwnerSubscriberTest extends TestCase
         $this->assertEquals('', $tokens['{ownerfield=lastname}']);
     }
 
-    protected function getMockLeadRepository(): LeadRepository&MockObject
+    protected function getMockLeadRepository(): LeadRepository
     {
         $mockLeadRepository = $this->createMock(LeadRepository::class);
 
-        $mockLeadRepository->expects($this->atLeast(0))->method('getLeadOwner')
+        $mockLeadRepository->method('getLeadOwner')
             ->willReturnMap(
                 [
                     [1, ['id' => 1, 'email' => 'owner1@owner.com', 'first_name' => '', 'last_name' => '', 'signature' => 'owner 1']],
@@ -212,7 +214,7 @@ final class OwnerSubscriberTest extends TestCase
     }
 
     /**
-     * @param mixed[] $parameterMap
+     * @param array<int, array<array<string, string>|string>> $parameterMap
      */
     private function getMockParametersHelper(bool $mailIsOwner = true, array $parameterMap = []): MockObject&CoreParametersHelper
     {
@@ -289,10 +291,7 @@ final class OwnerSubscriberTest extends TestCase
         return $mailerHelper;
     }
 
-    /**
-     * @return Translator&MockObject
-     */
-    protected function getMockTranslator()
+    protected function getMockTranslator(): Translator&MockObject
     {
         /** @var Translator&MockObject $translator */
         $translator = $this->createMock(Translator::class);
@@ -334,28 +333,14 @@ final class OwnerSubscriberTest extends TestCase
     }
 
     /**
-     * @return array<mixed>
+     * @return array{array{string, string, Lead}, array{string, string, Lead}}
      */
     private function onSmsTokenReplacementProvider(): array
     {
-        $lead = $this->createMock(Lead::class);
-        $lead
-            ->method('getId')
-            ->willReturn(1);
-        $lead
-            ->method('getProfileFields')
-            ->willReturn(
-                [
-                    'id'     => 1,
-                ]
-            );
-        $lead
-            ->method('getowner')
-            ->willReturn(
-                $this->getUser()
-            );
-        $user = $this->getUser();
-        $lead->setOwner($user);
+        $lead = new Lead();
+        $lead->setId(1);
+        $lead->setFields(['id' => 1]);
+        $lead->setOwner($this->getUser());
         $validOwner = [
             'Hello {ownerfield=firstname} {ownerfield=lastname}',
             'Hello John Doe',

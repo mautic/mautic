@@ -7,8 +7,11 @@ namespace Mautic\PageBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageDraft;
+use Mautic\PageBundle\Entity\PageDraftRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PageDraftFunctionalTest extends MauticMysqlTestCase
 {
     protected function setUp(): void
@@ -79,7 +82,7 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
 
         $this->assertNotInstanceOf(PageDraft::class, $pageDraft);
         $this->assertSame('Test html Draft', $page->getCustomHtml());
@@ -92,7 +95,7 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
 
         $this->assertNotInstanceOf(PageDraft::class, $pageDraft);
         $this->assertSame('Test html', $page->getCustomHtml());
@@ -107,7 +110,7 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
         $this->assertInstanceOf(PageDraft::class, $pageDraft);
         $this->assertSame('Test html Draft', $pageDraft->getHtml());
         $this->assertSame('Test html', $page->getCustomHtml());

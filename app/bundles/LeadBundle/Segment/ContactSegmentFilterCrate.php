@@ -2,15 +2,15 @@
 
 namespace Mautic\LeadBundle\Segment;
 
-class ContactSegmentFilterCrate
+final class ContactSegmentFilterCrate
 {
-    public const CONTACT_OBJECT   = 'lead';
+    public const string CONTACT_OBJECT   = 'lead';
 
-    public const COMPANY_OBJECT   = 'company';
+    public const string COMPANY_OBJECT   = 'company';
 
-    public const COMPANY_ALL_OBJECT = 'company_all';
+    public const string COMPANY_ALL_OBJECT = 'company_all';
 
-    public const BEHAVIORS_OBJECT = 'behaviors';
+    public const string BEHAVIORS_OBJECT = 'behaviors';
 
     /**
      * @var string|null
@@ -42,6 +42,9 @@ class ContactSegmentFilterCrate
      */
     private $operator;
 
+    /**
+     * @var array<string, mixed>
+     */
     private readonly array $sourceArray;
 
     private $nullValue;
@@ -51,6 +54,9 @@ class ContactSegmentFilterCrate
      */
     private array $mergedProperty;
 
+    /**
+     * @param array<string, mixed> $filter
+     */
     public function __construct(array $filter)
     {
         $bcFilter               = $filter['filter'] ?? null;
@@ -167,11 +173,17 @@ class ContactSegmentFilterCrate
         return $this->type;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getArray(): array
     {
         return $this->sourceArray;
     }
 
+    /**
+     * @param array<string, mixed> $filter
+     */
     private function setOperator(array $filter): void
     {
         $operator = $filter['operator'] ?? null;

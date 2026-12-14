@@ -5,12 +5,12 @@ namespace Mautic\WebhookBundle\Helper;
 use Doctrine\Common\Collections\Collection;
 use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\AbstractFormFieldHelper;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\WebhookBundle\Event\WebhookRequestEvent;
-use Mautic\WebhookBundle\WebhookEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class CampaignHelper
@@ -29,6 +29,8 @@ final class CampaignHelper
 
     /**
      * Prepares the neccessary data transformations and then makes the HTTP request.
+     *
+     * @param array<string, mixed> $config
      */
     public function fireWebhook(array $config, Lead $contact): void
     {
@@ -37,7 +39,7 @@ final class CampaignHelper
         $url     = rawurldecode(TokenHelper::findLeadTokens($config['url'], $this->getContactValues($contact), true));
 
         $webhookRequestEvent = new WebhookRequestEvent($contact, $url, $headers, $payload);
-        $this->dispatcher->dispatch($webhookRequestEvent, WebhookEvents::WEBHOOK_ON_REQUEST);
+        $this->dispatcher->dispatch($webhookRequestEvent);
 
         $this->makeRequest(
             $webhookRequestEvent->getUrl(),
@@ -50,6 +52,8 @@ final class CampaignHelper
 
     /**
      * Gets the payload fields from the config and if there are tokens it translates them to contact values.
+     *
+     * @param array<string, mixed> $config
      */
     private function getPayload(array $config, Lead $contact): array
     {
@@ -61,6 +65,8 @@ final class CampaignHelper
 
     /**
      * Gets the payload fields from the config and if there are tokens it translates them to contact values.
+     *
+     * @param array<string, mixed> $config
      */
     private function getHeaders(array $config, Lead $contact): array
     {
@@ -71,7 +77,8 @@ final class CampaignHelper
     }
 
     /**
-     * @param int $timeout
+     * @param int                  $timeout
+     * @param array<string, mixed> $headers
      *
      * @throws \InvalidArgumentException
      * @throws \OutOfRangeException
@@ -118,6 +125,8 @@ final class CampaignHelper
 
     /**
      * Translates tokens to values.
+     *
+     * @param int[]|string[] $rawTokens
      */
     private function getTokenValues(array $rawTokens, Lead $contact): array
     {
@@ -133,10 +142,8 @@ final class CampaignHelper
 
     /**
      * Gets array of contact values.
-     *
-     * @return array
      */
-    private function getContactValues(Lead $contact)
+    private function getContactValues(Lead $contact): array
     {
         if (empty($this->contactsValues[$contact->getId()])) {
             $this->contactsValues[$contact->getId()]              = $contact->getProfileFields();
@@ -147,6 +154,9 @@ final class CampaignHelper
         return $this->contactsValues[$contact->getId()];
     }
 
+    /**
+     * @param Collection<string, IpAddress> $ipAddresses
+     */
     private function ipAddressesToCsv(Collection $ipAddresses): string
     {
         $addresses = [];

@@ -2,6 +2,8 @@
 
 namespace Mautic\PageBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
@@ -9,14 +11,12 @@ use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event as Events;
 use Mautic\PageBundle\Event\PageEditSubmitEvent;
-use Mautic\PageBundle\Event\PageEvent;
 use Mautic\PageBundle\Model\PageDraftModel;
 use Mautic\PageBundle\Model\PageModel;
-use Mautic\PageBundle\PageEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use ReflectionObject;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class PageSubscriber implements EventSubscriberInterface
+final readonly class PageSubscriber
 {
     public function __construct(
         private AssetsHelper $assetsHelper,
@@ -28,22 +28,18 @@ final readonly class PageSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PageEvents::PAGE_POST_SAVE      => ['onPagePostSave', 0],
-            PageEvents::PAGE_POST_DELETE    => ['onPageDelete', 0],
-            PageEvents::PAGE_ON_DISPLAY     => ['onPageDisplay', -255], // We want this to run last
-            PageEditSubmitEvent::class      => ['managePageDraft'],
-        ];
-    }
-
     /**
      * Add an entry to the audit log.
      */
-    public function onPagePostSave(PageEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onPagePostSave(EntityPostSave $event): void
     {
-        $page = $event->getPage();
+        $page = $event->getEntity();
+        if (!$page instanceof Page) {
+            return;
+        }
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'page',
@@ -63,9 +59,15 @@ final readonly class PageSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onPageDelete(PageEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onPageDelete(EntityPostDelete $event): void
     {
-        $page = $event->getPage();
+        $page = $event->getEntity();
+        if (!$page instanceof Page) {
+            return;
+        }
         $log  = [
             'bundle'    => 'page',
             'object'    => 'page',
@@ -83,6 +85,10 @@ final readonly class PageSubscriber implements EventSubscriberInterface
      * - <body>  : onPageDisplay_bodyOpen
      * - </body> : onPageDisplay_bodyClose.
      */
+    #[AsEventListener(
+        event: Events\PageDisplayEvent::class,
+        priority: -255
+    )]
     public function onPageDisplay(Events\PageDisplayEvent $event): void
     {
         $content = $event->getContent();
@@ -133,6 +139,7 @@ final readonly class PageSubscriber implements EventSubscriberInterface
         $event->setContent($content);
     }
 
+    #[AsEventListener(event: PageEditSubmitEvent::class)]
     public function managePageDraft(PageEditSubmitEvent $event): void
     {
         $livePage   = $event->getPreviousPage();
@@ -175,20 +182,10 @@ final readonly class PageSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function deletePageDraft(PageEvent $event): void
-    {
-        try {
-            $this->pageDraftModel->deleteDraft($event->getPage());
-        } catch (NotFoundHttpException) {
-            // No associated draft found for deletion. We have nothing to do here. Return.
-            return;
-        }
-    }
-
     private function revertPageModifications(Page $livePage, Page $editedPage): void
     {
-        $livePageReflection   = new \ReflectionObject($livePage);
-        $editedPageReflection = new \ReflectionObject($editedPage);
+        $livePageReflection   = new ReflectionObject($livePage);
+        $editedPageReflection = new ReflectionObject($editedPage);
         foreach ($livePageReflection->getProperties() as $property) {
             if ('id' === $property->getName()) {
                 continue;

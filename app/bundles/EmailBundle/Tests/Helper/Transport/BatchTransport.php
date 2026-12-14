@@ -21,7 +21,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     private array $transports = []; // @phpstan-ignore-line
 
     /**
-     * @var mixed[]
+     * @var array<mixed, array<string, array<string, mixed[]>>>
      */
     private array $metadatas  = [];
 
@@ -43,8 +43,8 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     private ?MauticMessage $message = null;
 
     public function __construct(
-        private bool $validate = false,
-        private int $maxRecipients = 4,
+        private readonly bool $validate = false,
+        private readonly int $maxRecipients = 4,
         private int $numberToFail = 1,
     ) {
         $this->transports['main'] = $this;
@@ -86,6 +86,9 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
         return $this->maxRecipients;
     }
 
+    /**
+     * @return array<mixed, array<string, array<string, mixed[]>>>
+     */
     public function getMetadatas(): array
     {
         return $this->metadatas;

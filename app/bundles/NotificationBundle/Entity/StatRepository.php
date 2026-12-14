@@ -2,8 +2,11 @@
 
 namespace Mautic\NotificationBundle\Entity;
 
+use DateTime;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 
@@ -13,12 +16,10 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 final class StatRepository extends CommonRepository
 {
     /**
-     * @return mixed
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getNotificationStatus($trackingHash)
+    public function getNotificationStatus(string $trackingHash): ?Stat
     {
         $q = $this->createQueryBuilder('s');
         $q->select('s')
@@ -39,7 +40,7 @@ final class StatRepository extends CommonRepository
      */
     public function getSentStats($notificationId, $listId = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.lead_id')
             ->from(MAUTIC_TABLE_PREFIX.'push_notification_stats', 's')
             ->where('s.notification_id = :notification')
@@ -66,12 +67,10 @@ final class StatRepository extends CommonRepository
     /**
      * @param int|array $notificationIds
      * @param int       $listId
-     *
-     * @return int
      */
-    public function getSentCount($notificationIds = null, $listId = null)
+    public function getSentCount($notificationIds = null, $listId = null): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(s.id) as sent_count')
             ->from(MAUTIC_TABLE_PREFIX.'push_notification_stats', 's');
@@ -101,12 +100,10 @@ final class StatRepository extends CommonRepository
     /**
      * @param array|int $notificationIds
      * @param int       $listId
-     *
-     * @return int
      */
-    public function getReadCount($notificationIds = null, $listId = null)
+    public function getReadCount($notificationIds = null, $listId = null): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(s.id) as read_count')
             ->from(MAUTIC_TABLE_PREFIX.'push_notification_stats', 's');
@@ -135,12 +132,10 @@ final class StatRepository extends CommonRepository
     /**
      * Get pie graph data for Sent, Read and Failed notifications count.
      *
-     * @param QueryBuilder $query
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getMostNotifications($query, $limit = 10, $offset = 0): array
+    public function getMostNotifications(QueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query
             ->setMaxResults($limit)
@@ -151,12 +146,10 @@ final class StatRepository extends CommonRepository
 
     /**
      * Get sent counts based grouped by notification Id.
-     *
-     * @param array $notificationIds
      */
-    public function getSentCounts($notificationIds = [], ?\DateTime $fromDate = null): array
+    public function getSentCounts(array $notificationIds = [], ?DateTime $fromDate = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.notification_id, count(n.id) as sentcount')
             ->from(MAUTIC_TABLE_PREFIX.'push_notification_stats', 's')
             ->where(
@@ -164,7 +157,7 @@ final class StatRepository extends CommonRepository
             )
             ->setParameter('ids', $notificationIds, ArrayParameterType::INTEGER);
 
-        if (null !== $fromDate) {
+        if ($fromDate instanceof DateTime) {
             // make sure the date is UTC
             $dt = new DateTimeHelper($fromDate);
             $q->andWhere(
@@ -190,7 +183,7 @@ final class StatRepository extends CommonRepository
      */
     public function updateLead($fromLeadId, $toLeadId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'push_notification_stats')
             ->set('notification_id', (int) $toLeadId)
             ->where('notification_id = '.(int) $fromLeadId)
@@ -199,7 +192,7 @@ final class StatRepository extends CommonRepository
 
     public function deleteStat($id): void
     {
-        $this->_em->getConnection()->delete(MAUTIC_TABLE_PREFIX.'push_notification_stats', ['id' => (int) $id]);
+        $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'push_notification_stats', ['id' => (int) $id]);
     }
 
     public function getTableAlias(): string

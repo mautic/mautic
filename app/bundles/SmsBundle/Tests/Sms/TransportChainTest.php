@@ -15,8 +15,10 @@ use Mautic\SmsBundle\Sms\BulkTransportInterface;
 use Mautic\SmsBundle\Sms\MMSTransportInterface;
 use Mautic\SmsBundle\Sms\TransportChain;
 use Mautic\SmsBundle\Sms\TransportInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 
+#[AllowMockObjectsWithoutExpectations]
 final class TransportChainTest extends MauticMysqlTestCase
 {
     private TransportChain $transportChain;
@@ -48,7 +50,7 @@ final class TransportChainTest extends MauticMysqlTestCase
 
         $this->transportChain = new TransportChain(
             'mautic.test.twilio.mock',
-            self::getContainer()->get(IntegrationHelper::class)
+            $this->getService(IntegrationHelper::class)
         );
 
         $this->twilioTransport = $this->createMock(TwilioTransport::class);
@@ -62,7 +64,7 @@ final class TransportChainTest extends MauticMysqlTestCase
     {
         $count = count($this->transportChain->getTransports());
 
-        $this->transportChain->addTransport('mautic.transport.test', self::getContainer()->get(TwilioTransport::class), 'mautic.transport.test', 'Twilio');
+        $this->transportChain->addTransport('mautic.transport.test', $this->getService(TwilioTransport::class), 'mautic.transport.test', 'Twilio');
 
         $this->assertCount($count + 1, $this->transportChain->getTransports());
     }
@@ -89,7 +91,7 @@ final class TransportChainTest extends MauticMysqlTestCase
         $bulkSmsTransport = new class() implements BulkTransportInterface {
             public function sendBatchSms(RecipientCollection $collection, string $content): RecipientCollection
             {
-                foreach ($collection as &$recipient) {
+                foreach ($collection as $recipient) {
                     $recipient->setResult(true);
                 }
 
@@ -122,7 +124,7 @@ final class TransportChainTest extends MauticMysqlTestCase
 
     private function createDataAndAssertSendMessage(TransportInterface $transport): void
     {
-        $transportChain = new class('mautic.test.bulktwilio.mock', self::getContainer()->get(IntegrationHelper::class)) extends TransportChain {
+        $transportChain = new class('mautic.test.bulktwilio.mock', $this->getService(IntegrationHelper::class)) extends TransportChain {
             public function getEnabledTransports(): array
             {
                 $transports = $this->getTransports();

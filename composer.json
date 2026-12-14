@@ -23,38 +23,39 @@
   "require": {
     "composer/installers": "^2.3",
     "cweagans/composer-patches": "^1.7.3",
-    "mautic/core-lib": "^7.0"
+    "mautic/core-lib": "^8.0"
   },
   "require-dev": {
-    "codeception/codeception": "^5.1",
-    "codeception/module-asserts": "^3.0",
-    "codeception/module-db": "^3.1",
+    "brianium/paratest": "^7.8",
+    "codeception/codeception": "^5.3.5",
+    "codeception/module-asserts": "^3.3",
+    "codeception/module-db": "^3.2",
     "codeception/module-webdriver": "^4.0",
-    "friendsofphp/php-cs-fixer": "^v3.95.11",
+    "dg/bypass-finals": "^1.11",
     "http-interop/http-factory-guzzle": "^1.0",
-    "liip/functional-test-bundle": "^4.3",
-    "liip/test-fixtures-bundle": "^3.5",
+    "liip/functional-test-bundle": "^4.16",
+    "liip/test-fixtures-bundle": "^3.9",
     "mautic/transifex": "^5.0",
     "phpstan/extension-installer": "^1.4",
-    "phpstan/phpstan": "^2.2.6",
+    "phpstan/phpstan": "^2.3.5",
     "phpstan/phpstan-deprecation-rules": "^2.0.4",
     "phpstan/phpstan-doctrine": "^2.0.28",
     "phpstan/phpstan-phpunit": "^2.0.18",
     "phpstan/phpstan-symfony": "^2.0.20",
-    "phpunit/phpunit": "^11.5",
-    "rector/rector": "dev-main",
-    "symfony/browser-kit": "~7.4.0",
+    "phpunit/phpunit": "^13.0",
+    "rector/rector": "^2.9.3",
+    "symfony/browser-kit": "~8.1.0",
     "symfony/maker-bundle": "^1.64",
-    "symfony/phpunit-bridge": "~7.4.0",
-    "symfony/var-dumper": "~7.4.0",
-    "symfony/web-profiler-bundle": "~7.4.0",
-    "symplify/easy-coding-standard": "^13.2.17",
+    "symfony/phpunit-bridge": "~8.1.0",
+    "symfony/var-dumper": "~8.1.0",
+    "symfony/web-profiler-bundle": "~8.1.0",
+    "symplify/easy-coding-standard": "^13.3.17",
     "symplify/phpstan-rules": "^14.19",
-    "tomasvotruba/type-coverage": "^2.5.1"
+    "tomasvotruba/class-leak": "^2.3.5",
+    "tomasvotruba/type-coverage": "^2.4"
   },
   "replace": {
     "mautic/grapes-js-builder-bundle": "self.version",
-    "mautic/plugin-clearbit": "self.version",
     "mautic/plugin-cloudstorage": "self.version",
     "mautic/plugin-crm": "self.version",
     "mautic/plugin-emailmarketing": "self.version",
@@ -62,7 +63,6 @@
     "mautic/plugin-fullcontact": "self.version",
     "mautic/plugin-gmail": "self.version",
     "mautic/plugin-outlook": "self.version",
-    "mautic/plugin-social": "self.version",
     "mautic/plugin-zapier": "self.version",
     "mautic/plugin-tagmanager": "self.version",
     "mautic/theme-aurora": "self.version",
@@ -125,17 +125,46 @@
       "url": "app",
       "options": {
         "versions": {
-            "mautic/core-lib": "7.0.0-dev"
+            "mautic/core-lib": "8.0.0-dev"
         }
       }
     },
     {
       "type": "git",
-      "url": "https://github.com/mautic/SymfonyBridgeBundle.git"
+      "url": "https://github.com/mautic/oauth2-php"
     },
     {
-      "type": "git",
-      "url": "https://github.com/mautic/oauth2-php"
+      "type": "package",
+      "canonical": false,
+      "package": {
+        "name": "lightsaml2/lightsaml",
+        "version": "3.0.1.1",
+        "type": "library",
+        "source": {
+          "type": "git",
+          "url": "https://github.com/lightsaml2/lightSAML.git",
+          "reference": "b0743e4051ea9bc71d53024871526c930305a6c5"
+        },
+        "dist": {
+          "type": "zip",
+          "url": "https://api.github.com/repos/lightsaml2/lightSAML/zipball/b0743e4051ea9bc71d53024871526c930305a6c5",
+          "reference": "b0743e4051ea9bc71d53024871526c930305a6c5"
+        },
+        "require": {
+          "php": "^8.0",
+          "ext-dom": "*",
+          "ext-json": "*",
+          "psr/log": "^1 || ^2 || ^3",
+          "robrichards/xmlseclibs": "^4.0.1",
+          "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
+          "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
+        },
+        "autoload": {
+          "psr-0": {
+            "LightSaml\\": "src/"
+          }
+        }
+      }
     }
   ],
   "conflict": {
@@ -164,16 +193,13 @@
       "@generate-assets",
       "@motd"
     ],
-    "test": "bin/phpunit -d memory_limit=2G --bootstrap vendor/autoload.php --configuration app/phpunit.xml.dist",
-    "e2e-test": "APP_ENV=test bin/codecept run acceptance",
-    "phpstan": "[ ! -f var/cache/test/AppKernelTestDebugContainer.xml ] && (echo 'Building test cache ...'; APP_ENV=test APP_DEBUG=1 bin/console > /dev/null 2>&1);  php -d memory_limit=5G bin/phpstan analyse --ansi",
+    "test": "vendor/bin/phpunit -d memory_limit=2G --configuration app/phpunit.xml.dist",
+    "e2e-test": "APP_ENV=test vendor/bin/codecept run acceptance",
+    "phpstan": "[ ! -f var/cache/test/AppKernelTestDebugContainer.xml ] && (echo 'Building test cache ...'; APP_ENV=test APP_DEBUG=1 bin/console > /dev/null 2>&1);  php -d memory_limit=5G vendor/bin/phpstan analyse --ansi",
     "phpstan-baseline": "composer phpstan -- --generate-baseline phpstan-baseline.neon",
-    "cs": "bin/php-cs-fixer fix --config=.php-cs-fixer.php -v --dry-run --diff",
-    "fixcs": [
-        "bin/php-cs-fixer fix -v",
-        "bin/ecs --fix"
-    ],
-    "rector": "bin/rector process --ansi",
+    "cs": "vendor/bin/ecs check",
+    "fixcs": "vendor/bin/ecs check --fix",
+    "rector": "vendor/bin/rector process --ansi",
     "npm-ci": "npm ci --prefer-offline --no-audit",
     "npx-patch-package": "npx patch-package",
     "gjs-build": "npm ci --prefix plugins/GrapesJsBuilderBundle --prefer-offline --no-audit && npm run build --prefix plugins/GrapesJsBuilderBundle",
@@ -192,9 +218,8 @@
   },
   "config": {
     "platform": {
-      "php": "8.2.0"
+      "php": "8.4.1"
     },
-    "bin-dir": "bin",
     "component-dir": "media/assets",
     "process-timeout": 5000,
     "sort-packages": true,
@@ -232,6 +257,10 @@
     "patches": {
       "twig/twig": {
         "Make IntegrationTestCase data providers static for PHPUnit 11": "patches/twig-integration-testcase-static-data-providers.patch"
+      },
+      "lightsaml2/lightsaml": {
+        "Declare getIterator() return type for IteratorAggregate compatibility": "patches/lightsaml-getiterator-return-type.patch",
+        "Load keys kept as PEM text, as xmlseclibs 4 does": "patches/lightsaml-castkey-pem-keys.patch"
       }
     }
   }

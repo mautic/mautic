@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Tests\Unit\Security\Provider;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
-use Mautic\UserBundle\Event\UserEvent;
 use Mautic\UserBundle\Security\Provider\UserProvider;
-use Mautic\UserBundle\UserEvents;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -30,11 +30,14 @@ final class UserProviderTest extends TestCase
         $hasher = $this->createStub(UserPasswordHasherInterface::class);
         $hasher->method('hashPassword')->willReturn('hashed-password');
         $dispatcher = new EventDispatcher();
-        $dispatcher->addListener(UserEvents::USER_PRE_SAVE, static function (UserEvent $event): void {
-            $event->getUser()->setTimezone('Europe/Prague');
+        $dispatcher->addListener(EntityPreSave::class, static function (EntityPreSave $event): void {
+            $user = $event->getEntity();
+            if ($user instanceof User) {
+                $user->setTimezone('Europe/Prague');
+            }
         });
         $savedEvent = null;
-        $dispatcher->addListener(UserEvents::USER_POST_SAVE, static function (UserEvent $event) use (&$savedEvent): void {
+        $dispatcher->addListener(EntityPostSave::class, static function (EntityPostSave $event) use (&$savedEvent): void {
             $savedEvent = $event;
         });
 
@@ -47,9 +50,31 @@ final class UserProviderTest extends TestCase
         $this->assertSame('new@example.com', $persistedUser->getEmail());
         $this->assertSame('hashed-password', $persistedUser->getPassword());
         $this->assertSame('Europe/Prague', $persistedUser->getTimezone());
-        $this->assertInstanceOf(UserEvent::class, $savedEvent);
+        $this->assertInstanceOf(EntityPostSave::class, $savedEvent);
         $this->assertTrue($savedEvent->isNew());
-        $this->assertSame($user, $savedEvent->getUser());
+        $this->assertSame($user, $savedEvent->getEntity());
+    }
+
+    public function testPostSaveListenerSeesChangesReadByPreSaveListener(): void
+    {
+        $hasher = $this->createStub(UserPasswordHasherInterface::class);
+        $hasher->method('hashPassword')->willReturn('hashed-password');
+        $dispatcher = new EventDispatcher();
+        $preSaveChanges = null;
+        $dispatcher->addListener(EntityPreSave::class, static function (EntityPreSave $event) use (&$preSaveChanges): void {
+            $preSaveChanges = $event->getChanges();
+        });
+        $postSaveChanges = null;
+        $dispatcher->addListener(EntityPostSave::class, static function (EntityPostSave $event) use (&$postSaveChanges): void {
+            $postSaveChanges = $event->getChanges();
+        });
+
+        $provider = new UserProvider($this->createStub(UserRepository::class), $this->createStub(PermissionRepository::class), $dispatcher, $hasher, $this->createStub(TranslatorInterface::class));
+        $provider->createUser($this->newUser());
+
+        $this->assertIsArray($preSaveChanges);
+        $this->assertNotEmpty($preSaveChanges);
+        $this->assertSame($preSaveChanges, $postSaveChanges);
     }
 
     public function testCreateUserStillValidatesRequiredFields(): void
@@ -69,7 +94,7 @@ final class UserProviderTest extends TestCase
         $repository->expects($this->never())->method('saveNewUser');
         $provider = new UserProvider($repository, $this->createStub(PermissionRepository::class), new EventDispatcher(), $this->createStub(UserPasswordHasherInterface::class), $this->createStub(TranslatorInterface::class));
         $user = $this->newUser();
-        (new \ReflectionProperty(User::class, 'id'))->setValue($user, 42);
+        new \ReflectionProperty(User::class, 'id')->setValue($user, 42);
 
         $this->expectException(\InvalidArgumentException::class);
         $provider->createUser($user);
@@ -84,8 +109,8 @@ final class UserProviderTest extends TestCase
             ->getMock();
         $existingUser = $this->newUser();
         $existingUser->setPassword('existing-password');
-        (new \ReflectionProperty(User::class, 'id'))->setValue($existingUser, 42);
-        $provider->method('loadUserByIdentifier')->willReturn($existingUser);
+        new \ReflectionProperty(User::class, 'id')->setValue($existingUser, 42);
+        $provider->expects($this->once())->method('loadUserByIdentifier')->willReturn($existingUser);
 
         $result = $provider->saveUser($this->newUser());
 

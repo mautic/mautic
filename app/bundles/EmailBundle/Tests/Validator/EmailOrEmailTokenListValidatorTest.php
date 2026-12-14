@@ -69,8 +69,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             new CustomFieldValidator($fieldModel, $translator)
         );
 
-        $validator->initialize($context);
-        $validator->validate('john@doe.com, jane@doe.com', new EmailOrEmailTokenList(allowMultiple: false));
+        $validator->validateInContext('john@doe.com, jane@doe.com', new EmailOrEmailTokenList(allowMultiple: false), $context);
 
         $this->assertSame(1, $context->violationCount);
     }
@@ -141,8 +140,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             new CustomFieldValidator($fieldModel, $translator)
         );
 
-        $emaiOrEmailTokenListValidator->initialize($context);
-        $emaiOrEmailTokenListValidator->validate($value, new EmailOrEmailTokenList());
+        $emaiOrEmailTokenListValidator->validateInContext($value, new EmailOrEmailTokenList(), $context);
 
         $this->assertSame($expectedViolationCount, $context->violationCount);
     }
@@ -188,7 +186,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'somestring',
-                        '%details%' => '\'somestring\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'somestring' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );
@@ -219,7 +217,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'somestring',
-                        '%details%' => '\'somestring\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'somestring' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );
@@ -326,7 +324,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'jone@doe.email {contactfield=somefield}',
-                        '%details%' => '\'jone@doe.email {contactfield=somefield}\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'jone@doe.email {contactfield=somefield}' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );

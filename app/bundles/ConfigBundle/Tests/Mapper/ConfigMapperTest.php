@@ -7,12 +7,15 @@ namespace Mautic\ConfigBundle\Tests\Mapper;
 use Mautic\ConfigBundle\Exception\BadFormConfigException;
 use Mautic\ConfigBundle\Mapper\ConfigMapper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(BadFormConfigException::class)]
 #[CoversClass(ConfigMapper::class)]
-final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ConfigMapperTest extends TestCase
 {
     /**
      * @var array<string, array<string, mixed>>
@@ -183,7 +186,7 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
 
         $parameterHelper->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
+                fn (string $param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
             );
 
         $mapper = new ConfigMapper($parameterHelper, []);
@@ -243,7 +246,7 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
 
         $parameterHelper->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
+                fn (string $param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
             );
 
         $mapper = new ConfigMapper($parameterHelper, ['monitored_email']);

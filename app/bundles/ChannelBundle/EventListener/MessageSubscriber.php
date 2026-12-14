@@ -4,32 +4,31 @@ declare(strict_types=1);
 
 namespace Mautic\ChannelBundle\EventListener;
 
-use Mautic\ChannelBundle\ChannelEvents;
-use Mautic\ChannelBundle\Event\MessageEvent;
+use Mautic\ChannelBundle\Entity\Message;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class MessageSubscriber implements EventSubscriberInterface
+final readonly class MessageSubscriber
 {
     public function __construct(
         private AuditLogModel $auditLogModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ChannelEvents::MESSAGE_POST_SAVE   => ['onPostSave', 0],
-            ChannelEvents::MESSAGE_POST_DELETE => ['onDelete', 0],
-        ];
-    }
-
     /**
      * Add an entry to the audit log.
      */
-    public function onPostSave(MessageEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onPostSave(EntityPostSave $event): void
     {
-        $entity = $event->getMessage();
+        $entity = $event->getEntity();
+        if (!$entity instanceof Message) {
+            return;
+        }
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'   => 'channel',
@@ -45,9 +44,15 @@ final readonly class MessageSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onDelete(MessageEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onDelete(EntityPostDelete $event): void
     {
-        $entity = $event->getMessage();
+        $entity = $event->getEntity();
+        if (!$entity instanceof Message) {
+            return;
+        }
         $log    = [
             'bundle'   => 'channel',
             'object'   => 'message',

@@ -7,17 +7,14 @@ namespace Mautic\CoreBundle\Helper;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
-class UserHelper
+final readonly class UserHelper
 {
     public function __construct(
-        protected TokenStorageInterface $tokenStorage,
+        private TokenStorageInterface $tokenStorage,
     ) {
     }
 
-    /**
-     * @param bool $nullIfGuest
-     */
-    public function getUser($nullIfGuest = false): ?User
+    public function getUser(bool $nullIfGuest = false): ?User
     {
         $user  = null;
         $token = $this->tokenStorage->getToken();

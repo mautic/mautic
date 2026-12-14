@@ -12,9 +12,11 @@ use Mautic\SmsBundle\Event\DncEvent;
 use Mautic\SmsBundle\Event\FilterEvent;
 use Mautic\SmsBundle\Event\QueueEvent;
 use Mautic\SmsBundle\EventListener\SendSmsSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SendSmsSubscriberTest extends TestCase
 {
     private SendSmsSubscriber $subscriber;
@@ -80,8 +82,8 @@ final class SendSmsSubscriberTest extends TestCase
 
     public function testQueueFilterContactWithFrequencyRuleIsRemoved(): void
     {
-        $lead1 = (new Lead())->setId(1);
-        $lead2 = (new Lead())->setId(2);
+        $lead1 = new Lead()->setId(1);
+        $lead2 = new Lead()->setId(2);
 
         $this->mqmMock->method('processFrequencyRules')
             ->willReturn([$lead1->getId()]);

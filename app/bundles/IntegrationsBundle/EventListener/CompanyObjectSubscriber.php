@@ -11,13 +11,13 @@ use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectOwnerEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectRouteEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
+use Mautic\IntegrationsBundle\Sync\DAO\DateRange;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Company;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\CompanyObjectHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 
-final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
+final readonly class CompanyObjectSubscriber
 {
     public function __construct(
         private CompanyObjectHelper $companyObjectHelper,
@@ -25,28 +25,17 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            IntegrationEvents::INTEGRATION_COLLECT_INTERNAL_OBJECTS    => ['collectInternalObjects', 0],
-            IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS     => ['updateCompanies', 0],
-            IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS     => ['createCompanies', 0],
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS       => [
-                ['findCompaniesByIds', 0],
-                ['findCompaniesByDateRange', 0],
-                ['findCompaniesByFieldValues', 0],
-            ],
-            IntegrationEvents::INTEGRATION_FIND_OWNER_IDS              => ['findOwnerIdsForCompanies', 0],
-            IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE => ['buildCompanyRoute', 0],
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD        => ['findCompanyById', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: InternalObjectEvent::class,
+    )]
     public function collectInternalObjects(InternalObjectEvent $event): void
     {
         $event->addObject(new Company());
     }
 
+    #[AsEventListener(
+        event: InternalObjectUpdateEvent::class,
+    )]
     public function updateCompanies(InternalObjectUpdateEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName()) {
@@ -62,6 +51,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectCreateEvent::class,
+    )]
     public function createCompanies(InternalObjectCreateEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName()) {
@@ -72,6 +64,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findCompaniesByIds(InternalObjectFindEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName() || empty($event->getIds())) {
@@ -82,9 +77,12 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findCompaniesByDateRange(InternalObjectFindEvent $event): void
     {
-        if (Company::NAME !== $event->getObject()->getName() || !$event->getDateRange() instanceof \Mautic\IntegrationsBundle\Sync\DAO\DateRange) {
+        if (Company::NAME !== $event->getObject()->getName() || !$event->getDateRange() instanceof DateRange) {
             return;
         }
 
@@ -99,6 +97,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindEvent::class,
+    )]
     public function findCompaniesByFieldValues(InternalObjectFindEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName() || empty($event->getFieldValues())) {
@@ -113,6 +114,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectOwnerEvent::class,
+    )]
     public function findOwnerIdsForCompanies(InternalObjectOwnerEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName()) {
@@ -127,6 +131,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectRouteEvent::class,
+    )]
     public function buildCompanyRoute(InternalObjectRouteEvent $event): void
     {
         if (Company::NAME !== $event->getObject()->getName()) {
@@ -145,6 +152,9 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
         $event->stopPropagation();
     }
 
+    #[AsEventListener(
+        event: InternalObjectFindByIdEvent::class,
+    )]
     public function findCompanyById(InternalObjectFindByIdEvent $event): void
     {
         if (null === $event->getId() || Company::NAME !== $event->getObject()->getName()) {
@@ -153,7 +163,7 @@ final readonly class CompanyObjectSubscriber implements EventSubscriberInterface
 
         $company = $this->companyObjectHelper->findObjectById($event->getId());
 
-        if (null === $company) {
+        if (!$company instanceof \Mautic\LeadBundle\Entity\Company) {
             return;
         }
 

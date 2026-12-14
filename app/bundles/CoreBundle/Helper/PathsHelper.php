@@ -4,13 +4,14 @@ namespace Mautic\CoreBundle\Helper;
 
 use Composer\Autoload\ClassLoader;
 use Mautic\CoreBundle\Loader\ParameterLoader;
+use Mautic\UserBundle\Entity\User;
 
 class PathsHelper
 {
     /**
      * @var array<string, string>
      */
-    private array $paths;
+    private readonly array $paths;
 
     /**
      * @var string
@@ -31,7 +32,7 @@ class PathsHelper
 
     private readonly string $temporaryDir;
 
-    private readonly ?\Mautic\UserBundle\Entity\User $user;
+    private readonly ?User $user;
 
     private readonly string $importLeadsDir;
 
@@ -60,6 +61,7 @@ class PathsHelper
         $this->kernelLogsDir          = $this->removeTrailingSlash($logsDir);
         $this->kernelRootDir          = $this->removeTrailingSlash($root);
 
+        /** @var array<string, string> $paths */
         $paths = [];
         include $root.'/config/paths_helper.php';
 
@@ -68,7 +70,6 @@ class PathsHelper
         // Get local_root (webroot) from parameters - this is auto-detected from composer.json
         // for recommended-project installations, or can be explicitly set in paths_local.php
         $localRootParam = $this->removeTrailingSlash((string) $coreParametersHelper->get('local_root'));
-        // @phpstan-ignore nullCoalesce.offset (paths['root'] is always set by paths_helper.php include)
         $this->localRoot = '' !== $localRootParam ? $localRootParam : ($this->paths['root'] ?? $rootDir);
     }
 
@@ -169,14 +170,11 @@ class PathsHelper
      * Get the path to specified area.  Returns relative by default with the exception of cache and log
      * which will be absolute regardless of $fullPath setting.
      *
-     * @param string $name
-     * @param bool   $fullPath
-     *
      * @return string
      *
      * @throws \InvalidArgumentException
      */
-    public function getSystemPath($name, $fullPath = false)
+    public function getSystemPath(string $name, bool $fullPath = false)
     {
         switch ($name) {
             case 'currentTheme':
@@ -268,7 +266,7 @@ class PathsHelper
     private function removeTrailingSlash(string $dir): string
     {
         if (str_ends_with($dir, '/')) {
-            $dir = substr($dir, 0, -1);
+            return substr($dir, 0, -1);
         }
 
         return $dir;

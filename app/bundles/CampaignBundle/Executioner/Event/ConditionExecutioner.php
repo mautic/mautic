@@ -2,7 +2,7 @@
 
 namespace Mautic\CampaignBundle\Executioner\Event;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
@@ -15,22 +15,23 @@ use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-class ConditionExecutioner implements EventInterface
+final readonly class ConditionExecutioner implements EventInterface
 {
-    public const TYPE = 'condition';
+    public const string TYPE = 'condition';
 
     public function __construct(
-        private readonly ConditionDispatcher $dispatcher,
-        private readonly OptimisticLockServiceInterface $optimisticLockService,
+        private ConditionDispatcher $dispatcher,
+        private OptimisticLockServiceInterface $optimisticLockService,
         #[Autowire(service: 'monolog.logger.mautic')]
-        private readonly LoggerInterface $logger,
+        private LoggerInterface $logger,
     ) {
     }
 
     /**
      * @throws CannotProcessEventException
+     * @param Collection<int, LeadEventLog> $logs
      */
-    public function execute(AbstractEventAccessor $config, ArrayCollection $logs): EvaluatedContacts
+    public function execute(AbstractEventAccessor $config, Collection $logs): EvaluatedContacts
     {
         \assert($config instanceof ConditionAccessor);
         $evaluatedContacts = new EvaluatedContacts();

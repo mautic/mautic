@@ -16,22 +16,22 @@ abstract class AbstractFormFieldHelper
     /**
      * Json encoded format.
      */
-    public const FORMAT_JSON = 'json';
+    public const string FORMAT_JSON = 'json';
 
     /**
      * Bar format value1|value2.
      */
-    public const FORMAT_BAR = 'bar';
+    public const string FORMAT_BAR = 'bar';
 
     /**
      * Simple value => label array.
      */
-    public const FORMAT_SIMPLE_ARRAY = 'simple_array';
+    public const string FORMAT_SIMPLE_ARRAY = 'simple_array';
 
     /**
      * Array [['value' => 'value', 'label' => 'label'] ..].
      */
-    public const FORMAT_ARRAY = 'array';
+    public const string FORMAT_ARRAY = 'array';
 
     /**
      * @var string
@@ -55,14 +55,6 @@ abstract class AbstractFormFieldHelper
         $this->setTranslationKeyPrefix();
     }
 
-    /**
-     * @deprecated since Mautic 7.2. Translator is now autowired by Symfony container, no need to pass it manually.
-     */
-    public function setTranslator(Translator $translator): void
-    {
-        $this->translator = $translator;
-    }
-
     #[Required]
     public function autowireFormFieldHelper(
         Translator $translator,
@@ -70,12 +62,7 @@ abstract class AbstractFormFieldHelper
         $this->translator = $translator;
     }
 
-    /**
-     * @param array $customFields
-     *
-     * @return array
-     */
-    public function getChoiceList($customFields = [])
+    public function getChoiceList(array $customFields = []): array
     {
         $choices = [];
 
@@ -94,20 +81,9 @@ abstract class AbstractFormFieldHelper
 
     /**
      * Format a string into an array.
-     *
-     * @param mixed $list                      List to parse
-     * @param bool  $removeEmpty               @deprecated Kept for BC with method signature
-     * @param bool  $deprecatedIgnoreNumerical @deprecated Flag was introduced to support boolean choice lists; use parseBooleanList instead
-     *
-     * @return array
      */
-    public static function parseList($list, $removeEmpty = true, $deprecatedIgnoreNumerical = false)
+    public static function parseList(array|string|int|float|bool|null $list): array
     {
-        if ($deprecatedIgnoreNumerical) {
-            // BC support for support
-            return static::parseBooleanList($list);
-        }
-
         return static::parseChoiceList(
             self::parseListsWithParsers(
                 $list,
@@ -124,11 +100,9 @@ abstract class AbstractFormFieldHelper
     /**
      * Same as parseList method above but it will return labels as keys.
      *
-     * @param mixed $list
-     *
      * @return mixed[]
      */
-    public static function parseListForChoices($list): array
+    public static function parseListForChoices(array|string|int|float|bool|null $list): array
     {
         return static::parseChoiceList(
             self::parseListsWithParsers(
@@ -145,11 +119,9 @@ abstract class AbstractFormFieldHelper
     }
 
     /**
-     * @param mixed $list
-     *
      * @return mixed[]
      */
-    public static function parseBooleanList($list): array
+    public static function parseBooleanList(array|string|int|float|bool|null $list): array
     {
         return static::parseChoiceList(
             self::parseListsWithParsers(
@@ -166,7 +138,7 @@ abstract class AbstractFormFieldHelper
     /**
      * @return mixed[]|string|false
      */
-    public static function formatList(string $format, $choices)
+    public static function formatList(string $format, $choices): array|string|false
     {
         switch ($format) {
             case self::FORMAT_JSON:
@@ -238,7 +210,7 @@ abstract class AbstractFormFieldHelper
     }
 
     /**
-     * @param mixed[] $choices
+     * @param array<string, mixed> $choices
      *
      * @return mixed[]
      */
@@ -257,12 +229,11 @@ abstract class AbstractFormFieldHelper
     }
 
     /**
-     * @param mixed                 $list
      * @param ListParserInterface[] $parsers
      *
      * @return mixed[]
      */
-    private static function parseListsWithParsers($list, array $parsers): array
+    private static function parseListsWithParsers(array|string|int|float|bool|null $list, array $parsers): array
     {
         foreach ($parsers as $parser) {
             try {

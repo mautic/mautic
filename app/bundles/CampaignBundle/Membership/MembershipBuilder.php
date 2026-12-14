@@ -8,10 +8,11 @@ use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Membership\Exception\RunLimitReachedException;
 use Mautic\CoreBundle\Helper\ProgressBarHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class MembershipBuilder
+final class MembershipBuilder
 {
     private ?Campaign $campaign = null;
 
@@ -21,7 +22,7 @@ class MembershipBuilder
 
     private ?OutputInterface $output = null;
 
-    private ?\Symfony\Component\Console\Helper\ProgressBar $progressBar = null;
+    private ?ProgressBar $progressBar = null;
 
     public function __construct(
         private readonly MembershipManager $manager,
@@ -31,16 +32,15 @@ class MembershipBuilder
     ) {
     }
 
-    /**
-     * @param int $runLimit
-     */
-    public function build(Campaign $campaign, ContactLimiter $contactLimiter, $runLimit, ?OutputInterface $output = null): int
+    public function build(Campaign $campaign, ContactLimiter $contactLimiter, int $runLimit, ?OutputInterface $output = null): int
     {
-        defined('MAUTIC_REBUILDING_CAMPAIGNS') || define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        if (!defined('MAUTIC_REBUILDING_CAMPAIGNS')) {
+            define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        }
 
         $this->campaign       = $campaign;
         $this->contactLimiter = $contactLimiter;
-        $this->runLimit       = (int) $runLimit;
+        $this->runLimit       = $runLimit;
         $this->output         = $output;
 
         $contactsProcessed = 0;

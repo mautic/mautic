@@ -14,23 +14,22 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class DynamicContentControllerFunctionalTest extends MauticMysqlTestCase
 {
-    public const PERMISSION_CREATE       = 'dynamiccontent:dynamiccontents:create';
+    public const string PERMISSION_CREATE       = 'dynamiccontent:dynamiccontents:create';
 
-    public const PERMISSION_DELETE_OTHER = 'dynamiccontent:dynamiccontents:deleteother';
+    public const string PERMISSION_DELETE_OTHER = 'dynamiccontent:dynamiccontents:deleteother';
 
-    public const PERMISSION_DELETE_OWN   = 'dynamiccontent:dynamiccontents:deleteown';
+    public const string PERMISSION_DELETE_OWN   = 'dynamiccontent:dynamiccontents:deleteown';
 
-    public const BITWISE_BY_PERM = [
+    public const array BITWISE_BY_PERM = [
         self::PERMISSION_CREATE       => 52,
         self::PERMISSION_DELETE_OWN   => 66,
         self::PERMISSION_DELETE_OTHER => 150,
     ];
 
-    private const NO_NESTING_VALIDATION_MESSAGE = 'DWC tokens cannot be used within another DWC. Please remove any DWC tokens from the content to proceed.';
+    private const string NO_NESTING_VALIDATION_MESSAGE = 'DWC tokens cannot be used within another DWC. Please remove any DWC tokens from the content to proceed.';
 
     public function testAccessControlNewAction(): void
     {
@@ -87,7 +86,7 @@ final class DynamicContentControllerFunctionalTest extends MauticMysqlTestCase
     public function testForbiddenDeleteAction(): void
     {
         $this->createAndLoginUser();
-        $this->client->request('GET', '/s/dwc/delete');
+        $this->client->request(Request::METHOD_GET, '/s/dwc/delete');
 
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
@@ -105,7 +104,7 @@ final class DynamicContentControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/dwc/edit/'.$dynamicContent->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/dwc/edit/'.$dynamicContent->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['dwc[projects]']->setValue((string) $project->getId());
 
@@ -169,8 +168,7 @@ final class DynamicContentControllerFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername('john.doe');
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
         $user->setRole($role);
 

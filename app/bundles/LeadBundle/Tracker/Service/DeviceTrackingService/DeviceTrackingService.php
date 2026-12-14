@@ -30,10 +30,7 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
         return null !== $this->getTrackedDevice();
     }
 
-    /**
-     * @return ?LeadDevice
-     */
-    public function getTrackedDevice()
+    public function getTrackedDevice(): ?LeadDevice
     {
         if (!$this->security->isAnonymous()) {
             // Do not track Mautic users
@@ -53,11 +50,9 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
     }
 
     /**
-     * @param bool $replaceExistingTracking
-     *
      * @return LeadDevice
      */
-    public function trackCurrentDevice(LeadDevice $device, $replaceExistingTracking = false)
+    public function trackCurrentDevice(LeadDevice $device, bool $replaceExistingTracking = false)
     {
         $trackedDevice = $this->getTrackedDevice();
         if (null !== $trackedDevice && false === $replaceExistingTracking) {
@@ -110,7 +105,7 @@ final class DeviceTrackingService implements DeviceTrackingServiceInterface
 
         $deviceTrackingId = $this->cookieHelper->getCookie('mautic_device_id');
         if (null === $deviceTrackingId) {
-            $deviceTrackingId = $request->get('mautic_device_id');
+            return $request->attributes->all()['mautic_device_id'] ?? $request->query->all()['mautic_device_id'] ?? $request->request->all()['mautic_device_id'] ?? null;
         }
 
         return $deviceTrackingId;

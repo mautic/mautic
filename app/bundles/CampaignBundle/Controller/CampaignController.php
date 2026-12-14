@@ -8,7 +8,9 @@ use Mautic\AssetBundle\Event\AssetExportListEvent;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
+use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\Entity\SummaryRepository;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\EventListener\CampaignActionJumpToEventSubscriber;
@@ -41,6 +43,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\SubmitButton;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,8 +51,9 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CampaignController extends AbstractStandardFormController
+final class CampaignController extends AbstractStandardFormController
 {
     use EntityContactsTrait;
     use QuickFilterSearchTrait;
@@ -57,47 +61,47 @@ class CampaignController extends AbstractStandardFormController
     /**
      * @var array<string, mixed>
      */
-    protected array $campaignElements = [];
+    private array $campaignElements = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $addedSources = [];
+    private array $addedSources = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $campaignEvents = [];
+    private array $campaignEvents = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $campaignSources = [];
+    private array $campaignSources = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $connections = [];
+    private array $connections = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $deletedEvents = [];
+    private array $deletedEvents = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $deletedSources = [];
+    private array $deletedSources = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $listFilters = [];
+    private array $listFilters = [];
 
     /**
      * @var array<string, mixed>
      */
-    protected $modifiedEvents = [];
+    private array $modifiedEvents = [];
 
     protected $sessionId;
 
@@ -109,8 +113,8 @@ class CampaignController extends AbstractStandardFormController
     public function __construct(
         FormFactoryInterface $formFactory,
         FormFieldHelper $fieldHelper,
-        private EventCollector $eventCollector,
-        private DateHelper $dateHelper,
+        private readonly EventCollector $eventCollector,
+        private readonly DateHelper $dateHelper,
         ManagerRegistry $managerRegistry,
         ModelFactory $modelFactory,
         UserHelper $userHelper,
@@ -118,16 +122,18 @@ class CampaignController extends AbstractStandardFormController
         EventDispatcherInterface $dispatcher,
         Translator $translator,
         FlashBag $flashBag,
-        private LoggerInterface $logger,
-        private RequestStack $requestStack,
+        private readonly LoggerInterface $logger,
+        private readonly RequestStack $requestStack,
         CorePermissions $security,
-        private PublishStateService $publishStateService,
-        private CampaignModel $campaignModel,
-        private EventModel $eventModel,
-        private CategoryModel $categoryModel,
+        private readonly PublishStateService $publishStateService,
+        private readonly CampaignModel $campaignModel,
+        private readonly EventModel $eventModel,
+        private readonly CategoryModel $categoryModel,
         private readonly CampaignRepository $campaignRepository,
         private readonly SummaryRepository $summaryRepository,
         private readonly LeadEventLogRepository $leadEventLogRepository,
+        private readonly EventRepository $eventRepository,
+        private readonly LeadRepository $campaignLeadRepository,
     ) {
         parent::__construct($formFactory, $fieldHelper, $managerRegistry, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
     }
@@ -152,6 +158,17 @@ class CampaignController extends AbstractStandardFormController
             ],
             'RETURN_ARRAY'
         );
+    }
+
+    #[Route(
+        path: '/s/campaigns/{objectAction}/{objectId}',
+        name: 'mautic_campaign_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     public function batchDeleteAction(Request $request): JsonResponse|RedirectResponse
@@ -181,7 +198,7 @@ class CampaignController extends AbstractStandardFormController
             return new JsonResponse([
                 'error'   => $this->translator->trans('mautic.campaign.error.export.file_not_found', ['%path%' => $filePath], 'flashes'),
                 'flashes' => $this->getFlashContent(),
-            ], 400);
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         return $exportHelper->downloadAsZip($filePath, $exportFileName);
@@ -203,7 +220,7 @@ class CampaignController extends AbstractStandardFormController
             return $this->notFound();
         }
 
-        $date           = (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB);
+        $date           = new \DateTimeImmutable()->format(DateTimeHelper::FORMAT_DB);
         $exportFileName = $this->translator->trans('mautic.campaign.campaign_export_file.name', ['%date%' => $date]);
 
         $event = new EntityExportEvent(Campaign::ENTITY_NAME, $objectId);
@@ -274,7 +291,7 @@ class CampaignController extends AbstractStandardFormController
             ? mb_substr($campaignName, 0, 57).'...'
             : $campaignName;
 
-        $description = (new PlainTextHelper(['width' => 0]))
+        $description = new PlainTextHelper(['width' => 0])
             ->setHtml($campaign->getDescription() ?: '')
             ->getText();
 
@@ -342,8 +359,8 @@ class CampaignController extends AbstractStandardFormController
 
         $metadata = $shareService->buildShareMetadata($formData);
 
+        /** @var SubmitButton $publishButton */
         $publishButton = $form->get('publish');
-        \assert($publishButton instanceof \Symfony\Component\Form\SubmitButton);
 
         if ($publishButton->isClicked()) {
             // The transient ZIP is fetched same-origin by the browser, then forwarded to the
@@ -364,7 +381,7 @@ class CampaignController extends AbstractStandardFormController
             ]);
         }
 
-        $date           = (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB);
+        $date           = new \DateTimeImmutable()->format(DateTimeHelper::FORMAT_DB);
         $exportFileName = $this->translator->trans('mautic.campaign.campaign_export_file.name', ['%date%' => $date]);
         // Same archive as the publish flow, so the Download button also carries the
         // banner and gallery images attached in the form.
@@ -399,8 +416,8 @@ class CampaignController extends AbstractStandardFormController
         $filter      = $session->get('mautic.campaign.filter', '');
         $orderByDir  = $session->get('mautic.campaign.orderbydir', 'ASC');
 
-        $ids            = $request->get('ids');
-        $date           = (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB);
+        $ids            = $request->attributes->all()['ids'] ?? $request->query->all()['ids'] ?? $request->request->all()['ids'] ?? null;
+        $date           = new \DateTimeImmutable()->format(DateTimeHelper::FORMAT_DB);
         $exportFileName = $this->translator->trans('mautic.campaign.campaign_export_file.name', ['%date%' => $date]);
         $objectIds      = json_decode($ids, true);
 
@@ -416,8 +433,9 @@ class CampaignController extends AbstractStandardFormController
             $campaigns = $this->campaignRepository->getEntities($args);
 
             // Get campaign IDs
-            $objectIds = array_map(fn ($c) => $c->getId(), $campaigns);
+            $objectIds = array_map(fn (Campaign $campaign): int => $campaign->getId(), $campaigns);
         }
+
         $allData = [];
 
         if (empty($objectIds)) {
@@ -426,7 +444,7 @@ class CampaignController extends AbstractStandardFormController
             return new JsonResponse([
                 'error'   => $this->translator->trans('mautic.campaign.error.export.no_campaigns_selected', [], 'flashes'),
                 'flashes' => $this->getFlashContent(),
-            ], 400);
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         foreach ($objectIds as $objectId) {
@@ -450,14 +468,19 @@ class CampaignController extends AbstractStandardFormController
 
     /**
      * @param string|int $objectId
-     * @param int        $page
      * @param int|null   $count
      */
+    #[Route(
+        path: '/s/campaigns/view/{objectId}/contact/{page}',
+        name: 'mautic_campaign_contacts',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         $objectId,
-        $page = 1,
+        int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
@@ -494,12 +517,18 @@ class CampaignController extends AbstractStandardFormController
         );
     }
 
-    public function EventStatsAction(int $objectId, string $dateFromValue, string $dateToValue): JsonResponse
+    #[Route(
+        path: '/s/campaigns/event/stats/{objectId}/{dateFromValue}/{dateToValue}',
+        name: 'mautic_campaign_event_stats',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function eventStatsAction(int $objectId, string $dateFromValue, string $dateToValue): JsonResponse
     {
         $response        = [];
         // CRITICAL: Always include deleted events in individual tabs by setting ignoreDeleted=false
         // This ensures deleted events appear in the action/decision/condition tabs
-        $events          = $this->campaignModel->getEventRepository()->getCampaignEvents($objectId, false);
+        $events          = $this->eventRepository->getCampaignEvents($objectId, false);
 
         $dateFrom        = null;
         $dateTo          = null;
@@ -545,7 +574,13 @@ class CampaignController extends AbstractStandardFormController
         return new JsonResponse(array_filter($response));
     }
 
-    public function GraphAction(Request $request, int $objectId, string $dateFrom, string $dateTo): Response
+    #[Route(
+        path: '/s/campaigns/graph/{objectId}/{dateFrom}/{dateTo}',
+        name: 'mautic_campaign_graph',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function graphAction(Request $request, int $objectId, string $dateFrom, string $dateTo): Response
     {
         $dateRangeValues = ['date_from' => $dateFrom, 'date_to' => $dateTo];
         $action          = $this->generateUrl('mautic_campaign_action', ['objectAction' => 'view', 'objectId' => $objectId]);
@@ -576,18 +611,18 @@ class CampaignController extends AbstractStandardFormController
         return $this->deleteStandard($request, $objectId);
     }
 
-    /**
-     * @param bool $ignorePost
-     */
-    public function editAction(Request $request, $objectId, $ignorePost = false): JsonResponse|RedirectResponse|Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): JsonResponse|RedirectResponse|Response
     {
         return $this->editStandard($request, $objectId, $ignorePost);
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, CampaignSearchScopeProvider $campaignSearchScopeProvider, $page = null): Response
+    #[Route(
+        path: '/s/campaigns/{page}',
+        name: 'mautic_campaign_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, CampaignSearchScopeProvider $campaignSearchScopeProvider, ?int $page = null): Response
     {
         $this->indexSearchScopes = $campaignSearchScopeProvider->getScopes();
 
@@ -620,7 +655,7 @@ class CampaignController extends AbstractStandardFormController
 
         $options = $this->getEntityFormOptions();
         $action  = $this->generateUrl('mautic_campaign_action', ['objectAction' => 'new']);
-        $form    = $this->campaignModel->createForm($campaign, $this->formFactory, $action, $options);
+        $form    = $this->campaignModel->createForm($campaign, $action, $options);
 
         // /Check for a submitted form and process it
         $isPost = 'POST' === $request->getMethod();
@@ -637,7 +672,7 @@ class CampaignController extends AbstractStandardFormController
 
                         $viewParameters = ['objectId' => $campaign->getId(), 'objectAction' => 'view'];
                         $returnUrl      = $this->generateUrl('mautic_campaign_action', $viewParameters);
-                        $template       = 'Mautic\CampaignBundle\Controller\CampaignController::viewAction';
+                        $template       = self::class.'::viewAction';
                     }
                 }
 
@@ -645,7 +680,7 @@ class CampaignController extends AbstractStandardFormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl($this->getIndexRoute(), $viewParameters);
-                $template       = 'Mautic\CampaignBundle\Controller\CampaignController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             $passthrough = [
@@ -692,7 +727,7 @@ class CampaignController extends AbstractStandardFormController
                 'tablePrefix'     => 'c',
                 'modelName'       => 'campaign',
                 'translationBase' => $this->getTranslationBase(),
-                'tmpl'            => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'            => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'          => $campaign,
                 'form'            => $this->getFormView($form, 'new'),
             ],
@@ -738,7 +773,7 @@ class CampaignController extends AbstractStandardFormController
      * @param Campaign $campaign
      * @param Campaign $oldCampaign
      */
-    protected function afterEntityClone($campaign, $oldCampaign)
+    protected function afterEntityClone($campaign, object $oldCampaign): array
     {
         $tempId   = 'mautic_'.sha1(uniqid(mt_rand(), true));
         $objectId = $oldCampaign->getId();
@@ -808,11 +843,9 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param object    $entity
-     * @param string    $action
      * @param bool|null $persistConnections
      */
-    protected function afterEntitySave($entity, FormInterface $form, $action, $persistConnections = null): void
+    protected function afterEntitySave(object $entity, FormInterface $form, string $action, $persistConnections = null): void
     {
         if ($persistConnections) {
             // Update canvas settings with new event IDs then save
@@ -824,9 +857,9 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param bool $isClone
+     * @param Campaign $entity
      */
-    protected function afterFormProcessed($isValid, $entity, FormInterface $form, $action, $isClone = false): void
+    protected function afterFormProcessed($isValid, object $entity, FormInterface $form, string $action, bool $isClone = false): void
     {
         if (!$isValid) {
             // Add the canvas settings to the entity to be able to rebuild it
@@ -839,9 +872,9 @@ class CampaignController extends AbstractStandardFormController
     /**
      * This method is called before and after form is submitted.
      *
-     * @param bool $isClone
+     * @param Campaign $entity
      */
-    protected function beforeFormProcessed($entity, FormInterface $form, $action, $isPost, $objectId = null, $isClone = false): void
+    protected function beforeFormProcessed(object $entity, FormInterface $form, string $action, bool $isPost, $objectId = null, bool $isClone = false): void
     {
         $sessionId = $this->getCampaignSessionId($entity, $action, $objectId);
 
@@ -909,9 +942,8 @@ class CampaignController extends AbstractStandardFormController
 
     /**
      * @param Campaign $entity
-     * @param bool     $isClone
      */
-    protected function beforeEntitySave($entity, FormInterface $form, $action, $objectId = null, $isClone = false): bool
+    protected function beforeEntitySave(object $entity, FormInterface $form, string $action, $objectId = null, bool $isClone = false): bool
     {
         if ([] === $this->campaignEvents) {
             // set the error
@@ -951,7 +983,7 @@ class CampaignController extends AbstractStandardFormController
         // Build and set Event entities
         $this->campaignModel->setEvents($entity, $this->campaignEvents, $this->connections, $this->deletedEvents);
 
-        if ('edit' === $action && null !== $this->connections) {
+        if ('edit' === $action) {
             if ([] !== $this->deletedEvents) {
                 $this->eventModel->deleteEvents($entity->getEvents()->toArray(), $this->deletedEvents);
             }
@@ -966,12 +998,11 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string          $action
      * @param string|int|null $objectId
      *
      * @return int|string|null
      */
-    protected function getCampaignSessionId(Campaign $campaign, $action, $objectId = null)
+    protected function getCampaignSessionId(Campaign $campaign, string $action, $objectId = null)
     {
         if (null !== $this->sessionId) {
             return $this->sessionId;
@@ -1056,7 +1087,7 @@ class CampaignController extends AbstractStandardFormController
     {
         $session        = $this->getCurrentRequest()->getSession();
         $currentFilters = $session->get('mautic.campaign.list_filters', []);
-        $updatedFilters = $this->requestStack->getCurrentRequest()->get('filters', false);
+        $updatedFilters = $this->requestStack->getCurrentRequest()->attributes->all()['filters'] ?? $this->requestStack->getCurrentRequest()->query->all()['filters'] ?? $this->requestStack->getCurrentRequest()->request->all()['filters'] ?? false;
 
         if (!is_array($currentFilters)) {
             $currentFilters = [];
@@ -1256,19 +1287,22 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string $action
-     *
      * @throws CacheException
      */
-    protected function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         switch ($action) {
             case 'index':
                 $args['viewParameters']['filters']     = $this->listFilters;
-                $args['viewParameters']['permissions'] = array_merge($args['viewParameters']['permissions'],
-                    $this->security->isGranted('campaign:imports:create', 'RETURN_ARRAY',
+                $args['viewParameters']['permissions'] = array_merge(
+                    $args['viewParameters']['permissions'],
+                    $this->security->isGranted(
+                        'campaign:imports:create',
+                        'RETURN_ARRAY',
                         null,
-                        true));
+                        true
+                    )
+                );
                 $args['viewParameters']['enableExportPermission'] = $this->security->isAdmin() || $this->security->isGranted('campaign:export:enable', 'MATCH_ONE');
                 if (null !== $this->indexSearchScopes) {
                     $args['viewParameters']['searchScopes'] = $this->indexSearchScopes;
@@ -1280,13 +1314,13 @@ class CampaignController extends AbstractStandardFormController
                 $entity   = $args['entity'];
                 $objectId = $args['objectId'];
                 // Init the date range filter form
-                $dateRangeValues     = $this->requestStack->getCurrentRequest()->get('daterange', []);
+                $dateRangeValues     = $this->requestStack->getCurrentRequest()->attributes->all()['daterange'] ?? $this->requestStack->getCurrentRequest()->query->all()['daterange'] ?? $this->requestStack->getCurrentRequest()->request->all()['daterange'] ?? [];
                 $action              = $this->generateUrl('mautic_campaign_action', ['objectAction' => 'view', 'objectId' => $objectId]);
                 $dateRangeForm       = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
                 $isEmailStatsEnabled = (bool) $this->coreParametersHelper->get('campaign_email_stats_enabled', true);
                 $showEmailStats      = $isEmailStatsEnabled && $entity->isEmailCampaign();
 
-                $contactCounts = $this->campaignModel->getCampaignLeadRepository()->getCampaignContactCounts([$entity->getId()]);
+                $contactCounts = $this->campaignLeadRepository->getCampaignContactCounts([$entity->getId()]);
                 $contactCount  = (int) ($contactCounts[0]['contact_count'] ?? 0);
 
                 $args['viewParameters'] = array_merge(
@@ -1323,27 +1357,29 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param bool $isClone
+     * @param Campaign $entity
      *
-     * @return array
+     * @return mixed[]
      */
-    protected function prepareCampaignEventsForEdit($entity, $objectId, $isClone = false)
+    protected function prepareCampaignEventsForEdit(object $entity, $objectId, bool $isClone = false): array
     {
         // load existing events into session
         $campaignEvents = [];
 
+        /** @var Event[] $existingEvents */
         $existingEvents = $entity->getEvents()->toArray();
-        foreach ($existingEvents as $e) {
+
+        foreach ($existingEvents as $existingEvent) {
             // remove deleted events from existing events
-            if (!empty($e->getDeleted())) {
+            if (!empty($existingEvent->getDeleted())) {
                 continue;
             }
-            $event = $e->convertToArray();
+            $event = $existingEvent->convertToArray();
             if ($isClone) {
-                $id          = $e->getTempId();
+                $id          = $existingEvent->getTempId();
                 $event['id'] = $id;
             } else {
-                $id = $e->getId();
+                $id = $existingEvent->getId();
             }
 
             unset($event['campaign']);
@@ -1356,7 +1392,7 @@ class CampaignController extends AbstractStandardFormController
                 $event['label'] = $label;
             }
 
-            $event['isRedirectTarget'] = $e->isRedirectTarget();
+            $event['isRedirectTarget'] = $existingEvent->isRedirectTarget();
 
             $campaignEvents[$id] = $event;
         }
@@ -1368,7 +1404,7 @@ class CampaignController extends AbstractStandardFormController
         return [];
     }
 
-    protected function prepareCampaignSourcesForEdit($objectId, $campaignSources, $isPost = false): void
+    protected function prepareCampaignSourcesForEdit($objectId, $campaignSources, bool $isPost = false): void
     {
         $this->campaignSources = [];
         if (is_array($campaignSources)) {
@@ -1391,7 +1427,7 @@ class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @return array<string, array<int|string, array<int|string, int|string>>>
+     * @return array{campaignLogCounts: array<int|string, array<int|string, int|string>>, campaignLogCountsProcessed: array<int|string, array<int|string, int|string>>}
      *
      * @throws CacheException
      */

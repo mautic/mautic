@@ -20,10 +20,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class PreferenceCentreTrackingChoiceFunctionalTest extends MauticMysqlTestCase
 {
-    private const FIELD         = 'lead_contact_frequency_rules[allow_activity_tracking]';
-    private const EMAIL_ADDRESS = 'choice@example.com';
-    private const EMAIL_NAME    = 'Tracking choice';
-    private const TEMPLATE      = 'blank';
+    private const string FIELD         = 'lead_contact_frequency_rules[allow_activity_tracking]';
+
+    private const string EMAIL_ADDRESS = 'choice@example.com';
+
+    private const string EMAIL_NAME    = 'Tracking choice';
+
+    private const string TEMPLATE      = 'blank';
 
     protected $useCleanupRollback = false;
 
@@ -153,7 +156,7 @@ final class PreferenceCentreTrackingChoiceFunctionalTest extends MauticMysqlTest
         $stat->setTrackingHash('tracking_choice_hash');
         $stat->setEmailAddress(self::EMAIL_ADDRESS);
         $stat->setLead($contact);
-        $stat->setDateSent((new \DateTime())->modify('-80 second'));
+        $stat->setDateSent(new \DateTime()->modify('-80 second'));
         $stat->setEmail($email);
         $this->em->persist($stat);
         $this->em->flush();
@@ -184,7 +187,7 @@ final class PreferenceCentreTrackingChoiceFunctionalTest extends MauticMysqlTest
     {
         $this->em->clear();
 
-        return $this->em->getRepository(TrackingPreference::class)->findOneBy(['lead' => $contact->getId(), 'purpose' => TrackingPreference::PURPOSE_ACTIVITY]);
+        return $this->getContainer()->get(\Mautic\LeadBundle\Entity\TrackingPreferenceRepository::class)->findOneBy(['lead' => $contact->getId(), 'purpose' => TrackingPreference::PURPOSE_ACTIVITY]);
     }
 
     private function buildUnsubscribeUrl(Stat $stat): string

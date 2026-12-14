@@ -7,12 +7,18 @@ namespace Mautic\UserBundle\Tests\Security\OIDC\Unit\EventListener;
 use Mautic\UserBundle\EventListener\OidcScopesSubscriber;
 use Mautic\UserBundle\Security\OIDC\RegisterScopesEvent;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final class OidcScopesSubscriberTest extends TestCase
 {
-    public function testGetSubscribedEvents(): void
+    public function testRegisterScopesListensToRegisterScopesEvent(): void
     {
-        $this->assertEquals([RegisterScopesEvent::class => ['registerScopes', 0]], OidcScopesSubscriber::getSubscribedEvents());
+        $attributes = new \ReflectionMethod(OidcScopesSubscriber::class, 'registerScopes')->getAttributes(AsEventListener::class);
+        $this->assertCount(1, $attributes);
+
+        $listener = $attributes[0]->newInstance();
+        $this->assertSame(RegisterScopesEvent::class, $listener->event);
+        $this->assertSame(0, $listener->priority);
     }
 
     public function testRegisterScopes(): void

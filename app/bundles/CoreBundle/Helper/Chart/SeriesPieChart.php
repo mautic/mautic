@@ -11,12 +11,12 @@ final class SeriesPieChart extends AbstractChart implements ChartInterface
     /**
      * @var int[][]
      */
-    protected $datasets = [];
+    protected array $datasets = [];
 
     /**
      * @var string[]
      */
-    protected $labels = [];
+    protected array $labels = [];
 
     /**
      * @return array{labels: mixed[], datasets: mixed[]}
@@ -66,13 +66,8 @@ final class SeriesPieChart extends AbstractChart implements ChartInterface
 
     /**
      * Adds to the label also the value and the percentage.
-     *
-     * @param string $label
-     * @param int    $value
-     *
-     * @return string
      */
-    public function buildFullLabel($label, $value)
+    public function buildFullLabel(string $label, int $value): string
     {
         if (!$this->totalCount) {
             return $label;

@@ -2,9 +2,9 @@
 
 namespace Mautic\DynamicContentBundle\Helper;
 
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
-use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
@@ -14,25 +14,19 @@ use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class DynamicContentHelper
+final readonly class DynamicContentHelper
 {
     use MatchFilterForLeadTrait;
 
-    /**
-     * @var string
-     */
-    public const DYNAMIC_CONTENT_REGEX = '/{(dynamiccontent)=(\w+)(?:\/}|}(?:([^{]*(?:{(?!\/\1})[^{]*)*){\/\1})?)/is';
+    public const string DYNAMIC_CONTENT_REGEX = '/{(dynamiccontent)=(\w+)(?:\/}|}(?:([^{]*(?:{(?!\/\1})[^{]*)*){\/\1})?)/is';
 
-    /**
-     * @var string
-     */
-    public const DYNAMIC_WEB_CONTENT_REGEX = '/{dwc=(.*?)}/';
+    public const string DYNAMIC_WEB_CONTENT_REGEX = '/{dwc=(.*?)}/';
 
     public function __construct(
-        protected DynamicContentModel $dynamicContentModel,
-        protected RealTimeExecutioner $realTimeExecutioner,
-        protected EventDispatcherInterface $dispatcher,
-        protected LeadModel $leadModel,
+        private DynamicContentModel $dynamicContentModel,
+        private RealTimeExecutioner $realTimeExecutioner,
+        private EventDispatcherInterface $dispatcher,
+        private LeadModel $leadModel,
     ) {
     }
 
@@ -43,7 +37,7 @@ class DynamicContentHelper
     {
         // Attempt campaign slots first
         $dwcActionResponse = $this->realTimeExecutioner->execute('dwc.decision', $slot, 'dynamicContent')->getActionResponses('dwc.push_content');
-        if (!empty($dwcActionResponse)) {
+        if ($dwcActionResponse !== []) {
             return array_shift($dwcActionResponse);
         }
 
@@ -53,7 +47,7 @@ class DynamicContentHelper
             $content = $data['content'];
             $dwc     = $this->dynamicContentModel->getEntity($data['id']);
             if ($dwc instanceof DynamicContent) {
-                $content = $this->getRealDynamicContent($slot, $lead, $dwc);
+                return $this->getRealDynamicContent($slot, $lead, $dwc);
             }
 
             return $content;
@@ -69,7 +63,7 @@ class DynamicContentHelper
      *
      * @return string
      */
-    public function getDynamicContentSlotForLead($slotName, $lead)
+    public function getDynamicContentSlotForLead($slotName, $lead): string|array
     {
         $leadArray = [];
         if ($lead instanceof Lead) {
@@ -157,7 +151,7 @@ class DynamicContentHelper
      *
      * @return string
      */
-    public function getRealDynamicContent($slot, Lead|array|null $lead, DynamicContent $dwc)
+    public function getRealDynamicContent($slot, Lead|array|null $lead, DynamicContent $dwc): string|array
     {
         $content = $dwc->getContent();
         // Determine a translation based on contact's preferred locale
@@ -170,20 +164,17 @@ class DynamicContentHelper
         }
         $stat = $this->dynamicContentModel->createStatEntry($dwc, $lead, $slot);
 
-        $tokenEvent = new TokenReplacementEvent($content, $lead, ['slot' => $slot, 'dynamic_content_id' => $dwc->getId()]);
-        $tokenEvent->setStat($stat);
-        $this->dispatcher->dispatch($tokenEvent, DynamicContentEvents::TOKEN_REPLACEMENT);
+        $tokenReplacementEvent = new TokenReplacementEvent($content, $lead, ['slot' => $slot, 'dynamic_content_id' => $dwc->getId()]);
+        $tokenReplacementEvent->setStat($stat);
+        $this->dispatcher->dispatch($tokenReplacementEvent);
 
-        return $tokenEvent->getContent();
+        return $tokenReplacementEvent->getContent();
     }
 
     /**
-     * @param string $slotName
-     * @param bool   $publishedOnly
-     *
-     * @return array|\Doctrine\ORM\Tools\Pagination\Paginator
+     * @return array|Paginator
      */
-    public function getDwcsBySlotName($slotName, $publishedOnly = false)
+    public function getDwcsBySlotName(string $slotName, bool $publishedOnly = false): iterable
     {
         $filter = [
             'where' => [
@@ -211,10 +202,7 @@ class DynamicContentHelper
         );
     }
 
-    /**
-     * @param Lead $lead
-     */
-    public function convertLeadToArray($lead): array
+    public function convertLeadToArray(Lead $lead): array
     {
         return array_merge(
             $lead->getProfileFields(),
@@ -228,8 +216,8 @@ class DynamicContentHelper
     }
 
     /**
-     * @param mixed[] $filters
-     * @param mixed[] $contactArray
+     * @param mixed[]              $filters
+     * @param array<string, mixed> $contactArray
      */
     private function filtersMatchContact(array $filters, array $contactArray): bool
     {
@@ -238,12 +226,12 @@ class DynamicContentHelper
         }
 
         //  We attempt even listeners first
-        if ($this->dispatcher->hasListeners(DynamicContentEvents::ON_CONTACTS_FILTER_EVALUATE)) {
+        if ($this->dispatcher->hasListeners(ContactFiltersEvaluateEvent::class)) {
             /** @var Lead $contact */
             $contact = $this->leadModel->getEntity($contactArray['id']);
 
             $event = new ContactFiltersEvaluateEvent($filters, $contact);
-            $this->dispatcher->dispatch($event, DynamicContentEvents::ON_CONTACTS_FILTER_EVALUATE);
+            $this->dispatcher->dispatch($event);
             if ($event->isMatch()) {
                 return true;
             }

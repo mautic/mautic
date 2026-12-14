@@ -6,20 +6,14 @@ use Mautic\CoreBundle\IpLookup\DoNotSellList\MaxMindDoNotSellList;
 
 abstract class AbstractMaxmindLookup extends AbstractRemoteDataLookup
 {
-    /**
-     * @return string
-     */
-    public function getAttribution()
+    public function getAttribution(): string
     {
         return '<a href="https://www.maxmind.com/en/geoip2-precision-services" target="_blank">MaxMind Precision Services</a> is a pay per query lookup service that offers solutions with multiple levels of accuracy and details.';
     }
 
     abstract protected function getName(): string;
 
-    /**
-     * @return array
-     */
-    protected function getHeaders()
+    protected function getHeaders(): array
     {
         if (!$this->auth) {
             throw new \InvalidArgumentException('Maxmind Authentication key canot be empty.');
@@ -28,10 +22,7 @@ abstract class AbstractMaxmindLookup extends AbstractRemoteDataLookup
         return ['Authorization' => 'Basic '.base64_encode($this->auth)];
     }
 
-    /**
-     * @return string
-     */
-    protected function getUrl()
+    protected function getUrl(): string
     {
         $url = 'https://geoip.maxmind.com/geoip/v2.1/';
 
@@ -45,8 +36,19 @@ abstract class AbstractMaxmindLookup extends AbstractRemoteDataLookup
         return $url."/{$this->ip}";
     }
 
-    protected function parseResponse($response)
+    protected function parseResponse($response): void
     {
+        /**
+         * @var object{
+         *     error?: string,
+         *     postal?: object{code: string},
+         *     country?: object{names: object{en: string}},
+         *     city?: object{names: object{en: string}},
+         *     subdivisions?: list<object{names: object{en: string}}>,
+         *     location?: object{latitude?: float, longitude?: float, time_zone?: string},
+         *     traits?: object{isp?: string, organization?: string}
+         * }|null $data
+         */
         $data = json_decode($response);
 
         if ($data) {
@@ -72,16 +74,30 @@ abstract class AbstractMaxmindLookup extends AbstractRemoteDataLookup
                     }
                 }
 
-                $this->latitude  = $data->location->latitude;
-                $this->longitude = $data->location->longitude;
-                $this->timezone  = $data->location->time_zone;
-
-                if (isset($data->traits->isp)) {
-                    $this->isp = $data->traits->isp;
+                $this->latitude  = '';
+                $this->longitude = '';
+                $this->timezone  = '';
+                if (isset($data->location)) {
+                    $location = $data->location;
+                    if (isset($location->latitude)) {
+                        $this->latitude = $location->latitude;
+                    }
+                    if (isset($location->longitude)) {
+                        $this->longitude = $location->longitude;
+                    }
+                    if (isset($location->time_zone)) {
+                        $this->timezone = $location->time_zone;
+                    }
                 }
 
-                if (isset($data->traits->organization)) {
-                    $this->organization = $data->traits->organization;
+                if (isset($data->traits)) {
+                    $traits = $data->traits;
+                    if (isset($traits->isp)) {
+                        $this->isp = $traits->isp;
+                    }
+                    if (isset($traits->organization)) {
+                        $this->organization = $traits->organization;
+                    }
                 }
             } elseif (null !== $this->logger) {
                 $this->logger->warning('IP LOOKUP: '.$data->error);
