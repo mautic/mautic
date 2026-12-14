@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\Twig;
 
 use Mautic\CoreBundle\Form\Type\ButtonGroupType;
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\FormBundle\Form\Type\FormFieldRatingType;
 use Mautic\LeadBundle\Form\Type\CompanyChangeScoreActionType;
 use PHPUnit\Framework\TestCase;
@@ -87,6 +88,62 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertCount(0, $crawler->filter('[data-toggle="buttons"], label input'));
     }
 
+    public function testSegmentedControlSelectsOnlyTheExactChoiceValue(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $form = $formFactory->createNamed('mode', SegmentedControlType::class, '0', [
+            'label'                    => 'Mode',
+            'choices'                  => ['Zero' => '0', 'Double zero' => '00'],
+            'choice_translation_domain' => false,
+        ]);
+        $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
+        $checkedChoices = (new Crawler($html))->filter('input.btn-check:checked');
+
+        $this->assertCount(1, $checkedChoices);
+        $this->assertSame('0', $checkedChoices->attr('value'));
+    }
+
+    public function testSegmentedControlPassesChoiceAttributesToInputs(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $form = $formFactory->createNamed('mode', SegmentedControlType::class, 'a', [
+            'choices'                   => ['A' => 'a', 'B' => 'b'],
+            'choice_attr'               => ['B' => ['data-test' => 'choice-b', 'class' => 'custom-choice']],
+            'choice_translation_domain' => false,
+        ]);
+        $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
+
+        $crawler = new Crawler($html);
+
+        $this->assertSame('choice-b', $crawler->filter('input[value="b"]')->attr('data-test'));
+        $this->assertSame('btn-check custom-choice', $crawler->filter('input[value="b"]')->attr('class'));
+        $this->assertNull($crawler->filter('input[value="a"]')->attr('data-test'));
+    }
+
+    public function testSegmentedControlForwardsCallerClassToGroup(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $form = $formFactory->createNamed('mode', SegmentedControlType::class, 'a', [
+            'choices'                   => ['A' => 'a', 'B' => 'b'],
+            'attr'                      => ['class' => 'caller-class'],
+            'choice_translation_domain' => false,
+        ]);
+        $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('.segmented-control.caller-class'));
+        $this->assertCount(0, $crawler->filter('input.caller-class'));
+    }
+
     public function testDisabledButtonGroupRetainsDisabledInputs(): void
     {
         $form = Forms::createFormFactory()->createNamed('direction', ButtonGroupType::class, 'outgoing', [
@@ -96,6 +153,50 @@ final class BootstrapMarkupTest extends TestCase
         $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render(['form' => $form->createView()]);
 
         $this->assertCount(2, (new Crawler($html))->filter('input.btn-check:disabled + label.btn'));
+    }
+
+    public function testPartitionBarEscapesDynamicAttributesAcrossVariants(): void
+    {
+        $items = [[
+            'label' => 'Contacts & accounts',
+            'value' => 2,
+            'href'  => '/s/campaigns?name=Campaign One&owner=Anderson',
+        ]];
+        $expectedAttributes = [
+            'legend' => ['href="&#x2F;s&#x2F;campaigns&#x3F;name&#x3D;Campaign&#x20;One&amp;owner&#x3D;Anderson"'],
+            'labels' => ['title="Contacts&#x20;&amp;&#x20;accounts"'],
+            'linked' => [
+                'aria-label="Contacts&#x20;&amp;&#x20;accounts&#x3A;&#x20;2"',
+                'data-bs-title="Contacts&#x20;&amp;&#x20;accounts&#x3A;&#x20;2"',
+            ],
+        ];
+
+        foreach ($expectedAttributes as $variant => $attributes) {
+            $html = $this->twig->render('Components/partition-bar.html.twig', [
+                'items'   => $items,
+                'variant' => $variant,
+            ]);
+
+            foreach ($attributes as $attribute) {
+                $this->assertStringContainsString($attribute, $html);
+            }
+
+            $this->assertSame($items[0]['href'], (new Crawler($html))->filter('a[href]')->attr('href'));
+
+            if ('linked' !== $variant) {
+                $this->assertStringContainsString('Contacts &amp; accounts', $html);
+            }
+        }
+    }
+
+    public function testPartitionBarEscapesVariantInClassAttribute(): void
+    {
+        $html = $this->twig->render('Components/partition-bar.html.twig', [
+            'items'   => [['label' => 'Campaign', 'value' => 1]],
+            'variant' => 'labels" data-test="injected',
+        ]);
+
+        $this->assertStringNotContainsString(' data-test="injected"', $html);
     }
 
     public function testNumberStepperRoundTripsIntegersInNonAsciiLocale(): void
@@ -293,5 +394,116 @@ final class BootstrapMarkupTest extends TestCase
         $html = $this->twig->createTemplate('{{ form_widget(form.weight) }}')->render(['form' => $form->createView()]);
 
         $this->assertSame('0', (new Crawler($html))->filter('input[type="range"]')->attr('value'));
+    }
+
+    public function testSegmentedControlGetsLockedClassWhenReadonly(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $options = ['choice_translation_domain' => false, 'choices' => ['A' => 'a', 'B' => 'b']];
+        $render = fn (array $formOptions): Crawler => new Crawler(
+            $this->twig->createTemplate('{{ form_widget(form) }}')->render([
+                'form' => $formFactory->createNamed('mode', SegmentedControlType::class, 'a', $formOptions + $options)->createView(),
+            ])
+        );
+
+        $locked = $render(['attr' => ['readonly' => 'readonly']]);
+        $this->assertCount(1, $locked->filter('.segmented-control.segmented-control--locked'));
+        $this->assertCount(2, $locked->filter('input.btn-check:disabled'));
+        $this->assertCount(0, $locked->filter('input.btn-check[tabindex="-1"]'));
+        $this->assertSame('mode', $locked->filter('input[type="hidden"]')->attr('name'));
+        $this->assertSame('a', $locked->filter('input[type="hidden"]')->attr('value'));
+
+        $disabled = $render(['attr' => ['disabled' => 'disabled']]);
+        $this->assertCount(2, $disabled->filter('input.btn-check:disabled'));
+        $this->assertCount(0, $disabled->filter('input[type="hidden"]'));
+
+        $unlocked = $render([]);
+        $this->assertCount(0, $unlocked->filter('.segmented-control--locked'));
+        $this->assertCount(0, $unlocked->filter('input.btn-check:disabled'));
+        $this->assertCount(0, $unlocked->filter('input.btn-check[tabindex="-1"]'));
+    }
+
+    public function testSegmentedControlRendersDisabledOnceWhenAttributeAndChoiceAreDisabled(): void
+    {
+        $formFactory = Forms::createFormFactoryBuilder()
+            ->addType(new ButtonGroupType())
+            ->addType(new SegmentedControlType())
+            ->getFormFactory();
+        $html = $this->twig->createTemplate('{{ form_widget(form) }}')->render([
+            'form' => $formFactory->createNamed('mode', SegmentedControlType::class, 'a', [
+                'choice_translation_domain' => false,
+                'choices'                   => ['A' => 'a', 'B' => 'b'],
+                'attr'                      => ['disabled' => 'disabled'],
+            ])->createView(),
+        ]);
+
+        preg_match_all('/<input[^>]*>/', $html, $inputs);
+        $this->assertCount(2, $inputs[0]);
+        foreach ($inputs[0] as $input) {
+            $this->assertSame(1, substr_count($input, ' disabled'));
+        }
+    }
+
+    public function testSegmentedControlComponentRendersSizeEqualWidthDurationAndIcons(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
+            'id'         => 'mode',
+            'name'       => 'mode',
+            'size'       => 'lg',
+            'equalWidth' => true,
+            'duration'   => '0.2',
+            'value'      => 'b',
+            'options'    => [
+                ['value' => 'a', 'label' => 'A', 'icon' => 'ri-star-line', 'translation_domain' => false],
+                ['value' => 'b', 'label' => 'B', 'translation_domain' => false],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('.segmented-control.segmented-control--lg.segmented-control--equal'));
+        $this->assertSame('--segmented-control-duration: 0.2s', $crawler->filter('.segmented-control')->attr('style'));
+        $this->assertCount(1, $crawler->filter('label.btn > i.ri-star-line'));
+        $this->assertCount(1, $crawler->filter('input.btn-check[value="b"]:checked'));
+        $this->assertCount(0, $crawler->filter('input.btn-check[value="a"]:checked'));
+    }
+
+    public function testSegmentedControlComponentChecksFirstOptionWhenValueIsOmitted(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
+            'id'      => 'mode',
+            'name'    => 'mode',
+            'options' => [
+                ['value' => 'a', 'label' => 'A', 'translation_domain' => false],
+                ['value' => 'b', 'label' => 'B', 'translation_domain' => false],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('input.btn-check[value="a"]:checked'));
+        $this->assertCount(0, $crawler->filter('input.btn-check[value="b"]:checked'));
+    }
+
+    public function testSegmentedControlComponentExposesReadonlyState(): void
+    {
+        $html = $this->twig->render('@MauticCore/Components/segmented-control.html.twig', [
+            'id'       => 'mode',
+            'name'     => 'mode',
+            'value'    => 'b',
+            'readonly' => true,
+            'options'  => [
+                ['value' => 'a', 'label' => 'A', 'translation_domain' => false],
+                ['value' => 'b', 'label' => 'B', 'translation_domain' => false],
+            ],
+        ]);
+        $crawler = new Crawler($html);
+
+        $this->assertCount(1, $crawler->filter('.segmented-control.segmented-control--locked[aria-readonly="true"]'));
+        $this->assertCount(2, $crawler->filter('input.btn-check:disabled'));
+        $this->assertCount(1, $crawler->filter('input[type="hidden"][name="mode"][value="b"]'));
+        $this->assertCount(1, $crawler->filter('input.btn-check[value="b"]:checked'));
+        $this->assertCount(0, $crawler->filter('input.btn-check[value="a"]:checked'));
     }
 }
