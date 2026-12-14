@@ -399,6 +399,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/farisbasha"><img src="https://avatars.githubusercontent.com/u/72191505?v=4&size=100" width="100px" height="100px" alt="Faris Basha TM"/><br /><sub><b>Faris Basha TM</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=farisbasha" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ghanishftw"><img src="https://avatars.githubusercontent.com/u/305554642?v=4&size=100" width="100px" height="100px" alt="ghanishftw"/><br /><sub><b>ghanishftw</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=ghanishftw" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/pfalor"><img src="https://avatars.githubusercontent.com/u/13240892?v=4&size=100" width="100px" height="100px" alt="pfalor"/><br /><sub><b>pfalor</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=pfalor" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://www.leuchtfeuer.com"><img src="https://avatars.githubusercontent.com/u/55587275?v=4&size=100" width="100px" height="100px" alt="Leon Oltmanns"/><br /><sub><b>Leon Oltmanns</b></sub></a><br /><a href="https://github.com/mautic/mautic/pulls?q=is%3Apr+reviewed-by%3ALeonOltmanns" title="Reviewed Pull Requests">👀</a></td>
     </tr>
   </tbody>
 </table>
