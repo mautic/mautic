@@ -2,7 +2,8 @@
 
 /**
  * Withdraws tracking consent on a site that Mautic's CORS settings let no answer through for, which is the default
- * for a site on another domain. Mautic still has to get the withdrawal, and the script must not claim it was confirmed.
+ * for a site on another domain. Mautic still has to get the withdrawal, the script must not claim it was confirmed,
+ * and the identifiers must not stay on the site once it was sent.
  *
  * Usage: node consent-withdrawal-refused-by-cors.js <path to the tracking script>
  */
@@ -31,7 +32,8 @@ setTimeout(() => {
     assert.ok(beacons[0].url.includes('/mtc/withdraw'));
     assert.strictEqual(beacons[0].data, 'mautic_device_id=site-device%2Cstored-device', 'with the device IDs the site holds');
     assert.deepStrictEqual(answer, {success: false, sent: true}, 'the callback hears it was sent, not that it was confirmed');
-    assert.strictEqual(storage.get('mautic_device_id'), 'stored-device', 'the identifiers stay until Mautic confirms, so the call can be repeated');
+    assert.strictEqual(storage.size, 0, 'the browser delivers the beacon, so no identifier stays in the local storage');
+    assert.strictEqual(document.cookie, '', 'nor in a cookie of the site');
 
     // The tracking script keeps timers running
     process.exit(0);

@@ -133,6 +133,10 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
         yield 'while the first page event is on its way' => ['consent-withdrawal-during-first-delivery.js'];
         // or on a site that Mautic's CORS settings let no answer through for
         yield 'when CORS lets no answer through' => ['consent-withdrawal-refused-by-cors.js'];
+        // where page events travel as the tracking image, which sets Mautic's cookie again just the same
+        yield 'while the tracking image is still loading' => ['consent-withdrawal-during-tracking-image.js'];
+        yield 'when the visitor leaves the page before it was sent' => ['consent-withdrawal-leaving-the-page.js'];
+        yield 'when nothing can be sent at all' => ['consent-withdrawal-not-sent.js'];
     }
 
     /**
