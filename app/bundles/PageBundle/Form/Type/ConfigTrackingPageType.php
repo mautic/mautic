@@ -100,28 +100,6 @@ final class ConfigTrackingPageType extends AbstractType
         );
 
         $builder->add(
-            'respect_global_privacy_control',
-            YesNoButtonGroupType::class,
-            [
-                'label' => 'mautic.page.config.form.respect_global_privacy_control',
-                'attr'  => [
-                    'tooltip' => 'mautic.page.config.form.respect_global_privacy_control.tooltip',
-                ],
-            ]
-        );
-
-        $builder->add(
-            'respect_do_not_track',
-            YesNoButtonGroupType::class,
-            [
-                'label' => 'mautic.page.config.form.respect_do_not_track',
-                'attr'  => [
-                    'tooltip' => 'mautic.page.config.form.respect_do_not_track.tooltip',
-                ],
-            ]
-        );
-
-        $builder->add(
             'facebook_pixel_id',
             TextType::class,
             [

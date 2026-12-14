@@ -12,6 +12,11 @@ use Symfony\Component\Form\FormBuilderInterface;
  */
 final class ConfigPrivacyType extends AbstractType
 {
+    /**
+     * The settings that decide whether a browser's privacy signal stops tracking.
+     */
+    public const array PRIVACY_SIGNAL_SETTINGS = ['respect_global_privacy_control', 'respect_do_not_track'];
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder->add(
@@ -27,6 +32,23 @@ final class ConfigPrivacyType extends AbstractType
                 'data'       => (bool) ($options['data']['gravatar_enabled'] ?? false),
             ]
         );
+
+        foreach (self::PRIVACY_SIGNAL_SETTINGS as $setting) {
+            $builder->add(
+                $setting,
+                YesNoButtonGroupType::class,
+                [
+                    'label'      => 'mautic.core.config.form.'.$setting,
+                    'label_attr' => ['class' => 'control-label'],
+                    'attr'       => [
+                        'class'   => 'form-control',
+                        'tooltip' => 'mautic.core.config.form.'.$setting.'.tooltip',
+                    ],
+                    // Respected unless an administrator turned it off, so a value that was never saved stays on Yes
+                    'data'       => (bool) ($options['data'][$setting] ?? true),
+                ]
+            );
+        }
     }
 
     public function getBlockPrefix(): string

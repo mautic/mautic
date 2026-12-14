@@ -272,7 +272,7 @@ final class IpLookupHelper
      * - Sec-GPC: 1 (Global Privacy Control - an opt-out of sale/sharing under 11 CCR § 7025, a privacy preference everywhere)
      * - DNT: 1 (Do Not Track - user preference)
      * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
-     * - each of the two signals can be turned off in the tracking settings, and then neither its header nor its parameter stops tracking
+     * - each of the two signals can be turned off in the Privacy Centre, and then neither its header nor its parameter stops tracking
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool

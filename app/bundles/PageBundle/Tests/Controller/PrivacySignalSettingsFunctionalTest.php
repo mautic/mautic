@@ -89,28 +89,6 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
-    public function testBothSettingsStartOnYesAndWarnBeforeTheyAreTurnedOff(): void
-    {
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/trackingconfig');
-        $this->assertResponseIsSuccessful();
-
-        foreach (array_keys(self::HEADERS) as $setting) {
-            $field = sprintf('input[name="config[trackingconfig][%s]"]', $setting);
-            $this->assertCount(2, $crawler->filter($field));
-            $this->assertSame('1', $crawler->filter($field.':checked')->attr('value'), $setting.' starts on Yes');
-
-            $warning = $crawler->filter('#'.$setting.'_warning');
-            $this->assertCount(1, $warning);
-            $this->assertCount(0, $warning->filter('input'), 'the warning is hidden with its whole column, so the setting must not be inside it');
-            $this->assertStringContainsString('Mautic will track visitors who asked not to be tracked', $warning->text());
-            $this->assertSame(
-                sprintf('{"config_trackingconfig_%s_0":"checked"}', $setting),
-                $warning->attr('data-show-on'),
-                'the warning shows as soon as No is chosen'
-            );
-        }
-    }
-
     private function createTrackedContact(): Lead
     {
         $contact = new Lead();

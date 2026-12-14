@@ -92,21 +92,13 @@
             <div class="row">
                 <hr>
                 {% for name, f in form.children %}
-                    {% if name in ['anonymize_ip', 'track_contact_by_ip', 'do_not_track_404_anonymous', 'append_segment_id_tracking_url', 'aggregate_analytics', 'track_asset_downloads', 'track_link_clicks', 'respect_global_privacy_control', 'respect_do_not_track'] %}
+                    {% if name in ['anonymize_ip', 'track_contact_by_ip', 'do_not_track_404_anonymous', 'append_segment_id_tracking_url', 'aggregate_analytics', 'track_asset_downloads', 'track_link_clicks'] %}
                         <div class="col-xs-12">
                             {{ form_row(f) }}
                             {% if name == 'anonymize_ip' %}
                                 <div class="anonymize_ip_address hide text-danger">{{ 'mautic.page.config.form.anonymize_ip.warning'|trans }}</div>
                             {% endif %}
                         </div>
-                        {% if name in ['respect_global_privacy_control', 'respect_do_not_track'] %}
-                            {# Its own column, because the form hides the whole column of a field that isn't shown #}
-                            <div class="col-xs-12" id="{{ name }}_warning" data-show-on='{"{{ f.vars.id }}_0":"checked"}'>
-                                <div class="alert alert-danger" role="alert">
-                                    {{ ('mautic.page.config.form.' ~ name ~ '.warning')|trans }}
-                                </div>
-                            </div>
-                        {% endif %}
                     {% endif %}
                 {% endfor %}
             </div>
