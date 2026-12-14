@@ -27,7 +27,7 @@
     }
   ],
   "require": {
-    "composer/installers": "^1.11",
+    "composer/installers": "^2.3",
     "mautic/core-composer-scaffold": "4.x-dev",
     "mautic/core-project-message": "4.x-dev",
     "mautic/core-lib": "*",
