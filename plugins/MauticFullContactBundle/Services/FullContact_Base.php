@@ -22,25 +22,25 @@ abstract class FullContact_Base
     private DateTime $_next_req_time;
 
     //    protected $_baseUri = 'https://requestbin.fullcontact.com/1ailj6d1?';
-    protected $_baseUri     = 'https://api.fullcontact.com/';
+    protected string $_baseUri = 'https://api.fullcontact.com/';
 
-    protected $_version     = 'v2';
+    protected string $_version = 'v2';
 
-    protected $_resourceUri = '';
+    protected string $_resourceUri = '';
 
-    protected $_webhookUrl;
+    protected ?string $_webhookUrl = null;
 
-    protected $_webhookId;
+    protected ?string $_webhookId = null;
 
-    protected $_webhookJson      = false;
+    protected bool $_webhookJson = false;
 
     protected array $_supportedMethods = [];
 
     public ?stdClass $response_obj = null;
 
-    public $response_code;
+    public ?int $response_code = null;
 
-    public $response_json;
+    public ?string $response_json = null;
 
     /**
      * Slow down calls to the FullContact API if needed.
@@ -83,11 +83,8 @@ abstract class FullContact_Base
      * instance. To unset, just use setWebhookUrl(null).
      *
      * @author  David Boskovic <me@david.gs> @dboskovic
-     *
-     * @param string $url
-     * @param string $id
      */
-    public function setWebhookUrl($url, $id = null, bool $json = false): static
+    public function setWebhookUrl(?string $url, ?string $id = null, bool $json = false): static
     {
         $this->_webhookUrl  = $url;
         $this->_webhookId   = $id;

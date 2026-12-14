@@ -1047,9 +1047,9 @@ abstract class AbstractStandardFormController extends AbstractFormController
     /**
      * @param string|null $name
      */
-    protected function setListFilters($name = null)
+    protected function setListFilters($name = null): void
     {
-        return parent::setListFilters($name ?: $this->getSessionBase());
+        parent::setListFilters($name ?: $this->getSessionBase());
     }
 
     /**

@@ -17,7 +17,7 @@ final class FullContact_Company extends FullContact_Base
      */
     protected array $_supportedMethods = ['domain'];
 
-    protected $_resourceUri      = '/company/lookup.json';
+    protected string $_resourceUri      = '/company/lookup.json';
 
     public function lookupByDomain($search): ?\stdClass
     {
