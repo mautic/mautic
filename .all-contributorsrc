@@ -1987,6 +1987,15 @@
         "code",
         "review"
       ]
+    },
+    {
+      "login": "imaabasiee",
+      "name": "Ima-Abasi E. Effiong",
+      "avatar_url": "https://avatars.githubusercontent.com/u/105015897?v=4",
+      "profile": "https://github.com/imaabasiee",
+      "contributions": [
+        "userTesting"
+      ]
     }
   ],
   "contributorsPerLine": 7,
