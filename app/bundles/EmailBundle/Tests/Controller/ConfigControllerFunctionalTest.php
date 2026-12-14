@@ -102,22 +102,28 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $translator = self::getContainer()->get(TranslatorInterface::class);
         $this->assertSame($translator->trans('mautic.email.config.forward_mail.language'), $crawler->filter('#config_emailconfig_forward_mail_body_list_0_label')->attr('placeholder'));
         $this->assertSame($translator->trans('mautic.email.config.forward_mail_body.value'), $crawler->filter('#config_emailconfig_forward_mail_body_list_0_value')->attr('placeholder'));
+
+        // A placeholder goes away while typing and isn't read as a name, so each input has a name of its own
+        $this->assertSame($translator->trans('mautic.email.config.forward_mail.language'), $crawler->filter('#config_emailconfig_forward_mail_body_list_0_label')->attr('aria-label'));
+        $this->assertSame($translator->trans('mautic.email.config.forward_mail_body.value'), $crawler->filter('#config_emailconfig_forward_mail_body_list_0_value')->attr('aria-label'));
+        $this->assertNull($crawler->filter('#config_emailconfig_forward_mail_body_list_0_label')->attr('aria-invalid'));
+        $this->assertNull($crawler->filter('#config_emailconfig_forward_mail_body_list_0_value')->attr('aria-describedby'));
     }
 
     /**
-     * @return iterable<string, array{array{label: string, value: string}, string}>
+     * @return iterable<string, array{array{label: string, value: string}, string, string, string}>
      */
     public static function invalidForwardMessageTextProvider(): iterable
     {
-        yield 'a language that does not exist' => [['label' => 'fe', 'value' => 'Regarde : |URL|'], 'mautic.email.config.forward_mail.language.invalid'];
-        yield 'a language without a text' => [['label' => 'fr', 'value' => ''], 'mautic.email.config.forward_mail.text.required'];
+        yield 'a language that does not exist' => [['label' => 'fe', 'value' => 'Regarde : |URL|'], 'mautic.email.config.forward_mail.language.invalid', 'label', 'value'];
+        yield 'a language without a text' => [['label' => 'fr', 'value' => ''], 'mautic.email.config.forward_mail.text.required', 'value', 'label'];
     }
 
     /**
      * @param array{label: string, value: string} $row
      */
     #[DataProvider('invalidForwardMessageTextProvider')]
-    public function testInvalidForwardMessageTextIsNotSaved(array $row, string $expectedMessage): void
+    public function testInvalidForwardMessageTextIsNotSaved(array $row, string $expectedMessage, string $invalidInput, string $validInput): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
         self::assertResponseIsSuccessful();
@@ -135,6 +141,15 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $message = self::getContainer()->get(TranslatorInterface::class)->trans($expectedMessage, [], 'validators');
         $this->assertStringContainsString($message, $crawler->filter('#config_emailconfig_forward_mail_body_list .sortable')->text());
         $this->assertSame($savedBefore, $this->getConfigParameters()['forward_mail_body'] ?? [], 'Nothing is saved.');
+
+        // The input the message is about says so, and points at the message, for whoever doesn't see the page
+        $input = $crawler->filter('#config_emailconfig_forward_mail_body_list_0_'.$invalidInput);
+        $this->assertSame('true', $input->attr('aria-invalid'));
+        $this->assertStringContainsString($message, $crawler->filter('#'.$input->attr('aria-describedby'))->text());
+
+        $other = $crawler->filter('#config_emailconfig_forward_mail_body_list_0_'.$validInput);
+        $this->assertNull($other->attr('aria-invalid'));
+        $this->assertNull($other->attr('aria-describedby'));
     }
 
     /**
