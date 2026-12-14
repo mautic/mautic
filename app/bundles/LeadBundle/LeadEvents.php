@@ -22,10 +22,8 @@ final class LeadEvents
     public const string LEAD_POINTS_CHANGE = 'mautic.lead_points_change';
 
     /**
-     * The mautic.lead_points_change event is dispatched if a lead's points changes.
-     *
-     * The event listener receives a
-     * Mautic\LeadBundle\Event\PointsChangeEvent instance.
+     * Not dispatched under this name: subscribe to Mautic\LeadBundle\Event\LeadUtmTagsEvent::class,
+     * which is dispatched when UTM tags are added to a lead.
      */
     public const string LEAD_UTMTAGS_ADD = 'mautic.lead_utmtags_add';
 
@@ -107,7 +105,7 @@ final class LeadEvents
      * The mautic.lead_import_on_process event is dispatched when the import batch is processing.
      *
      * The event listener receives a
-     * Mautic\LeadBundle\Event\ImportEvent instance.
+     * Mautic\LeadBundle\Event\ImportProcessEvent instance.
      */
     public const string IMPORT_ON_PROCESS = 'mautic.lead_import_on_process';
 
@@ -115,7 +113,7 @@ final class LeadEvents
      * The mautic.lead_import_on_validate event is dispatched when the import form is being validated.
      *
      * The event listener receives a
-     * Mautic\LeadBundle\Event\ImportEvent instance
+     * Mautic\LeadBundle\Event\ImportValidateEvent instance.
      */
     public const string IMPORT_ON_VALIDATE = 'mautic.lead_import_on_validate';
 
