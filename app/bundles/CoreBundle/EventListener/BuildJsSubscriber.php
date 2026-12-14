@@ -383,10 +383,11 @@ MauticJS.checkForTrackingPixel = function() {
                     params[hash[0]] = hash[1];
                 }
 
-                var pixelSrc           = MauticJS.trackingPixel.src;
-                var privacySignalQuery = pixelSrc.indexOf('?') === -1
+                // The fragment goes first: a question mark inside it is not the start of a query the server gets
+                var pixelUrl           = MauticJS.trackingPixel.src.split('#')[0];
+                var privacySignalQuery = pixelUrl.indexOf('?') === -1
                     ? ''
-                    : MauticJS.getPrivacySignalQuery(pixelSrc.slice(pixelSrc.indexOf('?') + 1).split('#')[0]);
+                    : MauticJS.getPrivacySignalQuery(pixelUrl.slice(pixelUrl.indexOf('?') + 1));
 
                 MauticJS.dispatchEvent('mauticPageEventDelivered', {'event': ['send', 'pageview', params], 'params': params, 'image': true, 'privacySignalQuery': privacySignalQuery});
             }
