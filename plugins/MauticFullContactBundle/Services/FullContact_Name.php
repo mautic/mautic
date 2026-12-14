@@ -17,7 +17,7 @@ final class FullContact_Name extends FullContact_Base
      */
     protected array $_supportedMethods = ['normalizer', 'deducer', 'similarity', 'stats', 'parser'];
 
-    protected $_resourceUri      = '';
+    protected string $_resourceUri      = '';
 
     /**
      * This takes a name and breaks it into its individual parts.
