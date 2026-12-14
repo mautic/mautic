@@ -1400,6 +1400,15 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `CoreBundle\Entity\CommonEntity` | `$pastChanges` | `array` |
     | `CoreBundle\Entity\FormEntity` | `$new` | `bool` |
 
+- The public geo properties of `Mautic\CoreBundle\IpLookup\AbstractLookup` now declare native types. A plugin IpLookup service extending it that redeclares any of these properties without a compatible type causes a PHP fatal error. Add the matching type to the overriding property:
+
+    | Property | Type |
+    | --- | --- |
+    | `$city`, `$region`, `$zipcode`, `$country`, `$isp`, `$organization`, `$timezone`, `$extra` | `?string` |
+    | `$latitude`, `$longitude` | `string\|float\|null` |
+
+- `Mautic\EmailBundle\MonitoredEmail\Message` (final) public properties now declare native types: `$id` is `?int`, `$date`, `$subject`, `$fromName`, `$fromAddress`, `$toString`, `$textHtml`, `$fblReport` and `$fblMessage` are `?string`, `$to`, `$cc`, `$replyTo`, `$references` and `$xHeaders` are `array`, `$inReplyTo` is `string|false` and `$returnPath` is `array|false`. PHP may coerce scalar values when the assigning file uses weak typing. For example, assigning `123` to `$subject` stores `"123"` in weak mode and throws a `TypeError` under `declare(strict_types=1)`. Assigning a string to `$to` throws a `TypeError` in either mode. Pass an array keyed by email address with the display name or `null` as the value, for example `["alex@example.com" => null]`. `Message::replaceInternalLinks()` now declares a `?string` return type.
+
 - `Mautic\DashboardBundle\Entity\Widget::getParams()` and `::getTemplateData()` now declare a native `array` return type instead of a `@return array` docblock. If a plugin class extends `Widget` and overrides either method, add the `array` return type to the override, otherwise PHP fails with "Declaration of X::getParams() must be compatible with Widget::getParams(): array".
 - Methods in Core and shared base classes, interfaces and traits that documented `@return array` now declare a native return type. If a plugin class implements one of these interfaces or overrides one of these methods, add a compatible return type to the override, otherwise PHP fails with "Declaration of X::method() must be compatible with Y::method(): array". The return type is `array` unless noted:
 
