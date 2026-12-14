@@ -2250,6 +2250,7 @@ The following non-private properties now declare native types. Assignments must 
 | `Mautic\InstallBundle\Configurator\Step\UserStep` | `$firstname`, `$lastname`, `$email`, `$username`, `$password` | `?string` |
 | `Mautic\CoreBundle\Event\BuilderEvent` | `$tokens`, `$abTestWinnerCriteria` | `array` |
 | `Mautic\LeadBundle\Model\FieldModel` | static `$coreFields`, static `$coreCompanyFields` | `array` |
+| `Mautic\LeadBundle\Tests\StandardImportTestHelper` | `$eventEntities` | `array` |
 
 The following methods now declare native types. Overrides must declare compatible signatures:
 
