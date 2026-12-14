@@ -467,7 +467,6 @@ final class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string|int $objectId
      * @param int|null   $count
      */
     #[Route(
@@ -479,7 +478,7 @@ final class CampaignController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        int|string $objectId,
         int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,

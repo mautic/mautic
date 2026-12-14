@@ -182,10 +182,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
 
     /**
      * Get the common directory for data.
-     *
-     * @return string|null
      */
-    protected function getDataDir()
+    protected function getDataDir(): ?string
     {
         if (null !== $this->cacheDir) {
             if (!file_exists($this->cacheDir)) {
