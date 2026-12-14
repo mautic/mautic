@@ -12,6 +12,7 @@ class BaseDecorator implements FilterDecoratorInterface
 {
     use ParseDateFilterValueTrait;
     use RegexTrait;
+    use ParseDateFilterValueTrait;
 
     public function __construct(
         protected ContactSegmentFilterOperator $contactSegmentFilterOperator,
