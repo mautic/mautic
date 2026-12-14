@@ -20,9 +20,9 @@ final class IpLookupHelper
      */
     private const array TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors'];
 
-    private const RESPECT_GLOBAL_PRIVACY_CONTROL = 'respect_global_privacy_control';
+    private const string RESPECT_GLOBAL_PRIVACY_CONTROL = 'respect_global_privacy_control';
 
-    private const RESPECT_DO_NOT_TRACK = 'respect_do_not_track';
+    private const string RESPECT_DO_NOT_TRACK = 'respect_do_not_track';
 
     /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.

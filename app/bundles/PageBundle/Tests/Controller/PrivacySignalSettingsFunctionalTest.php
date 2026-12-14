@@ -7,7 +7,7 @@ namespace Mautic\PageBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
-use Mautic\PageBundle\Entity\Hit;
+use Mautic\PageBundle\Entity\HitRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,18 +17,18 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
 {
-    private const TRACKING_ID = 'privacysignaldevice0000';
+    private const string TRACKING_ID = 'privacysignaldevice0000';
 
-    private const GLOBAL_PRIVACY_CONTROL = 'respect_global_privacy_control';
+    private const string GLOBAL_PRIVACY_CONTROL = 'respect_global_privacy_control';
 
-    private const DO_NOT_TRACK = 'respect_do_not_track';
+    private const string DO_NOT_TRACK = 'respect_do_not_track';
 
-    private const HEADERS = [
+    private const array HEADERS = [
         self::GLOBAL_PRIVACY_CONTROL => ['HTTP_SEC_GPC' => '1'],
         self::DO_NOT_TRACK           => ['HTTP_DNT' => '1'],
     ];
 
-    private const SCRIPT_PARAMETERS = [
+    private const array SCRIPT_PARAMETERS = [
         self::GLOBAL_PRIVACY_CONTROL => 'global_privacy_control',
         self::DO_NOT_TRACK           => 'do_not_track',
     ];
@@ -68,7 +68,7 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', self::SCRIPT_PARAMETERS[$turnedOff] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.70']);
         $this->assertResponseIsSuccessful();
-        $this->assertCount(1, $this->em->getRepository(Hit::class)->findAll(), 'the signal reported by the tracking script follows the same setting');
+        $this->assertCount(1, $this->getContainer()->get(HitRepository::class)->findAll(), 'the signal reported by the tracking script follows the same setting');
     }
 
     #[DataProvider('settingTurnedOffProvider')]
@@ -86,7 +86,7 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', self::SCRIPT_PARAMETERS[$stillOn] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.71']);
         $this->assertResponseIsSuccessful();
-        $this->assertCount(0, $this->em->getRepository(Hit::class)->findAll());
+        $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
     public function testBothSettingsStartOnYesAndWarnBeforeTheyAreTurnedOff(): void
