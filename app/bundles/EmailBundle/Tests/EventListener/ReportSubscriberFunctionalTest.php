@@ -9,6 +9,8 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
@@ -506,6 +508,65 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
     }
 
     /**
+     * A segment filtered Emails Sent report without any contact column must render.
+     *
+     * Without a contact column the leads alias is never joined, so the segment
+     * membership join has to be built from email_stats instead of from leads.
+     */
+    public function testEmailStatReportWithSegmentFilterAndNoContactColumn(): void
+    {
+        $email = $this->createEmail('Email');
+
+        $contact = $this->createContact('segment-only@example.com');
+        $this->em->flush();
+
+        $segment = new LeadList();
+        $segment->setName('Report segment without contact column');
+        $segment->setPublicName('Report segment without contact column');
+        $segment->setAlias('report-segment-without-contact-column');
+        $segment->setIsPublished(true);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        $segmentLead = new ListLead();
+        $segmentLead->setList($segment);
+        $segmentLead->setLead($contact);
+        $segmentLead->setManuallyRemoved(false);
+        $segmentLead->setManuallyAdded(true);
+        $segmentLead->setDateAdded(new \DateTime());
+        $this->em->persist($segmentLead);
+        $this->em->flush();
+
+        $report = new Report();
+        $report->setName('Email sent stats with segment filter and no contact column');
+        $report->setSource('email.stats');
+        $report->setColumns(['es.email_address']);
+        $report->setFilters([
+            [
+                'column'    => 's.leadlist_id',
+                'glue'      => 'and',
+                'condition' => 'eq',
+                'value'     => $segment->getId(),
+            ],
+        ]);
+
+        $this->emulateEmailSend($email, [$contact]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $crawler            = $this->client->request(Request::METHOD_GET, "/s/reports/view/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $crawlerReportTable = $crawler->filterXPath('//table[@id="reportTable"]')->first();
+
+        // Skip header row and the trailing Totals row.
+        $table = array_slice($this->domTableToArray($crawlerReportTable), 1, 1);
+
+        $this->assertSame([
+            ['1', 'segment-only@example.com'],
+        ], $table);
+    }
+
+    /**
      * Reproduces #16929: Contact Name (firstname) without Contact Email must render.
      * Optional segment filter covers the lead_lists_leads join-via-email_stats path.
      */
@@ -526,7 +587,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $report->setColumns(['l.firstname']);
 
         if (null !== $segmentAlias) {
-            $segment = new \Mautic\LeadBundle\Entity\LeadList();
+            $segment = new LeadList();
             $segment->setName('Report segment');
             $segment->setPublicName('Report segment');
             $segment->setAlias($segmentAlias);
@@ -534,7 +595,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
             $this->em->persist($segment);
             $this->em->flush();
 
-            $segmentLead = new \Mautic\LeadBundle\Entity\ListLead();
+            $segmentLead = new ListLead();
             $segmentLead->setList($segment);
             $segmentLead->setLead($contact);
             $segmentLead->setManuallyRemoved(false);
