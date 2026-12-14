@@ -15,10 +15,10 @@ final class IpLookupHelper
     private const string UNTRACKED_VISITOR = 'mautic_untracked_visitor';
 
     /**
-     * Routes the tracking script sends its page views to. Anywhere else the same parameters are part of a link
+     * Routes the tracking script calls: its page views and the contact lookup that follows a pixel. Anywhere else the same parameters are part of a link
      * someone else wrote, so they say nothing about the visitor's browser.
      */
-    private const array TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors'];
+    private const array TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors', 'mautic_page_tracker_getcontact'];
 
     /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.

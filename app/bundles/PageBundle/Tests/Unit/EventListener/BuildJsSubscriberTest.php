@@ -73,6 +73,8 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringContainsString('global_privacy_control: navigator.globalPrivacyControl === true', $js);
         $this->assertStringNotContainsString('MauticJS.serialize = function', $js);
 
+        $this->assertStringContainsString('detail.response.success && detail.response.events', $js, 'events are only taken from a page view that was tracked');
+
         // The browser's opt-out is applied again after the page's own parameters, so they can't turn it off
         $pageParameters = strpos($js, 'params[attr] = event[2][attr];');
         $this->assertNotFalse($pageParameters);

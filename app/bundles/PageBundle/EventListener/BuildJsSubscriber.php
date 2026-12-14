@@ -281,7 +281,8 @@ JS;
         MauticJS.mtcEventSet=false;
         document.addEventListener('mauticPageEventDelivered', function(e) {
             var detail   = e.detail;
-            if (!MauticJS.mtcEventSet && detail.response && detail.response.events) {
+            // A page view that wasn't tracked answers with no events, and must not use up the one delivery
+            if (!MauticJS.mtcEventSet && detail.response && detail.response.success && detail.response.events) {
                 MauticJS.setTrackedEvents(detail.response.events);
             }
       });
