@@ -2254,5 +2254,5 @@ The following non-private properties now declare native types. Assignments must 
 
 The following methods now declare native types. Overrides must declare compatible signatures:
 
-- `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` and `setErrorMessage()` now type their parameter as `?string` (previously untyped).
+- `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
 - `Mautic\PageBundle\Entity\Hit::getReferer()` and `getUrl()` now declare a `?string` return type.

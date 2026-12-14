@@ -184,7 +184,7 @@ abstract class WidgetDetailEvent extends CommonEvent
     /**
      * Set en error message.
      */
-    public function setErrorMessage(?string $errorMessage): void
+    public function setErrorMessage(string $errorMessage): void
     {
         $this->errorMessage = $errorMessage;
         $this->widget->setErrorMessage($errorMessage);

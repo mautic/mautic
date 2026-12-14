@@ -50,4 +50,12 @@ final class WidgetDetailEventTest extends TestCase
             ->willReturn('en');
         $this->assertStringContainsString('dashboard.widget.', $this->widgetDetailEvent->getCacheKey());
     }
+
+    public function testSetErrorMessageKeepsEventAndWidgetInSync(): void
+    {
+        $this->widgetDetailEvent->setErrorMessage('Missing permission');
+
+        $this->assertSame('Missing permission', $this->widgetDetailEvent->getErrorMessage());
+        $this->assertSame('Missing permission', $this->widget->getErrorMessage());
+    }
 }
