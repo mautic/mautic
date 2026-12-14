@@ -2254,6 +2254,8 @@ The following non-private properties now declare native types. Assignments must 
 | `Mautic\LeadBundle\Tests\StandardImportTestHelper` | static `$csvPath`, static `$largeCsvPath` | `string` |
 | `Mautic\LeadBundle\Tests\StandardImportTestHelper` | static `$initialList` | `array` |
 
+For example, a test class extending `StandardImportTestHelper` and redeclaring these properties must use `protected array $eventEntities = [];`, `protected static string $csvPath;`, `protected static string $largeCsvPath;` and `protected static array $initialList = [];`.
+
 The following methods now declare native types. Overrides must declare compatible signatures:
 
 - `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
