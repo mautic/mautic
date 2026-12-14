@@ -305,11 +305,11 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
 
             if (!$silenceExceptions) {
-                throw $e;
+                throw $exception;
             }
         }
 
@@ -331,7 +331,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array<mixed> $params
+     * @param array<string, mixed> $data
+     * @param string               $object
+     * @param array<mixed>         $params
      *
      * @return array<mixed>
      *
@@ -742,12 +744,12 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                 // Return success if any Contact or Lead was updated or created
                 return ($personFound) ? $people : false;
             }
-        } catch (Exception $e) {
-            if ($e instanceof ApiErrorException) {
-                $e->setContact($lead);
+        } catch (Exception $exception) {
+            if ($exception instanceof ApiErrorException) {
+                $exception->setContact($lead);
             }
 
-            $this->logIntegrationError($e);
+            $this->logIntegrationError($exception);
         }
 
         return false;
@@ -813,14 +815,19 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                 // Return success if any company was updated or created
                 return $companies;
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return false;
     }
 
     /**
+     * @param array<string, mixed>|string|null $query
+     * @param array<int, int|float>|null       $executed
+     *
+     * @param-out array<int, int|float> $executed
+     *
      * @phpstan-impure
      */
     public function getLeads(array $params = [], $query = null, &$executed = null, array $result = [], string $object = 'Lead'): array
@@ -869,10 +876,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     $progress->finish();
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
 
-            $this->failureFetchingLeads = $e->getMessage();
+            $this->failureFetchingLeads = $exception->getMessage();
         }
 
         $this->logger->debug('SALESFORCE: '.$this->getApiHelper()->getRequestCounter().' API requests made for getLeads: '.$object);
@@ -938,7 +945,11 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         );
     }
 
-    public function getCompanies(array $params = [], $query = null, $executed = null): array
+    /**
+     * @param array<string, mixed>|string|null $query
+     * @param array<int, int|float>|null       $executed
+     */
+    public function getCompanies(array $params = [], array|string|null $query = null, ?array $executed = null): array
     {
         return $this->getLeads($params, $query, $executed, [], 'Account');
     }
@@ -1212,7 +1223,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
             $this->pushLeadDoNotContactByDate('email', $checkEmailsInSF, $sfObject, $params);
 
             // We're done
-            if (!$checkEmailsInSF) {
+            if ($checkEmailsInSF === []) {
                 break;
             }
 
@@ -1287,8 +1298,8 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         $campaigns = [];
         try {
             $campaigns = $this->getApiHelper()->getCampaigns();
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $campaigns;
@@ -1419,7 +1430,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
      *
      * @return string[]
      */
-    public function getMixedLeadFields(array $fields, $object): array
+    public function getMixedLeadFields(array $fields, string $object): array
     {
         $mixedFields = array_filter($fields['leadFields'] ?? []);
         $fields      = [];
@@ -1438,19 +1449,22 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * @throws Exception
      */
-    public function getCampaignMemberStatus($campaignId): array
+    public function getCampaignMemberStatus(int|string $campaignId): array
     {
         $campaignMemberStatus = [];
         try {
             $campaignMemberStatus = $this->getApiHelper()->getCampaignMemberStatus($campaignId);
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $campaignMemberStatus;
     }
 
-    public function pushLeadToCampaign(Lead $lead, $campaignId, string $status = '', $personIds = null): bool
+    /**
+     * @param array<string, mixed>|null $personIds
+     */
+    public function pushLeadToCampaign(Lead $lead, int|string $campaignId, string $status = '', ?array $personIds = null): bool
     {
         if (empty($personIds)) {
             // personIds should have been generated by pushLead()
@@ -1549,7 +1563,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return false;
     }
 
-    private function getSyncKey($email): string
+    private function getSyncKey(?string $email): string
     {
         return mb_strtolower($this->cleanPushData($email));
     }
@@ -1561,13 +1575,13 @@ final class SalesforceIntegration extends CrmAbstractIntegration
      */
     protected function getMauticContactsToUpdate(
         array &$checkEmailsInSF,
-        $mauticLeadFieldString,
-        &$sfObject,
+        string $mauticLeadFieldString,
+        string &$sfObject,
         array &$trackedContacts,
-        $limit,
+        int $limit,
         ?string $fromDate,
         ?string $toDate,
-        &$totalCount,
+        int &$totalCount,
     ): bool {
         // Fetch them separately so we can determine if Leads are already Contacts
         $toUpdate = $this->integrationEntityRepository->findLeadsToUpdate(
@@ -1589,7 +1603,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                 $key                                                = $this->getSyncKey($lead['email']);
                 $trackedContacts[$lead['integration_entity']][$key] = $lead['id'];
 
-                if ('Contact' == $sfObject) {
+                if ('Contact' === $sfObject) {
                     $this->setContactToSync($checkEmailsInSF, $lead);
                 } elseif (isset($trackedContacts['Contact'][$key])) {
                     // We already know this is a converted contact so just ignore it
@@ -1618,11 +1632,11 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     protected function getMauticContactsToCreate(
         array &$checkEmailsInSF,
         array $fieldMapping,
-        $mauticLeadFieldString,
-        $limit,
+        string $mauticLeadFieldString,
+        int $limit,
         ?string $fromDate,
         ?string $toDate,
-        &$totalCount,
+        int|float &$totalCount,
         ?ProgressBar $progress = null,
     ): array {
         $leadsToCreate = $this->integrationEntityRepository->findLeadsToCreate(
@@ -1689,16 +1703,17 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array<string, mixed> $mauticData
-     * @param array<string, mixed> $objectFields
+     * @param array<string, mixed>      $mauticData
+     * @param array<string, mixed>      $objectFields
+     * @param array<string, mixed>|null $sfRecord
      */
     private function buildCompositeBody(
         array &$mauticData,
         array $objectFields,
         string $object,
         object|array &$entity,
-        $objectId = null,
-        $sfRecord = null,
+        ?string $objectId = null,
+        ?array $sfRecord = null,
     ): array {
         $body         = [];
         $updateEntity = [];
@@ -1810,6 +1825,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return [$requiredFields, $requiredString];
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     protected function prepareFieldsForPush($config): array
     {
         $leadFields = array_unique(array_values($config['leadFields'] ?? []));
@@ -1870,7 +1888,8 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $priorityObject
+     * @param string|null $object
+     * @param string      $priorityObject
      */
     protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
     {
@@ -1880,7 +1899,8 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $priorityObject
+     * @param string|null $object
+     * @param string      $priorityObject
      */
     protected function getPriorityFieldsForIntegration(array $config, $object = null, $priorityObject = 'mautic'): array
     {
@@ -1893,11 +1913,13 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * @return array{int, int}
      */
-    private function processCompositeResponse($response, int &$totalUpdated = 0, int &$totalCreated = 0, int &$totalErrored = 0): array
+    private function processCompositeResponse(mixed $response, int &$totalUpdated = 0, int &$totalCreated = 0, int &$totalErrored = 0): array
     {
         if (is_array($response)) {
             foreach ($response as $item) {
-                $contactId      = $integrationEntityId      = $campaignId      = null;
+                $contactId      = null;
+                $integrationEntityId      = null;
+                $campaignId      = null;
                 $object         = 'Lead';
                 $internalObject = 'lead';
                 if (!empty($item['referenceId'])) {
@@ -2064,9 +2086,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         array &$checkEmailsInSF,
         array &$processedLeads,
         array &$trackedContacts,
-        &$leadsToSync,
+        array &$leadsToSync,
         array $objectFields,
-        $mauticLeadFieldString,
+        string $mauticLeadFieldString,
         array $sfEntityRecords,
         ?ProgressBar $progress = null,
     ): void {
@@ -2294,12 +2316,12 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * @api protected to allow mocking
      */
-    protected function getSalesforceSyncLimit(array $currentContactList, $limit): float|int
+    protected function getSalesforceSyncLimit(array $currentContactList, int $limit): int
     {
         return $limit - count($currentContactList);
     }
 
-    private function checkLeadIsContact(array $trackedContacts, string $email, $contactId, $leadFields): array|bool|null
+    private function checkLeadIsContact(array $trackedContacts, string $email, int|string $contactId, string $leadFields): array|bool|null
     {
         if (empty($trackedContacts[$email])) {
             // Check if there's an existing entry
@@ -2402,7 +2424,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
             $fieldMapping             = [];
             $fieldMapping[$object]    = [
-                'update' => !empty($fieldsToUpdateInSf) ? array_intersect_key($fieldsToCreate, $fieldsToUpdateInSf) : [],
+                'update' => $fieldsToUpdateInSf !== [] ? array_intersect_key($fieldsToCreate, $fieldsToUpdateInSf) : [],
                 'create' => $fieldsToCreate,
             ];
             $entity['primaryCompany'] = $company->getProfileFields();
@@ -2432,6 +2454,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return $mappedData;
     }
 
+    /**
+     * @param array<mixed> $mappedData
+     */
     public function amendLeadDataBeforePush(&$mappedData): void
     {
         // normalize for multiselect field
@@ -2506,18 +2531,19 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * Update the record in each system taking the last modified record.
      *
+     * @param array<string, mixed> $sfRecords
      * @param string               $sfObject
      * @param array<string, mixed> $params
      *
      * @throws ApiErrorException
      */
-    public function pushLeadDoNotContactByDate(string $channel, &$sfRecords, $sfObject, array $params = []): void
+    public function pushLeadDoNotContactByDate(string $channel, array &$sfRecords, $sfObject, array $params = []): void
     {
         $filters            = [];
         $leadIds            = [];
         $DNCCreatedContacts = [];
 
-        if (empty($sfRecords) || !isset($sfRecords['mauticContactIsContactableByEmail']) && !$this->updateDncByDate()) {
+        if ($sfRecords === [] || !isset($sfRecords['mauticContactIsContactableByEmail']) && !$this->updateDncByDate()) {
             return;
         }
 
@@ -2801,7 +2827,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         array &$mauticData,
         array &$checkCompaniesInSF,
         array &$processedCompanies,
-        &$companiesToSync,
+        array &$companiesToSync,
         array $objectFields,
         array $sfEntityRecords,
         ?ProgressBar $progress = null,
@@ -2927,11 +2953,11 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     private function getMauticRecordsToUpdate(
         array &$checkIdsInSF,
         string $mauticEntityFieldString,
-        &$sfObject,
-        $limit,
+        string &$sfObject,
+        int $limit,
         ?string $fromDate,
         ?string $toDate,
-        &$totalCount,
+        int &$totalCount,
         string $internalEntity,
     ): bool {
         // Fetch them separately so we can determine if Leads are already Contacts
@@ -2960,10 +2986,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     private function getMauticEntitesToCreate(
         array &$checkIdsInSF,
         string $mauticCompanyFieldString,
-        $limit,
+        int $limit,
         ?string $fromDate,
         ?string $toDate,
-        &$totalCount,
+        int|float &$totalCount,
         ?ProgressBar $progress = null,
     ): void {
         $entitiesToCreate = $this->integrationEntityRepository->findLeadsToCreate(
@@ -3032,7 +3058,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return array_merge($resultsByName, $resultsById);
     }
 
-    public function getCompanyName($accountId, string $field, string $searchBy = 'Id')
+    public function getCompanyName(?string $accountId, string $field, string $searchBy = 'Id')
     {
         $companyField   = null;
         $accountId      = str_replace("'", "\'", $this->cleanPushData($accountId));

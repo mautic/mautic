@@ -467,7 +467,6 @@ final class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string|int $objectId
      * @param int|null   $count
      */
     #[Route(
@@ -479,7 +478,7 @@ final class CampaignController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        int|string $objectId,
         int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,
@@ -1158,10 +1157,13 @@ final class CampaignController extends AbstractStandardFormController
      */
     private function applyCampaignListFilters(array $currentFilters, array $categories, string $categoryFilterPrefix, array &$listFilters, array &$filter): array
     {
-        $joinLists = $joinForms = false;
+        $joinLists = false;
+        $joinForms = false;
 
         if ([] !== $currentFilters) {
-            $listAliases = $catIds = $formIds = [];
+            $listAliases = [];
+            $catIds = [];
+            $formIds = [];
 
             foreach ($currentFilters as $type => $typeFilters) {
                 $type = $type === $categoryFilterPrefix ? 'category' : $type;

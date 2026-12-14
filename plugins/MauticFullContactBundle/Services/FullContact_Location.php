@@ -17,7 +17,7 @@ final class FullContact_Location extends FullContact_Base
      */
     protected array $_supportedMethods = ['normalizer', 'enrichment'];
 
-    protected $_resourceUri      = '';
+    protected string $_resourceUri      = '';
 
     /**
      * This takes a name and breaks it into its individual parts.
