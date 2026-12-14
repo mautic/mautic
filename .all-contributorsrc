@@ -1949,6 +1949,16 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "JonasLudwig1998",
+      "name": "JonasLudwig1998",
+      "avatar_url": "https://avatars.githubusercontent.com/u/146742086?v=4",
+      "profile": "https://github.com/JonasLudwig1998",
+      "contributions": [
+        "review",
+        "userTesting"
+      ]
     }
   ],
   "contributorsPerLine": 7,
