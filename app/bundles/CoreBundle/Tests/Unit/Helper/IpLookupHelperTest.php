@@ -238,6 +238,19 @@ final class IpLookupHelperTest extends TestCase
     }
 
     /**
+     * After a pixel the script looks the contact up and sends the signals of that page view along.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('scriptReportedSignalProvider')]
+    public function testIsRequestTrackableWithSignalReportedToTheContactLookup(array $parameters, bool $trackable): void
+    {
+        $request = new Request($parameters, [], ['_route' => 'mautic_page_tracker_getcontact'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
      * @param array<string, mixed> $parameters
      */
     #[DataProvider('scriptReportedSignalProvider')]
@@ -317,7 +330,7 @@ final class IpLookupHelperTest extends TestCase
         foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
             yield 'landing page, '.$parameter => ['mautic_page_public', $parameter];
             yield 'redirect, '.$parameter => ['mautic_url_redirect', $parameter];
-            yield 'contact lookup, '.$parameter => ['mautic_page_tracker_getcontact', $parameter];
+            yield 'asset download, '.$parameter => ['mautic_asset_download', $parameter];
             yield 'no route, '.$parameter => [null, $parameter];
         }
     }

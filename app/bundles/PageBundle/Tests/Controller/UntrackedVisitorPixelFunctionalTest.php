@@ -141,6 +141,71 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($contacts, $this->getContainer()->get(LeadRepository::class)->count([]));
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function reportedSignalProvider(): iterable
+    {
+        foreach (['do_not_track', 'global_privacy_control'] as $parameter) {
+            yield $parameter.' as true' => [$parameter, 'true'];
+            yield $parameter.' as 1' => [$parameter, '1'];
+            yield $parameter.' with spaces and capitals' => [$parameter, ' TRUE '];
+        }
+    }
+
+    /**
+     * After a pixel the script asks who the visitor is, and sends the signals of that page view along.
+     */
+    #[DataProvider('reportedSignalProvider')]
+    public function testContactLookupWithASignalFromTheScriptDoesNotRecogniseTheVisitor(string $parameter, string $value): void
+    {
+        $contact = $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+        $this->client->getCookieJar()->set(new Cookie('mtc_id', (string) $contact->getId()));
+
+        $this->client->request(Request::METHOD_GET, '/mtc', [$parameter => $value], [], ['REMOTE_ADDR' => '203.0.113.68']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertNull($response['id'] ?? null, 'the contact is not recognised');
+        $this->assertNull($response['device_id'] ?? null, 'the device is not recognised');
+        $this->assertNoTrackingCookieSet();
+        $this->assertIpAddressNotStored('203.0.113.68');
+    }
+
+    #[DataProvider('scriptSignalProvider')]
+    public function testContactLookupWithASignalReportedAsFalseStillRecognisesTheVisitor(string $parameter): void
+    {
+        $contact = $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request(Request::METHOD_GET, '/mtc', [$parameter => 'false'], [], ['REMOTE_ADDR' => '203.0.113.69']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame($contact->getId(), $response['id']);
+    }
+
+    /**
+     * The script only takes the events of a page view that was tracked, which it tells by the success key.
+     */
+    #[DataProvider('scriptSignalProvider')]
+    public function testOnlyATrackedPageViewAnswersWithSuccess(string $parameter): void
+    {
+        $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', $parameter => 'true'], [], ['REMOTE_ADDR' => '203.0.113.72']);
+        $untracked = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertArrayNotHasKey('success', $untracked);
+        $this->assertSame([], $untracked['events']);
+
+        $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', $parameter => 'false'], [], ['REMOTE_ADDR' => '203.0.113.72']);
+        $tracked = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame(1, $tracked['success']);
+        $this->assertArrayHasKey('events', $tracked);
+    }
+
     #[DataProvider('endpointAndScriptSignalProvider')]
     public function testSignalReportedAsFalseByTheScriptKeepsTracking(string $method, string $uri, string $parameter): void
     {
