@@ -50,7 +50,7 @@ final readonly class TrackingIdentifierRevoker
      */
     private function revokeDevices(array $devices): void
     {
-        // Without its tracking ID, a device ID kept in a cookie or in localStorage no longer leads back to the contact
+        // Without its tracking ID, Mautic stops recognising a browser that kept the device ID in a cookie or in localStorage
         foreach ($devices as $device) {
             if (null !== $device->getTrackingId()) {
                 $device->setTrackingId(null);

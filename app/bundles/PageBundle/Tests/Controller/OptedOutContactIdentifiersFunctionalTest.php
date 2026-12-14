@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\PageBundle\Entity\Hit;
@@ -88,6 +89,88 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([], $this->getTrackingCookiesWritten(), 'no new tracking cookie is written in the same response');
         $this->assertSame($contacts, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]), 'no new contact is created');
         $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]), 'and no page view is recorded');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, string>}>
+     */
+    public static function requestThatWritesToTheContactProvider(): iterable
+    {
+        $endpoints = [
+            '/mtracking.gif' => Request::METHOD_GET,
+            '/mtc/event'     => Request::METHOD_POST,
+        ];
+
+        foreach ($endpoints as $uri => $method) {
+            // Sent by mt('send', 'pageview', {tags: ...}), which saves the contact of the request
+            yield $uri.' with tags' => [$method, $uri, ['tags' => 'newsletter,-webinar']];
+            // The company is linked to the contact of the request
+            yield $uri.' with a company' => [$method, $uri, ['company' => 'Example Ltd']];
+            yield $uri.' with a publicly updatable field' => [$method, $uri, ['firstname' => 'Somebody']];
+            yield $uri.' with all of them' => [$method, $uri, ['tags' => 'newsletter', 'company' => 'Example Ltd', 'firstname' => 'Somebody']];
+        }
+    }
+
+    /**
+     * Tags, a company or a field value in the request must not turn the visitor into a saved contact either.
+     *
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('requestThatWritesToTheContactProvider')]
+    public function testABrowserThatTurnedTrackingOffGetsNoNewContactFromARequestThatWritesToIt(string $method, string $uri, array $parameters): void
+    {
+        $contact = $this->createContactWithTrackedDevice(false);
+        $this->makeFirstnamePubliclyUpdatable();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+        $contacts = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]);
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/'] + $parameters, [], ['REMOTE_ADDR' => '203.0.113.71']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame([], $this->getTrackingCookiesWritten(), 'no new tracking cookie is written');
+        $this->assertSame($contacts, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]), 'no new contact is created');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]), 'no page view is recorded');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\LeadBundle\Entity\CompanyRepository::class)->count([]), 'no company is created for a visitor that is not saved');
+
+        $this->em->clear();
+        $contact = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->getEntity($contact->getId());
+        $this->assertInstanceOf(Lead::class, $contact);
+        $this->assertCount(0, $contact->getTags(), 'and the contact who turned tracking off gets none of it');
+        $this->assertNull($contact->getFirstname());
+    }
+
+    /**
+     * A visitor Mautic does track still gets what the request sends, so only the opted-out browser is left alone.
+     *
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('requestThatWritesToTheContactProvider')]
+    public function testARequestThatWritesToTheContactStillWorksForATrackedVisitor(string $method, string $uri, array $parameters): void
+    {
+        $contact = $this->createContactWithTrackedDevice(true);
+        $this->makeFirstnamePubliclyUpdatable();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request($method, $uri, ['page_url' => 'https://example.com/'] + $parameters, [], ['REMOTE_ADDR' => '203.0.113.72']);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(1, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count(['lead' => $contact]), 'the page view is recorded for the contact');
+
+        $this->em->clear();
+        $contact = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->getEntity($contact->getId());
+        $this->assertInstanceOf(Lead::class, $contact);
+
+        if (isset($parameters['tags'])) {
+            $this->assertSame(['newsletter'], array_values(array_map(static fn (Tag $tag): string => $tag->getTag(), $contact->getTags()->toArray())));
+        }
+
+        if (isset($parameters['company'])) {
+            $this->assertSame('Example Ltd', $contact->getCompany());
+        }
+
+        if (isset($parameters['firstname'])) {
+            $this->assertSame('Somebody', $contact->getFirstname());
+        }
     }
 
     /**
@@ -268,6 +351,15 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
     public function testAVisitorWithoutASavedContactAllowsTracking(): void
     {
         $this->assertTrue(self::getContainer()->get(ContactTrackingPreferenceHelper::class)->allowsActivityTracking(new Lead()));
+    }
+
+    private function makeFirstnamePubliclyUpdatable(): void
+    {
+        $field = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadFieldRepository::class)->findOneBy(['alias' => 'firstname']);
+        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\LeadField::class, $field);
+        $field->setIsPubliclyUpdatable(true);
+        $this->em->persist($field);
+        $this->em->flush();
     }
 
     private function createContact(bool $allowsTracking): Lead

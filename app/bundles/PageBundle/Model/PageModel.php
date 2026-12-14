@@ -347,6 +347,37 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param array<string, mixed> $query
+     */
+    private function identifyCompanyOfContact(array $query, ?Lead $lead): void
+    {
+        if ($lead instanceof Lead && !$lead->getId()) {
+            // A contact that is not saved, such as the one of a browser that turned tracking off, can't be put into a
+            // company, and its request creates or changes none
+            return;
+        }
+
+        [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($query, $lead);
+        $companyChangeLog                      = null;
+        if ($leadAdded) {
+            $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
+        } elseif ($companyEntity instanceof Company) {
+            $this->companyModel->setFieldValues($companyEntity, $query);
+            $this->companyModel->saveEntity($companyEntity);
+        }
+
+        if (!empty($company) && $companyEntity instanceof Company) {
+            // Save after the lead in for new leads created through the API and maybe other places
+            $this->companyModel->addLeadToCompany($companyEntity, $lead);
+            $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
+        }
+
+        if (null !== $companyChangeLog) {
+            $this->companyLeadRepository->detachEntity($companyChangeLog);
+        }
+    }
+
+    /**
      * @param string|int $code
      *
      * @return bool If hit is tracked or not
@@ -384,25 +415,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null == $lead) {
             $lead = $this->contactRequestHelper->getContactFromQuery($query);
 
-            // company
-            [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($query, $lead);
-            $companyChangeLog                      = null;
-            if ($leadAdded) {
-                $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
-            } elseif ($companyEntity instanceof Company) {
-                $this->companyModel->setFieldValues($companyEntity, $query);
-                $this->companyModel->saveEntity($companyEntity);
-            }
-
-            if (!empty($company) && $companyEntity instanceof Company) {
-                // Save after the lead in for new leads created through the API and maybe other places
-                $this->companyModel->addLeadToCompany($companyEntity, $lead);
-                $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
-            }
-
-            if (null !== $companyChangeLog) {
-                $this->companyLeadRepository->detachEntity($companyChangeLog);
-            }
+            $this->identifyCompanyOfContact($query, $lead);
         }
 
         if (!$lead || !$lead->getId()) {
