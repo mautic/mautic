@@ -38,8 +38,10 @@ final class StageRepositoryTest extends MauticMysqlTestCase
             $this->assertInstanceOf(Stage::class, $stage);
             $counts[$stage->getName()] = (int) $row['contactCount'];
         }
+        $this->assertArrayHasKey('Stage A', $counts, 'Existing keys are: ' . implode(', ', array_keys($counts)));
 
         $this->assertSame(2, $counts['Stage A']);
+        $this->assertArrayHasKey('Stage B', $counts, 'Existing keys are: ' . implode(', ', array_keys($counts)));
         $this->assertSame(0, $counts['Stage B']);
     }
 

@@ -1,18 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Method Mautic\\ApiBundle\\Controller\\CommonApiController\:\:processBatchForm\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
-			message: '#^Method Mautic\\ApiBundle\\Controller\\CommonApiController\:\:setCategory\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
 			message: '#^Parameter \#1 \$key of method Mautic\\ApiBundle\\Controller\\FetchCommonApiController\<TEntity of object\>\:\:setBatchError\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 4
@@ -577,44 +565,8 @@ parameters:
 			path: app/bundles/ConfigBundle/Model/SysinfoModel.php
 
 		-
-			message: '#^Property Mautic\\CoreBundle\\Command\\ModeratedCommand\:\:\$lockExpiration has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Command/ModeratedCommand.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Command\\ModeratedCommand\:\:\$lockFile has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Command/ModeratedCommand.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Command\\ModeratedCommand\:\:\$moderationKey has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Command/ModeratedCommand.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Command\\ModeratedCommand\:\:\$moderationMode has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Command/ModeratedCommand.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Command\\ModeratedCommand\:\:\$runDirectory has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Command/ModeratedCommand.php
-
-		-
 			message: '#^Expression in empty\(\) is not falsy\.$#'
 			identifier: empty.expr
-			count: 1
-			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Controller\\AbstractFormController\:\:copyErrorsRecursively\(\) has no return type specified\.$#'
-			identifier: missingType.return
 			count: 1
 			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
 
@@ -623,12 +575,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Controller\\CommonController\:\:setListFilters\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Controller/CommonController.php
 
 		-
 			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\HeaderBag\:\:get\(\) expects string\|null, int given\.$#'
@@ -793,18 +739,6 @@ parameters:
 			path: app/bundles/CoreBundle/Entity/AuditLogRepository.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:__call\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonEntity.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:addChange\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonEntity.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonEntity\:\:addChange\(\) has parameter \$key with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -823,30 +757,6 @@ parameters:
 			path: app/bundles/CoreBundle/Entity/CommonRepository.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildIndexByClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildSelectClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildWhereClause\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:buildWhereClauseFromArray\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:findOneBySlugs\(\) has parameter \$alias with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -861,12 +771,6 @@ parameters:
 		-
 			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:findOneBySlugs\(\) has parameter \$lang with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Entity\\CommonRepository\:\:parseSearchFilters\(\) has no return type specified\.$#'
-			identifier: missingType.return
 			count: 1
 			path: app/bundles/CoreBundle/Entity/CommonRepository.php
 
@@ -1457,42 +1361,6 @@ parameters:
 			identifier: missingType.property
 			count: 1
 			path: app/bundles/CoreBundle/Security/Exception/PermissionException.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addExtendedFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addExtendedPermissions\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addManageFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addManagePermission\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addStandardFormFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:addStandardPermissions\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/CoreBundle/Security/Permissions/AbstractPermissions.php
 
 		-
 			message: '#^Method Mautic\\CoreBundle\\Security\\Permissions\\AbstractPermissions\:\:analyzePermissions\(\) has parameter \$allPermissions with no type specified\.$#'
@@ -2213,18 +2081,6 @@ parameters:
 			identifier: property.unusedType
 			count: 1
 			path: app/bundles/EmailBundle/Stat/Reference.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Stats\\Helper\\StatHelperInterface\:\:fetchStats\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/EmailBundle/Stats/Helper/StatHelperInterface.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Stats\\Helper\\StatHelperInterface\:\:generateStats\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/EmailBundle/Stats/Helper/StatHelperInterface.php
 
 		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
@@ -3039,90 +2895,6 @@ parameters:
 		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:stageChangeLogEntry\(\) has parameter \$action with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$address1 has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$address2 has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$city has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$company has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$country has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$email has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$firstname has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$lastname has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$mobile has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$phone has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$position has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$state has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$title has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Lead\:\:\$zipcode has no type specified\.$#'
-			identifier: missingType.property
 			count: 1
 			path: app/bundles/LeadBundle/Entity/Lead.php
 
@@ -4963,48 +4735,6 @@ parameters:
 			path: app/bundles/ReportBundle/Scheduler/BuilderInterface.php
 
 		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:getScheduleDay\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:getScheduleMonthFrequency\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduled\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledDaily\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledMonthly\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledWeekDays\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
-			message: '#^Method Mautic\\ReportBundle\\Scheduler\\SchedulerInterface\:\:isScheduledWeekly\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/ReportBundle/Scheduler/SchedulerInterface.php
-
-		-
 			message: '#^Method Mautic\\SmsBundle\\Callback\\HandlerContainer\:\:getHandler\(\) has parameter \$transportName with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -6463,76 +6193,10 @@ parameters:
 			path: plugins/MauticFullContactBundle/Integration/FullContactIntegration.php
 
 		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_baseUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_version has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_webhookId has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_webhookJson has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$_webhookUrl has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$response_code has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Base\:\:\$response_json has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Base.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Batch\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Batch.php
-
-		-
 			message: '#^Method MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Company\:\:lookupByDomain\(\) has parameter \$search with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: plugins/MauticFullContactBundle/Services/FullContact_Company.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Company\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Company.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Icon\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Icon.php
 
 		-
 			message: '#^Method MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Location\:\:enrichment\(\) has parameter \$place with no type specified\.$#'
@@ -6543,12 +6207,6 @@ parameters:
 		-
 			message: '#^Method MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Location\:\:normalizer\(\) has parameter \$place with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Location.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Location\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
 			count: 1
 			path: plugins/MauticFullContactBundle/Services/FullContact_Location.php
 
@@ -6567,12 +6225,6 @@ parameters:
 		-
 			message: '#^Method MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Name\:\:stats\(\) has parameter \$value with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Name.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Name\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
 			count: 1
 			path: plugins/MauticFullContactBundle/Services/FullContact_Name.php
 
@@ -6599,10 +6251,3 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: plugins/MauticFullContactBundle/Services/FullContact_Person.php
-
-		-
-			message: '#^Property MauticPlugin\\MauticFullContactBundle\\Services\\FullContact_Person\:\:\$_resourceUri has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: plugins/MauticFullContactBundle/Services/FullContact_Person.php
-

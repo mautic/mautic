@@ -431,6 +431,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame('No Contacts', $response['content']['html']);
         $this->assertSame(0, $response['content']['leadCount']);
+        $this->assertArrayHasKey('statusCode', $response, 'Existing keys are: ' . implode(', ', array_keys($response)));
         $this->assertSame(Response::HTTP_NOT_FOUND, $response['statusCode']);
     }
 
@@ -792,6 +793,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('No Contacts', $response['content']['html']);
         $this->assertSame('label label-gray col-count', $response['content']['className']);
         $this->assertSame(0, $response['content']['leadCount']);
+        $this->assertArrayHasKey('statusCode', $response, 'Existing keys are: ' . implode(', ', array_keys($response)));
         $this->assertSame(Response::HTTP_OK, $response['statusCode']);
     }
 
