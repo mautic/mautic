@@ -173,6 +173,47 @@ final class UntrackedVisitorPixelFunctionalTest extends MauticMysqlTestCase
         $this->assertIpAddressNotStored('203.0.113.68');
     }
 
+    /**
+     * The query of a tracking pixel the way a site can have written it, and whether the server reads a signal in it.
+     *
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function rawSignalQueryProvider(): iterable
+    {
+        yield 'a space before the name' => ['%20do_not_track=1', true];
+        yield 'a plus before the name' => ['+global_privacy_control=true', true];
+        yield 'dots in the name' => ['do.not.track=1', true];
+        yield 'spaces around the value' => ['do_not_track=%20true%20', true];
+        yield 'null bytes around the value' => ['do_not_track=%00true%00', true];
+        yield 'the last value is true' => ['do_not_track=false&do_not_track=true', true];
+        yield 'the last value is false' => ['do_not_track=true&do_not_track=false', false];
+        yield 'an array after the value' => ['do_not_track=true&do_not_track[]=false', false];
+        yield 'non-breaking spaces around the value' => ['do_not_track=%C2%A0true%C2%A0', false];
+        yield 'another name that starts the same' => ['do_not_tracking=true', false];
+    }
+
+    /**
+     * The script passes the signal parameters of a pixel on to the contact lookup untouched, so both requests have to
+     * read the same query the same way: a visitor the pixel left untracked must not be recognised right after.
+     */
+    #[DataProvider('rawSignalQueryProvider')]
+    public function testContactLookupReadsTheSignalParametersTheWayThePixelDoes(string $query, bool $signalReported): void
+    {
+        $contact = $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request(Request::METHOD_GET, '/mtracking.gif?page_url=https%3A%2F%2Fexample.com%2F&'.$query, [], [], ['REMOTE_ADDR' => '203.0.113.73']);
+        $this->assertResponseIsSuccessful();
+        $hits = $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]);
+        $this->assertSame($signalReported ? 0 : 1, $hits, 'the pixel');
+
+        $this->client->request(Request::METHOD_GET, '/mtc?'.$query, [], [], ['REMOTE_ADDR' => '203.0.113.73']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame($signalReported ? null : $contact->getId(), $response['id'] ?? null, 'the lookup');
+    }
+
     #[DataProvider('scriptSignalProvider')]
     public function testContactLookupWithASignalReportedAsFalseStillRecognisesTheVisitor(string $parameter): void
     {

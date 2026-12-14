@@ -53,11 +53,21 @@ final class BuildJsSubscriberTest extends TestCase
         new BuildJsSubscriber()->onBuildJs($event);
 
         $js = $event->getJs();
-        $this->assertStringContainsString("var names   = ['do_not_track', 'global_privacy_control'];", $js);
-        $this->assertStringContainsString('MauticJS.getTrackedContact(detail.privacySignals || MauticJS.getPrivacySignals(detail.params));', $js);
-        $this->assertStringContainsString("MauticJS.makeCORSRequest('GET', MauticJS.contactIdUrl, privacySignals || {}", $js);
-        $this->assertStringContainsString("'image': true, 'privacySignals': privacySignals}", $js, 'a pixel found on the page has its query read the way the server reads it');
+        $this->assertStringContainsString("var signals    = ['do_not_track', 'global_privacy_control'];", $js);
+        $this->assertStringContainsString('MauticJS.getPrivacySignalQuery(MauticJS.serialize(detail.params || {}))', $js, 'the parameters of an image fallback go with the lookup as the image sent them');
+        $this->assertStringContainsString("var url = MauticJS.contactIdUrl + (privacySignalQuery ? '?' + privacySignalQuery : '');", $js);
+        $this->assertStringContainsString("'image': true, 'privacySignalQuery': privacySignalQuery}", $js, 'the signal parameters of a pixel found on the page go with the lookup untouched');
+        $this->assertStringNotContainsString("value === '1' || value === 'true'", $js, 'what a value means is left to the server');
         $this->assertSame(1, substr_count($js, 'MauticJS.getTrackedContact('), 'every contact lookup the script makes carries the signals');
+    }
+
+    public function testAGetRequestKeepsTheQueryItsUrlAlreadyHas(): void
+    {
+        $event = new BuildJsEvent('', true, [BuildJsScope::RUNTIME]);
+
+        new BuildJsSubscriber()->onBuildJs($event);
+
+        $this->assertStringContainsString("url = url + (url.indexOf('?') === -1 ? '?' : '&') + query;", $event->getJs());
     }
 
     public function testLegacyBuildContainsRuntimeBeforeTracking(): void
