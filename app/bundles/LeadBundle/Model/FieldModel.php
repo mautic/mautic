@@ -765,9 +765,9 @@ class FieldModel extends FormModel
     {
         $fields = $this->leadFieldRepository->findBy([], ['order' => 'ASC']);
         foreach ($fields as $field) {
-            if (in_array($field->getId(), $list)) {
-                $order = ((int) array_search($field->getId(), $list, true) + $start);
-                $field->setOrder($order);
+            $key = array_search((string) $field->getId(), array_map(strval(...), $list), true);
+            if (false !== $key) {
+                $field->setOrder((int) $key + $start);
                 $this->em->persist($field);
             }
         }

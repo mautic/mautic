@@ -1498,8 +1498,10 @@ class LeadModel extends FormModel
                 $tagsDeleted = true;
             } else {
                 // Remove tag so that what's left are new tags
-                $key = array_search($tag->getId(), $tags, true);
-                unset($tags[$key]);
+                $key = array_search((string) $tag->getId(), array_map(strval(...), $tags), true);
+                if (false !== $key) {
+                    unset($tags[$key]);
+                }
             }
         }
 
