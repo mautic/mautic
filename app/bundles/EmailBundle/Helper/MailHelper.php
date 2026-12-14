@@ -1849,9 +1849,10 @@ class MailHelper
         if ($emailExists) {
             // The message may carry a copy of the template. Link the stat to the stored email.
             $email = $this->entityManager->getReference(Email::class, $this->email->getId());
-            if ($email instanceof Email) {
-                $stat->setEmail($email);
+            if (!$email instanceof Email) {
+                $email = $this->email;
             }
+            $stat->setEmail($email);
         }
 
         // Note if a lead
