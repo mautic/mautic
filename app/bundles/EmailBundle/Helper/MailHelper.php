@@ -2114,10 +2114,12 @@ class MailHelper
         try {
             $this->dispatcher->dispatch($event, EmailEvents::EMAIL_PRE_SEND);
         } catch (\Throwable $exception) {
-            // A rejected pre-send (including a lost execution lease) must never
-            // leave recipients queued for a later campaign or worker action.
-            // Reset discards; flushQueue() here would send the rejected batch.
-            $this->reset();
+            // Expected lock failures follow send()'s native per-group failure
+            // cleanup. Preserve the configured email for later sender groups.
+            // Unexpected listener failures abort the queue and discard it.
+            if (!$exception instanceof LockExceptionInterface) {
+                $this->reset();
+            }
             throw $exception;
         }
 

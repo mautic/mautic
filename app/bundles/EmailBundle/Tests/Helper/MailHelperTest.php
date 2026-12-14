@@ -20,6 +20,7 @@ use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SMimeHelper;
 use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
+use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
@@ -202,6 +203,52 @@ final class MailHelperTest extends TestCase
         $errors = $helper->getErrors();
         $this->assertSame([$this->contacts[0]['email'], $this->contacts[1]['email']], $errors['failures']);
         $this->assertSame([], $transport->getMetadatas());
+    }
+
+    /** @param class-string<\Exception> $exceptionClass */
+    #[DataProvider('lockFailureProvider')]
+    public function testTransientLockFailurePreservesEmailForNextSenderGroup(string $exceptionClass): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $this->contactRepository->method('getLeadOwner')->willReturnOnConsecutiveCalls(
+            ['email' => 'owner1@owner.com', 'first_name' => 'owner 1', 'last_name' => null, 'signature' => 'owner 1'],
+            ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+        );
+        $transport = new BatchTransport();
+        $helper = $this->createMailHelperWithTransport($transport);
+        $state = new class() {
+            public int $calls = 0;
+        };
+        $this->dispatcher->method('dispatch')->willReturnCallback(static function (object $event, ?string $name = null) use ($exceptionClass, $state): object {
+            if (EmailEvents::EMAIL_PRE_SEND === $name && 0 === $state->calls++) {
+                throw new $exceptionClass('Synthetic transient lock failure');
+            }
+
+            return $event;
+        });
+        $email = new Email();
+        $email->setSubject('Configured subject');
+        $email->setCustomHtml('<p>Configured body</p>');
+        $email->setReplyToAddress('reply@example.com');
+        $email->setUseOwnerAsMailer(true);
+        $helper->setEmail($email);
+        $helper->enableQueue();
+        foreach ([$this->contacts[0], $this->contacts[2]] as $index => $contact) {
+            $helper->setFrom('sender'.$index.'@example.com');
+            $helper->addTo($contact['email']);
+            $helper->setLead($contact);
+            $helper->queue();
+        }
+        $this->assertTrue($helper->flushQueue());
+        $this->assertSame([$this->contacts[0]['email']], $helper->getErrors()['failures']);
+        $this->assertSame($email, $helper->getEmail());
+        $this->assertCount(1, $transport->getMetadatas());
+        $this->assertSame([$this->contacts[2]['email']], array_keys($transport->getMetadatas()[0]));
+        $message = $transport->getMessage();
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $this->assertSame('Configured subject', $message->getSubject());
+        $this->assertStringContainsString('Configured body', (string) $message->getHtmlBody());
+        $this->assertSame('reply@example.com', $message->getReplyTo()[0]->getAddress());
     }
 
     /** @return iterable<array{class-string<\Exception>}> */
