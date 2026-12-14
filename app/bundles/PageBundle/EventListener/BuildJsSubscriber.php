@@ -66,6 +66,21 @@ final readonly class BuildJsSubscriber
         return OSName;
     }
 
+    // A withdrawal of tracking consent waits for the page events that are still on their way, whether they went out
+    // as a request or as the tracking image. The returned function says that one of them got its answer.
+    m.countPageEventInFlight = function() {
+        var settled = false;
+
+        m.pageEventsInFlight = (m.pageEventsInFlight || 0) + 1;
+
+        return function() {
+            if (!settled) {
+                settled = true;
+                m.pageEventsInFlight--;
+            }
+        };
+    };
+
     m.deliverPageEvent = function(event, params) {
         if (!m.trackingEnabled) {
             // Tracking consent was withdrawn on this page
@@ -98,15 +113,7 @@ final readonly class BuildJsSubscriber
             }
         }
 
-        // A withdrawal of tracking consent waits for the page events that are still on their way
-        var settled = false;
-        var settle  = function() {
-            if (!settled) {
-                settled = true;
-                m.pageEventsInFlight--;
-            }
-        };
-        m.pageEventsInFlight = (m.pageEventsInFlight || 0) + 1;
+        var settle = m.countPageEventInFlight();
 
         var sent = m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,
         function(response) {
@@ -114,11 +121,12 @@ final readonly class BuildJsSubscriber
             m.dispatchEvent('mauticPageEventDelivered', {'event': event, 'params': params, 'response': response});
         },
         function() {
-            settle();
-            // CORS failed so load an image, unless tracking consent was withdrawn in the meantime
+            // CORS failed so load an image, unless tracking consent was withdrawn in the meantime.
+            // The image is counted before this request is settled, so a withdrawal never slips in between the two.
             if (m.trackingEnabled) {
                 m.buildTrackingImage(event, params);
             }
+            settle();
             m.firstDeliveryMade = true;
         });
 
@@ -132,19 +140,26 @@ final readonly class BuildJsSubscriber
         delete m.trackingPixel;
         m.trackingPixel = new Image();
 
-        if (typeof pageview[3] === 'object') {
-            var events = ['onabort', 'onerror', 'onload'];
-            for (var i = 0; i < events.length; i++) {
-                var e = events[i];
-                if (typeof pageview[3][e] === 'function') {
-                    m.trackingPixel[e] = pageview[3][e];
+        var settle   = m.countPageEventInFlight();
+        var handlers = (typeof pageview[3] === 'object' && pageview[3]) || {};
+        var listen   = function(name, delivered) {
+            m.trackingPixel[name] = function(e) {
+                settle();
+
+                if (delivered) {
+                    m.dispatchEvent('mauticPageEventDelivered', {'event': pageview, 'params': params, 'image': true});
                 }
-            }
-        }
-        
-        m.trackingPixel.onload = function(e) {
-            m.dispatchEvent('mauticPageEventDelivered', {'event': pageview, 'params': params, 'image': true});
+
+                // The handler the page passed for this event still runs
+                if (typeof handlers[name] === 'function') {
+                    handlers[name].call(this, e);
+                }
+            };
         };
+
+        listen('onabort', false);
+        listen('onerror', false);
+        listen('onload', true);
 
         m.trackingPixel.src = m.pageTrackingUrl + '?' + m.serialize(params);
     }
@@ -244,10 +259,11 @@ JS;
 
     /**
      * Forgets this browser: stops tracking on the page, asks Mautic to expire its own cookies and stop recognising the device,
-     * and then removes the identifiers the tracking script stored on this site.
-     * The optional callback receives true once Mautic confirmed it. After false the call can be repeated. Its second
-     * argument then says whether the withdrawal was at least sent: across domains Mautic's default CORS settings let
-     * no answer through, so it goes out as a beacon that Mautic acts on but can't confirm.
+     * and removes the identifiers the tracking script stored on this site.
+     * The optional callback receives true once Mautic confirmed it. After false its second argument says whether the
+     * withdrawal was at least sent: across domains Mautic's default CORS settings let no answer through, so it goes
+     * out as a beacon that Mautic acts on but can't confirm. Only when nothing could be sent does the device ID stay
+     * on the site, so the call can be repeated with it.
      */
     m.withdrawTrackingConsent = function(callback) {
         var cookie    = d.cookie.match(/(?:^|; )mautic_device_id=([^;]*)/);
@@ -265,8 +281,27 @@ JS;
             // localStorage isn't available, so there is nothing stored in it
         }
 
-        var data = deviceIds.length ? {'mautic_device_id': deviceIds.join(',')} : {};
-        var done = function(success, sent) {
+        var forget = function(names) {
+            names.forEach(function(name) {
+                try {
+                    localStorage.removeItem(name);
+                } catch (e) {
+                    // Nothing is stored there
+                }
+
+                d.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure';
+            });
+        };
+
+        // The contact ID isn't sent with the withdrawal, so keeping it would help nobody
+        forget(['mtc_id']);
+
+        var data     = deviceIds.length ? {'mautic_device_id': deviceIds.join(',')} : {};
+        var answered = false;
+        var done     = function(success, sent) {
+            answered = true;
+            window.removeEventListener('pagehide', leave);
+
             if (typeof callback === 'function') {
                 callback(success, true === sent);
             }
@@ -283,6 +318,27 @@ JS;
             }
         };
 
+        // The browser delivers a beacon after the page is gone, so the device is forgotten on Mautic's side and
+        // its ID has no reason to stay on the site
+        var sendBeaconAndForget = function() {
+            var sent = sendBeacon();
+
+            if (sent) {
+                forget(['mautic_device_id']);
+            }
+
+            return sent;
+        };
+
+        // Whoever leaves the page before Mautic answered, or while the withdrawal still waits, is not left tracked
+        var leave = function() {
+            if (!answered) {
+                answered = true;
+                sendBeaconAndForget();
+            }
+        };
+        window.addEventListener('pagehide', leave);
+
         // The answer to a page event that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
         // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes.
         var waited = 0;
@@ -298,6 +354,11 @@ JS;
         };
 
         var sendWithdrawal = function() {
+            if (answered) {
+                // The page was left in the meantime, and the withdrawal went out as a beacon
+                return;
+            }
+
             // A tracking request that failed earlier must not keep this one from being sent
             m.CORSRequestsAllowed = true;
 
@@ -309,23 +370,15 @@ JS;
                         return;
                     }
 
-                    // The identifiers leave the browser only now, so a failed request can be repeated with them
-                    try {
-                        localStorage.removeItem('mtc_id');
-                        localStorage.removeItem('mautic_device_id');
-                    } catch (e) {
-                        // Nothing is stored there
-                    }
-
-                    ['mtc_id', 'mautic_device_id'].forEach(function(name) {
-                        d.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure';
-                    });
-
+                    forget(['mautic_device_id']);
                     done(true);
                 },
                 function() {
-                    // The identifiers stay on the site, since nothing confirmed that Mautic has forgotten them
-                    done(false, sendBeacon());
+                    if (answered) {
+                        return;
+                    }
+
+                    done(false, sendBeaconAndForget());
                 }
             );
         };

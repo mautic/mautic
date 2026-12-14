@@ -648,7 +648,8 @@ final class PublicController extends AbstractFormController
 
     /**
      * Called by the tracking script when a visitor withdraws tracking consent in a consent tool: Mautic expires its
-     * tracking cookies and forgets the device of this browser, so its old device ID no longer leads back to the contact.
+     * tracking cookies and stops recognising this browser by its old device ID. The device row itself, and the page hits,
+     * downloads and form submissions recorded with it before, stay.
      */
     #[Route(
         path: '/mtc/withdraw',

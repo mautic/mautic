@@ -13,6 +13,9 @@ module.exports = function createBrowser(scriptPath) {
     const storage  = new Map();
     const cookies  = new Map();
     const beacons  = [];
+    // The images themselves, for a test that decides when one of them has loaded
+    const pixels   = [];
+    const windowListeners = {};
 
     const element = () => ({
         style: {},
@@ -59,7 +62,9 @@ module.exports = function createBrowser(scriptPath) {
 
     class FakeImage {
         set src(url) {
+            this.url = url;
             images.push(url);
+            pixels.push(this);
         }
     }
 
@@ -141,7 +146,12 @@ module.exports = function createBrowser(scriptPath) {
         XMLHttpRequest: FakeRequest,
         Image: FakeImage,
         CustomEvent: FakeEvent,
-        addEventListener() {},
+        addEventListener(type, listener) {
+            (windowListeners[type] = windowListeners[type] || []).push(listener);
+        },
+        removeEventListener(type, listener) {
+            windowListeners[type] = (windowListeners[type] || []).filter((registered) => registered !== listener);
+        },
         dispatchEvent() {},
         setTimeout,
         clearTimeout,
@@ -161,5 +171,10 @@ module.exports = function createBrowser(scriptPath) {
 
     vm.runInContext(fs.readFileSync(scriptPath, 'utf8'), vm.createContext(window));
 
-    return {window, document, mautic: window.MauticJS, requests, images, storage, cookies, beacons};
+    /**
+     * The visitor closes the tab or goes to another page.
+     */
+    const leavePage = () => (windowListeners.pagehide || []).slice().forEach((listener) => listener({type: 'pagehide'}));
+
+    return {window, document, mautic: window.MauticJS, requests, images, pixels, storage, cookies, beacons, leavePage};
 };

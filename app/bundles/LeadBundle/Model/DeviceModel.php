@@ -35,7 +35,8 @@ final class DeviceModel extends FormModel
     }
 
     /**
-     * The devices lose their tracking ID, so a device ID a browser still holds no longer leads back to the contact.
+     * The devices lose their tracking ID, so Mautic stops recognising a browser that still holds one. The device rows
+     * and what was recorded with them before stay.
      *
      * @param string[] $trackingIds
      */
