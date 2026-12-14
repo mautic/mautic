@@ -1830,8 +1830,9 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\CampaignBundle\Entity\Event` | `getCampaign()` | `?Mautic\CampaignBundle\Entity\Campaign` |
     | `Mautic\LeadBundle\Entity\Lead` | `getManipulator()` | `?Mautic\LeadBundle\DataObject\LeadManipulator` |
     | `Mautic\CoreBundle\Doctrine\QueryFormatter\AbstractFormatter` | `createFormatter()` | `self` (`AbstractFormatter`) |
-    | `Mautic\CoreBundle\Controller\AbstractStandardFormController` | `getTemplateName()` | `string` |
+    | `Mautic\CoreBundle\Controller\AbstractStandardFormController` | `getControllerBase()`, `getTemplateName()`, `getTranslatedString()` | `string` |
     | `Mautic\CoreBundle\IpLookup\AbstractLocalDataLookup` | `getConfigFormService()` | `string` |
+    | `Mautic\CoreBundle\IpLookup\AbstractLocalDataLookup` | `getDataDir()` | `?string` |
     | `Mautic\CoreBundle\IpLookup\AbstractMaxmindLookup` | `getAttribution()` | `string` |
     | `Mautic\CoreBundle\IpLookup\AbstractMaxmindLookup` | `getUrl()` | `string` |
     | `Mautic\LeadBundle\Segment\Decorator\Date\Day\DateDayAbstract` | `getModifierForBetweenRange()` | `string` |
