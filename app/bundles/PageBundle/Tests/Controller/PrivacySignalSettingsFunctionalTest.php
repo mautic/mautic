@@ -89,6 +89,29 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getContainer()->get(HitRepository::class)->findAll());
     }
 
+    /**
+     * After a pixel the tracking script sends the signals with the contact lookup, so the setting decides there too.
+     */
+    #[DataProvider('settingTurnedOffProvider')]
+    public function testContactLookupFromTheScriptFollowsTheSettingOfEachSignal(string $turnedOff, string $stillOn): void
+    {
+        $contact = $this->createTrackedContact();
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', self::TRACKING_ID));
+
+        $this->client->request(Request::METHOD_GET, '/mtc', [self::SCRIPT_PARAMETERS[$stillOn] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.72']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertNull($response['id'] ?? null, 'the signal whose setting is on still stops the lookup');
+
+        $this->client->request(Request::METHOD_GET, '/mtc', [self::SCRIPT_PARAMETERS[$turnedOff] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.72']);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame($contact->getId(), $response['id'], 'the contact is recognised when the setting of the signal is off');
+        $this->assertNotEmpty($response['device_id']);
+    }
+
     private function createTrackedContact(): Lead
     {
         $contact = new Lead();
