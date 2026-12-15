@@ -5,6 +5,7 @@ namespace Mautic\LeadBundle\Entity;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Query\ResultSetMapping;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
@@ -754,6 +755,37 @@ SQL;
             ['deleted'   => $dateTime, 'is_published' => 0],
             ['id'        => $leadListId]
         );
+    }
+
+    /**
+     * Stores when a rebuild of the segment starts. Returns false, and stores nothing, when another run started one since
+     * the segment was loaded.
+     */
+    public function saveRebuildStartDate(LeadList $segment, \DateTime $startDate): bool
+    {
+        $loadedStartDate = $segment->getLastRebuildStartDate();
+
+        $q = $this->createQueryBuilder('l');
+        $q->update()
+            ->set('l.lastRebuildStartDate', ':startDate')
+            ->where('l.id = :segmentId')
+            ->setParameter('startDate', $startDate, Types::DATETIME_MUTABLE)
+            ->setParameter('segmentId', $segment->getId());
+
+        if (null === $loadedStartDate) {
+            $q->andWhere('l.lastRebuildStartDate IS NULL');
+        } else {
+            $q->andWhere('l.lastRebuildStartDate = :loadedStartDate')
+                ->setParameter('loadedStartDate', $loadedStartDate, Types::DATETIME_MUTABLE);
+        }
+
+        if (1 !== $q->getQuery()->execute()) {
+            return false;
+        }
+
+        $segment->setLastRebuildStartDate($startDate);
+
+        return true;
     }
 
     /**
