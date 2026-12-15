@@ -874,6 +874,25 @@ final class LeadModelTest extends TestCase
         ];
     }
 
+    public function testSetTagsKeepsNewTagWhenExistingTagIdMatchesSecondSubmittedId(): void
+    {
+        $existingTag = new Tag('existing');
+        ReflectionHelper::setEntityId($existingTag, 42);
+
+        $lead = new Lead();
+        $lead->addTag($existingTag);
+
+        $newTagReference = new Tag('new');
+        $this->entityManagerMock->expects($this->once())
+            ->method('getReference')
+            ->with(Tag::class, '12')
+            ->willReturn($newTagReference);
+
+        $this->leadModel->setTags($lead, ['12', '42']);
+
+        $this->assertSame([$existingTag, $newTagReference], $lead->getTags()->getValues());
+    }
+
     #[DataProvider('xssTagPayloadsProvider')]
     public function testModifyTagsSanitizesXssPayload(string $payload, ?string $expectedSanitized): void
     {

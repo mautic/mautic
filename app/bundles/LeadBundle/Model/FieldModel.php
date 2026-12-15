@@ -763,11 +763,12 @@ class FieldModel extends FormModel
      */
     public function reorderFieldsByList(array $list, int $start = 1): void
     {
-        $fields = $this->leadFieldRepository->findBy([], ['order' => 'ASC']);
+        $fields         = $this->leadFieldRepository->findBy([], ['order' => 'ASC']);
+        $normalizedList = array_map(strval(...), $list);
         foreach ($fields as $field) {
-            if (in_array($field->getId(), $list)) {
-                $order = ((int) array_search($field->getId(), $list) + $start);
-                $field->setOrder($order);
+            $key = array_search((string) $field->getId(), $normalizedList, true);
+            if (false !== $key) {
+                $field->setOrder((int) $key + $start);
                 $this->em->persist($field);
             }
         }
