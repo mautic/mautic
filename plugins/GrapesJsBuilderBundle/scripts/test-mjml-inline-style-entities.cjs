@@ -2,9 +2,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-global.window = global;
-
-const mjml2html = require('mjml-browser');
 const helperPath = path.resolve(
   __dirname,
   '../Assets/library/js/preset-mautic/mjml/normalize-inline-style-entities.js'
@@ -79,7 +76,22 @@ async function main() {
     [
       'MIXED_CASE_ENTITY',
       '<p style="font-family:&QuOt;Segoe UI&qUoT;;">x</p>',
-      `<p style="font-family:'Segoe UI';">x</p>`,
+      '<p style="font-family:&QuOt;Segoe UI&qUoT;;">x</p>',
+    ],
+    [
+      'CODERABBIT_MIXED_CASE_ENTITIES',
+      '<p style="content:&quot;A&QuOt;B&qUoT;C R&D&quot;;">x</p>',
+      '<p style="content:&quot;A&QuOt;B&qUoT;C R&D&quot;;">x</p>',
+    ],
+    [
+      'CODERABBIT_RAW_TEXT_IN_MJ_RAW',
+      `<mj-raw><style>.x::after {content:'<p style="font-family:&#34;X&#34;;">'}</style></mj-raw>`,
+      `<mj-raw><style>.x::after {content:'<p style="font-family:&#34;X&#34;;">'}</style></mj-raw>`,
+    ],
+    [
+      'REAL_STYLE_IN_MJ_RAW',
+      '<mj-raw><p style="font-family:&#34;X&#34;;">x</p></mj-raw>',
+      `<mj-raw><p style="font-family:'X';">x</p></mj-raw>`,
     ],
     [
       'GREATER_THAN_ATTRIBUTE',
@@ -210,6 +222,10 @@ async function main() {
   ];
 
   const quoteCases = [
+    ['LOWERCASE_NAMED_QUOTES', '&quot;', '&quot;'],
+    ['UPPERCASE_NAMED_QUOTES', '&QUOT;', '&QUOT;'],
+    ['MIXED_VALID_NAMED_QUOTES', '&quot;', '&QUOT;'],
+    ['UPPERCASE_HEX', '&#X22;', '&#X22;'],
     ['PADDED_DECIMAL', '&#00034;', '&#00034;'],
     ['PADDED_HEX', '&#x00022;', '&#x00022;'],
     ['UPPERCASE_PADDED_HEX', '&#X0022;', '&#X0022;'],
@@ -243,6 +259,7 @@ async function main() {
     ['RAW_WORD_AMPERSAND', 'content:&quot;Rock&Roll&quot;;', "content:'Rock&Roll';"],
     ['RAW_URL_AMPERSAND', 'content:&quot;?a=1&b=2&quot;;', "content:'?a=1&b=2';"],
     ['AMP_REFERENCE_IN_STRING', 'content:&quot;R&amp;D&quot;;', "content:'R&amp;D';"],
+    ['UPPERCASE_AMP_REFERENCE_IN_STRING', 'content:&QUOT;R&AMP;D&QUOT;;', "content:'R&AMP;D';"],
   ];
 
   for (const [name, encoded, baseline] of [...quoteCases, ...cssCases]) {
@@ -254,6 +271,8 @@ async function main() {
     '&#10;', '&#x0a;', '&#92;', '&#x5c;', '&#00035;', '&#xZZ;',
     '&#34', '&#x22', '&#', '&quot', '&apos', '&amp',
     '&#34x;', '&#x22z;', '&quotword', '&aposword', '&ampword', '&quot=word',
+    '&QuOt;', '&qUoT;', '&APOS;', '&Apos;', '&Amp;', '&aMP;',
+    '&QuOt', '&QUOTword', '&AMPword',
   ]) {
     const input = `<p style="font-family:&quot;Segoe UI&quot;; content:'${reference}';">x</p>`;
     cases.push([`UNSAFE_OR_AMBIGUOUS_REFERENCE_${reference}`, input, input]);
@@ -272,6 +291,83 @@ async function main() {
     numericContext,
     numericContext.replace('font-family:&#34;Segoe UI&#34;;', "font-family:'Segoe UI';"),
   ]);
+
+  const pseudoTag = '<p style="font-family:&#34;X&#34;;">x</p>';
+  const normalizedTag = `<p style="font-family:'X';">x</p>`;
+  for (const element of [
+    'mj-style', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes',
+    'textarea', 'title', 'noscript',
+  ]) {
+    for (const wrapper of ['', 'mj-raw']) {
+      const body = `<${element} data-note="a > b">'${pseudoTag}'</${element}>`;
+      const input = wrapper ? `<${wrapper}>${body}${pseudoTag}</${wrapper}>` : body + pseudoTag;
+      const expected = wrapper
+        ? `<${wrapper}>${body}${normalizedTag}</${wrapper}>`
+        : body + normalizedTag;
+      cases.push([`RAW_TEXT_${element}_${wrapper || 'HTML'}`, input, expected]);
+    }
+
+    const unclosed = `<mj-raw><${element}>'${pseudoTag}'</mj-raw>${pseudoTag}`;
+    cases.push([`UNCLOSED_RAW_TEXT_${element}`, unclosed, unclosed]);
+
+    const wrongClose = `<${element}>${pseudoTag}</${element}-other>${pseudoTag}`;
+    cases.push([`RAW_TEXT_CLOSE_NAME_BOUNDARY_${element}`, wrongClose, wrongClose]);
+  }
+
+  for (const [name, input, expected] of [
+    [
+      'UPPERCASE_RAW_TEXT',
+      `<STYLE>${pseudoTag}</sTyLe >${pseudoTag}`,
+      `<STYLE>${pseudoTag}</sTyLe >${normalizedTag}`,
+    ],
+    [
+      'SELF_CLOSING_HTML_RAW_TEXT',
+      `<style/>${pseudoTag}</style>${pseudoTag}`,
+      `<style/>${pseudoTag}</style>${normalizedTag}`,
+    ],
+    [
+      'SELF_CLOSING_MJ_STYLE',
+      `<mj-style/>${pseudoTag}`,
+      `<mj-style/>${normalizedTag}`,
+    ],
+    [
+      'RAW_TEXT_CLOSING_TAG_ATTRIBUTES',
+      `<script>${pseudoTag}</script data-note="a > b">${pseudoTag}`,
+      `<script>${pseudoTag}</script data-note="a > b">${normalizedTag}`,
+    ],
+    [
+      'RAW_TEXT_CLOSING_TAG_SLASH',
+      `<textarea>${pseudoTag}</textarea/>${pseudoTag}`,
+      `<textarea>${pseudoTag}</textarea/>${normalizedTag}`,
+    ],
+    [
+      'MALFORMED_RAW_TEXT_CLOSING_TAG',
+      `<style>${pseudoTag}</style data-note="unfinished>${pseudoTag}`,
+      `<style>${pseudoTag}</style data-note="unfinished>${pseudoTag}`,
+    ],
+    [
+      'RAW_TEXT_IN_HTML_COMMENT',
+      `<!-- <style>${pseudoTag} -->${pseudoTag}`,
+      `<!-- <style>${pseudoTag} -->${normalizedTag}`,
+    ],
+    [
+      'RAW_TEXT_NAME_BOUNDARY',
+      `<style-custom>${pseudoTag}</style-custom>`,
+      `<style-custom>${normalizedTag}</style-custom>`,
+    ],
+    [
+      'PLAINTEXT_UNTIL_END',
+      `<plaintext>${pseudoTag}</plaintext>${pseudoTag}`,
+      `<plaintext>${pseudoTag}</plaintext>${pseudoTag}`,
+    ],
+    [
+      'REAL_STYLE_ON_RAW_TEXT_ELEMENT',
+      `<textarea style="font-family:&#34;X&#34;;">${pseudoTag}</textarea>`,
+      `<textarea style="font-family:'X';">${pseudoTag}</textarea>`,
+    ],
+  ]) {
+    cases.push([name, input, expected]);
+  }
 
   const apostropheCases = [];
   for (const apostrophe of ["'", '&apos;', '&#39;', '&#039;', '&#x27;', '&#X0027;']) {
@@ -324,6 +420,16 @@ async function main() {
     assert.equal(normalize(normalize(input)), expected, `${name} idempotence`);
     console.log(`${name}_GATE=PASS`);
   }
+
+  if (process.argv.includes('--normalization-only')) {
+    console.log('NORMALIZATION_CONTRACT_GATE=PASS');
+    console.log('MJML_CONVERSION_GATE=SKIP (normalization-only mode)');
+    console.log('DIFFERENTIAL_CSS_GATE=SKIP (normalization-only mode)');
+    return;
+  }
+
+  global.window = global;
+  const mjml2html = require('mjml-browser');
 
   const mjml = `<mjml>
     <mj-head><mj-style inline="inline">p { color: black; }</mj-style></mj-head>

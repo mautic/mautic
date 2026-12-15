@@ -3,7 +3,7 @@
  * Preserve markup outside style attributes and leave ambiguous values unchanged.
  */
 export default function normalizeInlineStyleEntities(mjml) {
-  const doubleQuote = /&(?:quot|#0*34|#x0*22);/i;
+  const doubleQuote = /&(?:quot|QUOT|#0*34|#[xX]0*22);/;
   if (typeof mjml !== 'string' || !doubleQuote.test(mjml)) {
     return mjml;
   }
@@ -16,11 +16,17 @@ export default function normalizeInlineStyleEntities(mjml) {
     // Unknown references can hide CSS syntax. Bare ampersands (such as R&D)
     // are literal; incomplete numeric and quote references remain ambiguous.
     const references = value.match(/&(?:#[^\s&;]*;?|[a-z][a-z0-9]*;|quot|apos|amp)/gi) || [];
-    if (references.some((reference) => !/^&(?:quot|apos|amp|#0*(?:34|39)|#x0*(?:22|27));$/i.test(reference))) {
+    // HTML named references are case-sensitive; only numeric x/X is interchangeable.
+    if (
+      references.some(
+        (reference) => !/^&(?:quot|QUOT|apos|amp|AMP|#0*(?:34|39)|#[xX]0*(?:22|27));$/.test(reference)
+      )
+    ) {
       return value;
     }
 
-    const tokens = value.match(/&quot;|&apos;|&amp;|&#(?:0*(?:34|39)|x0*(?:22|27));|[\s\S]/gi) || [];
+    const tokens =
+      value.match(/&(?:quot|QUOT|apos|amp|AMP);|&#(?:0*(?:34|39)|[xX]0*(?:22|27));|[\s\S]/g) || [];
     let quote = null;
     let converting = false;
     let output = '';
@@ -29,7 +35,7 @@ export default function normalizeInlineStyleEntities(mjml) {
       const token = tokens[index];
       let character = token;
       if (token.length > 1) {
-        character = doubleQuote.test(token) ? '"' : /^&amp;$/i.test(token) ? '&' : "'";
+        character = doubleQuote.test(token) ? '"' : /^&(?:amp|AMP);$/.test(token) ? '&' : "'";
       }
 
       if (!quote && token === '/' && tokens[index + 1] === '*') {
@@ -87,17 +93,22 @@ export default function normalizeInlineStyleEntities(mjml) {
 
   let output = '';
   let cursor = 0;
-  let rawStyle = false;
+  let rawText = null;
 
   while (cursor < mjml.length) {
-    if (rawStyle) {
-      const close = mjml.slice(cursor).search(/<\/mj-style\s*>/i);
+    if (rawText) {
+      // HTML raw-text/RCDATA bodies contain text, even when it resembles tags.
+      // Be conservative for noscript regardless of the eventual scripting mode.
+      const close =
+        rawText === 'plaintext'
+          ? -1
+          : mjml.slice(cursor).search(new RegExp(`</${rawText}(?=[\\t\\n\\f\\r />])`, 'i'));
       if (close < 0) {
         return output + mjml.slice(cursor);
       }
       output += mjml.slice(cursor, cursor + close);
       cursor += close;
-      rawStyle = false;
+      rawText = null;
     }
 
     const start = mjml.indexOf('<', cursor);
@@ -140,8 +151,15 @@ export default function normalizeInlineStyleEntities(mjml) {
     const tag = mjml.slice(start, end + 1);
     output += /^<[a-z][\w:-]*(?=\s|\/?>)/i.test(tag) ? normalizeTag(tag) : tag;
 
-    if (/^<mj-style(?=\s|>)/i.test(tag) && !/\/\s*>$/.test(tag)) {
-      rawStyle = true;
+    const rawElement = tag.match(
+      /^<(mj-style|style|script|xmp|iframe|noembed|noframes|textarea|title|noscript|plaintext)(?=\s|\/?>)/i
+    );
+    if (rawElement) {
+      const name = rawElement[1].toLowerCase();
+      // HTML ignores the self-closing slash on these non-void elements.
+      if (name !== 'mj-style' || !/\/\s*>$/.test(tag)) {
+        rawText = name;
+      }
     }
 
     cursor = end + 1;
