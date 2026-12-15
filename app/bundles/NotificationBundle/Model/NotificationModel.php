@@ -196,7 +196,7 @@ final class NotificationModel extends FormModel implements AjaxLookupModelInterf
     /**
      * Search for an notification stat by notification and lead IDs.
      */
-    public function getNotificationStatByLeadId($notificationId, $leadId): array
+    public function getNotificationStatByLeadId(int|string $notificationId, int|string $leadId): array
     {
         return $this->statRepository->findBy(
             [

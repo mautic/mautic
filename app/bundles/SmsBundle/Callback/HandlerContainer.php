@@ -32,7 +32,7 @@ final class HandlerContainer
     /**
      * @throws CallbackHandlerNotFound
      */
-    public function getHandler($transportName): CallbackInterface
+    public function getHandler(string $transportName): CallbackInterface
     {
         if (!isset($this->handlers[$transportName])) {
             throw new CallbackHandlerNotFound("{$transportName} has not been registered");

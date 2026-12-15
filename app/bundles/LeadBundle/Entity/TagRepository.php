@@ -100,8 +100,10 @@ class TagRepository extends CommonRepository
 
     /**
      * Check Lead tags by Ids.
+     *
+     * @param string[]|null $tags
      */
-    public function checkLeadByTags(Lead $lead, $tags): bool
+    public function checkLeadByTags(Lead $lead, ?array $tags): bool
     {
         if (empty($tags)) {
             return false;
