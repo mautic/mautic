@@ -202,7 +202,7 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
         return null;
     }
 
-    protected function sizeInByte($size)
+    protected function sizeInByte(string $size): ?int
     {
         $data = (int) substr($size, 0, -1);
 

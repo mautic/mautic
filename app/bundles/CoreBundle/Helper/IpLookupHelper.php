@@ -200,7 +200,7 @@ final class IpLookupHelper
     /**
      * Validates if an IP address if valid.
      */
-    public function ipIsValid($ip): string|bool
+    public function ipIsValid(string $ip): string|bool
     {
         $filterFlagNoPrivRange = $this->trackPrivateIPRanges ? 0 : FILTER_FLAG_NO_PRIV_RANGE;
 
@@ -219,7 +219,7 @@ final class IpLookupHelper
         self::$ipAddresses = [];
     }
 
-    private function getClientIpFromProxyList(string $ip)
+    private function getClientIpFromProxyList(string $ip): ?string
     {
         // Proxies are included
         $ips = explode(',', $ip);

@@ -2117,6 +2117,29 @@ The following entity setters now require arrays.
 | `Mautic\ChannelBundle\Entity\MessageQueue` | `setOptions()` |
 | `Mautic\DynamicContentBundle\Entity\Stat` | `setSentDetails()`, `setTokens()` |
 
+#### Native types in Core, Config, Install and Api bundles
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\ApiBundle\Entity\oAuth2\Client` | `isChanged()` `$val` | `mixed` |
+| `Mautic\ConfigBundle\Event\ConfigEvent` | `encodeFileContents()` `$content` | `string` |
+| `Mautic\CoreBundle\Entity\CommonEntity` | `addChange()` `$key` | `string` |
+| `Mautic\CoreBundle\Entity\CommonRepository` | `buildDbalJoinsFromAssociations()` `$associations`, `$alias` | `array`, `string` |
+| `Mautic\CoreBundle\Entity\CommonRepository` | `findOneBySlugs()` `$alias`, `$catAlias`, `$lang` | `string`, `?string`, `?string` |
+| `Mautic\CoreBundle\Event\AbstractCustomRequestEvent` | `checkRouteContext()` `$route` | `array\|string\|null` |
+| `Mautic\CoreBundle\IpLookup\AbstractLocalDataLookup` | `sizeInByte()` `$size`, return | `string`, `?int` |
+| `Mautic\CoreBundle\IpLookup\AbstractLookup` | `lookup()` return | `void` |
+| `Mautic\CoreBundle\IpLookup\AbstractLookup` | `setIpAddress()` `$ip` | `string` |
+| `Mautic\CoreBundle\IpLookup\AbstractRemoteDataLookup`, `AbstractMaxmindLookup` | `parseResponse()` `$response` | `mixed` |
+| `Mautic\CoreBundle\IpLookup\IpLookupFormInterface` | `getConfigFormService()` return | `string` |
+| `Mautic\CoreBundle\Model\AbstractCommonModel` | `decodeArrayFromUrl()` `$string` | `string` |
+| `Mautic\CoreBundle\Model\NotificationModel` | `getNotificationContent()` `$afterId` | `int\|string\|null` |
+| `Mautic\CoreBundle\Security\Permissions\AbstractPermissions`, `Mautic\LeadBundle\Security\Permissions\LeadPermissions` | `analyzePermissions()` `$allPermissions` | `array` |
+
+For example, a third-party IP lookup service extending `AbstractLookup` must declare `protected function lookup(): void`.
+
 #### Controllers, events, helpers and models
 
 These parameters now have the native `array` type.
