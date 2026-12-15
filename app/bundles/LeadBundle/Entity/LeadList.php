@@ -76,6 +76,8 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
 
     public const int MAX_REBUILD_INTERVAL_MINUTES = 1440;
 
+    public const int REBUILD_INTERVAL_TO_BUILD_TIME_RATIO = 10;
+
     /**
      * @var int|null
      */
@@ -310,8 +312,9 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
     /**
      * A segment without a rebuild interval is always due. One with an interval is due when it was changed since its last
      * rebuild started, or when the interval has passed since then. A rebuild that did not finish is tried again after the
-     * shortest interval, so it neither waits a whole day nor runs on every call. The time is counted in clock minutes, so
-     * a cron run that starts a few seconds earlier than the last one does not skip its turn.
+     * shortest interval, or after ten times the last build time when that is longer, so a slow segment that never
+     * finishes does not run all day. The time is counted in clock minutes, so a cron run that starts a few seconds
+     * earlier than the last one does not skip its turn.
      */
     public function isRebuildDue(\DateTimeInterface $now): bool
     {
@@ -325,10 +328,27 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
             return true;
         }
 
-        $isLastRebuildFinished = null !== $this->lastBuiltDate && $this->lastBuiltDate->getTimestamp() >= $lastStartTimestamp;
-        $minutesToWait         = $isLastRebuildFinished ? $this->rebuildIntervalMinutes : self::MIN_REBUILD_INTERVAL_MINUTES;
+        $minutesToWait = $this->rebuildIntervalMinutes;
+
+        if (!$this->isLastRebuildFinished()) {
+            $minutesForBuildTime = (int) ceil(($this->lastBuiltTime ?? 0.0) * self::REBUILD_INTERVAL_TO_BUILD_TIME_RATIO / 60);
+            $minutesToWait       = min($this->rebuildIntervalMinutes, max(self::MIN_REBUILD_INTERVAL_MINUTES, $minutesForBuildTime));
+        }
 
         return intdiv($now->getTimestamp(), 60) - intdiv($lastStartTimestamp, 60) >= $minutesToWait;
+    }
+
+    /**
+     * Only a segment with a rebuild interval stores when its rebuild starts, so the last rebuild of any other segment
+     * counts as finished.
+     */
+    public function isLastRebuildFinished(): bool
+    {
+        if (null === $this->lastRebuildStartDate) {
+            return true;
+        }
+
+        return null !== $this->lastBuiltDate && $this->lastBuiltDate->getTimestamp() >= $this->lastRebuildStartDate->getTimestamp();
     }
 
     public function hasFilterTypeOf(string $type): bool

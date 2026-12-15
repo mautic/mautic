@@ -13,8 +13,6 @@ use Symfony\Component\Validator\Exception\UnexpectedValueException;
 
 final class RebuildIntervalFitsBuildTimeValidator extends ConstraintValidator
 {
-    private const int INTERVAL_TO_BUILD_TIME_RATIO = 10;
-
     /**
      * Checks only an interval that is new or shorter than the stored one, so a segment that became slow can still be
      * saved. The longest interval is always allowed.
@@ -36,7 +34,7 @@ final class RebuildIntervalFitsBuildTimeValidator extends ConstraintValidator
             return;
         }
 
-        $shortestMinutes = min(LeadList::MAX_REBUILD_INTERVAL_MINUTES, (int) ceil($buildSeconds * self::INTERVAL_TO_BUILD_TIME_RATIO / 60));
+        $shortestMinutes = min(LeadList::MAX_REBUILD_INTERVAL_MINUTES, (int) ceil($buildSeconds * LeadList::REBUILD_INTERVAL_TO_BUILD_TIME_RATIO / 60));
 
         if ($newMinutes >= $shortestMinutes) {
             return;
