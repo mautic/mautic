@@ -2163,14 +2163,40 @@ The following members now declare native types. Passed values must satisfy them,
 | --- | --- | --- |
 | `Mautic\CampaignBundle\Entity\Campaign` | `addEvent()` `$key` | `int\|string` |
 | `Mautic\CampaignBundle\Entity\ChannelInterface` | `setChannelId()` `$id` | `int\|string\|null` |
-| `Mautic\CampaignBundle\Entity\Event`, `LeadEventLog` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\Event`, `Mautic\CampaignBundle\Entity\LeadEventLog` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\EventRepository` | `getLeadTriggeredEvents()` `$leadId` | `int` |
 | `Mautic\CampaignBundle\Event\ContextTrait` | `checkContext()` `$eventType` | `string` |
+| `Mautic\CampaignBundle\Event\ScheduledEvent` | `checkContext()` `$eventType` | `string` |
+| `Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter` | `reduceCampaignLimitRemaining()` `$reduction` | `int` |
 | `Mautic\CampaignBundle\Executioner\EventExecutioner` | `recordLogsAsFailedForEvent()` `$reason` | `?string` |
+| `Mautic\CampaignBundle\Executioner\Helper\InactiveHelper` | `getCollectionByDecisionId()` `$decisionId` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Helper\RemovedContactTracker` | `clearRemovedContact()`, `wasContactRemoved()` `$contactId` | `int\|string` |
+| `Mautic\CampaignBundle\Membership\Action\Adder` | `createNewMembership()` `$isManualAction` | `bool` |
+| `Mautic\CampaignBundle\Membership\Exception\RunLimitReachedException` | `__construct()` `$contactsProcessed` | `int` |
 | `Mautic\ChannelBundle\Entity\MessageQueue` | `getChannelId()` return | `?int` |
+| `Mautic\ChannelBundle\Entity\MessageRepository` | `getMessageChannels()` `$messageId` | `int` |
+| `Mautic\ChannelBundle\Entity\MessageRepository` | `getChannelMessageByChannelId()` `$channelId` | `int` |
+| `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` | `__construct()` `$channel`, `$channelId` | `int\|string`, `int` |
+| `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` | `getChannel()` return, `getChannelId()` return | `int\|string`, `int` |
+| `Mautic\ChannelBundle\Event\MessageQueueProcessEvent` | `checkContext()` `$channel` | `string` |
+| `Mautic\ChannelBundle\Helper\ChannelListHelper` | `getFeatureChannels()` `$features` | `array\|string` |
+| `Mautic\ChannelBundle\Helper\ChannelListHelper` | `getChannelLabel()` `$channel` | `string` |
 | `Mautic\DynamicContentBundle\Entity\DynamicContent` | `setSentCount()` `$sentCount` | `int` |
+| `Mautic\DynamicContentBundle\Entity\DynamicContentRepository` | `upSentCount()` `$id` | `int\|string` |
+| `Mautic\DynamicContentBundle\Entity\DynamicContentRepository` | `getDynamicContentForSlotFromCampaign()` `$slot` | `string` |
 | `Mautic\DynamicContentBundle\Entity\Stat` | `addSentDetails()` `$details` | `mixed` |
+| `Mautic\DynamicContentBundle\Model\DynamicContentModel` | `setSlotContentForLead()` `$slot` | `string` |
 | `Mautic\EmailBundle\Entity\Copy` | `setId()` `$id` | `string` |
+| `Mautic\EmailBundle\Entity\CopyRepository` | `findByHash()` `$subject` | `?string` |
+| `Mautic\EmailBundle\Entity\StatDeviceRepository` | `getDeviceStats()` `$emailIds` | `array\|int\|string\|null` |
+| `Mautic\EmailBundle\Event\MonitoredEmailEvent` | `getData()` `$bundleKey`, `$folderKey` | `string`, `string` |
+| `Mautic\EmailBundle\Helper\StatsCollectionHelper` | `fetchSentStats()`, `fetchOpenedStats()`, `fetchFailedStats()`, `fetchClickedStats()`, `fetchBouncedStats()`, `fetchUnsubscribedStats()` return | `array` |
+| `Mautic\EmailBundle\Model\TransportCallback` | `addFailureByContactId()` `$id` | `int` |
 | `Mautic\EmailBundle\MonitoredEmail\Attachment` | `$id`, `$name`, `$filePath` | `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Message` | `replaceInternalLinks()` `$baseUri` | `string` |
+| `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BodyParser` | `getBounce()` `$contactEmail` | `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BodyParser` | `parse()` `$body`, `$knownEmail` | `string`, `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BouncedEmail` | `getBounceAddress()` return, `setBounceAddress()` `$bounceAddress` | `?string`, `?string` |
 | `Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder` | `find()`, `findByAddress()` | `?string` |
 
 #### Integration data and additional array parameters
