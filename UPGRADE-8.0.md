@@ -2403,3 +2403,13 @@ The following methods now declare native types. Overrides must declare compatibl
 
 - `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
 - `Mautic\PageBundle\Entity\Hit::getReferer()` and `getUrl()` now declare a `?string` return type.
+
+#### Native types in MauticFullContactBundle
+
+The following classes are final; update callers rather than overrides. These parameters now have the native `string` type:
+
+- `MauticPlugin\MauticFullContactBundle\Helper\LookupHelper::validateRequest()` `$oid`
+- `MauticPlugin\MauticFullContactBundle\Services\FullContact_Company::lookupByDomain()` `$search`
+- `MauticPlugin\MauticFullContactBundle\Services\FullContact_Location::normalizer()` and `enrichment()` `$place`
+- `MauticPlugin\MauticFullContactBundle\Services\FullContact_Name::deducer()` and `stats()` `$value`, `parser()` `$name`
+- `MauticPlugin\MauticFullContactBundle\Services\FullContact_Person::lookupByEmail()`, `lookupByEmailMD5()`, `lookupByPhone()` and `lookupByTwitter()` `$search`

@@ -125,7 +125,7 @@ final class LookupHelper
     /**
      * @return array{notify: string|false, entity: Lead|Company, type: 'company'|'person'}|false
      */
-    public function validateRequest($oid): array|false
+    public function validateRequest(string $oid): array|false
     {
         // prefix#entityId#hour#userId#nonce
         [$w, $id, $hour, $uid, $nonce]     = explode('#', $oid, 5);
