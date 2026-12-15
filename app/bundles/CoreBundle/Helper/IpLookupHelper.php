@@ -240,10 +240,7 @@ final class IpLookupHelper
         return null;
     }
 
-    /**
-     * @return string
-     */
-    public function getRealIp()
+    public function getRealIp(): ?string
     {
         return $this->realIp;
     }
