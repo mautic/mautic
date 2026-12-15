@@ -46,10 +46,7 @@ final class IpLookupHelper
      */
     private $trackPrivateIPRanges;
 
-    /**
-     * @var string
-     */
-    private $realIp;
+    private ?string $realIp = null;
 
     private readonly CoreParametersHelper $coreParametersHelper;
 

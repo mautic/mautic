@@ -152,9 +152,28 @@ final class DashboardControllerTest extends TestCase
 
     public function testSaveIgnoresArrayLastNotificationId(): void
     {
+        $this->makeAjaxPostRequest();
         $this->request->query->set('mauticLastNotificationId', ['1']);
 
-        $this->testSaveWithPostAjaxWillSave();
+        $this->routerMock->method('generate')->willReturn('https://some.url');
+
+        $twig = $this->createStub(Environment::class);
+        $twig->method('render')->willReturn('');
+
+        $this->containerMock->method('has')->willReturnCallback(fn (string $id): bool => 'twig' === $id);
+        $this->containerMock
+            ->method('get')
+            ->willReturnCallback(fn (string $id): object => match ($id) {
+                'router' => $this->routerMock,
+                'twig'   => $twig,
+                default  => throw new \LogicException("Unexpected service {$id}"),
+            });
+
+        $response = $this->controller->saveAction($this->request);
+        $content  = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertArrayHasKey('notifications', $content);
+        $this->assertNull($content['notifications']['lastId']);
     }
 
     public function testSaveWithPostAjaxWillNotBeAbleToSave(): void
