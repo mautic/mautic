@@ -61,7 +61,7 @@ final class UTCDateTimeTypeTest extends TestCase
 
     public function testConvertToPHPValueWithNull(): void
     {
-        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->type->convertToPHPValue(null, $this->platform));
+        $this->assertThat($this->type->convertToPHPValue(null, $this->platform), self::isNull());
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('timezoneProvider')]
