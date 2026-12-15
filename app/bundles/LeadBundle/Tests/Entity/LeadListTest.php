@@ -317,5 +317,8 @@ final class LeadListTest extends TestCase
         yield 'changed after the last start' => [1440, '2026-01-01 11:50:00', '2026-01-01 11:50:10', '2026-01-01 11:55:00', true];
         yield 'unfinished rebuild before the shortest interval' => [1440, '2026-01-01 11:46:00', null, null, false];
         yield 'unfinished rebuild after the shortest interval' => [1440, '2026-01-01 11:45:00', null, null, true];
+        yield 'unfinished rebuild after a finished one, before the shortest interval' => [1440, '2026-01-01 11:46:00', '2025-12-31 11:46:00', null, false];
+        yield 'unfinished rebuild after a finished one, after the shortest interval' => [1440, '2026-01-01 11:45:00', '2025-12-31 11:45:00', null, true];
+        yield 'rebuild finished in the second it started' => [1440, '2026-01-01 11:45:00', '2026-01-01 11:45:00', null, false];
     }
 }
