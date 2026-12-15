@@ -20,9 +20,9 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
 {
     public function testOnlyDueRebuildsTheSegmentsWhoseIntervalPassed(): void
     {
-        $due         = $this->createSegment('due', 30, '-30 minutes');
-        $neverBuilt  = $this->createSegment('never-built', 30);
-        $notDue      = $this->createSegment('not-due', 30, '-10 minutes');
+        $due         = $this->createSegment('due', 1440, '-2 days');
+        $neverBuilt  = $this->createSegment('never-built', 1440);
+        $notDue      = $this->createSegment('not-due', 1440, '-10 minutes');
         $noInterval  = $this->createSegment('no-interval', null);
         $unpublished = $this->createSegment('unpublished', 30, isPublished: false);
         $this->em->flush();
@@ -37,9 +37,9 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
 
     public function testEveryOtherRunLeavesOutASegmentWhoseIntervalHasNotPassed(): void
     {
-        $due        = $this->createSegment('due', 30, '-30 minutes');
+        $due        = $this->createSegment('due', 1440, '-2 days');
         $noInterval = $this->createSegment('no-interval', null);
-        $notDue     = $this->createSegment('not-due', 30, '-10 minutes');
+        $notDue     = $this->createSegment('not-due', 1440, '-10 minutes');
         $this->em->flush();
 
         $this->assertSame([$due->getId(), $noInterval->getId()], $this->getRebuiltIds());
@@ -50,12 +50,12 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
     public function testOnlyDueRebuildsTheSegmentsItReadsFirstAndOnce(): void
     {
         $sharedParent  = $this->createSegment('z-shared-parent', null);
-        $dueParent     = $this->createSegment('y-due-parent', 30, '-30 minutes');
-        $notDueParent  = $this->createSegment('x-not-due-parent', 30, '-10 minutes');
+        $dueParent     = $this->createSegment('y-due-parent', 1440, '-2 days');
+        $notDueParent  = $this->createSegment('x-not-due-parent', 1440, '-10 minutes');
         $this->em->flush();
 
-        $firstChild  = $this->createSegment('a-first-child', 30, '-30 minutes', [$sharedParent, $dueParent, $notDueParent]);
-        $secondChild = $this->createSegment('b-second-child', 30, '-30 minutes', [$sharedParent]);
+        $firstChild  = $this->createSegment('a-first-child', 1440, '-2 days', [$sharedParent, $dueParent, $notDueParent]);
+        $secondChild = $this->createSegment('b-second-child', 1440, '-2 days', [$sharedParent]);
         $this->em->flush();
 
         $this->assertSame(
@@ -76,7 +76,7 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
 
     public function testAFailedRebuildWaitsForItsNextTurn(): void
     {
-        $broken = $this->createSegment('broken', 30, '-30 minutes');
+        $broken = $this->createSegment('broken', 1440, '-2 days');
         $broken->setFilters([$this->createFilter('field_that_does_not_exist', 'text', 'anything')]);
         $this->em->flush();
 
@@ -90,7 +90,7 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $unfinishedParent->setFilters([$this->createFilter('field_that_does_not_exist', 'text', 'anything')]);
         $unfinishedParent->setLastBuiltDate(null);
         $this->em->flush();
-        $child = $this->createSegment('a-child', 30, '-30 minutes', [$unfinishedParent]);
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$unfinishedParent]);
         $this->em->flush();
 
         $this->assertSame([$unfinishedParent->getId(), $child->getId()], $this->getRebuiltIds(['--only-due' => true]));
@@ -98,12 +98,34 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
     }
 
+    #[DataProvider('interruptedParentProvider')]
+    public function testASegmentThatReadsAnInterruptedOneIsNotComplete(bool $isParentPublished, bool $isChildComplete): void
+    {
+        $interruptedParent = $this->createSegment('z-interrupted-parent', 1440, '-2 days', isPublished: $isParentPublished);
+        $interruptedParent->setLastRebuildStartDate(new \DateTime('-1 minute'));
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$interruptedParent]);
+        $this->em->flush();
+
+        $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertSame($isChildComplete, null !== $this->reload($child)->getLastBuiltDate());
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function interruptedParentProvider(): iterable
+    {
+        yield 'parent that will be tried again' => [true, false];
+        yield 'unpublished parent, never tried again' => [false, true];
+    }
+
     #[DataProvider('parentIntervalProvider')]
     public function testASegmentThatAnotherRunIsRebuildingIsLeftToThatRun(?int $parentInterval, ?string $parentStart): void
     {
         $parent = $this->createSegment('z-parent', $parentInterval, $parentStart);
         $this->em->flush();
-        $child = $this->createSegment('a-child', 30, '-30 minutes', [$parent]);
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$parent]);
         $this->em->flush();
 
         $runDirectory = $this->getService(PathsHelper::class)->getSystemPath('cache').'/../run';
@@ -125,8 +147,8 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
     public static function parentIntervalProvider(): iterable
     {
         yield 'parent without an interval' => [null, null];
-        yield 'parent that is due' => [30, '-30 minutes'];
-        yield 'parent whose interval has not passed' => [30, '-1 minute'];
+        yield 'parent that is due' => [1440, '-2 days'];
+        yield 'parent whose interval has not passed' => [1440, '-1 minute'];
     }
 
     public function testAChangedSegmentDoesNotWaitForItsInterval(): void
@@ -141,7 +163,7 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
 
     public function testOnlyDueAddsTheContactsThatMatchNow(): void
     {
-        $segment = $this->createSegment('contacts', 30, '-30 minutes');
+        $segment = $this->createSegment('contacts', 1440, '-2 days');
         $contact = new Lead();
         $contact->setFirstname('Anna');
         $this->em->persist($contact);
