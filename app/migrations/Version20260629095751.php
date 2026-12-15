@@ -10,7 +10,7 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20260629095751 extends PreUpAssertionMigration
 {
-    private const REMOVED_FIELDS = ['googleplus', 'foursquare', 'skype'];
+    private const array REMOVED_FIELDS = ['googleplus', 'foursquare', 'skype'];
 
     public function getDescription(): string
     {
@@ -146,7 +146,8 @@ final class Version20260629095751 extends PreUpAssertionMigration
     private function hasIndexForColumn(Table $table, string $column): bool
     {
         foreach ($table->getIndexes() as $index) {
-            if ([$column] === $index->getColumns()) {
+            $indexedColumns = $index->getIndexedColumns();
+            if (1 === count($indexedColumns) && $column === $indexedColumns[0]->getColumnName()) {
                 return true;
             }
         }

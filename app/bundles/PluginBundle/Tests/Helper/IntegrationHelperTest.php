@@ -8,6 +8,8 @@ use Doctrine\ORM\EntityManager;
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Model\PluginModel;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +30,8 @@ final class IntegrationHelperTest extends TestCase
             $this->createStub(CoreParametersHelper::class),
             $this->createStub(Environment::class),
             $this->createStub(PluginModel::class),
+            $this->createStub(IntegrationRepository::class),
+            $this->createStub(LeadRepository::class),
         );
     }
 
