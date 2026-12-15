@@ -179,7 +179,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
      *
      * @return mixed[]
      */
-    public function populateLeadData($lead, array $config = [], $object = 'Contacts'): array
+    public function populateLeadData($lead, array $config = [], string $object = 'Contacts'): array
     {
         if ('company' === $object) {
             $object = 'accounts';

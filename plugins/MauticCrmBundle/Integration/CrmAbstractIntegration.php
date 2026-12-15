@@ -20,7 +20,10 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
 {
     protected $auth;
 
-    protected $helper;
+    /**
+     * @var TApiHelper|null
+     */
+    protected ?CrmApi $helper = null;
 
     public function setIntegrationSettings(Integration $settings): void
     {
@@ -84,6 +87,9 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
         return false;
     }
 
+    /**
+     * @return array<mixed>|int|null
+     */
     public function getLeads(array $params, $query, &$executed, array $result = [], string $object = 'Lead')
     {
         $executed = null;
@@ -112,14 +118,18 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
 
     /**
      * get query to fetch lead data.
+     *
+     * @return array<mixed>|null
      */
-    public function getFetchQuery(array $config)
+    public function getFetchQuery(array $config): ?array
     {
         return null;
     }
 
     /**
      * Ammend mapped lead data before creating to Mautic.
+     *
+     * @return array<mixed>|int|null
      */
     public function amendLeadDataBeforeMauticPopulate($data, $object)
     {
@@ -263,7 +273,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @return Company|null
      */
-    public function getMauticCompany($data, $object = null)
+    public function getMauticCompany(mixed $data, ?string $object = null)
     {
         if (is_object($data)) {
             // Convert to array in all levels
@@ -445,7 +455,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param array<string, mixed> $settings
      */
-    protected function getFormFieldsByObject($object, array $settings = []): array
+    protected function getFormFieldsByObject(string $object, array $settings = []): array
     {
         $settings['feature_settings']['objects'] = [$object => $object];
 
@@ -520,7 +530,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param array<string, mixed> $integrationData
      */
-    public function getBlankFieldsToUpdateInMautic(array $matchedFields, array $leadFieldValues, $objectFields, array $integrationData, ?string $object = 'Lead'): array
+    public function getBlankFieldsToUpdateInMautic(array $matchedFields, array $leadFieldValues, array $objectFields, array $integrationData, ?string $object = 'Lead'): array
     {
         foreach ($objectFields as $integrationField => $mauticField) {
             if (isset($leadFieldValues[$mauticField]) && empty($leadFieldValues[$mauticField]['value']) && !empty($integrationData[$integrationField.'__'.$object]) && $this->translator->trans('mautic.integration.form.lead.unknown') !== $integrationData[$integrationField.'__'.$object]) {
@@ -534,8 +544,10 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param array<string, mixed> $objectFields
      * @param array<string, mixed> $config
+     *
+     * @return array<string, mixed>
      */
-    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config)
+    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config): array
     {
         // check if update blank fields is selected
         if (isset($config['updateBlanks']) && isset($config['updateBlanks'][0])
