@@ -134,6 +134,7 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      */
     public function testFailedMessagesWaitTheSavedDelayAfterABlankDelayIsSubmitted(): void
     {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_delay]', '0');
         $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '5000');
         $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '');
         $this->setUpSymfony($this->configParams);
