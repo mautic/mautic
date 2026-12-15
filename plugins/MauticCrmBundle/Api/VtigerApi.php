@@ -12,7 +12,7 @@ final class VtigerApi extends CrmApi
 {
     private string $element = 'Leads';
 
-    private function request(string $operation, string $element, array $elementData = [], string $method = 'GET')
+    private function request(string $operation, string $element, array $elementData = [], string $method = 'GET'): mixed
     {
         $tokenData = $this->integration->getKeys();
 
@@ -50,7 +50,7 @@ final class VtigerApi extends CrmApi
      *
      * @return mixed
      */
-    public function getLeadFields($object)
+    public function getLeadFields(string $object)
     {
         if ('company' === $object) {
             $object = 'Accounts';

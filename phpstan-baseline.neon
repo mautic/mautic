@@ -3625,46 +3625,10 @@ parameters:
 			path: plugins/MauticCloudStorageBundle/Integration/AmazonS3Integration.php
 
 		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\ConnectwiseApi\:\:getCampaignMembers\(\) has parameter \$campaignId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/ConnectwiseApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\ConnectwiseApi\:\:updateContact\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/ConnectwiseApi.php
-
-		-
 			message: '#^Parameter \#2 \$subject of function preg_match expects string, array\<string\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: plugins/MauticCrmBundle/Api/DynamicsApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\HubspotApi\:\:createLead\(\) has parameter \$lead with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/HubspotApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\HubspotApi\:\:createProperty\(\) has parameter \$propertyName with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/HubspotApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\HubspotApi\:\:getCompanies\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/HubspotApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\HubspotApi\:\:request\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Api/HubspotApi.php
 
 		-
 			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\Salesforce\\Helper\\RequestUrl\:\:get\(\) has parameter \$apiUrl with no type specified\.$#'
@@ -3773,60 +3737,6 @@ parameters:
 			identifier: missingType.property
 			count: 1
 			path: plugins/MauticCrmBundle/Api/SalesforceApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\SugarcrmApi\:\:createLead\(\) has parameter \$lead with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/SugarcrmApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\SugarcrmApi\:\:createLeadActivity\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/SugarcrmApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\SugarcrmApi\:\:getEmailBySugarUserId\(\) has parameter \$query with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/SugarcrmApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\SugarcrmApi\:\:getIdBySugarEmail\(\) has parameter \$query with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/SugarcrmApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\SugarcrmApi\:\:getLeadFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/SugarcrmApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\VtigerApi\:\:getLeadFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/VtigerApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\VtigerApi\:\:request\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Api/VtigerApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\ZohoApi\:\:getCompanies\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/ZohoApi.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Api\\ZohoApi\:\:getLeads\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Api/ZohoApi.php
 
 		-
 			message: '#^Method MauticPlugin\\MauticCrmBundle\\Integration\\CrmAbstractIntegration\:\:amendLeadDataBeforeMauticPopulate\(\) has no return type specified\.$#'
@@ -4193,78 +4103,6 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: plugins/MauticCrmBundle/Integration/ZohoIntegration.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\Transport\:\:delete\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/Transport.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\Transport\:\:get\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/Transport.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\Transport\:\:post\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/Transport.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\Transport\:\:put\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/Transport.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:delete\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:delete\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:get\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:get\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:post\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:post\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:put\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Services\\TransportInterface\:\:put\(\) has parameter \$uri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: plugins/MauticCrmBundle/Services/TransportInterface.php
 
 		-
 			message: '#^Method MauticPlugin\\MauticFullContactBundle\\Helper\\LookupHelper\:\:validateRequest\(\) has parameter \$oid with no type specified\.$#'
