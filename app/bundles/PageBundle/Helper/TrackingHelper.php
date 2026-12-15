@@ -110,7 +110,7 @@ final readonly class TrackingHelper
 
     public function getAnonymizeIp(): bool
     {
-        return $this->coreParametersHelper->get('google_analytics_anonymize_ip');
+        return (bool) $this->coreParametersHelper->get('google_analytics_anonymize_ip');
     }
 
     private function isLandingPage(): bool
