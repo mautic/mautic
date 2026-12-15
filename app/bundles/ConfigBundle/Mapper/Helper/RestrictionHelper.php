@@ -21,7 +21,7 @@ final class RestrictionHelper
     /**
      * Remove fields that are restricted.
      */
-    public static function applyRestrictions(array $configParameters, array $restrictedParameters, $restrictedParentKey = null): array
+    public static function applyRestrictions(array $configParameters, array $restrictedParameters, int|string|null $restrictedParentKey = null): array
     {
         if ($restrictedParentKey) {
             if (!isset($restrictedParameters[$restrictedParentKey])) {

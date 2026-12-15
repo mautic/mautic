@@ -59,7 +59,7 @@ final class SearchStringHelper
         return $self->parseString($input);
     }
 
-    public function parseString($input): \stdClass
+    public function parseString(string $input): \stdClass
     {
         return $this->splitUpSearchString($input);
     }
@@ -101,10 +101,7 @@ final class SearchStringHelper
         }
     }
 
-    /**
-     * @param string $input
-     */
-    private function splitUpSearchString($input, string $baseName = 'root', string $overrideCommand = ''): \stdClass
+    private function splitUpSearchString(string $input, string $baseName = 'root', string $overrideCommand = ''): \stdClass
     {
         $keyCount                                 = 0;
         $command                                  = $overrideCommand;

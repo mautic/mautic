@@ -101,7 +101,7 @@ abstract class CommonEntity implements \Stringable
         }
     }
 
-    protected function addChange($key, array $value): void
+    protected function addChange(string $key, array $value): void
     {
         if (isset($this->changes[$key]) && is_array($this->changes[$key]) && [0, 1] !== array_keys($this->changes[$key])) {
             $this->changes[$key] = array_merge($this->changes[$key], $value);
