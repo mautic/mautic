@@ -45,6 +45,40 @@ final class Version20260629095751 extends PreUpAssertionMigration
                 ),
             'The Twitter contact field label is already updated.'
         );
+
+        $this->skipAssertion(
+            fn (Schema $schema): bool => $schema->hasTable($leadFieldsTableName)
+                && 0 === (int) $this->connection->fetchOne(
+                    "SELECT COUNT(*) FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('googleplus', 'foursquare', 'skype')"
+                ),
+            'The removed social field definitions are already absent.'
+        );
+
+        $this->skipAssertion(
+            function (Schema $schema) use ($leadsTableName): bool {
+                if (!$schema->hasTable($leadsTableName)) {
+                    return false;
+                }
+
+                $leadsTable = $schema->getTable($leadsTableName);
+                foreach (self::REMOVED_FIELDS as $alias) {
+                    if ($leadsTable->hasColumn($alias) || $leadsTable->hasIndex("{$alias}_search")) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+            'The removed social field columns and indexes are already absent.'
+        );
+
+        $this->skipAssertion(
+            fn (Schema $schema): bool => $schema->hasTable($leadFieldsTableName)
+                && 2 === (int) $this->connection->fetchOne(
+                    "SELECT COUNT(*) FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('tiktok', 'youtube') AND `type` = 'text' AND `field_group` = 'social'"
+                ),
+            'The TikTok and YouTube social field definitions already exist.'
+        );
     }
 
     public function up(Schema $schema): void
@@ -52,6 +86,8 @@ final class Version20260629095751 extends PreUpAssertionMigration
         $leadFieldsTableName = "{$this->prefix}lead_fields";
         $leadsTableName      = "{$this->prefix}leads";
         $leadsTable          = $schema->getTable($leadsTableName);
+
+        $this->assertSafeFieldChanges($leadFieldsTableName);
 
         $this->addSql(
             "DELETE FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('googleplus', 'foursquare', 'skype')"
@@ -131,7 +167,7 @@ final class Version20260629095751 extends PreUpAssertionMigration
                 0,
                 0,
                 UUID()
-            WHERE NOT EXISTS (SELECT 1 FROM `{$leadFieldsTableName}` AS `existing_field` WHERE `alias` = '{$alias}')"
+            WHERE NOT EXISTS (SELECT 1 FROM `{$leadFieldsTableName}` AS `existing_field` WHERE `object` = 'lead' AND `alias` = '{$alias}')"
         );
 
         if (!$leadsTable->hasColumn($alias)) {
@@ -147,11 +183,38 @@ final class Version20260629095751 extends PreUpAssertionMigration
     {
         foreach ($table->getIndexes() as $index) {
             $indexedColumns = $index->getIndexedColumns();
-            if (1 === count($indexedColumns) && $column === $indexedColumns[0]->getColumnName()) {
+            if (1 === count($indexedColumns) && $column === $indexedColumns[0]->getColumnName()->toString()) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function assertSafeFieldChanges(string $leadFieldsTableName): void
+    {
+        $fields = $this->connection->fetchAllAssociative(
+            "SELECT `alias`, `type`, `field_group` FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('googleplus', 'foursquare', 'skype', 'tiktok', 'youtube')"
+        );
+
+        foreach ($fields as $field) {
+            $alias = $field['alias'];
+            if ('text' !== $field['type'] || 'social' !== $field['field_group']) {
+                throw new \RuntimeException("Contact field '{$alias}' differs from the default social field. Resolve the alias before upgrading.");
+            }
+        }
+
+        $segmentsTableName = "{$this->prefix}lead_lists";
+        foreach (self::REMOVED_FIELDS as $alias) {
+            $aliasLength = strlen($alias);
+            $filter      = "%s:5:\"field\";s:{$aliasLength}:\"{$alias}\";%";
+            $segmentId   = $this->connection->fetchOne(
+                "SELECT `id` FROM `{$segmentsTableName}` WHERE `filters` LIKE ? LIMIT 1",
+                [$filter]
+            );
+            if (false !== $segmentId) {
+                throw new \RuntimeException("Segment {$segmentId} filters on contact field '{$alias}'. Remove that filter before upgrading.");
+            }
+        }
     }
 }

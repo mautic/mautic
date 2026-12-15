@@ -359,8 +359,8 @@ final class IntegrationHelper
             // regex to find a match
             return [
                 'twitter' => [
-                    "/x.com\/(.*?)($|\/)/",
-                    "/twitter.com\/(.*?)($|\/)/",
+                    '~^(?:https?://)?(?:www\.)?x\.com/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:www\.)?twitter\.com/([^/?#]+)~i',
                 ],
                 'facebook' => [
                     "/facebook.com\/(.*?)($|\/)/",
@@ -368,13 +368,13 @@ final class IntegrationHelper
                 ],
                 'linkedin'  => "/linkedin.com\/in\/(.*?)($|\/)/",
                 'instagram' => "/instagram.com\/(.*?)($|\/)/",
-                'tiktok'    => "/tiktok.com\/@(.*?)($|\/)/",
+                'tiktok'    => '~^(?:https?://)?(?:www\.)?tiktok\.com/@([^/?#]+)~i',
                 'pinterest' => "/pinterest.com\/(.*?)($|\/)/",
                 'klout'     => "/klout.com\/(.*?)($|\/)/",
                 'youtube'   => [
-                    "/youtube.com\/@(.*?)($|\/)/",
-                    "/youtube.com\/user\/(.*?)($|\/)/",
-                    "/youtu.be\/user\/(.*?)($|\/)/",
+                    '~^(?:https?://)?(?:www\.)?youtube\.com/@([^/?#]+)~i',
+                    '~^(?:https?://)?(?:www\.)?youtube\.com/user/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:www\.)?youtu\.be/user/([^/?#]+)~i',
                 ],
                 'flickr' => "/flickr.com\/photos\/(.*?)($|\/)/",
                 'skype'  => "/skype:(.*?)($|\?)/",
