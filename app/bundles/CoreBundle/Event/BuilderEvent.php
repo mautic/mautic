@@ -118,7 +118,7 @@ class BuilderEvent extends Event
         $this->tokens = array_merge($this->tokens, $tokens);
     }
 
-    public function addToken($key, $value): void
+    public function addToken(string $key, string $value): void
     {
         $this->tokens[$key] = $value;
     }

@@ -921,7 +921,7 @@ class FieldModel extends FormModel
     /**
      * Get the fields for a specific group.
      */
-    public function getGroupFields($group, array $filters = ['isPublished' => true]): array
+    public function getGroupFields(string $group, array $filters = ['isPublished' => true]): array
     {
         $forceFilters = [
             [

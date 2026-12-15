@@ -8,26 +8,25 @@ use Mautic\CoreBundle\Event\CommonEvent;
 
 final class WidgetFormEvent extends CommonEvent
 {
-    private $form;
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $form = null;
 
-    private $type;
+    private ?string $type = null;
 
     /**
      * Set the widget type.
-     *
-     * @param string $type
      */
-    public function setType($type): void
+    public function setType(?string $type): void
     {
         $this->type = $type;
     }
 
     /**
      * Get the widget type.
-     *
-     * @return string
      */
-    public function getType()
+    public function getType(): ?string
     {
         return $this->type;
     }
@@ -35,9 +34,9 @@ final class WidgetFormEvent extends CommonEvent
     /**
      * Set the widget form.
      *
-     * @param string $form
+     * @param array<string, mixed> $form
      */
-    public function setForm($form): void
+    public function setForm(array $form): void
     {
         $this->form = $form;
     }
