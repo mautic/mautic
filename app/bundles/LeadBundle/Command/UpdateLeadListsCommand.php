@@ -27,12 +27,9 @@ final class UpdateLeadListsCommand extends ModeratedCommand
 {
     public const string NAME = 'mautic:segments:update';
 
-    public const string LOCK_KEY_PREFIX = 'mautic_segment_rebuild_';
+    public const string SEGMENT_LOCK_KEY_PREFIX = self::NAME.'-segment-';
 
-    /**
-     * After this time a lock store whose locks expire frees the segment of a run that was killed.
-     */
-    private const float LOCK_TTL = 3600.0;
+    private LockFactory $segmentLockFactory;
 
     /**
      * The segments this run found while another run was rebuilding them.
@@ -47,7 +44,6 @@ final class UpdateLeadListsCommand extends ModeratedCommand
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
         private readonly LeadListRepository $leadListRepository,
-        private readonly LockFactory $lockFactory,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
     }
@@ -110,8 +106,6 @@ final class UpdateLeadListsCommand extends ModeratedCommand
         $excludeSegments       = $input->getOption('exclude');
         $onlyDue               = (bool) $input->getOption('only-due');
 
-        $this->segmentIdsOfOtherRuns = [];
-
         if ($id && $onlyDue) {
             $output->writeln('<error>'.$this->translator->trans('mautic.lead.list.rebuild.only_due_with_list_id').'</error>');
 
@@ -121,6 +115,9 @@ final class UpdateLeadListsCommand extends ModeratedCommand
         if (!$this->checkRunStatus($input, $output, $onlyDue ? '-only-due' : $id)) {
             return Command::SUCCESS;
         }
+
+        $this->segmentLockFactory    = $this->createLockFactory((string) $input->getOption('lock_mode'));
+        $this->segmentIdsOfOtherRuns = [];
 
         if ($enableTimeMeasurement) {
             $startTime = microtime(true);
@@ -309,7 +306,7 @@ final class UpdateLeadListsCommand extends ModeratedCommand
      */
     private function acquireRebuildLock(LeadList $segment): ?LockInterface
     {
-        $lock = $this->lockFactory->createLock(self::LOCK_KEY_PREFIX.$segment->getId(), self::LOCK_TTL);
+        $lock = $this->segmentLockFactory->createLock(self::SEGMENT_LOCK_KEY_PREFIX.$segment->getId(), $this->lockExpiration);
 
         if ($lock->acquire()) {
             return $lock;

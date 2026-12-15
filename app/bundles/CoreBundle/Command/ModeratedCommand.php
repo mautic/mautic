@@ -91,12 +91,7 @@ abstract class ModeratedCommand extends Command
         // Allow multiple runs of the same command if executing different IDs, etc
         $this->moderationKey = $this->getName().$moderationKey;
         if (in_array($this->moderationMode, [self::MODE_PID, self::MODE_FLOCK])) {
-            // Setup the run directory for lock/pid files
-            $this->runDirectory = $this->pathsHelper->getSystemPath('cache').'/../run';
-            if (!file_exists($this->runDirectory) && !@mkdir($this->runDirectory)) {
-                // This needs to throw an exception in order to not silently fail when there is an issue
-                throw new \RuntimeException($this->runDirectory.' could not be created.');
-            }
+            $this->createRunDirectory();
         }
 
         // Check if the command is currently running
@@ -183,7 +178,17 @@ abstract class ModeratedCommand extends Command
 
     private function checkFlock(): bool
     {
-        switch ($this->moderationMode) {
+        $this->lock = $this->createLockFactory($this->moderationMode)->createLock($this->moderationKey, $this->lockExpiration);
+
+        return $this->lock->acquire();
+    }
+
+    /**
+     * Creates locks in the store that the lock of the run uses: Redis, or else the run directory of this installation.
+     */
+    protected function createLockFactory(string $lockMode): LockFactory
+    {
+        switch ($lockMode) {
             case self::MODE_REDIS:
                 $cacheAdapterConfig = $this->coreParametersHelper->get('cache_adapter_redis');
                 $redisDsn           = $cacheAdapterConfig['dsn'] ?? null;
@@ -192,13 +197,23 @@ abstract class ModeratedCommand extends Command
                 $store              = new RedisStore($redis, $this->lockExpiration ?? 3600);
                 break;
             default:
+                $this->createRunDirectory();
                 $store = new FlockStore($this->runDirectory);
         }
 
-        $factory    = new LockFactory($store);
-        $this->lock = $factory->createLock($this->moderationKey, $this->lockExpiration);
+        return new LockFactory($store);
+    }
 
-        return $this->lock->acquire();
+    /**
+     * Sets up the directory of the lock and pid files. An error must not go unnoticed, so it throws an exception.
+     */
+    private function createRunDirectory(): void
+    {
+        $this->runDirectory ??= $this->pathsHelper->getSystemPath('cache').'/../run';
+
+        if (!file_exists($this->runDirectory) && !@mkdir($this->runDirectory)) {
+            throw new \RuntimeException($this->runDirectory.' could not be created.');
+        }
     }
 
     public function isPidSupported(): bool
