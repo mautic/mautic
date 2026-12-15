@@ -34,11 +34,11 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        if (str_contains($event->getRoute(), 'mautic_campaign_index')) {
+        if (str_contains((string) $event->getRoute(), 'mautic_campaign_index')) {
             $this->addListPageButtons($event);
         }
 
-        if (str_contains($event->getRoute(), 'mautic_campaign_action')) {
+        if (str_contains((string) $event->getRoute(), 'mautic_campaign_action')) {
             $this->addListRowExportButton($event);
         }
     }
