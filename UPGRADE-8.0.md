@@ -2163,7 +2163,7 @@ The following members now declare native types. Passed values must satisfy them,
 | --- | --- | --- |
 | `Mautic\CampaignBundle\Entity\Campaign` | `addEvent()` `$key` | `int\|string` |
 | `Mautic\CampaignBundle\Entity\ChannelInterface` | `setChannelId()` `$id` | `int\|string\|null` |
-| `Mautic\CampaignBundle\Entity\Event`, `Mautic\CampaignBundle\Entity\LeadEventLog` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\Event`, `Mautic\CampaignBundle\Entity\LeadEventLog` | `setChannelId()` `$channelId` | `int\|string\|null` |
 | `Mautic\CampaignBundle\Entity\EventRepository` | `getLeadTriggeredEvents()` `$leadId` | `int` |
 | `Mautic\CampaignBundle\Event\ContextTrait` | `checkContext()` `$eventType` | `string` |
 | `Mautic\CampaignBundle\Event\ScheduledEvent` | `checkContext()` `$eventType` | `string` |
