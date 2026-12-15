@@ -69,17 +69,43 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
             return;
         }
 
-        $this->writeEntries(
-            $contacts,
-            $event->getList(),
-            $event->wasAdded() ? 'added' : 'removed',
-            $event->getDate()
-        );
+        $action          = $event->wasAdded() ? 'added' : 'removed';
+        $contactIds      = [];
+        $unsavedContacts = [];
+
+        foreach ($contacts as $contact) {
+            $contactId = $this->getContactId($contact);
+
+            if ($contactId > 0) {
+                $contactIds[] = $contactId;
+            } elseif ($contact instanceof Lead) {
+                $unsavedContacts[] = $contact;
+            }
+        }
+
+        if ([] !== $contactIds) {
+            $this->eventLogRepository->insertForContacts($this->createSegmentLogEntry($event->getList(), $action, $event->getDate()), $contactIds);
+        }
+
+        if ([] !== $unsavedContacts) {
+            $this->writeEntries($unsavedContacts, $event->getList(), $action, $event->getDate());
+        }
+    }
+
+    /**
+     * Returns the ID of a contact given as an entity, a row with an "id" key, or the ID itself.
+     */
+    private function getContactId(mixed $contact): int
+    {
+        if ($contact instanceof Lead) {
+            return $contact->getId();
+        }
+
+        return (int) (is_array($contact) ? $contact['id'] : $contact);
     }
 
     private function writeEntries(array $contacts, LeadList $segment, string $action, ?\DateTime $date = null): void
     {
-        $user                    = $this->userHelper->getUser();
         $logs                    = [];
         $detachContactReferences = false;
 
@@ -91,25 +117,7 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
                 $detachContactReferences = true;
             }
 
-            $log = new LeadEventLog();
-            $log->setUserId($user->getId())
-                ->setUserName($user->getUserIdentifier() ?: $this->translator->trans('mautic.core.system'))
-                ->setLead($contact)
-                ->setBundle('lead')
-                ->setAction($action)
-                ->setObject('segment')
-                ->setObjectId($segment->getId())
-                ->setProperties(
-                    [
-                        'object_description' => $segment->getName(),
-                    ]
-                );
-
-            if ($date) {
-                $log->setDateAdded($date);
-            }
-
-            $logs[] = $log;
+            $logs[] = $this->createSegmentLogEntry($segment, $action, $date)->setLead($contact);
         }
 
         $this->eventLogRepository->saveEntities($logs);
@@ -120,5 +128,31 @@ final class TimelineEventLogSegmentSubscriber implements EventSubscriberInterfac
                 $this->em->detach($contact);
             }
         }
+    }
+
+    /**
+     * Returns a timeline entry for a segment change by the current user, without a contact.
+     */
+    private function createSegmentLogEntry(LeadList $segment, string $action, ?\DateTime $date): LeadEventLog
+    {
+        $user = $this->userHelper->getUser();
+        $log  = new LeadEventLog();
+        $log->setUserId($user->getId())
+            ->setUserName($user->getUserIdentifier() ?: $this->translator->trans('mautic.core.system'))
+            ->setBundle('lead')
+            ->setAction($action)
+            ->setObject('segment')
+            ->setObjectId($segment->getId())
+            ->setProperties(
+                [
+                    'object_description' => $segment->getName(),
+                ]
+            );
+
+        if ($date) {
+            $log->setDateAdded($date);
+        }
+
+        return $log;
     }
 }
