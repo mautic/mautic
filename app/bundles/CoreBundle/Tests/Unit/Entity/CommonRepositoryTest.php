@@ -217,7 +217,13 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     public static function emptyNegatedGroupProvider(): iterable
     {
         yield 'empty children' => [[]];
-        yield 'whitespace-only children' => [[(object) []]];
+        yield 'whitespace-only children' => [[(object) [
+            'type'   => 'and',
+            'command' => '',
+            'string' => '',
+            'not'    => 0,
+            'strict' => 0,
+        ]]];
     }
 
     public function testEmptyFilterKeepsItsOrBoundary(): void
