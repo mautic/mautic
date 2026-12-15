@@ -14,6 +14,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
@@ -25,12 +27,27 @@ final class UpdateLeadListsCommand extends ModeratedCommand
 {
     public const string NAME = 'mautic:segments:update';
 
+    public const string LOCK_KEY_PREFIX = 'mautic_segment_rebuild_';
+
+    /**
+     * After this time a lock store whose locks expire frees the segment of a run that was killed.
+     */
+    private const float LOCK_TTL = 3600.0;
+
+    /**
+     * The segments this run found while another run was rebuilding them.
+     *
+     * @var array<int, true>
+     */
+    private array $segmentIdsOfOtherRuns = [];
+
     public function __construct(
         private readonly ListModel $listModel,
         private readonly TranslatorInterface $translator,
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
         private readonly LeadListRepository $leadListRepository,
+        private readonly LockFactory $lockFactory,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
     }
@@ -92,6 +109,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
         $output                = ($input->getOption('quiet')) ? new NullOutput() : $output;
         $excludeSegments       = $input->getOption('exclude');
         $onlyDue               = (bool) $input->getOption('only-due');
+
+        $this->segmentIdsOfOtherRuns = [];
 
         if ($id && $onlyDue) {
             $output->writeln('<error>'.$this->translator->trans('mautic.lead.list.rebuild.only_due_with_list_id').'</error>');
@@ -235,6 +254,7 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                     }
 
                     if (!$dependentLeadList->isRebuildDue(new \DateTime())) {
+                        $this->acquireRebuildLock($dependentLeadList)?->release();
                         continue;
                     }
 
@@ -267,12 +287,41 @@ final class UpdateLeadListsCommand extends ModeratedCommand
             return;
         }
 
-        if (null !== $segment->getRebuildIntervalMinutes() && !$this->leadListRepository->saveRebuildStartDate($segment, new \DateTime())) {
+        $lock = $this->acquireRebuildLock($segment);
+
+        if (null === $lock || (null !== $segment->getRebuildIntervalMinutes() && !$this->leadListRepository->saveRebuildStartDate($segment, new \DateTime()))) {
+            $lock?->release();
             $output->writeln('<comment>'.$this->translator->trans('mautic.lead.list.rebuild.started_by_another_run', ['%id%' => $segment->getId()]).'</comment>');
 
             return;
         }
 
+        try {
+            $this->rebuildLockedSegment($segment, $batch, $max, $output, $enableTimeMeasurement);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Keeps every other run away from the segment until the lock is released. Returns null, and remembers the segment,
+     * when another run is rebuilding it.
+     */
+    private function acquireRebuildLock(LeadList $segment): ?LockInterface
+    {
+        $lock = $this->lockFactory->createLock(self::LOCK_KEY_PREFIX.$segment->getId(), self::LOCK_TTL);
+
+        if ($lock->acquire()) {
+            return $lock;
+        }
+
+        $this->segmentIdsOfOtherRuns[(int) $segment->getId()] = true;
+
+        return null;
+    }
+
+    private function rebuildLockedSegment(LeadList $segment, int $batch, ?int $max, OutputInterface $output, bool $enableTimeMeasurement): void
+    {
         $output->writeln('<info>'.$this->translator->trans('mautic.lead.list.rebuild.rebuilding', ['%id%' => $segment->getId()]).'</info>');
         $lastBuiltDateBefore = $segment->getLastBuiltDate();
         $startTime           = microtime(true);
@@ -305,7 +354,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
 
     /**
      * A segment that filters on other segments must not be marked complete while
-     * any of those dependencies still need rebuilding (e.g. after a capped run).
+     * any of those dependencies still need rebuilding (e.g. after a capped run),
+     * or when another run was rebuilding one of them.
      */
     private function areSegmentFilterDependenciesComplete(LeadList $segment): bool
     {
@@ -322,7 +372,7 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                     continue;
                 }
 
-                if ($dependentList->needsRebuild()) {
+                if (isset($this->segmentIdsOfOtherRuns[$dependentListId]) || $dependentList->needsRebuild()) {
                     return false;
                 }
             }
