@@ -759,7 +759,8 @@ SQL;
 
     /**
      * Stores when a rebuild of the segment starts. Returns false, and stores nothing, when another run started one since
-     * the segment was loaded. The segment is then loaded again, so it shows what the other run left.
+     * the segment was loaded. The segment is loaded again in both cases, so it shows what another run left, and a later
+     * save of it does not write this start over an edit made during the rebuild.
      */
     public function saveRebuildStartDate(LeadList $segment, \DateTime $startDate): bool
     {
@@ -779,15 +780,10 @@ SQL;
                 ->setParameter('loadedStartDate', $loadedStartDate, Types::DATETIME_MUTABLE);
         }
 
-        if (1 !== $q->getQuery()->execute()) {
-            $this->getEntityManager()->refresh($segment);
+        $isStored = 1 === $q->getQuery()->execute();
+        $this->getEntityManager()->refresh($segment);
 
-            return false;
-        }
-
-        $segment->setLastRebuildStartDate($startDate);
-
-        return true;
+        return $isStored;
     }
 
     /**
