@@ -321,4 +321,48 @@ final class LeadListTest extends TestCase
         yield 'unfinished rebuild after a finished one, after the shortest interval' => [1440, '2026-01-01 11:45:00', '2025-12-31 11:45:00', null, true];
         yield 'rebuild finished in the second it started' => [1440, '2026-01-01 11:45:00', '2026-01-01 11:45:00', null, false];
     }
+
+    #[DataProvider('slowUnfinishedRebuildProvider')]
+    public function testAnUnfinishedRebuildOfASlowSegmentWaitsLonger(int $intervalMinutes, string $now, bool $isDue): void
+    {
+        $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes($intervalMinutes);
+        $segment->setLastRebuildStartDate(new \DateTime('2026-01-01 00:00:00'));
+        $segment->setLastBuiltTime(1200.0);
+
+        $this->assertSame($isDue, $segment->isRebuildDue(new \DateTime($now)));
+    }
+
+    /**
+     * @return iterable<string, array{int, string, bool}>
+     */
+    public static function slowUnfinishedRebuildProvider(): iterable
+    {
+        yield 'before ten times the last build time' => [1440, '2026-01-01 03:19:00', false];
+        yield 'after ten times the last build time' => [1440, '2026-01-01 03:20:00', true];
+        yield 'before an interval that is shorter than that' => [120, '2026-01-01 01:59:00', false];
+        yield 'after an interval that is shorter than that' => [120, '2026-01-01 02:00:00', true];
+    }
+
+    #[DataProvider('lastRebuildProvider')]
+    public function testIsLastRebuildFinished(?string $lastStart, ?string $lastBuilt, bool $isFinished): void
+    {
+        $segment = new LeadList();
+        $segment->setLastRebuildStartDate($lastStart ? new \DateTime($lastStart) : null);
+        $segment->setLastBuiltDate($lastBuilt ? new \DateTime($lastBuilt) : null);
+
+        $this->assertSame($isFinished, $segment->isLastRebuildFinished());
+    }
+
+    /**
+     * @return iterable<string, array{?string, ?string, bool}>
+     */
+    public static function lastRebuildProvider(): iterable
+    {
+        yield 'no start stored' => [null, null, true];
+        yield 'built after the start' => ['2026-01-01 12:00:00', '2026-01-01 12:05:00', true];
+        yield 'built in the second of the start' => ['2026-01-01 12:00:00', '2026-01-01 12:00:00', true];
+        yield 'built before the start' => ['2026-01-01 12:00:00', '2025-12-31 12:00:00', false];
+        yield 'never built' => ['2026-01-01 12:00:00', null, false];
+    }
 }
