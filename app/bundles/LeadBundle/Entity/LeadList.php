@@ -21,6 +21,7 @@ use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Form\Validator\Constraints\SegmentInUse;
 use Mautic\LeadBundle\Form\Validator\Constraints\UniqueUserAlias;
+use Mautic\LeadBundle\Validator\Constraints\RebuildIntervalFitsBuildTime;
 use Mautic\LeadBundle\Validator\Constraints\SegmentUsedInCampaigns;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -54,6 +55,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueUserAlias(field: 'alias', message: 'mautic.lead.list.alias.unique')]
 #[SegmentUsedInCampaigns]
 #[SegmentInUse]
+#[RebuildIntervalFitsBuildTime]
 #[ORM\AssociationOverrides([new ORM\AssociationOverride(
     name: 'projects',
     joinColumns: [new ORM\JoinColumn(name: 'leadlist_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
