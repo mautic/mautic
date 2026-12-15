@@ -103,7 +103,7 @@ final class CampaignController extends AbstractStandardFormController
      */
     private array $modifiedEvents = [];
 
-    protected $sessionId;
+    protected int|string|null $sessionId = null;
 
     /**
      * @var list<array{command: string, label: string, suffix?: string, default?: bool, translate?: bool}>|null
