@@ -35,7 +35,7 @@ final class AuthenticationContentEvent extends Event
         return $this->postLogout;
     }
 
-    public function addContent($content): void
+    public function addContent(string $content): void
     {
         $this->content[] = $content;
     }

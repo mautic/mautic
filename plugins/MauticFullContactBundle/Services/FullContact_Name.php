@@ -40,7 +40,7 @@ final class FullContact_Name extends FullContact_Base
      * @param string $type   -> valid values are email and username
      * @param string $casing -> valid values are uppercase, lowercase, titlecase
      */
-    public function deducer($value, string $type = 'email', string $casing = 'titlecase'): ?\stdClass
+    public function deducer(string $value, string $type = 'email', string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/deducer.json';
         $this->_execute([$type => $value, 'method' => 'deducer', 'casing' => $casing]);
@@ -62,7 +62,7 @@ final class FullContact_Name extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function stats($value, string $type = 'givenName', string $casing = 'titlecase'): ?\stdClass
+    public function stats(string $value, string $type = 'givenName', string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/stats.json';
         $this->_execute([$type => $value, 'method' => 'stats', 'casing' => $casing]);
@@ -70,7 +70,7 @@ final class FullContact_Name extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function parser($name, string $casing = 'titlecase'): ?\stdClass
+    public function parser(string $name, string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/parser.json';
         $this->_execute(['q' => $name, 'method' => 'parser', 'casing' => $casing]);
