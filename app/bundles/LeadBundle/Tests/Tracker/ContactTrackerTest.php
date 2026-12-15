@@ -155,7 +155,7 @@ final class ContactTrackerTest extends TestCase
         $contact = $contactTracker->getContact();
         $this->assertInstanceOf(Lead::class, $contact);
 
-        $this->assertEquals('test@test.com', $contact->getEmail());
+        $this->assertSame('test@test.com', $contact->getEmail());
     }
 
     public function testContactIsTrackedByIp(): void
@@ -187,7 +187,7 @@ final class ContactTrackerTest extends TestCase
         $contact = $contactTracker->getContact();
         $this->assertInstanceOf(Lead::class, $contact);
 
-        $this->assertEquals('test@test.com', $contact->getEmail());
+        $this->assertSame('test@test.com', $contact->getEmail());
     }
 
     public function testNewContactIsCreated(): void

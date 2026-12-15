@@ -74,7 +74,7 @@ final class PushContactTest extends TestCase
         $integration = $this->configure(new MailchimpIntegration($client, $this->mapper(), $this->translator(), $this->cache()));
 
         $this->expectException(PushContactException::class);
-        $this->expectExceptionMessage('Member Exists');
+        $this->expectExceptionMessageIsOrContains('Member Exists');
 
         $integration->pushContact($this->contact(['email' => 'john@example.com']), ['list_settings' => ['list' => 'a1', 'leadFields' => ['EMAIL' => 'email']]]);
     }
@@ -87,7 +87,7 @@ final class PushContactTest extends TestCase
         $integration = $this->configure(new MailchimpIntegration($client, $this->mapper(), $this->translator(), $this->cache()));
 
         $this->expectException(PushContactException::class);
-        $this->expectExceptionMessage('mautic.emailmarketing.push.no_list MailChimp');
+        $this->expectExceptionMessageIsOrContains('mautic.emailmarketing.push.no_list MailChimp');
 
         $integration->pushContact($this->contact(['email' => 'john@example.com']), ['list_settings' => ['list' => '', 'leadFields' => ['EMAIL' => 'email']]]);
     }
@@ -100,7 +100,7 @@ final class PushContactTest extends TestCase
         $integration = $this->configure(new MailchimpIntegration($client, $this->mapper(), $this->translator(), $this->cache()));
 
         $this->expectException(PushContactException::class);
-        $this->expectExceptionMessage('mautic.emailmarketing.push.no_email MailChimp');
+        $this->expectExceptionMessageIsOrContains('mautic.emailmarketing.push.no_email MailChimp');
 
         $integration->pushContact($this->contact(['firstname' => 'John']), ['list_settings' => ['list' => 'a1', 'leadFields' => ['EMAIL' => 'email', 'FNAME' => 'firstname']]]);
     }
@@ -164,7 +164,7 @@ final class PushContactTest extends TestCase
         });
 
         $this->expectException(PushContactException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
 
         $integration->pushContact($this->contact($fields), $config);
     }

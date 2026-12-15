@@ -118,7 +118,7 @@ New line',
         $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Remote system failed');
+        $this->expectExceptionMessageIsOrContains('Remote system failed');
 
         $method->invoke($this->subscriber, new Response(500, [], 'Remote system failed'), []);
     }
@@ -144,7 +144,7 @@ New line',
         $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Repost endpoint returned HTTP 502');
+        $this->expectExceptionMessageIsOrContains('Repost endpoint returned HTTP 502');
 
         $method->invoke($this->subscriber, new Response(502, [], ''), []);
     }

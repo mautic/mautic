@@ -25,17 +25,7 @@ final readonly class Parser
      */
     public function parse(): BouncedEmail
     {
-        $bouncerAddress = null;
-        foreach ($this->message->to as $to => $name) {
-            // Some ISPs strip the + email so will still process the content for a bounce
-            // even if a +bounce address was not found
-            if (str_contains($to, '+bounce')) {
-                $bouncerAddress = $to;
-
-                break;
-            }
-        }
-
+        $bouncerAddress = array_find_key($this->message->to, fn($name, $to): bool => str_contains($to, '+bounce'));
         // First parse for a DSN report
         $dsnParser = new DsnParser();
         try {
