@@ -2155,6 +2155,24 @@ These parameters now have the native `array` type.
 - `Mautic\ApiBundle\Controller\CommonApiController::processBatchForm()` now types `$method` as `string`; pass the HTTP method as a string. As with the other form hooks documented above, an untyped override remains compatible.
 - These methods now declare a native return type. If a plugin class overrides one of them or implements the interface, add the same return type to the override, otherwise PHP fails with an incompatible-declaration error: `Mautic\CoreBundle\Entity\CommonRepository::buildIndexByClause()`, `buildSelectClause()`, `buildWhereClause()`, `buildWhereClauseFromArray()` and `parseSearchFilters()` (`void`); `Mautic\CoreBundle\Entity\CommonEntity::__call()` (`mixed`) and `addChange()` (`void`); `Mautic\LeadBundle\Entity\CustomFieldEntityTrait::__call()` (`mixed`); `Mautic\ApiBundle\Controller\CommonApiController::processBatchForm()` and `setCategory()` (`void`); `Mautic\CoreBundle\Controller\CommonController::setListFilters()`, `Mautic\CoreBundle\Controller\AbstractStandardFormController::setListFilters()` and `Mautic\CoreBundle\Controller\AbstractFormController::copyErrorsRecursively()` (`void`); `Mautic\EmailBundle\Stats\Helper\StatHelperInterface::fetchStats()` (`array`) and `generateStats()` (`void`).
 
+#### Native types in Campaign, Channel, DynamicContent and Email bundles
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\CampaignBundle\Entity\Campaign` | `addEvent()` `$key` | `int\|string` |
+| `Mautic\CampaignBundle\Entity\ChannelInterface` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Entity\Event`, `LeadEventLog` | `setChannelId()` `$id` | `int\|string\|null` |
+| `Mautic\CampaignBundle\Event\ContextTrait` | `checkContext()` `$eventType` | `string` |
+| `Mautic\CampaignBundle\Executioner\EventExecutioner` | `recordLogsAsFailedForEvent()` `$reason` | `?string` |
+| `Mautic\ChannelBundle\Entity\MessageQueue` | `getChannelId()` return | `?int` |
+| `Mautic\DynamicContentBundle\Entity\DynamicContent` | `setSentCount()` `$sentCount` | `int` |
+| `Mautic\DynamicContentBundle\Entity\Stat` | `addSentDetails()` `$details` | `mixed` |
+| `Mautic\EmailBundle\Entity\Copy` | `setId()` `$id` | `string` |
+| `Mautic\EmailBundle\MonitoredEmail\Attachment` | `$id`, `$name`, `$filePath` | `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder` | `find()`, `findByAddress()` | `?string` |
+
 #### Integration data and additional array parameters
 
 - `Mautic\PluginBundle\Entity\IntegrationEntity::getInternal()` now returns `?array`, and `setInternal()` accepts `?array $internal`: `null` remains valid. `Mautic\PluginBundle\Entity\Integration::getApiKeys()` returns `array`, and `setApiKeys()` requires `array $apiKeys`; pass `[]` rather than `null` for empty keys. Overrides of these getters must declare compatible return types.

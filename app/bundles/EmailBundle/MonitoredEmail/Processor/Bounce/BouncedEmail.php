@@ -25,10 +25,7 @@ final class BouncedEmail
 
     private bool $final = false;
 
-    /**
-     * @var string|null
-     */
-    private $bounceAddress;
+    private ?string $bounceAddress = null;
 
     /**
      * @return string
@@ -119,7 +116,7 @@ final class BouncedEmail
         return $this->bounceAddress;
     }
 
-    public function setBounceAddress($bounceAddress): static
+    public function setBounceAddress(?string $bounceAddress): static
     {
         $this->bounceAddress = $bounceAddress;
 

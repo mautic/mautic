@@ -31,28 +31,10 @@ parameters:
 			path: app/bundles/CampaignBundle/Controller/CampaignController.php
 
 		-
-			message: '#^Property Mautic\\CampaignBundle\\Controller\\CampaignController\:\:\$sessionId has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CampaignBundle/Controller/CampaignController.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\Campaign\:\:addEvent\(\) has parameter \$key with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/Campaign.php
-
-		-
 			message: '#^Property Mautic\\CampaignBundle\\Entity\\Campaign\:\:\$id \(int\) does not accept null\.$#'
 			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/CampaignBundle/Entity/Campaign.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\ChannelInterface\:\:setChannelId\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/ChannelInterface.php
 
 		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:addContactLog\(\) has parameter \$contactLog with no type specified\.$#'
@@ -83,12 +65,6 @@ parameters:
 			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/CampaignBundle/Entity/Event.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\EventRepository\:\:getLeadTriggeredEvents\(\) has parameter \$leadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/EventRepository.php
 
 		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadEventLogRepository\:\:updateLead\(\) has parameter \$fromLeadId with no type specified\.$#'
@@ -163,48 +139,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
 
 		-
-			message: '#^Method Mautic\\CampaignBundle\\Event\\ConditionEvent\:\:checkContext\(\) has parameter \$eventType with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Event/ConditionEvent.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Event\\DecisionEvent\:\:checkContext\(\) has parameter \$eventType with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Event/DecisionEvent.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Event\\PendingEvent\:\:checkContext\(\) has parameter \$eventType with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Event/PendingEvent.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Event\\ScheduledEvent\:\:checkContext\(\) has parameter \$eventType with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Event/ScheduledEvent.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Executioner\\ContactFinder\\Limiter\\ContactLimiter\:\:reduceCampaignLimitRemaining\(\) has parameter \$reduction with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Executioner/ContactFinder/Limiter/ContactLimiter.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Executioner\\EventExecutioner\:\:recordLogsAsFailedForEvent\(\) has parameter \$reason with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Executioner/EventExecutioner.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Executioner\\Helper\\InactiveHelper\:\:getCollectionByDecisionId\(\) has parameter \$decisionId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Executioner/Helper/InactiveHelper.php
-
-		-
 			message: '#^Method Mautic\\CampaignBundle\\Executioner\\KickoffExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
@@ -227,30 +161,6 @@ parameters:
 			identifier: argument.type
 			count: 3
 			path: app/bundles/CampaignBundle/Executioner/Scheduler/Mode/Interval.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Helper\\RemovedContactTracker\:\:clearRemovedContact\(\) has parameter \$contactId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Helper/RemovedContactTracker.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Helper\\RemovedContactTracker\:\:wasContactRemoved\(\) has parameter \$contactId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Helper/RemovedContactTracker.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Membership\\Action\\Adder\:\:createNewMembership\(\) has parameter \$isManualAction with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Membership/Action/Adder.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Membership\\Exception\\RunLimitReachedException\:\:__construct\(\) has parameter \$contactsProcessed with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Membership/Exception/RunLimitReachedException.php
 
 		-
 			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:getCampaignListIds\(\) has parameter \$id with no type specified\.$#'
@@ -293,12 +203,6 @@ parameters:
 			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/CategoryBundle/Entity/Category.php
-
-		-
-			message: '#^Property Mautic\\ChannelBundle\\Entity\\MessageQueue\:\:\$channelId has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/ChannelBundle/Entity/MessageQueue.php
 
 		-
 			message: '#^Method Mautic\\ChannelBundle\\Entity\\MessageQueueRepository\:\:findMessage\(\) has parameter \$channel with no type specified\.$#'
@@ -349,36 +253,6 @@ parameters:
 			path: app/bundles/ChannelBundle/Entity/MessageQueueRepository.php
 
 		-
-			message: '#^Method Mautic\\ChannelBundle\\Entity\\MessageRepository\:\:getChannelMessageByChannelId\(\) has parameter \$channelId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Entity/MessageRepository.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Entity\\MessageRepository\:\:getMessageChannels\(\) has parameter \$messageId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Entity/MessageRepository.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Event\\MessageQueueBatchProcessEvent\:\:__construct\(\) has parameter \$channel with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Event/MessageQueueBatchProcessEvent.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Event\\MessageQueueBatchProcessEvent\:\:__construct\(\) has parameter \$channelId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Event/MessageQueueBatchProcessEvent.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Event\\MessageQueueProcessEvent\:\:checkContext\(\) has parameter \$channel with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Event/MessageQueueProcessEvent.php
-
-		-
 			message: '#^Method Mautic\\ChannelBundle\\EventListener\\CampaignSubscriber\:\:sendChannelMessage\(\) never returns bool so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
@@ -387,18 +261,6 @@ parameters:
 		-
 			message: '#^Cannot assign offset ''label'' to string\.$#'
 			identifier: offsetAssign.dimType
-			count: 1
-			path: app/bundles/ChannelBundle/Helper/ChannelListHelper.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Helper\\ChannelListHelper\:\:getChannelLabel\(\) has parameter \$channel with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/ChannelBundle/Helper/ChannelListHelper.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\Helper\\ChannelListHelper\:\:getFeatureChannels\(\) has parameter \$features with no type specified\.$#'
-			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/ChannelBundle/Helper/ChannelListHelper.php
 
@@ -1297,34 +1159,10 @@ parameters:
 			path: app/bundles/DashboardBundle/Event/WidgetFormEvent.php
 
 		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Entity\\DynamicContent\:\:setSentCount\(\) has parameter \$sentCount with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/DynamicContent.php
-
-		-
 			message: '#^Property Mautic\\DynamicContentBundle\\Entity\\DynamicContent\:\:\$id \(int\) does not accept null\.$#'
 			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/DynamicContentBundle/Entity/DynamicContent.php
-
-		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Entity\\DynamicContentRepository\:\:getDynamicContentForSlotFromCampaign\(\) has parameter \$slot with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/DynamicContentRepository.php
-
-		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Entity\\DynamicContentRepository\:\:upSentCount\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/DynamicContentRepository.php
-
-		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Entity\\Stat\:\:addSentDetails\(\) has parameter \$details with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/Stat.php
 
 		-
 			message: '#^Method Mautic\\DynamicContentBundle\\Entity\\StatRepository\:\:deleteStat\(\) has parameter \$id with no type specified\.$#'
@@ -1369,34 +1207,10 @@ parameters:
 			path: app/bundles/DynamicContentBundle/Form/Type/DwcEntryFiltersType.php
 
 		-
-			message: '#^Property Mautic\\DynamicContentBundle\\Form\\Type\\DynamicContentType\:\:\$deviceBrandsChoices has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/DynamicContentBundle/Form/Type/DynamicContentType.php
-
-		-
-			message: '#^Method Mautic\\DynamicContentBundle\\Model\\DynamicContentModel\:\:setSlotContentForLead\(\) has parameter \$slot with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/DynamicContentBundle/Model/DynamicContentModel.php
-
-		-
 			message: '#^Method Mautic\\EmailBundle\\Entity\\Copy\:\:getId\(\) should return int but returns string\.$#'
 			identifier: return.type
 			count: 1
 			path: app/bundles/EmailBundle/Entity/Copy.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Entity\\Copy\:\:setId\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Entity/Copy.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Entity\\CopyRepository\:\:findByHash\(\) has parameter \$subject with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Entity/CopyRepository.php
 
 		-
 			message: '#^Method Mautic\\EmailBundle\\Entity\\Email\:\:setContent\(\) has parameter \$content with no type specified\.$#'
@@ -1447,12 +1261,6 @@ parameters:
 			path: app/bundles/EmailBundle/Entity/EmailRepository.php
 
 		-
-			message: '#^Method Mautic\\EmailBundle\\Entity\\StatDeviceRepository\:\:getDeviceStats\(\) has parameter \$emailIds with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Entity/StatDeviceRepository.php
-
-		-
 			message: '#^Method Mautic\\EmailBundle\\Entity\\StatRepository\:\:deleteStat\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -1481,18 +1289,6 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/EmailBundle/Entity/StatRepository.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Event\\MonitoredEmailEvent\:\:getData\(\) has parameter \$bundleKey with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Event/MonitoredEmailEvent.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Event\\MonitoredEmailEvent\:\:getData\(\) has parameter \$folderKey with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Event/MonitoredEmailEvent.php
 
 		-
 			message: '#^Parameter \#1 \$limit of method Mautic\\EmailBundle\\Model\\EmailModel\:\:getUpcomingEmails\(\) expects int, float given\.$#'
@@ -1535,12 +1331,6 @@ parameters:
 			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/EmailBundle/Helper/EmailValidator.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Helper\\StatsCollectionHelper\:\:generateStats\(\) has parameter \$statName with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Helper/StatsCollectionHelper.php
 
 		-
 			message: '#^Method Mautic\\EmailBundle\\Model\\EmailModel\:\:getEmailClickStats\(\) has parameter \$emailId with no type specified\.$#'
@@ -1639,42 +1429,6 @@ parameters:
 			path: app/bundles/EmailBundle/Model/EmailModel.php
 
 		-
-			message: '#^Method Mautic\\EmailBundle\\Model\\SendEmailToContact\:\:createContactStatEntry\(\) has parameter \$email with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Model/SendEmailToContact.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Model\\SendEmailToContact\:\:upEmailSentCount\(\) has parameter \$emailId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Model/SendEmailToContact.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\Model\\TransportCallback\:\:addFailureByContactId\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/Model/TransportCallback.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Attachment\:\:\$filePath has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Attachment.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Attachment\:\:\$id has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Attachment.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Attachment\:\:\$name has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Attachment.php
-
-		-
 			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$attachmentsDir has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
@@ -1709,42 +1463,6 @@ parameters:
 			identifier: missingType.property
 			count: 1
 			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Message\:\:replaceInternalLinks\(\) has parameter \$baseUri with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Message.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Processor\\Bounce\\BodyParser\:\:getBounce\(\) has parameter \$contactEmail with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Processor/Bounce/BodyParser.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Processor\\Bounce\\BodyParser\:\:parse\(\) has parameter \$body with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Processor/Bounce/BodyParser.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Processor\\Bounce\\BouncedEmail\:\:setBounceAddress\(\) has parameter \$bounceAddress with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Processor/Bounce/BouncedEmail.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Search\\ContactFinder\:\:find\(\) has parameter \$contactEmail with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Search/ContactFinder.php
-
-		-
-			message: '#^Method Mautic\\EmailBundle\\MonitoredEmail\\Search\\ContactFinder\:\:findByAddress\(\) has parameter \$address with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Search/ContactFinder.php
 
 		-
 			message: '#^Property Mautic\\EmailBundle\\Stat\\Reference\:\:\$leadId \(int\|string\) is never assigned string so it can be removed from the property type\.$#'

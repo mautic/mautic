@@ -43,7 +43,7 @@ final class MonitoredEmailEvent extends Event
      *
      * @return string
      */
-    public function getData($bundleKey, $folderKey, string $default = '')
+    public function getData(string $bundleKey, string $folderKey, string $default = '')
     {
         $keyName = $bundleKey.'_'.$folderKey;
 
