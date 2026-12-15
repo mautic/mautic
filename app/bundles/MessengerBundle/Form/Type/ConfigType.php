@@ -65,7 +65,7 @@ final class ConfigType extends AbstractType
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-                'constraints' => $this->greaterThanOrEqualConstraint(0),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(0)],
             ]
         );
 
