@@ -212,7 +212,7 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(['A (20%)', 'B (50%)'], $results['support']['labels']);
     }
 
-    public function testOpenRateShowsParentAndPublishedVariantsWithoutStatsAsZero(): void
+    public function testOpenRateFallbackForMissingRowsAddsParentAndPublishedVariantsAsZero(): void
     {
         $parent   = $this->createEmail(1, 'A');
         $children = [
@@ -234,6 +234,41 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
             [
                 'mautic.email.abtest.label.opened' => [3, 0, 0],
                 'mautic.email.abtest.label.sent'   => [6, 0, 0],
+            ],
+            $results['support']['data']
+        );
+    }
+
+    /**
+     * StatRepository::getOpenedRates() returns a row for every requested ID, with zeros for an email
+     * without sends. The subscriber checks the publication status only when it adds a missing row, so
+     * an unpublished variant with a row is included.
+     */
+    public function testOpenRateShowsEveryVariantWithAZeroFilledRowEvenIfUnpublished(): void
+    {
+        $parent   = $this->createEmail(1, 'A');
+        $children = [
+            2 => $this->createEmail(2, 'B'),
+            3 => $this->createEmail(3, 'C'),
+            4 => $this->createEmail(4, 'D', false),
+        ];
+        $this->setUpParent($parent, [1, 2, 3, 4]);
+
+        $this->statRepository->method('getOpenedRates')->willReturn([
+            1 => ['totalCount' => 0, 'readCount' => 0, 'readRate' => 0],
+            2 => ['totalCount' => 6, 'readCount' => 3, 'readRate' => 50],
+            3 => ['totalCount' => 0, 'readCount' => 0, 'readRate' => 0],
+            4 => ['totalCount' => 0, 'readCount' => 0, 'readRate' => 0],
+        ]);
+
+        $results = $this->determineOpenRateWinner($parent, $children);
+
+        $this->assertSame([2], $results['winners']);
+        $this->assertSame(['A (0%)', 'B (50%)', 'C (0%)', 'D (0%)'], $results['support']['labels']);
+        $this->assertSame(
+            [
+                'mautic.email.abtest.label.opened' => [0, 3, 0, 0],
+                'mautic.email.abtest.label.sent'   => [0, 6, 0, 0],
             ],
             $results['support']['data']
         );
