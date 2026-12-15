@@ -2184,6 +2184,33 @@ The following parameters require arrays, including when explicitly passing an em
 
 `AssetModel`, `DashboardModel`, `WebhookModel` and `IntegrationHelper` are final; their entries affect callers, not subclass overrides. In addition, `DashboardModel::populateWidgetsContent()` requires `array|Doctrine\ORM\Tools\Pagination\Paginator &$widgets`. Pass a variable containing an array or that paginator, preserving the by-reference argument.
 
+#### Native types in Lead, Form, Notification and Webhook bundles
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\FormBundle\Entity\Field` | `setContainerAttributes()` | `?string` |
+| `Mautic\FormBundle\Entity\Submission` | `setTrackingId()` | `?string` |
+| `Mautic\FormBundle\Form\Type\FormFieldTrait` | `getFormFields()` `$formId` | `int\|string` |
+| `Mautic\FormBundle\Form\Type\SortableListTrait` | `addSortableList()` `$listName`, `$listData`, `$formName` | `string`, `?array`, `string` |
+| `Mautic\LeadBundle\Controller\FrequencyRuleTrait` | `$dncChannels` | `?array` |
+| `Mautic\LeadBundle\Entity\CustomFieldEntityTrait` (`Lead`, `Company`) | `__get()` `$name`, `__set()` `$name`, `$value` | `string`, `string`, `mixed` |
+| `Mautic\LeadBundle\Entity\CustomFieldEntityTrait` (`Lead`, `Company`) | `getEventData()` `$key`, return; `setEventData()` `$key`, `$value` | `string`, `mixed`; `string`, `mixed` |
+| `Mautic\LeadBundle\Entity\CustomFieldRepositoryInterface`, `LeadRepository`, `CompanyRepository` | `getEntitiesOrmQueryBuilder()` `$order` | `string` |
+| `Mautic\LeadBundle\Entity\DoNotContact` | `getChannelId()` return | `?int` |
+| `Mautic\LeadBundle\Entity\Import` | `setLastLineImported()` `$line` | `int` |
+| `Mautic\LeadBundle\Entity\Lead` | `addCompanyChangeLogEntry()` `$action`, `$company` | `string`, `int\|string\|null` |
+| `Mautic\LeadBundle\Entity\Lead` | `setActualPoints()` `$points` | `int` |
+| `Mautic\LeadBundle\Entity\Lead` | `setInternal()` `$internal` | `array` |
+| `Mautic\LeadBundle\Entity\Lead` | `stageChangeLogEntry()` `$action` | `string` |
+| `Mautic\LeadBundle\Entity\TagRepository` | `checkLeadByTags()` `$tags` | `?array` |
+| `Mautic\LeadBundle\Entity\UtmTag` | `setUrl()` `$url`, `getUrl()` return | `?string` |
+| `Mautic\LeadBundle\Segment\ContactSegmentFilter` | `getParameterHolder()` `$argument` | `array\|string` |
+| `Mautic\NotificationBundle\Api\AbstractNotificationApi` | `sendNotification()` `$id` | `array\|string` |
+| `Mautic\NotificationBundle\Entity\Stat` | `addClickDetails()` `$details` | `mixed` |
+| `Mautic\WebhookBundle\Entity\Webhook` | `setPayload()` `$payload` | `?array` |
+
 #### Object parameters and widened date types
 
 - `Mautic\CoreBundle\Security\Permissions\AbstractPermissions::addStandardFormFields()` and `addManageFormFields()`, and `Mautic\PluginBundle\Integration\AbstractIntegration::modifyForm()`, require `Symfony\Component\Form\FormBuilderInterface $builder`.

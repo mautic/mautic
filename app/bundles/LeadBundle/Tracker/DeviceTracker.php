@@ -26,7 +26,7 @@ final class DeviceTracker
     ) {
     }
 
-    public function createDeviceFromUserAgent(Lead $trackedContact, $userAgent): LeadDevice
+    public function createDeviceFromUserAgent(Lead $trackedContact, ?string $userAgent): LeadDevice
     {
         $signature = $trackedContact->getId().$userAgent;
         if (isset($this->trackedDevice[$signature])) {
