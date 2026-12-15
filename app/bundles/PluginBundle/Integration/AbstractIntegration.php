@@ -19,6 +19,7 @@ use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -2169,8 +2170,10 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
         if ($leadsToSync !== []) {
             // Let's only sync thos that have actual changes to prevent a loop
-            $this->integrationEntityRepository->saveEntities($leadsToSync);
-            $this->integrationEntityRepository->detachEntities($leadsToSync);
+            // The contact and company repositories also save custom fields, which are not mapped in ORM
+            $repository = reset($leadsToSync) instanceof Company ? $this->companyModel->getRepository() : $this->leadRepository;
+            $repository->saveEntities($leadsToSync);
+            $repository->detachEntities($leadsToSync);
             $leadsToSync = [];
         }
 
