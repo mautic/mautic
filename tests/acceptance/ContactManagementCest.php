@@ -150,6 +150,45 @@ JS);
         $I->assertStringContainsString('orderby=l.lastname', $result['requests'][0]);
     }
 
+    public function anonymousContactsButtonTurnsItsFilterOnAndOff(AcceptanceTester $I): void
+    {
+        $I->haveInDatabase('test_leads', [
+            'lastname'     => 'Anonymous visitor',
+            'is_published' => 1,
+            'points'       => 0,
+        ]);
+        $I->haveInDatabase('test_leads', [
+            'lastname'        => 'Known person',
+            'email'           => 'known@example.com',
+            'is_published'    => 1,
+            'points'          => 0,
+            'owner_id'        => 1,
+            'date_identified' => '2026-01-01 00:00:00',
+        ]);
+
+        try {
+            foreach (['' => '', 'is:mine' => 'is:mine', 'email:known@example.com' => 'email'] as $search => $dropdownValue) {
+                $I->amOnPage(ContactPage::$URL.'?search='.urlencode($search));
+                $I->waitForElement('.twitter-typeahead '.ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->seeElement(ContactPage::$anonymousContactsButton.':not(.btn-primary)');
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForJS("return !document.body.textContent.includes('Known person');", AcceptanceTester::TIMEOUT);
+                $I->waitForElement('.btn-primary'.ContactPage::$anonymousContactsButton, AcceptanceTester::TIMEOUT);
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->waitForElement(ContactPage::$anonymousContactsButton.':not(.btn-primary)', AcceptanceTester::TIMEOUT);
+                $I->assertSame($dropdownValue, $I->executeJS('return document.querySelector("'.ContactPage::$searchFilterDropdown.'").value;'));
+            }
+        } finally {
+            $I->amOnPage('/s/logout');
+        }
+    }
+
     public function createContactFromQuickAdd(
         AcceptanceTester $I,
     ): void {
