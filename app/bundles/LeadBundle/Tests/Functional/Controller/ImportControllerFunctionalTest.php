@@ -301,6 +301,16 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($ownerIdentifier, $lead->getOwner()->getUsername());
     }
 
+    public function testImportCommandSkipsABrowserImportBetweenBatches(): void
+    {
+        $this->startBrowserImportInBatchesOfTwo();
+        $this->requestNextImportBatch();
+
+        $this->testSymfonyCommand('mautic:import');
+
+        $this->assertImportInsertedCountAndStatus(2, Import::MANUAL);
+    }
+
     public function testImportWithInvalidOwnerUsernameViaCli(): void
     {
         $invalidOwner = 'invalid_owner';
@@ -330,6 +340,20 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Lead::class, $validLead);
         $this->assertInstanceOf(User::class, $validLead->getOwner());
         $this->assertSame('admin', $validLead->getOwner()->getUsername());
+    }
+
+    public function testBrowserImportRunsOneBatchPerRequest(): void
+    {
+        $this->startBrowserImportInBatchesOfTwo();
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(2, Import::MANUAL);
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(4, Import::MANUAL);
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(5, Import::IMPORTED);
     }
 
     /**
@@ -472,5 +496,56 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($lead);
 
         return $lead;
+    }
+
+    /**
+     * Uploads a CSV of 5 contacts with a batch limit of 2 and starts importing it in the browser.
+     */
+    private function startBrowserImportInBatchesOfTwo(): void
+    {
+        $this->generateSmallCSV([
+            ['email', 'firstname', 'lastname'],
+            ['batch1@doe.email', 'John', 'Doe1'],
+            ['batch2@doe.email', 'John', 'Doe2'],
+            ['batch3@doe.email', 'John', 'Doe3'],
+            ['batch4@doe.email', 'John', 'Doe4'],
+            ['batch5@doe.email', 'John', 'Doe5'],
+        ]);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/import/new');
+        $form    = $crawler->selectButton('Upload')->form();
+        $form->setValues([
+            'lead_import[file]'       => $this->csvFile,
+            'lead_import[batchlimit]' => 2,
+            'lead_import[delimiter]'  => ',',
+            'lead_import[enclosure]'  => '"',
+            'lead_import[escape]'     => '\\',
+        ]);
+        $crawler = $this->client->submit($form);
+
+        $this->client->submit($crawler->selectButton('Import in browser')->form());
+        $this->assertResponseIsSuccessful();
+    }
+
+    /**
+     * Sends the request that the import progress page sends to process the next batch.
+     */
+    private function requestNextImportBatch(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/contacts/import/new?importbatch=1');
+        $this->assertResponseIsSuccessful();
+    }
+
+    /**
+     * Asserts how many contacts the contact import has created and which status it has.
+     */
+    private function assertImportInsertedCountAndStatus(int $expectedInsertedCount, int $expectedStatus): void
+    {
+        $this->em->clear();
+
+        $import = $this->em->getRepository(Import::class)->findOneBy(['object' => 'lead']);
+        $this->assertInstanceOf(Import::class, $import);
+        $this->assertSame($expectedInsertedCount, $import->getInsertedCount());
+        $this->assertSame($expectedStatus, $import->getStatus());
     }
 }
