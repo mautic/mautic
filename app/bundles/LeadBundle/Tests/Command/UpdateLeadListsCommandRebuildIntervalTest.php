@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Command;
 
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\Entity\Lead;
@@ -11,7 +12,9 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
 
 final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCase
 {
@@ -103,7 +106,9 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $child = $this->createSegment('a-child', 30, '-30 minutes', [$parent]);
         $this->em->flush();
 
-        $lockOfAnotherRun = $this->getService(LockFactory::class)->createLock(UpdateLeadListsCommand::LOCK_KEY_PREFIX.$parent->getId());
+        $runDirectory = $this->getService(PathsHelper::class)->getSystemPath('cache').'/../run';
+        $this->getService(Filesystem::class)->mkdir($runDirectory);
+        $lockOfAnotherRun = new LockFactory(new FlockStore($runDirectory))->createLock(UpdateLeadListsCommand::SEGMENT_LOCK_KEY_PREFIX.$parent->getId());
         $this->assertTrue($lockOfAnotherRun->acquire());
 
         $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true]));
