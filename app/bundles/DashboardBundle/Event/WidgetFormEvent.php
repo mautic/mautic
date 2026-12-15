@@ -44,8 +44,10 @@ final class WidgetFormEvent extends CommonEvent
 
     /**
      * Returns the widget edit form.
+     *
+     * @return array<string, mixed>|null
      */
-    public function getForm()
+    public function getForm(): ?array
     {
         return $this->form;
     }
