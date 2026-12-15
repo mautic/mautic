@@ -1393,7 +1393,7 @@ Mautic.toggleAnonymousLeads = function() {
     var searchValue = Mautic.getContactListSearch();
     var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-    if (searchValue.toLowerCase().indexOf('!' + string) == 0) {
+    if (searchValue.toLowerCase().indexOf('!' + string) >= 0) {
         searchValue = searchValue.replace('!' + string, string);
         mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else if (searchValue.toLowerCase().indexOf(string) == -1) {
