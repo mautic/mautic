@@ -67,10 +67,7 @@ final class HubspotApi extends CrmApi
         return $request;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLeadFields(string $object = 'contacts')
+    public function getLeadFields(string $object = 'contacts'): mixed
     {
         if ('company' === $object) {
             $object = 'companies'; // hubspot company object name
@@ -107,20 +104,16 @@ final class HubspotApi extends CrmApi
 
     /**
      * gets Hubspot contact.
-     *
-     * @return mixed
      */
-    public function getContacts(array $params = [])
+    public function getContacts(array $params = []): mixed
     {
         return $this->request('v1/lists/recently_updated/contacts/recent?', $params, 'GET', 'contacts');
     }
 
     /**
      * gets Hubspot company.
-     *
-     * @return mixed
      */
-    public function getCompanies(array $params, int|string|false $id)
+    public function getCompanies(array $params, int|string|false $id): mixed
     {
         if ($id) {
             return $this->request('v2/companies/'.$id, $params, 'GET', 'companies');
@@ -132,7 +125,7 @@ final class HubspotApi extends CrmApi
     /**
      * @return mixed|string
      */
-    public function createProperty(string $propertyName, string $object = 'properties')
+    public function createProperty(string $propertyName, string $object = 'properties'): mixed
     {
         return $this->request('v1/contacts/properties', ['name' => $propertyName,  'groupName' => 'contactinformation', 'type' => 'string'], 'POST', $object);
     }

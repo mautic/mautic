@@ -80,11 +80,11 @@ final class SugarcrmApi extends CrmApi
         if (!$object) {
             $object = $this->object;
         }
-        if ('company' == $object) {
+        if ('company' === $object) {
             $object = 'Accounts'; // sugarCRM object name
-        } elseif ('lead' == $object || 'Lead' == $object) {
+        } elseif ('lead' === $object || 'Lead' === $object) {
             $object = 'Leads';
-        } elseif ('contact' == $object || 'Contact' == $object) {
+        } elseif ('contact' === $object || 'Contact' === $object) {
             $object = 'Contacts';
         }
 
@@ -324,7 +324,7 @@ final class SugarcrmApi extends CrmApi
                     $rec[]           = ['name' => 'url', 'value' => $records['leadUrl']];
                     $rec[]           = ['name' => 'date_entered', 'value' => $recordDateAdded->format('c')];
                     $rec[] = ['name' => 'reference_id', 'value' => $record['id'].'-'.$sugarId];
-                    if ('Contacts' == $object) {
+                    if ('Contacts' === $object) {
                         $rec[] = ['name' => 'contact_id_c', 'value' => $sugarId];
                     } else {
                         $rec[] = ['name' => 'lead_id_c', 'value' => $sugarId];
@@ -370,7 +370,7 @@ final class SugarcrmApi extends CrmApi
 
                         $module_names[] = $object;
                         $module_ids[]   = $sugarId;
-                        if ('Contacts' == $object) {
+                        if ('Contacts' === $object) {
                             $link_field_names[] = 'mtc_webactivities_contacts';
                         } else {
                             $link_field_names[] = 'mtc_webactivities_leads';
@@ -400,7 +400,7 @@ final class SugarcrmApi extends CrmApi
                 if (!empty($resp)) {
                     $nbAct = 0;
                     foreach ($activity as $sugarId => $records) {
-                        if ('Contacts' == $object) {
+                        if ('Contacts' === $object) {
                             $link_field_name = 'mtc_webactivities_contacts';
                         } else {
                             $link_field_name = 'mtc_webactivities_leads';
