@@ -111,8 +111,10 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(LeadList::class, $segmentOfSecondRun);
 
         $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:00:00')));
+        $segmentOfSecondRun->setLastBuiltDate(new \DateTime('2025-12-31 10:00:00'));
         $this->assertFalse($leadListRepository->saveRebuildStartDate($segmentOfSecondRun, new \DateTime('2026-01-01 10:00:05')));
-        $this->assertNull($segmentOfSecondRun->getLastRebuildStartDate());
+        $this->assertEquals(new \DateTime('2026-01-01 10:00:00'), $segmentOfSecondRun->getLastRebuildStartDate());
+        $this->assertNull($segmentOfSecondRun->getLastBuiltDate(), 'The segment must show what the other run left.');
         $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:30:00')));
 
         $this->em->clear();
