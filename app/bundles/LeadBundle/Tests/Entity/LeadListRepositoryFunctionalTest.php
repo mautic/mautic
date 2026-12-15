@@ -102,23 +102,44 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
     {
         $segment            = $this->createSegment();
         $leadListRepository = $this->getService(LeadListRepository::class);
+        $utc                = new \DateTimeZone('UTC');
 
-        $this->em->clear();
-        $segmentOfFirstRun = $leadListRepository->getEntity($segment->getId());
-        $this->em->clear();
-        $segmentOfSecondRun = $leadListRepository->getEntity($segment->getId());
-        $this->assertInstanceOf(LeadList::class, $segmentOfFirstRun);
-        $this->assertInstanceOf(LeadList::class, $segmentOfSecondRun);
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:00:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:00:00', $utc), $segment->getLastRebuildStartDate());
 
-        $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:00:00')));
-        $segmentOfSecondRun->setLastBuiltDate(new \DateTime('2025-12-31 10:00:00'));
-        $this->assertFalse($leadListRepository->saveRebuildStartDate($segmentOfSecondRun, new \DateTime('2026-01-01 10:00:05')));
-        $this->assertEquals(new \DateTime('2026-01-01 10:00:00'), $segmentOfSecondRun->getLastRebuildStartDate());
-        $this->assertNull($segmentOfSecondRun->getLastBuiltDate(), 'The segment must show what the other run left.');
-        $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:30:00')));
+        $this->em->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+            ['last_rebuild_start_date' => '2026-01-01 10:20:00', 'last_built_date' => '2026-01-01 10:21:00'],
+            ['id' => $segment->getId()]
+        );
 
-        $this->em->clear();
-        $this->assertEquals(new \DateTime('2026-01-01 10:30:00'), $leadListRepository->getEntity($segment->getId())->getLastRebuildStartDate());
+        $this->assertFalse($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:30:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:20:00', $utc), $segment->getLastRebuildStartDate());
+        $this->assertEquals(new \DateTime('2026-01-01 10:21:00', $utc), $segment->getLastBuiltDate(), 'The segment must show what the other run left.');
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:50:00', $utc)));
+    }
+
+    public function testSaveRebuildStartDateKeepsTheFirstStartOfAnotherRun(): void
+    {
+        $segment = $this->createSegment();
+        $utc     = new \DateTimeZone('UTC');
+
+        $this->em->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+            ['last_rebuild_start_date' => '2026-01-01 10:20:00'],
+            ['id' => $segment->getId()]
+        );
+
+        $this->assertFalse($this->getService(LeadListRepository::class)->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:30:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:20:00', $utc), $segment->getLastRebuildStartDate());
+    }
+
+    public function testSaveRebuildStartDateOfASegmentDeletedMeanwhile(): void
+    {
+        $segment = $this->createSegment();
+        $this->em->getConnection()->delete(MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME, ['id' => $segment->getId()]);
+
+        $this->assertFalse($this->getService(LeadListRepository::class)->saveRebuildStartDate($segment, new \DateTime()));
     }
 
     private function createLead(string $email = 'test@test.com'): Lead
