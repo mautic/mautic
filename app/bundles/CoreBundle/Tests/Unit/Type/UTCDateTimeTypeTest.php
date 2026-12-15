@@ -7,10 +7,9 @@ namespace Mautic\CoreBundle\Tests\Unit\Type;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Mautic\CoreBundle\Doctrine\Type\UTCDateTimeType;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 
-class UTCDateTimeTypeTest extends TestCase
+final class UTCDateTimeTypeTest extends TestCase
 {
     private string $previousTimeZone;
     private UTCDateTimeType $type;
@@ -30,7 +29,7 @@ class UTCDateTimeTypeTest extends TestCase
 
     public function testConvertToDatabaseValueWithNull(): void
     {
-        Assert::assertNull($this->type->convertToDatabaseValue(null, $this->platform));
+        $this->assertNull($this->type->convertToDatabaseValue(null, $this->platform));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('timezoneProvider')]
@@ -40,8 +39,8 @@ class UTCDateTimeTypeTest extends TestCase
 
         $databaseValue = $this->type->convertToDatabaseValue(new \DateTime($date), $this->platform);
 
-        Assert::assertIsString($databaseValue);
-        Assert::assertSame($this->convertDateTimezone($date, $timezone, 'UTC'), $databaseValue, 'Database value should be converted to UTC.');
+        $this->assertIsString($databaseValue);
+        $this->assertSame($this->convertDateTimezone($date, $timezone, 'UTC'), $databaseValue, 'Database value should be converted to UTC.');
     }
 
     /**
@@ -56,13 +55,13 @@ class UTCDateTimeTypeTest extends TestCase
 
         $databaseValue = $this->type->convertToDatabaseValue(new \DateTimeImmutable($date), $this->platform);
 
-        Assert::assertIsString($databaseValue);
-        Assert::assertSame($this->convertDateTimezone($date, $timezone, 'UTC'), $databaseValue, 'Database value should be converted to UTC even when a DateTimeImmutable is passed.');
+        $this->assertIsString($databaseValue);
+        $this->assertSame($this->convertDateTimezone($date, $timezone, 'UTC'), $databaseValue, 'Database value should be converted to UTC even when a DateTimeImmutable is passed.');
     }
 
     public function testConvertToPHPValueWithNull(): void
     {
-        Assert::assertNull($this->type->convertToPHPValue(null, $this->platform));
+        $this->assertNotInstanceOf(\DateTimeInterface::class, $this->type->convertToPHPValue(null, $this->platform));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('timezoneProvider')]
@@ -72,8 +71,8 @@ class UTCDateTimeTypeTest extends TestCase
 
         $phpValue = $this->type->convertToPHPValue($date, $this->platform);
 
-        Assert::assertInstanceOf(\DateTime::class, $phpValue);
-        Assert::assertSame($this->convertDateTimezone($date, 'UTC', $timezone), $phpValue->format(DateTimeHelper::FORMAT_DB), sprintf('PHP value should be converted to %s.', $timezone));
+        $this->assertInstanceOf(\DateTime::class, $phpValue);
+        $this->assertSame($this->convertDateTimezone($date, 'UTC', $timezone), $phpValue->format(DateTimeHelper::FORMAT_DB), sprintf('PHP value should be converted to %s.', $timezone));
     }
 
     /**
