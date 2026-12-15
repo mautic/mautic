@@ -2239,3 +2239,25 @@ All listed properties are `array` except `LeadModel::$leadFields`, which is `ite
 | `Mautic\LeadBundle\Entity\OperatorListTrait` | `$typeOperators` |
 
 For example, a plugin redeclaring `CommonApiController::$routeParams` must use `protected array $routeParams = [];`, and a `LeadModel` subclass redeclaring `$leadFields` must use `protected iterable $leadFields = [];`.
+
+#### Native property, parameter and return types on installer steps, events and entities
+
+The following non-private properties now declare native types. Assignments must satisfy the declared type, and a subclass redeclaring an inherited property must keep a compatible type.
+
+| Class | Property | Type |
+| --- | --- | --- |
+| `Mautic\InstallBundle\Configurator\Step\DoctrineStep` | `$driver`, `$host`, `$name`, `$user` | `?string` |
+| `Mautic\InstallBundle\Configurator\Step\DoctrineStep` | `$port` | `int\|string\|null` |
+| `Mautic\InstallBundle\Configurator\Step\UserStep` | `$firstname`, `$lastname`, `$email`, `$username`, `$password` | `?string` |
+| `Mautic\CoreBundle\Event\BuilderEvent` | `$tokens`, `$abTestWinnerCriteria` | `array` |
+| `Mautic\LeadBundle\Model\FieldModel` | static `$coreFields`, static `$coreCompanyFields` | `array` |
+| `Mautic\LeadBundle\Tests\StandardImportTestHelper` | `$eventEntities` | `array` |
+| `Mautic\LeadBundle\Tests\StandardImportTestHelper` | static `$csvPath`, static `$largeCsvPath` | `string` |
+| `Mautic\LeadBundle\Tests\StandardImportTestHelper` | static `$initialList` | `array` |
+
+For example, a test class extending `StandardImportTestHelper` and redeclaring these properties must use `protected array $eventEntities = [];`, `protected static string $csvPath;`, `protected static string $largeCsvPath;` and `protected static array $initialList = [];`.
+
+The following methods now declare native types. Overrides must declare compatible signatures:
+
+- `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
+- `Mautic\PageBundle\Entity\Hit::getReferer()` and `getUrl()` now declare a `?string` return type.

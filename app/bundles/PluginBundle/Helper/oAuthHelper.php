@@ -8,29 +8,29 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Portions modified from https://code.google.com/p/simple-php-oauth/.
  */
-final class oAuthHelper
+final readonly class oAuthHelper
 {
-    private $clientId;
+    private ?string $clientId;
 
-    private $clientSecret;
+    private ?string $clientSecret;
 
-    private $accessToken;
+    private string $accessToken;
 
-    private readonly string $accessTokenSecret;
+    private string $accessTokenSecret;
 
-    private $callback;
+    private string $callback;
 
     /**
      * @var array<string, mixed>
      */
-    private readonly array $settings;
+    private array $settings;
 
     /**
      * @param array<string, mixed> $settings
      */
     public function __construct(
         AbstractIntegration $integration,
-        private readonly ?Request $request = null,
+        private ?Request $request = null,
         array $settings = [],
     ) {
         $clientId                = $integration->getClientIdKey();
