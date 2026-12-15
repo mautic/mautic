@@ -77,7 +77,7 @@ jobs:
         rm -rf var/cache
         export DB_PORT="${{ job.services.database.ports[3306] }}"
         export SAML_PORT="${{ job.services.saml.ports[8080] }}"
-        php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=3G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
+        php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=5G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
 
     - name: Upload coverage report
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

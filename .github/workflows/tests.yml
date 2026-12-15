@@ -115,7 +115,7 @@ jobs:
         export SAML_PORT="${{ job.services.saml.ports[8080] }}"
 
         if [[ "$COVERAGE" == "true" ]]; then
-          php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=3G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
+          php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=5G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
         else
           # Parallel lane: the transaction-rollback tests, spread across all cores.
           php -d zend.assertions=1 vendor/bin/paratest -p"$(nproc)" --runner=WrapperRunner --bootstrap app/paratest_bootstrap.php --configuration app/phpunit.xml.dist --exclude-group non-parallel --passthru-php="'-d' 'zend.assertions=1' '-d' 'memory_limit=2G'"
