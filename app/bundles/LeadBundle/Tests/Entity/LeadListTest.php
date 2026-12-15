@@ -290,36 +290,51 @@ final class LeadListTest extends TestCase
     }
 
     #[DataProvider('rebuildDueDataProvider')]
-    public function testIsRebuildDue(?int $intervalMinutes, ?string $lastStart, ?string $lastBuilt, ?string $modified, bool $isDue): void
+    public function testIsRebuildDue(?int $intervalMinutes, ?string $lastStart, ?string $lastBuilt, bool $isDue): void
     {
         $segment = new LeadList();
         $segment->setRebuildIntervalMinutes($intervalMinutes);
         $segment->setLastRebuildStartDate($lastStart ? new \DateTime($lastStart) : null);
         $segment->setLastBuiltDate($lastBuilt ? new \DateTime($lastBuilt) : null);
-        $segment->setDateModified($modified ? new \DateTime($modified) : null);
 
         $this->assertSame($isDue, $segment->isRebuildDue(new \DateTime('2026-01-01 12:00:30')));
     }
 
     /**
-     * @return iterable<string, array{?int, ?string, ?string, ?string, bool}>
+     * @return iterable<string, array{?int, ?string, ?string, bool}>
      */
     public static function rebuildDueDataProvider(): iterable
     {
-        yield 'no interval' => [null, '2026-01-01 12:00:00', '2026-01-01 12:00:10', null, true];
-        yield 'rebuild never started' => [30, null, null, null, true];
-        yield 'one minute before the interval' => [30, '2026-01-01 11:31:00', '2026-01-01 11:31:10', null, false];
-        yield 'interval passed' => [30, '2026-01-01 11:30:00', '2026-01-01 11:30:10', null, true];
-        yield 'interval passed in clock minutes, some seconds short' => [30, '2026-01-01 11:30:59', '2026-01-01 11:31:10', null, true];
-        yield 'counted from the start of a long rebuild, not from its end' => [30, '2026-01-01 11:30:00', '2026-01-01 11:50:00', null, true];
-        yield 'changed before the last start' => [30, '2026-01-01 11:50:00', '2026-01-01 11:50:10', '2026-01-01 11:49:59', false];
-        yield 'changed in the second of the last start' => [30, '2026-01-01 11:50:00', '2026-01-01 11:50:10', '2026-01-01 11:50:00', true];
-        yield 'changed after the last start' => [1440, '2026-01-01 11:50:00', '2026-01-01 11:50:10', '2026-01-01 11:55:00', true];
-        yield 'unfinished rebuild before the shortest interval' => [1440, '2026-01-01 11:46:00', null, null, false];
-        yield 'unfinished rebuild after the shortest interval' => [1440, '2026-01-01 11:45:00', null, null, true];
-        yield 'unfinished rebuild after a finished one, before the shortest interval' => [1440, '2026-01-01 11:46:00', '2025-12-31 11:46:00', null, false];
-        yield 'unfinished rebuild after a finished one, after the shortest interval' => [1440, '2026-01-01 11:45:00', '2025-12-31 11:45:00', null, true];
-        yield 'rebuild finished in the second it started' => [1440, '2026-01-01 11:45:00', '2026-01-01 11:45:00', null, false];
+        yield 'no interval' => [null, '2026-01-01 12:00:00', '2026-01-01 12:00:10', true];
+        yield 'rebuild never started' => [30, null, null, true];
+        yield 'one minute before the interval' => [30, '2026-01-01 11:31:00', '2026-01-01 11:31:10', false];
+        yield 'interval passed' => [30, '2026-01-01 11:30:00', '2026-01-01 11:30:10', true];
+        yield 'interval passed in clock minutes, some seconds short' => [30, '2026-01-01 11:30:59', '2026-01-01 11:31:10', true];
+        yield 'counted from the start of a long rebuild, not from its end' => [30, '2026-01-01 11:30:00', '2026-01-01 11:50:00', true];
+        yield 'unfinished rebuild before the shortest interval' => [1440, '2026-01-01 11:46:00', null, false];
+        yield 'unfinished rebuild after the shortest interval' => [1440, '2026-01-01 11:45:00', null, true];
+        yield 'unfinished rebuild after a finished one, before the shortest interval' => [1440, '2026-01-01 11:46:00', '2025-12-31 11:46:00', false];
+        yield 'unfinished rebuild after a finished one, after the shortest interval' => [1440, '2026-01-01 11:45:00', '2025-12-31 11:45:00', true];
+        yield 'rebuild finished in the second it started' => [1440, '2026-01-01 11:45:00', '2026-01-01 11:45:00', false];
+    }
+
+    public function testOnlyChangedFiltersMakeTheRebuildDue(): void
+    {
+        $filter  = ['object' => 'lead', 'glue' => 'and', 'field' => 'city', 'type' => 'text', 'operator' => '=', 'properties' => ['filter' => 'Prague']];
+        $segment = new LeadList();
+        $segment->setFilters([$filter]);
+        $segment->setRebuildIntervalMinutes(1440);
+        $segment->setLastRebuildStartDate(new \DateTime('2026-01-01 12:00:00'));
+        $segment->setLastBuiltDate(new \DateTime('2026-01-01 12:00:10'));
+        $now = new \DateTime('2026-01-01 12:01:00');
+
+        $segment->setFilters([$filter]);
+        $segment->setName('New name');
+        $this->assertFalse($segment->isRebuildDue($now));
+
+        $filter['properties']['filter'] = 'Brno';
+        $segment->setFilters([$filter]);
+        $this->assertTrue($segment->isRebuildDue($now));
     }
 
     #[DataProvider('slowUnfinishedRebuildProvider')]

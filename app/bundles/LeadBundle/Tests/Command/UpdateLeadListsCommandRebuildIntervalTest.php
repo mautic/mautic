@@ -10,9 +10,12 @@ use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Event\ListPreProcessListEvent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
 
@@ -151,14 +154,44 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         yield 'parent whose interval has not passed' => [1440, '-1 minute'];
     }
 
-    public function testAChangedSegmentDoesNotWaitForItsInterval(): void
+    #[DataProvider('editProvider')]
+    public function testOnlyChangedFiltersDoNotWaitForTheInterval(string $field, string $value, bool $isRebuilt): void
     {
-        $changed = $this->createSegment('changed', 1440, '-10 minutes');
-        $changed->setDateModified(new \DateTime('-5 minutes'));
+        $segment = $this->createSegment('edited', 1440);
+        $this->em->flush();
+        $this->saveSegmentForm($segment, []);
+        $this->assertSame([$segment->getId()], $this->getRebuiltIds(['--only-due' => true]));
+
+        $this->saveSegmentForm($segment, [$field => $value]);
+
+        $this->assertSame($isRebuilt ? [$segment->getId()] : [], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function editProvider(): iterable
+    {
+        yield 'filter value' => ['leadlist[filters][0][properties][filter]', 'John', true];
+        yield 'name' => ['leadlist[name]', 'New name', false];
+    }
+
+    public function testFiltersChangedDuringARebuildAreNotLost(): void
+    {
+        $segment = $this->createSegment('edited', 1440, '-2 days');
         $this->em->flush();
 
-        $this->assertSame([$changed->getId()], $this->getRebuiltIds(['--only-due' => true]));
-        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+        $this->getService(EventDispatcherInterface::class)->addListener(
+            ListPreProcessListEvent::class,
+            fn (): int|string => $this->em->getConnection()->update(MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME, ['last_rebuild_start_date' => null], ['id' => $segment->getId()])
+        );
+
+        $this->assertSame([$segment->getId()], $this->getRebuiltIds(['--only-due' => true]));
+
+        $rebuiltSegment = $this->reload($segment);
+        $this->assertNotNull($rebuiltSegment->getLastBuiltTime());
+        $this->assertNull($rebuiltSegment->getLastRebuildStartDate(), 'The edit made during the rebuild must be picked up by the next run.');
     }
 
     public function testOnlyDueAddsTheContactsThatMatchNow(): void
@@ -194,6 +227,20 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
         $this->assertStringContainsString('Use --only-due or --list-id, not both', $commandTester->getDisplay());
         $this->assertNull($this->reload($segment)->getLastRebuildStartDate());
+    }
+
+    /**
+     * Saves the segment through its form, with the given fields changed.
+     *
+     * @param array<string, string> $values
+     */
+    private function saveSegmentForm(LeadList $segment, array $values): void
+    {
+        $this->em->clear();
+        $form = $this->client->request(Request::METHOD_GET, "/s/segments/edit/{$segment->getId()}")->selectButton('leadlist_buttons_apply')->form();
+        $form->setValues($values);
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
     }
 
     /**
