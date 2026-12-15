@@ -2346,6 +2346,27 @@ Use the declaration from the "New type" column instead of the untyped one. For e
 - `Mautic\CampaignBundle\Entity\LeadRepository::checkLeadInCampaigns()` and `Mautic\LeadBundle\Entity\LeadDeviceRepository::getDevice()` require `Mautic\LeadBundle\Entity\Lead $lead`. Pass a contact entity rather than its ID. `LeadDeviceRepository` is final, so its change affects callers only.
 - `Mautic\AssetBundle\Entity\DownloadRepository::getDownloadCountsByPage()` and `getDownloadCountsByEmail()` widen `$fromDate` from `?\DateTime` to `?\DateTimeInterface`. Plugin overrides must accept `?\DateTimeInterface` (or a wider type); keeping `?\DateTime` rejects immutable dates accepted by the parent and causes an incompatible-signature error. The email method's `$toDate` remains `?\DateTime`.
 
+#### Native types in Page, Plugin, Point, Report, Stats, User and Integrations bundles
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\IntegrationsBundle\Entity\ObjectMapping` | `appendToInternalStorage()` `$key`, `$value` | `int\|string`, `mixed` |
+| `Mautic\IntegrationsBundle\Sync\ValueNormalizer\ValueNormalizerInterface` | `normalizeForMautic()` `$type` | `mixed` |
+| `Mautic\PageBundle\Entity\Page` | `setSessionId()` `$id`, `getSessionId()` return | `?string` |
+| `Mautic\PageBundle\Entity\VideoHit` | `setReferer()`, `setUrl()` parameters, `getReferer()`, `getUrl()` returns | `?string` |
+| `Mautic\PageBundle\Entity\VideoHit` | `setTimeWatched()` `$timeWatched` | `int\|string\|null` |
+| `Mautic\PageBundle\Tests\PageTestAbstract` | static `$mockId`, static `$mockName` | `int`, `string` |
+| `Mautic\PluginBundle\EventListener\PushToIntegrationTrait` | `pushIt()` `$lead`, `$errors` | `?Lead`, `array` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `buildFormFields()` `$limit`, `$start` | `int\|string`, `int` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `configureFieldOptions()` `$object` | `string` |
+| `Mautic\PointBundle\Entity\Trigger` | `addTriggerEvent()` `$key` | `int\|string\|null` |
+| `Mautic\ReportBundle\Event\AbstractReportEvent` | `checkContext()` `$context` | `array\|string` |
+| `Mautic\ReportBundle\Scheduler\BuilderInterface` | `build()` return | `Recurr\Rule` |
+| `Mautic\StatsBundle\Event\Options\FetchOptions` | `getOption()` `$default` | `mixed` |
+| `Mautic\UserBundle\Event\AuthenticationEvent` | `setFailedAuthenticationMessage()` `$message`, `getIntegration()` `$integrationName` | `string` |
+
 #### Nullable booleans and caller-only type changes
 
 These setters now take `?bool`: `Mautic\CampaignBundle\Entity\LeadEventLog::setNonActionPathTaken()`, `Mautic\EmailBundle\Entity\Email::setUseOwnerAsMailer()` / `setPublicPreview()`, `Mautic\FormBundle\Entity\Field::setShowLabel()` / `setShowWhenValueExists()` / `setAlwaysDisplay()`, and `Mautic\LeadBundle\Entity\CompanyLead::setPrimary()`. Pass `true`, `false` or `null`. Non-boolean scalars can be coerced by callers without strict types, but are rejected by callers using `declare(strict_types=1)`.

@@ -111,7 +111,7 @@ final class ReportRepository extends CommonRepository
     /**
      * @return mixed[]
      */
-    public function findReportsWithGraphs($ownedBy = null): array
+    public function findReportsWithGraphs(?int $ownedBy = null): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

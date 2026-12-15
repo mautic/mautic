@@ -238,7 +238,7 @@ final class PageRepository extends CommonRepository implements ResettableVariant
             ->executeStatement();
     }
 
-    public function upHitCount($id, int $increaseBy = 1, bool $unique = false, bool $variant = false): void
+    public function upHitCount(?int $id, int $increaseBy = 1, bool $unique = false, bool $variant = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
