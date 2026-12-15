@@ -155,7 +155,7 @@ final class FormUploaderTest extends TestCase
             ->with($this->uploadDir.'/1/fieldId1/upload1.jpg');
 
         $this->expectException(FileUploadException::class);
-        $this->expectExceptionMessage('file2');
+        $this->expectExceptionMessageIsOrContains('file2');
 
         // file2 fails, so the successful upload is rolled back and the
         // submission keeps the results it already had.
