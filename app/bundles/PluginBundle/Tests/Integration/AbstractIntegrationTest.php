@@ -100,6 +100,9 @@ final class AbstractIntegrationTest extends AbstractIntegrationTestCase
             ->onlyMethods(['getName', 'getAuthenticationType', 'makeHttpClient'])
             ->getMock();
 
+        $integration->method('getAuthenticationType')
+            ->willReturn('none');
+
         $integration->method('makeHttpClient')
             ->willReturn(
                 /** @phpstan-ignore class.extendsFinalByPhpDoc */
