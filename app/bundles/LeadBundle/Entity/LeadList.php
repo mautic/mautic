@@ -325,7 +325,8 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
             return true;
         }
 
-        $minutesToWait = null === $this->lastBuiltDate ? self::MIN_REBUILD_INTERVAL_MINUTES : $this->rebuildIntervalMinutes;
+        $isLastRebuildFinished = null !== $this->lastBuiltDate && $this->lastBuiltDate->getTimestamp() >= $lastStartTimestamp;
+        $minutesToWait         = $isLastRebuildFinished ? $this->rebuildIntervalMinutes : self::MIN_REBUILD_INTERVAL_MINUTES;
 
         return intdiv($now->getTimestamp(), 60) - intdiv($lastStartTimestamp, 60) >= $minutesToWait;
     }
