@@ -2093,6 +2093,24 @@ For overridden methods and interface implementations, keep parameter types compa
 - `Mautic\CoreBundle\Entity\FormEntity::setDateAdded()`, `setDateModified()` and `setCheckedOut()` now take `?\DateTimeInterface`, including when inherited by plugin entities. Pass a `\DateTime`/`\DateTimeImmutable` object or `null`, rather than a date string.
 - `setCategory()` on `Mautic\CampaignBundle\Entity\Campaign`, `Mautic\ChannelBundle\Entity\Message`, `Mautic\EmailBundle\Entity\Email`, `Mautic\FormBundle\Entity\Form`, `Mautic\NotificationBundle\Entity\Notification`, `Mautic\PointBundle\Entity\Point`, `Mautic\PointBundle\Entity\PointInsight`, `Mautic\PointBundle\Entity\Trigger` and `Mautic\SmsBundle\Entity\Sms` now takes `?Mautic\CategoryBundle\Entity\Category`. Pass a category entity (or an entity reference), or `null` to clear it, rather than an ID.
 
+#### Native types in the Salesforce API client
+
+The following classes are final; update callers rather than overrides.
+
+| Class | Member | New type |
+| --- | --- | --- |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `request()` `$object`, `$queryUrl` | `?string` |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getLeadFields()` `$object`, `getCampaignMembers()` `$queryUrl` | `?string` |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `updateObject()` `$sfObject`, `$sfObjectId` | `string` |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `createLeadActivity()`, `checkCampaignMembership()` `$object` | `string` |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getCampaignMembers()`, `checkCampaignMembership()`, `getCampaignMemberStatus()` `$campaignId` | `int\|string` |
+| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getCompaniesByName()`, `getCompaniesById()` `$requiredFieldString` | `string` |
+| `MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper\RequestUrl` | `get()` `$apiUrl` and return | `string` |
+| `MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper\RequestUrl` | `get()` `$queryUrl`, `$operation`, `$object` | `?string` |
+| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\CampaignMember\Fetcher` | `getQueryForUnknownObjects()` `$object` | `string` |
+| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Contact`, `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Lead` | `__construct()` `$id`, `$campaignId`; `getId()`, `getCampaignId()` return | `string` |
+| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Contact`, `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Lead` | `__construct()` `$isDeleted`, `getisDeleted()` return | `bool` |
+
 #### Entity arrays and return types
 
 `Mautic\LeadBundle\Entity\LeadList::getFilters()` now returns `array`. `Mautic\CampaignBundle\Entity\Event::getContactLog()` now returns `iterable`, while `setContactLog()` takes `array $contactLog`. Overrides must declare compatible return types; callers must not assume that an iterable return value is an array.

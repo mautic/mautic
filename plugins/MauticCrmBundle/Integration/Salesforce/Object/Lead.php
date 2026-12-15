@@ -9,32 +9,23 @@ final class Lead
     public const string OBJECT = 'Lead';
 
     public function __construct(
-        private $id,
-        private $campaignId,
-        private $isDeleted,
+        private string $id,
+        private string $campaignId,
+        private bool $isDeleted,
     ) {
     }
 
-    /**
-     * @return mixed
-     */
-    public function getId()
+    public function getId(): string
     {
         return $this->id;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCampaignId()
+    public function getCampaignId(): string
     {
         return $this->campaignId;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getisDeleted()
+    public function getisDeleted(): bool
     {
         return $this->isDeleted;
     }
