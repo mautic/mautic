@@ -391,10 +391,8 @@ final class LeadTimelineEvent extends Event
 
     /**
      * Get the unit counts are to be grouped by.
-     *
-     * @return string
      */
-    public function getCountGroupingUnit()
+    public function getCountGroupingUnit(): ?string
     {
         return $this->groupUnit;
     }
