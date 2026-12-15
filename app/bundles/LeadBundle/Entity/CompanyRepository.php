@@ -99,7 +99,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): QueryBuilder
     {
         $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
         $q->select($this->getTableAlias().','.$order)

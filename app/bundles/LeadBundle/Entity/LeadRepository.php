@@ -563,7 +563,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): \Doctrine\ORM\QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): \Doctrine\ORM\QueryBuilder
     {
         $alias           = $this->getTableAlias();
         $select          = [$alias, 'u', $order];

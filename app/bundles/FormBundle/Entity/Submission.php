@@ -236,7 +236,7 @@ class Submission
         return $this->trackingId;
     }
 
-    public function setTrackingId($trackingId): static
+    public function setTrackingId(?string $trackingId): static
     {
         $this->trackingId = $trackingId;
 

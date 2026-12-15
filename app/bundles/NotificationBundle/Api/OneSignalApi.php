@@ -65,7 +65,7 @@ final class OneSignalApi extends AbstractNotificationApi
      *
      * @throws \Exception
      */
-    public function sendNotification($playerId, Notification $notification): ResponseInterface
+    public function sendNotification(array|string $playerId, Notification $notification): ResponseInterface
     {
         $data = [];
 
