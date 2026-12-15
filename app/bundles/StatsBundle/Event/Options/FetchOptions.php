@@ -46,7 +46,7 @@ class FetchOptions
      *
      * @return mixed
      */
-    public function getOption($key, $default = null)
+    public function getOption($key, mixed $default = null)
     {
         return $this->options[$key] ?? $default;
     }

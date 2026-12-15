@@ -2384,6 +2384,57 @@ The following members now declare native types. Passed values must satisfy them,
 - `Mautic\CampaignBundle\Entity\LeadRepository::checkLeadInCampaigns()` and `Mautic\LeadBundle\Entity\LeadDeviceRepository::getDevice()` require `Mautic\LeadBundle\Entity\Lead $lead`. Pass a contact entity rather than its ID. `LeadDeviceRepository` is final, so its change affects callers only.
 - `Mautic\AssetBundle\Entity\DownloadRepository::getDownloadCountsByPage()` and `getDownloadCountsByEmail()` widen `$fromDate` from `?\DateTime` to `?\DateTimeInterface`. Plugin overrides must accept `?\DateTimeInterface` (or a wider type); keeping `?\DateTime` rejects immutable dates accepted by the parent and causes an incompatible-signature error. The email method's `$toDate` remains `?\DateTime`.
 
+#### Native types in Page, Plugin, Point, Report, Stats, User and Integrations bundles
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+Use the declaration from the "New type" column instead of the untyped one. For example, call `Mautic\PageBundle\Helper\TokenHelper::findPageTokens(string $content)` with a string and the `updateLead()` methods with integer contact IDs; `null` now throws a `TypeError`.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `Mautic\IntegrationsBundle\Auth\Support\Oauth2\Token\IntegrationToken` | `__construct()` `$expiresAt` | `int\|string\|null` |
+| `Mautic\IntegrationsBundle\Entity\ObjectMapping` | `appendToInternalStorage()` `$key`, `$value` | `int\|string`, `mixed` |
+| `Mautic\IntegrationsBundle\Event\MappedIntegrationObjectTokenEvent` | `addToken()` `$objectName`, `$objectLink` | `string`, `string` |
+| `Mautic\IntegrationsBundle\Facade\EncryptionService` | `decrypt()` `$keys` | `array\|string` |
+| `Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\ReportDAO` | `getInformationChangeRequest()` `$objectName`, `$objectId` | `string`, `int\|string\|null` |
+| `Mautic\IntegrationsBundle\Sync\ValueNormalizer\ValueNormalizerInterface` | `normalizeForMautic()` `$type` | `mixed` |
+| `Mautic\PageBundle\Entity\Page` | `setSessionId()` `$id`, `getSessionId()` return | `?string` |
+| `Mautic\PageBundle\Entity\PageRepository` | `upHitCount()` `$id` | `?int` |
+| `Mautic\PageBundle\Entity\RedirectRepository` | `upHitCount()` `$id` | `int` |
+| `Mautic\PageBundle\Entity\VideoHit` | `setReferer()`, `setUrl()` parameters, `getReferer()`, `getUrl()` returns | `?string` |
+| `Mautic\PageBundle\Entity\VideoHit` | `setTimeWatched()` `$timeWatched` | `int\|string\|null` |
+| `Mautic\PageBundle\Entity\VideoHitRepository` | `updateLead()` `$fromLeadId`, `$toLeadId` | `int`, `int` |
+| `Mautic\PageBundle\Event\PageHitEvent` | `__construct()` `$code`, `getCode()` return | `int` |
+| `Mautic\PageBundle\Event\UntrackableUrlsEvent` | `addNonTrackable()` `$url` | `string` |
+| `Mautic\PageBundle\Event\VideoHitEvent` | `__construct()` `$code`, `getCode()` return | `string` |
+| `Mautic\PageBundle\Helper\TokenHelper` | `findPageTokens()` `$content` | `string` |
+| `Mautic\PageBundle\Tests\PageTestAbstract` | static `$mockId`, static `$mockName` | `int`, `string` |
+| `Mautic\PluginBundle\EventListener\PushToIntegrationTrait` | `pushIt()` `$lead`, `$errors` | `?Mautic\LeadBundle\Entity\Lead`, `array` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `buildFormFields()` `$limit`, `$start` | `int\|string`, `int` |
+| `Mautic\PluginBundle\Form\Type\FieldsTypeTrait` | `configureFieldOptions()` `$object` | `string` |
+| `Mautic\PointBundle\Entity\LeadPointLogRepository` | `updateLead()` `$fromLeadId`, `$toLeadId` | `int`, `int` |
+| `Mautic\PointBundle\Entity\LeadTriggerLogRepository` | `updateLead()` `$fromLeadId`, `$toLeadId` | `int`, `int` |
+| `Mautic\PointBundle\Entity\Trigger` | `addTriggerEvent()` `$key` | `int\|string\|null` |
+| `Mautic\ReportBundle\Entity\ReportRepository` | `findReportsWithGraphs()` `$ownedBy` | `?int` |
+| `Mautic\ReportBundle\Event\AbstractReportEvent` | `checkContext()` `$context` | `array\|string` |
+| `Mautic\ReportBundle\Event\ReportDataEvent` | `__construct()` `$totalResults` | `int\|string` |
+| `Mautic\ReportBundle\Event\ReportGraphEvent` | `getOptions()` `$graph` | `string` |
+| `Mautic\ReportBundle\Event\ReportQueryEvent` | `__construct()` `$totalResults` | `int\|string` |
+| `Mautic\ReportBundle\Helper\ReportHelper` | `getReportBuilderFieldType()` `$type`, return | `string` |
+| `Mautic\ReportBundle\Model\ExportHandler` | `getPath()` `$fileName` | `string` |
+| `Mautic\ReportBundle\Scheduler\BuilderInterface` | `build()` return | `Recurr\Rule` |
+| `Mautic\StatsBundle\Aggregate\Collection\DAO\StatDAO` | `addStat()` `$key`, `getStat()` `$key` | `int\|string` |
+| `Mautic\StatsBundle\Aggregate\Collection\StatCollection` | `addStatByDateTimeStringInUTC()` `$count` | `int\|string` |
+| `Mautic\StatsBundle\Event\Options\FetchOptions` | `getOption()` `$default` | `mixed` |
+| `Mautic\UserBundle\Entity\RoleRepository` | `getUserCount()` `$roleIds` | `array\|int` |
+| `Mautic\UserBundle\Entity\UserRepository` | `setLastLogin()` `$user`, `setLastActive()` `$user` | `Mautic\UserBundle\Entity\User` |
+| `Mautic\UserBundle\Event\AuthenticationContentEvent` | `addContent()` `$content` | `string` |
+| `Mautic\UserBundle\Event\AuthenticationEvent` | `setFailedAuthenticationMessage()` `$message`, `getIntegration()` `$integrationName` | `string` |
+| `Mautic\UserBundle\Event\LogoutEvent` | `setPostSessionItem()` `$key`, `$value` | `string`, `mixed` |
+| `Mautic\UserBundle\Security\SAML\User\UserCreator` | `__construct()` `$defaultRole` | `int\|string\|null` |
+
+`Mautic\ReportBundle\Event\AbstractReportEvent::checkContext()` also compares a string `$context` strictly. Numeric strings no longer match by loose equality: for the stored context `'10'`, `checkContext('1e1')` now returns `false`. Pass the exact context or its prefix.
+
 #### Nullable booleans and caller-only type changes
 
 These setters now take `?bool`: `Mautic\CampaignBundle\Entity\LeadEventLog::setNonActionPathTaken()`, `Mautic\EmailBundle\Entity\Email::setUseOwnerAsMailer()` / `setPublicPreview()`, `Mautic\FormBundle\Entity\Field::setShowLabel()` / `setShowWhenValueExists()` / `setAlwaysDisplay()`, and `Mautic\LeadBundle\Entity\CompanyLead::setPrimary()`. Pass `true`, `false` or `null`. Non-boolean scalars can be coerced by callers without strict types, but are rejected by callers using `declare(strict_types=1)`.

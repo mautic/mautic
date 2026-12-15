@@ -11,7 +11,7 @@ final class ReportDataEvent extends AbstractReportEvent
     public function __construct(
         Report $report,
         private array $data,
-        $totalResults,
+        int|string $totalResults,
         private array $options,
     ) {
         $this->context      = $report->getSource();

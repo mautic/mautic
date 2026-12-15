@@ -235,7 +235,7 @@ class Trigger extends FormEntity implements UuidInterface, IdentifierInterface
     /**
      * Add events.
      */
-    public function addTriggerEvent($key, TriggerEvent $event): static
+    public function addTriggerEvent(int|string|null $key, TriggerEvent $event): static
     {
         if ($changes = $event->getChanges()) {
             $this->isChanged('events', [$key, $changes]);

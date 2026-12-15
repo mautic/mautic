@@ -325,9 +325,11 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param resource|null $handle
+     *
      * @throws \Exception
      */
-    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, $handle = null, ?int $page = null): StreamedResponse|Response|null
+    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, mixed $handle = null, ?int $page = null): StreamedResponse|Response|null
     {
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.InputHelper::alphanum($report->getName(), false, '-');
