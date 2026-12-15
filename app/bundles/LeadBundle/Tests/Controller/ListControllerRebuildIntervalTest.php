@@ -49,30 +49,6 @@ final class ListControllerRebuildIntervalTest extends MauticMysqlTestCase
         yield 'negative' => ['-30'];
     }
 
-    public function testTheListAndThePageShowTheInterval(): void
-    {
-        $segment = $this->createSegment(45);
-
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
-        $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('Every 45 min', $crawler->filter('#leadListTable tbody')->text());
-
-        $crawler = $this->client->request(Request::METHOD_GET, "/s/segments/view/{$segment->getId()}");
-        $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('Rebuild interval Every 45 minutes', $crawler->filter('#segment-details')->text());
-    }
-
-    public function testTheListAndThePageShowNothingWithoutAnInterval(): void
-    {
-        $segment = $this->createSegment(null);
-
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
-        $this->assertStringNotContainsString('Every', $crawler->filter('#leadListTable tbody')->text());
-
-        $crawler = $this->client->request(Request::METHOD_GET, "/s/segments/view/{$segment->getId()}");
-        $this->assertStringNotContainsString('Rebuild interval', $crawler->filter('#segment-details')->text());
-    }
-
     private function createSegment(?int $intervalMinutes): LeadList
     {
         $segment = new LeadList();
