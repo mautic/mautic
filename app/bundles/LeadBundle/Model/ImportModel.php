@@ -405,7 +405,7 @@ class ImportModel extends FormModel
         }
 
         $isPublished = (bool) $this->importRepository->getValue($import->getId(), 'is_published');
-        if ($isPublished && $this->hasLineLeft($file)) {
+        if ($isPublished && $import->isBackgroundProcess() && $this->hasLineLeft($file)) {
             $import->setStatus($import::DELAYED);
             $this->saveEntity($import);
         }
