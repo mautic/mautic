@@ -72,6 +72,12 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                 InputOption::VALUE_IS_ARRAY | InputOption::VALUE_OPTIONAL,
                 'Exclude a specific segment from being rebuilt. Otherwise, all segments will be rebuilt.',
                 []
+            )
+            ->addOption(
+                'only-due',
+                null,
+                InputOption::VALUE_NONE,
+                'Rebuild only the segments with their own rebuild interval, when that interval has passed.'
             );
 
         parent::configure();
@@ -85,8 +91,15 @@ final class UpdateLeadListsCommand extends ModeratedCommand
         $enableTimeMeasurement = (bool) $input->getOption('timing');
         $output                = ($input->getOption('quiet')) ? new NullOutput() : $output;
         $excludeSegments       = $input->getOption('exclude');
+        $onlyDue               = (bool) $input->getOption('only-due');
 
-        if (!$this->checkRunStatus($input, $output, $id)) {
+        if ($id && $onlyDue) {
+            $output->writeln('<error>'.$this->translator->trans('mautic.lead.list.rebuild.only_due_with_list_id').'</error>');
+
+            return Command::INVALID;
+        }
+
+        if (!$this->checkRunStatus($input, $output, $onlyDue ? '-only-due' : $id)) {
             return Command::SUCCESS;
         }
 
@@ -121,14 +134,22 @@ final class UpdateLeadListsCommand extends ModeratedCommand
             ];
 
             if (is_array($excludeSegments) && count($excludeSegments) > 0) {
-                $filter['filter'] = [
-                    'force' => [
-                        [
-                            'expr'   => 'notIn',
-                            'column' => $this->leadListRepository->getTableAlias().'.id',
-                            'value'  => $excludeSegments,
-                        ],
-                    ],
+                $filter['filter']['force'][] = [
+                    'expr'   => 'notIn',
+                    'column' => $this->leadListRepository->getTableAlias().'.id',
+                    'value'  => $excludeSegments,
+                ];
+            }
+
+            if ($onlyDue) {
+                $filter['filter']['force'][] = [
+                    'expr'   => 'isNotNull',
+                    'column' => $this->leadListRepository->getTableAlias().'.rebuildIntervalMinutes',
+                ];
+                $filter['filter']['force'][] = [
+                    'expr'   => 'eq',
+                    'column' => $this->leadListRepository->getTableAlias().'.isPublished',
+                    'value'  => true,
                 ];
             }
 
@@ -139,7 +160,7 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                 $listId = $leadList->getId();
 
                 // Skip if already rebuilt
-                if (in_array($listId, $rebuiltLists)) {
+                if (in_array($listId, $rebuiltLists) || !$leadList->isRebuildDue(new \DateTime())) {
                     continue;
                 }
 
@@ -213,6 +234,10 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                         continue; // Skip if the dependent segment doesn't exist - it may have been deleted
                     }
 
+                    if (!$dependentLeadList->isRebuildDue(new \DateTime())) {
+                        continue;
+                    }
+
                     // Check if this dependent segment has its own dependencies
                     if ($dependentLeadList->hasFilterTypeOf('leadlist')) {
                         // Recursively process this segment's dependencies first, passing the current chain
@@ -239,6 +264,12 @@ final class UpdateLeadListsCommand extends ModeratedCommand
     private function rebuildSegment(LeadList $segment, int $batch, ?int $max, OutputInterface $output, bool $enableTimeMeasurement = false): void
     {
         if (!$segment->isPublished()) {
+            return;
+        }
+
+        if (null !== $segment->getRebuildIntervalMinutes() && !$this->leadListRepository->saveRebuildStartDate($segment, new \DateTime())) {
+            $output->writeln('<comment>'.$this->translator->trans('mautic.lead.list.rebuild.started_by_another_run', ['%id%' => $segment->getId()]).'</comment>');
+
             return;
         }
 
