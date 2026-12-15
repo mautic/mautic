@@ -98,6 +98,27 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
         );
     }
 
+    public function testSaveRebuildStartDateKeepsTheStartOfAnotherRun(): void
+    {
+        $segment            = $this->createSegment();
+        $leadListRepository = $this->getService(LeadListRepository::class);
+
+        $this->em->clear();
+        $segmentOfFirstRun = $leadListRepository->getEntity($segment->getId());
+        $this->em->clear();
+        $segmentOfSecondRun = $leadListRepository->getEntity($segment->getId());
+        $this->assertInstanceOf(LeadList::class, $segmentOfFirstRun);
+        $this->assertInstanceOf(LeadList::class, $segmentOfSecondRun);
+
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:00:00')));
+        $this->assertFalse($leadListRepository->saveRebuildStartDate($segmentOfSecondRun, new \DateTime('2026-01-01 10:00:05')));
+        $this->assertNull($segmentOfSecondRun->getLastRebuildStartDate());
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segmentOfFirstRun, new \DateTime('2026-01-01 10:30:00')));
+
+        $this->em->clear();
+        $this->assertEquals(new \DateTime('2026-01-01 10:30:00'), $leadListRepository->getEntity($segment->getId())->getLastRebuildStartDate());
+    }
+
     private function createLead(string $email = 'test@test.com'): Lead
     {
         $lead = new Lead();
