@@ -108,10 +108,7 @@ final class BouncedEmail
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getBounceAddress()
+    public function getBounceAddress(): ?string
     {
         return $this->bounceAddress;
     }
