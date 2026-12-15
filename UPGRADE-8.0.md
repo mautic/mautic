@@ -2188,6 +2188,8 @@ The following parameters require arrays, including when explicitly passing an em
 
 The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
 
+Use the declaration from the "New type" column instead of the untyped one. For example, call `Mautic\FormBundle\Helper\TokenHelper::findFormTokens(string $content)` with a string; `null` now throws a `TypeError`.
+
 | Class, interface or trait | Member | New type |
 | --- | --- | --- |
 | `Mautic\FormBundle\Entity\Field` | `setContainerAttributes()` | `?string` |
