@@ -2,15 +2,19 @@
 
 namespace Mautic\CampaignBundle\Command;
 
+use Doctrine\ORM\Query\QueryException;
 use Exception;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Event\CampaignTriggerEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException;
+use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException;
+use Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException;
 use Mautic\CampaignBundle\Executioner\InactiveExecutioner;
 use Mautic\CampaignBundle\Executioner\KickoffExecutioner;
 use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
+use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
 use Mautic\CoreBundle\Command\ModeratedCommand;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\ExitCode;
@@ -18,10 +22,11 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\ProcessSignal\Exception\SignalCaughtException;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\Model\ListModel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\NullOutput;
@@ -33,7 +38,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
     name: 'mautic:campaigns:trigger',
     description: 'Trigger timed events for published campaigns.'
 )]
-class TriggerCampaignCommand extends ModeratedCommand
+final class TriggerCampaignCommand extends ModeratedCommand
 {
     use WriteCountTrait;
 
@@ -53,19 +58,19 @@ class TriggerCampaignCommand extends ModeratedCommand
     private ?Campaign $campaign = null;
 
     public function __construct(
-        private CampaignRepository $campaignRepository,
-        private EventDispatcherInterface $dispatcher,
-        private TranslatorInterface $translator,
-        private KickoffExecutioner $kickoffExecutioner,
-        private ScheduledExecutioner $scheduledExecutioner,
-        private InactiveExecutioner $inactiveExecutioner,
-        private LoggerInterface $logger,
-        private FormatterHelper $formatterHelper,
-        private ListModel $listModel,
-        private SegmentCountCacheHelper $segmentCountCacheHelper,
+        private readonly CampaignRepository $campaignRepository,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly TranslatorInterface $translator,
+        private readonly KickoffExecutioner $kickoffExecutioner,
+        private readonly ScheduledExecutioner $scheduledExecutioner,
+        private readonly InactiveExecutioner $inactiveExecutioner,
+        private readonly LoggerInterface $logger,
+        private readonly FormatterHelper $formatterHelper,
+        private readonly SegmentCountCacheHelper $segmentCountCacheHelper,
         PathsHelper $pathsHelper,
-        private CoreParametersHelper $coreParametersHelper,
-        private ProcessSignalService $processSignalService,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly ProcessSignalService $processSignalService,
+        private readonly LeadListRepository $leadListRepository,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
     }
@@ -213,16 +218,18 @@ class TriggerCampaignCommand extends ModeratedCommand
         if ($threadId && $maxThreads && (int) $threadId > (int) $maxThreads) {
             $this->output->writeln('--thread-id cannot be larger than --max-thread');
 
-            return \Symfony\Component\Console\Command\Command::FAILURE;
+            return Command::FAILURE;
         }
 
         $this->limiter = new ContactLimiter($batchLimit, $contactId, $contactMinId, $contactMaxId, $contactIds, $threadId, $maxThreads, $campaignLimit);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') or define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $moderationKey = sprintf('%s-%s', $id, $threadId);
         if (!$this->checkRunStatus($input, $this->output, $moderationKey)) {
-            return \Symfony\Component\Console\Command\Command::SUCCESS;
+            return Command::SUCCESS;
         }
         try {
             // Specific campaign;
@@ -259,7 +266,7 @@ class TriggerCampaignCommand extends ModeratedCommand
                 ];
             }
 
-            /** @var \Doctrine\ORM\Internal\Hydration\IterableResult $campaigns */
+            /** @var iterable<Campaign> $campaigns */
             $campaigns = $this->campaignRepository->getEntities($filter);
 
             foreach ($campaigns as $campaign) {
@@ -282,13 +289,12 @@ class TriggerCampaignCommand extends ModeratedCommand
     /**
      * @return bool
      */
-    protected function dispatchTriggerEvent(Campaign $campaign)
+    private function dispatchTriggerEvent(Campaign $campaign)
     {
-        if ($this->dispatcher->hasListeners(CampaignEvents::CAMPAIGN_ON_TRIGGER)) {
+        if ($this->dispatcher->hasListeners(CampaignTriggerEvent::class)) {
             /** @var CampaignTriggerEvent $event */
             $event = $this->dispatcher->dispatch(
-                new CampaignTriggerEvent($campaign),
-                CampaignEvents::CAMPAIGN_ON_TRIGGER
+                new CampaignTriggerEvent($campaign)
             );
 
             return $event->shouldTrigger();
@@ -358,10 +364,10 @@ class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeKickoff(): void
     {
@@ -374,11 +380,11 @@ class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Doctrine\ORM\Query\QueryException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws QueryException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeScheduled(): void
     {
@@ -390,10 +396,10 @@ class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
-     * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
-     * @throws \Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws LogNotProcessedException
+     * @throws LogPassedAndFailedException
+     * @throws CannotProcessEventException
+     * @throws NotSchedulableException
      */
     private function executeInactive(): void
     {
@@ -416,7 +422,7 @@ class TriggerCampaignCommand extends ModeratedCommand
             if ($updateSegmentCountInBackground) {
                 $this->segmentCountCacheHelper->invalidateSegmentContactCount($segmentId);
             } else {
-                $totalLeadCount = $this->listModel->getRepository()->getLeadCount($segmentId);
+                $totalLeadCount = $this->leadListRepository->getLeadCount($segmentId);
                 $this->segmentCountCacheHelper->setSegmentContactCount($segmentId, (int) $totalLeadCount);
             }
         }

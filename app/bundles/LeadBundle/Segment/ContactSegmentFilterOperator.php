@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Segment;
 
 use Mautic\LeadBundle\Provider\FilterOperatorProviderInterface;
 
-class ContactSegmentFilterOperator
+final readonly class ContactSegmentFilterOperator
 {
     public function __construct(
-        private readonly FilterOperatorProviderInterface $filterOperatorProvider,
+        private FilterOperatorProviderInterface $filterOperatorProvider,
     ) {
     }
 

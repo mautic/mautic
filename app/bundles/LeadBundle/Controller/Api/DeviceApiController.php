@@ -24,15 +24,24 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * @extends CommonApiController<LeadDevice>
  */
-class DeviceApiController extends CommonApiController
+final class DeviceApiController extends CommonApiController
 {
     use LeadAccessTrait;
 
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
-        $leadDeviceModel = $modelFactory->getModel('lead.device');
-        \assert($leadDeviceModel instanceof DeviceModel);
-
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        DeviceModel $leadDeviceModel,
+    ) {
         $this->model           = $leadDeviceModel;
         $this->entityClass     = LeadDevice::class;
         $this->entityNameOne   = 'device';
@@ -45,9 +54,8 @@ class DeviceApiController extends CommonApiController
      * @param LeadDevice           $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $lead = null;
         if (!empty($parameters['lead'])) {
@@ -67,12 +75,13 @@ class DeviceApiController extends CommonApiController
         } elseif ('new' === $action) {
             return $this->returnError('contact ID is mandatory', Response::HTTP_BAD_REQUEST);
         }
+        return null;
     }
 
     /**
      * @param LeadDevice|FormEntity $entity
      */
-    protected function checkEntityAccess($entity, $action = 'view')
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool
     {
         return parent::checkEntityAccess($entity->getLead(), $action);
     }

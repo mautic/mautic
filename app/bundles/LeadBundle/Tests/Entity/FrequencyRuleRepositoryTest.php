@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Entity;
 
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
-use Doctrine\ORM\ORMException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\FrequencyRule;
 use Mautic\LeadBundle\Entity\FrequencyRuleRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
 
 final class FrequencyRuleRepositoryTest extends MauticMysqlTestCase
 {
@@ -21,7 +20,7 @@ final class FrequencyRuleRepositoryTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->frequencyRuleRepository = static::getContainer()->get('mautic.lead.repository.frequency_rule');
+        $this->frequencyRuleRepository = $this->getService(FrequencyRuleRepository::class);
     }
 
     /**
@@ -85,7 +84,7 @@ final class FrequencyRuleRepositoryTest extends MauticMysqlTestCase
                 'frequency_time'   => 'DAY',
             ],
         ];
-        Assert::assertSame($expectedViolations, $violations);
+        $this->assertSame($expectedViolations, $violations);
     }
 
     public function testValidateDefaultParameters(): void

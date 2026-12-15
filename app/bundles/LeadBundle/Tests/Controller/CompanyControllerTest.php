@@ -6,19 +6,25 @@ namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\ProjectBundle\Entity\Project;
+use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Model\RoleModel;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CompanyControllerTest extends MauticMysqlTestCase
 {
-    private const COUNTRY_UNITED_STATES = 'United States';
+    private const string COUNTRY_UNITED_STATES = 'United States';
 
     private int $company1Id;
 
@@ -46,8 +52,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
             ],
         ];
 
-        /** @var CompanyModel $model */
-        $model = self::getContainer()->get('mautic.lead.model.company');
+        $model = $this->getService(CompanyModel::class);
 
         foreach ($companiesData as $i => $companyData) {
             $company    = new Company();
@@ -72,11 +77,10 @@ final class CompanyControllerTest extends MauticMysqlTestCase
      */
     public function testViewActionCompany(): void
     {
-        $crawler                = $this->client->request('GET', '/s/companies/view/'.$this->company1Id);
+        $crawler                = $this->client->request(Request::METHOD_GET, '/s/companies/view/'.$this->company1Id);
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
-        /** @var CompanyModel $model */
-        $model                  = self::getContainer()->get('mautic.lead.model.company');
+        $model                  = $this->getService(CompanyModel::class);
         $company                = $model->getEntity($this->company1Id);
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $this->assertInstanceOf(Company::class, $company);
@@ -90,7 +94,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->createLead();
         $segment = $this->createSegment();
         $this->testSymfonyCommand('mautic:segments:update', ['--list-id' => $segment->getId()]);
-        $crawler  = $this->client->request('GET', "s/company/graph/{$this->company1Id}");
+        $crawler  = $this->client->request(Request::METHOD_GET, "s/company/graph/{$this->company1Id}");
         $response = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $body           = json_decode($response->getContent(), true);
@@ -101,8 +105,8 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $engagementData = $datasets[0]['data'] ?? [];
         $totalContacts  = array_sum($engagementData);
 
-        self::assertStringContainsString('Engagements', (string) $response->getContent());
-        self::assertSame(1, $totalContacts);
+        $this->assertStringContainsString('Engagements', (string) $response->getContent());
+        $this->assertSame(1, $totalContacts);
     }
 
     /**
@@ -110,15 +114,14 @@ final class CompanyControllerTest extends MauticMysqlTestCase
      */
     public function testEditActionCompany(): void
     {
-        $crawler                = $this->client->request('GET', '/s/companies/edit/'.$this->company1Id);
+        $crawler                = $this->client->request(Request::METHOD_GET, '/s/companies/edit/'.$this->company1Id);
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
-        /** @var CompanyModel $model */
-        $model                  = self::getContainer()->get('mautic.lead.model.company');
+        $model                  = $this->getService(CompanyModel::class);
         $company                = $model->getEntity($this->company1Id);
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $this->assertInstanceOf(Company::class, $company);
-        $this->assertStringContainsString('Edit Company '.$company->getName(), (string) $clientResponseContent, 'The return must contain \'Edit Company\' text');
+        $this->assertStringContainsString('Edit Company '.$company->getName(), (string) $clientResponseContent, "The return must contain 'Edit Company' text");
 
         $buttonCrawler = $crawler->selectButton('Save & Close');
         $form          = $buttonCrawler->form();
@@ -129,7 +132,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
 
     public function testEditAndCancelActionCompany(): void
     {
-        $crawler = $this->client->request('GET', '/s/companies/edit/'.$this->company1Id);
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/companies/edit/'.$this->company1Id);
         $this->assertResponseIsSuccessful();
         $buttonCrawler = $crawler->selectButton('Cancel');
         $form          = $buttonCrawler->form();
@@ -141,13 +144,9 @@ final class CompanyControllerTest extends MauticMysqlTestCase
     /* Get company contacts list */
     public function testListCompanyContacts(): void
     {
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
 
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get('mautic.lead.model.lead');
-        $this->assertInstanceOf(LeadModel::class, $leadModel);
+        $leadModel = $this->getService(LeadModel::class);
 
         $company1 = $companyModel->getEntity($this->company1Id);
 
@@ -174,7 +173,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
             ->setEmail('example@idstart.com');
         $leadModel->saveEntity($lead3);
 
-        $crawler        = $this->client->request('GET', '/s/company/'.$this->company1Id.'/contacts/');
+        $crawler        = $this->client->request(Request::METHOD_GET, '/s/company/'.$this->company1Id.'/contacts/');
         $leadsTableRows = $crawler->filterXPath("//table[@id='leadTable']//tbody//tr");
 
         $this->assertResponseIsSuccessful();
@@ -185,11 +184,175 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('/s/contacts/view/'.$lead1->getId(), (string) $clientResponse->getContent());
         $this->assertStringContainsString('1 item', (string) $clientResponse->getContent());
 
-        $crawler        = $this->client->request('GET', '/s/company/'.$this->company2Id.'/contacts/');
+        $crawler        = $this->client->request(Request::METHOD_GET, '/s/company/'.$this->company2Id.'/contacts/');
         $leadsTableRows = $crawler->filterXPath("//table[@id='leadTable']//tbody//tr");
 
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $leadsTableRows, $crawler->html());
+    }
+
+    public function testBatchRemoveContactsRemovesOnlySelectedContactsFromCompany(): void
+    {
+        $this->setCsrfHeader();
+        $selectedContact   = $this->createLead('Selected', 'Contact', 'selected@example.com');
+        $remainingContact  = $this->createLead('Remaining', 'Contact', 'remaining@example.com');
+        $unrelatedContact  = new Lead();
+        $unrelatedContact->setFirstname('Unrelated')->setLastname('Contact')->setEmail('unrelated@example.com');
+        $this->em->persist($unrelatedContact);
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            sprintf(
+                '/s/companies/batchRemoveContacts/%d?ids=%s',
+                $this->company1Id,
+                urlencode((string) json_encode([$selectedContact->getId(), $unrelatedContact->getId()]))
+            )
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+        $this->assertStringContainsString('1 contact removed from company', (string) $response->getContent());
+
+        $companyLeadIds = $this->getCompanyLeadIds($this->company1Id);
+        $this->assertNotContains($selectedContact->getId(), $companyLeadIds);
+        $this->assertContains($remainingContact->getId(), $companyLeadIds);
+        $this->assertNotContains($unrelatedContact->getId(), $companyLeadIds);
+    }
+
+    public function testBatchRemoveContactsCountsDuplicateContactOnlyOnce(): void
+    {
+        $this->setCsrfHeader();
+        $contact = $this->createLead('Duplicate', 'Contact', 'duplicate@example.com');
+
+        $this->client->request(
+            Request::METHOD_POST,
+            sprintf(
+                '/s/companies/batchRemoveContacts/%d?ids=%s',
+                $this->company1Id,
+                urlencode((string) json_encode([$contact->getId(), $contact->getId()]))
+            )
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+        $this->assertStringContainsString('1 contact removed from company', (string) $response->getContent());
+        $this->assertNotContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsRejectsMoreThanOneThousandIds(): void
+    {
+        $this->setCsrfHeader();
+        $contact = $this->createLead('Limited', 'Contact', 'limited@example.com');
+
+        $this->client->request(
+            Request::METHOD_POST,
+            sprintf(
+                '/s/companies/batchRemoveContacts/%d?ids=%s',
+                $this->company1Id,
+                urlencode((string) json_encode(array_fill(0, 1001, $contact->getId())))
+            )
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsDeniesUsersWithoutContactEditAccess(): void
+    {
+        $contact = $this->createLead('Readonly', 'Contact', 'readonly@example.com');
+        $this->loginUser($this->createUserWithLeadPermissions(['viewown', 'viewother']));
+        $this->setCsrfHeader();
+        $this->client->request(Request::METHOD_POST, sprintf(
+            '/s/companies/batchRemoveContacts/%d?ids=%s',
+            $this->company1Id,
+            urlencode((string) json_encode([$contact->getId()]))
+        ));
+        $this->assertResponseIsSuccessful();
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsDoesNotRemoveOnGet(): void
+    {
+        $contact = $this->createLead('Retained', 'Contact', 'get@example.com');
+        $this->client->request(Request::METHOD_GET, sprintf(
+            '/s/companies/batchRemoveContacts/%d?ids=%s',
+            $this->company1Id,
+            urlencode((string) json_encode([$contact->getId()]))
+        ));
+        $this->assertResponseIsSuccessful();
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsRejectsMissingCsrfToken(): void
+    {
+        $contact = $this->createLead('Protected', 'Contact', 'csrf@example.com');
+        $this->client->request(Request::METHOD_POST, sprintf(
+            '/s/companies/batchRemoveContacts/%d?ids=%s',
+            $this->company1Id,
+            urlencode((string) json_encode([$contact->getId()]))
+        ));
+        $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsIgnoresMalformedIds(): void
+    {
+        $this->setCsrfHeader();
+        $contact = $this->createLead('Retained', 'Contact', 'retained@example.com');
+        $this->client->request(Request::METHOD_POST, sprintf(
+            '/s/companies/batchRemoveContacts/%d?ids=%s',
+            $this->company1Id,
+            urlencode((string) json_encode([$contact->getId().'invalid', (float) $contact->getId(), [$contact->getId()], true, null], JSON_PRESERVE_ZERO_FRACTION))
+        ));
+        $this->assertResponseIsSuccessful();
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testBatchRemoveContactsReportsMissingCompany(): void
+    {
+        $companyId = 999999999;
+
+        $this->client->request(Request::METHOD_GET, sprintf('/s/companies/batchRemoveContacts/%d', $companyId));
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+        $this->assertStringContainsString('Company not found.', (string) $response->getContent());
+    }
+
+    public function testBatchRemoveContactsDeniesUsersWithoutCompanyAccess(): void
+    {
+        $contact = $this->createLead('Protected', 'Contact', 'protected@example.com');
+        $this->loginUser($this->createUserWithLeadPermissions([]));
+        $this->client->request(
+            Request::METHOD_POST,
+            sprintf(
+                '/s/companies/batchRemoveContacts/%d?ids=%s',
+                $this->company1Id,
+                urlencode((string) json_encode([$contact->getId()]))
+            )
+        );
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
+        $this->assertContains($contact->getId(), $this->getCompanyLeadIds($this->company1Id));
+    }
+
+    public function testCompanyContactsListShowsBatchRemoveConfirmation(): void
+    {
+        $this->createLead('Listed', 'Contact', 'listed@example.com');
+
+        $this->client->request(Request::METHOD_GET, '/s/company/'.$this->company1Id.'/contacts/');
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+        $this->assertStringContainsString('Remove from company', (string) $response->getContent());
+        $this->assertStringContainsString(
+            "Remove the selected contacts from this company? The contacts will remain in Mautic. If this is a contact's primary company, another company may become primary or the contact will have no company.",
+            html_entity_decode((string) $response->getContent())
+        );
+        $this->assertStringContainsString('/s/companies/batchRemoveContacts/'.$this->company1Id, (string) $response->getContent());
     }
 
     public function testCompanyFieldsAreUpdatedWithBatchFindAndReplace(): void
@@ -214,19 +377,18 @@ final class CompanyControllerTest extends MauticMysqlTestCase
 
         $this->em->clear();
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
+        $companyModel = $this->getService(CompanyModel::class);
 
         $companyA = $companyModel->getEntity($companyA->getId());
         $companyB = $companyModel->getEntity($companyB->getId());
         $companyC = $companyModel->getEntity($companyC->getId());
 
-        self::assertInstanceOf(Company::class, $companyA);
-        self::assertInstanceOf(Company::class, $companyB);
-        self::assertInstanceOf(Company::class, $companyC);
-        self::assertSame('Retail', $companyA->getIndustry());
-        self::assertSame('Retail', $companyB->getIndustry());
-        self::assertSame('Services', $companyC->getIndustry());
+        $this->assertInstanceOf(Company::class, $companyA);
+        $this->assertInstanceOf(Company::class, $companyB);
+        $this->assertInstanceOf(Company::class, $companyC);
+        $this->assertSame('Retail', $companyA->getIndustry());
+        $this->assertSame('Retail', $companyB->getIndustry());
+        $this->assertSame('Services', $companyC->getIndustry());
 
         $response = json_decode($clientResponse->getContent(), true);
         $this->assertArrayHasKey('closeModal', $response, 'The response does not contain the `closeModal` param.');
@@ -268,8 +430,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
 
         $this->em->clear();
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
+        $companyModel = $this->getService(CompanyModel::class);
 
         $companyA = $companyModel->getEntity($companyA->getId());
         $companyB = $companyModel->getEntity($companyB->getId());
@@ -279,20 +440,20 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $companyF = $companyModel->getEntity($companyF->getId());
         $companyG = $companyModel->getEntity($companyG->getId());
 
-        self::assertInstanceOf(Company::class, $companyA);
-        self::assertInstanceOf(Company::class, $companyB);
-        self::assertInstanceOf(Company::class, $companyC);
-        self::assertInstanceOf(Company::class, $companyD);
-        self::assertInstanceOf(Company::class, $companyE);
-        self::assertInstanceOf(Company::class, $companyF);
-        self::assertInstanceOf(Company::class, $companyG);
-        self::assertSame('Retail', $companyA->getIndustry());
-        self::assertSame('Retail', $companyB->getIndustry());
-        self::assertSame('Goods', $companyC->getIndustry());
-        self::assertSame('Services', $companyD->getIndustry());
-        self::assertSame('Retail', $companyE->getIndustry());
-        self::assertSame('Retail', $companyF->getIndustry());
-        self::assertSame('Retail', $companyG->getIndustry());
+        $this->assertInstanceOf(Company::class, $companyA);
+        $this->assertInstanceOf(Company::class, $companyB);
+        $this->assertInstanceOf(Company::class, $companyC);
+        $this->assertInstanceOf(Company::class, $companyD);
+        $this->assertInstanceOf(Company::class, $companyE);
+        $this->assertInstanceOf(Company::class, $companyF);
+        $this->assertInstanceOf(Company::class, $companyG);
+        $this->assertSame('Retail', $companyA->getIndustry());
+        $this->assertSame('Retail', $companyB->getIndustry());
+        $this->assertSame('Goods', $companyC->getIndustry());
+        $this->assertSame('Services', $companyD->getIndustry());
+        $this->assertSame('Retail', $companyE->getIndustry());
+        $this->assertSame('Retail', $companyF->getIndustry());
+        $this->assertSame('Retail', $companyG->getIndustry());
 
         $response = json_decode($clientResponse->getContent(), true);
         $this->assertArrayHasKey('closeModal', $response, 'The response does not contain the `closeModal` param.');
@@ -305,7 +466,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
      */
     public function testNewActionCompany(): void
     {
-        $this->client->request('GET', '/s/companies/new/');
+        $this->client->request(Request::METHOD_GET, '/s/companies/new/');
         $clientResponse         = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
     }
@@ -322,7 +483,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
 
     public function testNewCompanyMergeButtonVisible(): void
     {
-        $this->client->request('GET', '/s/companies/new/');
+        $this->client->request(Request::METHOD_GET, '/s/companies/new/');
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
@@ -351,7 +512,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/companies/edit/'.$this->company1Id);
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/companies/edit/'.$this->company1Id);
         $form    = $crawler->selectButton('Save')->form();
         $form['company[projects]']->setValue((string) $project->getId());
 
@@ -369,15 +530,13 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $leadA = $this->createLead();
         $leadB = $this->createLead('F1', 'L1', 'f@l.com', '123');
 
-        $crawler = $this->client->request('GET', '/s/companies/edit/'.$this->company1Id);
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/companies/edit/'.$this->company1Id);
         $this->assertResponseIsSuccessful();
 
         $buttonCrawler = $crawler->selectButton('Save & Close');
         $form          = $buttonCrawler->form();
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
 
         $company     = $companyModel->getEntity($this->company1Id);
         $this->assertInstanceOf(Company::class, $company);
@@ -396,23 +555,20 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertMatchesRegularExpression('/\/s\/companies\/view\/'.$this->company1Id.'/', $this->client->getRequest()->getUri());
 
-        /** @var LeadRepository $leadRepo */
-        $leadRepo = $this->em->getRepository(Lead::class);
+        $leadRepo = $this->getService(LeadRepository::class);
         $this->assertSame($updatedName, $leadRepo->getValue($leadA->getId(), 'company'));
         $this->assertSame($updatedName, $leadRepo->getValue($leadB->getId(), 'company'));
     }
 
     public function testIndexAction(): void
     {
-        $this->client->request('GET', '/s/companies');
+        $this->client->request(Request::METHOD_GET, '/s/companies');
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
 
         $content = $clientResponse->getContent();
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
         $company1 = $companyModel->getEntity($this->company1Id);
         $company2 = $companyModel->getEntity($this->company2Id);
         $this->assertInstanceOf(Company::class, $company1);
@@ -421,12 +577,31 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Company::class, $company2);
         $this->assertStringContainsString($company2->getName(), (string) $content);
 
-        $translator  = self::getContainer()->get('translator');
+        $translator  = $this->getService(TranslatorInterface::class);
         $itemMessage = $translator->trans('mautic.core.pagination.items', ['%count%' => 2]);
         $this->assertStringContainsString($itemMessage, (string) $content);
 
         $pageMessage = $translator->trans('mautic.core.pagination.pages', ['%count%' => 1]);
         $this->assertStringContainsString($pageMessage, (string) $content);
+    }
+
+    public function testIndexActionWithCompanyWithoutName(): void
+    {
+        $company = new Company();
+        $company->setIsPublished(true);
+        $company->setCity('Prague');
+
+        /** @var CompanyModel $companyModel */
+        $companyModel = self::getContainer()->get(CompanyModel::class);
+        $companyModel->saveEntity($company);
+
+        $this->client->request(Request::METHOD_GET, '/s/companies');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(
+            '/s/companies/view/'.$company->getId(),
+            (string) $this->client->getResponse()->getContent()
+        );
     }
 
     protected function createLead(string $firstName = 'Firstname', string $lastName = 'Lastname', string $email = 'test@test.com', string $phoneNumber = '555-666-777'): Lead
@@ -439,9 +614,7 @@ final class CompanyControllerTest extends MauticMysqlTestCase
         $this->em->persist($lead);
         $this->em->flush();
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
 
         $company = $companyModel->getEntity($this->company1Id);
 
@@ -465,11 +638,49 @@ final class CompanyControllerTest extends MauticMysqlTestCase
             ->setCountry(self::COUNTRY_UNITED_STATES)
             ->setIndustry($industry);
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = self::getContainer()->get('mautic.lead.model.company');
+        $companyModel = $this->getService(CompanyModel::class);
         $companyModel->saveEntity($company);
 
         return $company;
+    }
+
+    /**
+     * @param string[] $permissions
+     */
+    private function createUserWithLeadPermissions(array $permissions): User
+    {
+        $role = new Role();
+        $role->setName('Company controller role '.uniqid('', true));
+        $this->em->persist($role);
+        $this->em->flush();
+
+        $roleModel = self::getContainer()->get(RoleModel::class);
+        $roleModel->setRolePermissions($role, ['lead:leads' => $permissions]);
+        $roleModel->saveEntity($role);
+
+        $user = new User();
+        $user->setFirstName('Company')->setLastName('Editor');
+        $user->setUsername('company.editor.'.uniqid());
+        $user->setEmail('company.editor.'.uniqid().'@example.com');
+        $user->setRole($role);
+
+        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $user->setPassword($hasher->hash('Maut1cR0cks!'));
+        $this->em->persist($user);
+        $this->em->flush();
+
+        return $user;
+    }
+
+    /**
+     * @return int[]
+     */
+    private function getCompanyLeadIds(int $companyId): array
+    {
+        return array_map(
+            static fn (array $companyLead): int => (int) $companyLead['lead_id'],
+            $this->getService(CompanyLeadRepository::class)->getCompanyLeads($companyId)
+        );
     }
 
     private function createSegment(): LeadList

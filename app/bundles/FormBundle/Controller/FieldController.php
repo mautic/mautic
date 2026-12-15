@@ -3,7 +3,7 @@
 namespace Mautic\FormBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
@@ -14,19 +14,20 @@ use Mautic\FormBundle\Collector\AlreadyMappedFieldCollectorInterface;
 use Mautic\FormBundle\Collector\MappedObjectCollectorInterface;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Event\FormBuilderEvent;
-use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Model\FieldModel;
 use Mautic\FormBundle\Model\FormModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Twig\Environment;
 
-class FieldController extends CommonFormController
+final class FieldController extends CommonFormController
 {
     public function __construct(
         private readonly FormModel $formModel,
@@ -48,8 +49,18 @@ class FieldController extends CommonFormController
         $this->fieldHelper                 = $fieldHelper;
         $this->formFactory                 = $formFactory;
 
-        // @phpstan-ignore-next-line FormController extends deprecated AbstractStandardFormController; fix requires class hierarchy refactoring
-        parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
+
+    #[Route(
+        path: '/s/forms/field/{objectAction}/{objectId}',
+        name: 'mautic_formfield_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
@@ -58,7 +69,8 @@ class FieldController extends CommonFormController
     public function newAction(Request $request, Environment $twig): JsonResponse|Response
     {
         $success = 0;
-        $valid   = $cancelled   = false;
+        $valid   = false;
+        $cancelled   = false;
         $method  = $request->getMethod();
         $session = $request->getSession();
 
@@ -117,9 +129,7 @@ class FieldController extends CommonFormController
 
                     // Generate or ensure a unique alias
                     $alias          = empty($formField['alias']) ? $formField['label'] : $formField['alias'];
-                    $formFieldModel = $this->getModel('form.field');
-                    \assert($formFieldModel instanceof FieldModel);
-                    $formField['alias'] = $formFieldModel->generateAlias($alias, $aliases);
+                    $formField['alias'] = $this->formFieldModel->generateAlias($alias, $aliases);
 
                     // Force required for captcha if not a honeypot
                     if ('captcha' == $formField['type']) {
@@ -188,8 +198,6 @@ class FieldController extends CommonFormController
             $passthroughVars['parent']    = $formField['parent'];
             $passthroughVars['fieldId']   = $keyId;
             $template                     = (!empty($customParams)) ? $customParams['template'] : '@MauticForm/Field/'.$fieldType.'.html.twig';
-            $leadFieldModel               = $this->getModel('lead.field');
-            \assert($leadFieldModel instanceof \Mautic\LeadBundle\Model\FieldModel);
             $passthroughVars['fieldHtml'] = $this->renderView(
                 '@MauticForm/Builder/_field_wrapper.html.twig',
                 [
@@ -199,7 +207,7 @@ class FieldController extends CommonFormController
                     'field'                => $formField,
                     'id'                   => $keyId,
                     'formId'               => $formId,
-                    'formName'             => null === $formEntity ? 'newform' : $formEntity->generateFormName(),
+                    'formName'             => $formEntity?->generateFormName() ?? 'newform',
                     'mappedFields'         => $this->mappedObjectCollector->buildCollection((string) $formField['mappedObject']),
                     'inBuilder'            => true,
                     'fields'               => $this->fieldHelper->getChoiceList($customComponents['fields']),
@@ -236,7 +244,8 @@ class FieldController extends CommonFormController
         $formId    = 'POST' === $method ? ($formfield['formId'] ?? '') : $request->query->get('formId');
         $fields    = $session->get('mautic.form.'.$formId.'.fields.modified', []);
         $success   = 0;
-        $valid     = $cancelled = false;
+        $valid     = false;
+        $cancelled = false;
         $formField = array_key_exists($objectId, $fields) ? $fields[$objectId] : [];
 
         if ($formField) {
@@ -332,8 +341,6 @@ class FieldController extends CommonFormController
             $blank        = $entity->convertToArray();
             $formField    = array_merge($blank, $formField);
 
-            $leadFieldModel = $this->getModel('lead.field');
-            \assert($leadFieldModel instanceof \Mautic\LeadBundle\Model\FieldModel);
             $passthroughVars['fieldHtml'] = $this->renderView(
                 '@MauticForm/Builder/_field_wrapper.html.twig',
                 [
@@ -375,10 +382,8 @@ class FieldController extends CommonFormController
      * Deletes the entity.
      *
      * @param int $objectId
-     *
-     * @return JsonResponse
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): JsonResponse
     {
         $session = $request->getSession();
         $formId  = $request->query->get('formId');
@@ -392,7 +397,7 @@ class FieldController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $formField = (array_key_exists($objectId, $fields)) ? $fields[$objectId] : null;
+        $formField = $fields[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $formField) {
             if ($formField['mappedObject'] && $formField['mappedField']) {
@@ -419,24 +424,15 @@ class FieldController extends CommonFormController
     }
 
     /**
-     * @param int     $formId
-     * @param mixed[] $formField
-     *
-     * @return mixed
+     * @param int                  $formId
+     * @param array<string, mixed> $formField
      */
-    private function getFieldForm($formId, array $formField)
+    private function getFieldForm($formId, array $formField): FormInterface
     {
-        // fire the form builder event
-        $formModel = $this->getModel('form.form');
-        \assert($formModel instanceof FormModel);
         $customComponents = $this->formModel->getCustomComponents();
         $customParams     = $customComponents['fields'][$formField['type']] ?? false;
-
-        $formFieldModel = $this->getModel('form.field');
-        \assert($formFieldModel instanceof FieldModel);
-        $form = $formFieldModel->createForm(
+        $form = $this->formFieldModel->createForm(
             $formField,
-            $this->formFactory,
             (!empty($formField['id'])) ?
                 $this->generateUrl('mautic_formfield_action', ['objectAction' => 'edit', 'objectId' => $formField['id']])
                 : $this->generateUrl('mautic_formfield_action', ['objectAction' => 'new']),
@@ -445,7 +441,7 @@ class FieldController extends CommonFormController
         $form->get('formId')->setData($formId);
 
         $event      = new FormBuilderEvent($this->translator);
-        $this->dispatcher->dispatch($event, FormEvents::FORM_ON_BUILD);
+        $this->dispatcher->dispatch($event);
         $event->addValidatorsToBuilder($form);
 
         return $form;

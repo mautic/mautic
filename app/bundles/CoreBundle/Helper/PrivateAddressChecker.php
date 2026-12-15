@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Helper;
 
-class PrivateAddressChecker
+final class PrivateAddressChecker
 {
-    private const PRIVATE_IP_RANGES = [
+    private const array PRIVATE_IP_RANGES = [
         '10.0.0.0/8',      // RFC1918
         '172.16.0.0/12',   // RFC1918
         '192.168.0.0/16',  // RFC1918
@@ -34,7 +34,7 @@ class PrivateAddressChecker
     /**
      * @param array<string> $allowedPrivateAddresses
      */
-    public function setAllowedPrivateAddresses(array $allowedPrivateAddresses): PrivateAddressChecker
+    public function setAllowedPrivateAddresses(array $allowedPrivateAddresses): self
     {
         $this->allowedPrivateAddresses = $allowedPrivateAddresses;
 
@@ -64,13 +64,8 @@ class PrivateAddressChecker
 
         if (!filter_var($host, FILTER_VALIDATE_IP)) {
             $ips = $this->resolveHostName($host);
-            foreach ($ips as $ip) {
-                if ($this->isPrivateIp($ip)) {
-                    return true;
-                }
-            }
 
-            return false;
+            return array_any($ips, fn (string $ip): bool => $this->isPrivateIp($ip));
         }
 
         return $this->isPrivateIp($host);
@@ -130,7 +125,7 @@ class PrivateAddressChecker
             }
 
             // If no allowed private addresses are set, all private URLs are forbidden
-            if (empty($this->allowedPrivateAddresses)) {
+            if ([] === $this->allowedPrivateAddresses) {
                 return false;
             }
 
@@ -158,15 +153,9 @@ class PrivateAddressChecker
 
             $ips = $this->resolveHostName($host);
 
-            foreach ($ips as $ip) {
-                if (in_array($ip, $this->allowedPrivateAddresses, true)) {
-                    return true;
-                }
-            }
-
-            return false;
-        } catch (\Exception $e) {
-            throw new \InvalidArgumentException('URL validation failed: '.$e->getMessage(), $e->getCode(), $e);
+            return array_any($ips, fn (string $ip): bool => in_array($ip, $this->allowedPrivateAddresses, true));
+        } catch (\Exception $exception) {
+            throw new \InvalidArgumentException('URL validation failed: '.$exception->getMessage(), $exception->getCode(), $exception);
         }
     }
 

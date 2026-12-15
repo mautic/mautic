@@ -12,7 +12,7 @@ use Mautic\CoreBundle\Event\CommonEvent;
  *
  * This is not related to language translations at all
  */
-class SegmentDictionaryGenerationEvent extends CommonEvent
+final class SegmentDictionaryGenerationEvent extends CommonEvent
 {
     /**
      * @param array<string,mixed[]> $translations
@@ -25,7 +25,7 @@ class SegmentDictionaryGenerationEvent extends CommonEvent
     /**
      * @param mixed[] $attributes
      */
-    public function addTranslation(string $key, $attributes): static
+    public function addTranslation(string $key, array $attributes): static
     {
         $this->translations[$key] = $attributes;
 

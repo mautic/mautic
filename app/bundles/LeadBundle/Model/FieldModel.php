@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\Model;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\SchemaException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -9,6 +10,7 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Event\DependencyErrorEventInterface;
+use Mautic\CoreBundle\Exception\DbalException;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -16,36 +18,33 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Event\LeadFieldEvent;
-use Mautic\LeadBundle\Exception\NoListenerException;
 use Mautic\LeadBundle\Field\CustomFieldColumn;
-use Mautic\LeadBundle\Field\Dispatcher\FieldSaveDispatcher;
 use Mautic\LeadBundle\Field\Exception\AbortColumnCreateException;
 use Mautic\LeadBundle\Field\Exception\AbortColumnUpdateException;
 use Mautic\LeadBundle\Field\Exception\CustomFieldLimitException;
-use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\LeadFieldDeleter;
 use Mautic\LeadBundle\Field\LeadFieldSaver;
 use Mautic\LeadBundle\Form\Type\FieldType;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<LeadField>
  */
 class FieldModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'lead.field';
+    }
+
     public static $coreFields = [
         // Listed according to $order for installation
         'title' => [
@@ -481,9 +480,7 @@ class FieldModel extends FormModel
         private readonly ColumnSchemaHelper $columnSchemaHelper,
         private readonly ListModel $leadListModel,
         private readonly CustomFieldColumn $customFieldColumn,
-        private readonly FieldSaveDispatcher $fieldSaveDispatcher,
         private readonly LeadFieldRepository $leadFieldRepository,
-        private readonly FieldList $fieldList,
         private readonly LeadFieldSaver $leadFieldSaver,
         private readonly LeadFieldDeleter $leadFieldDeleter,
         EntityManagerInterface $em,
@@ -494,6 +491,7 @@ class FieldModel extends FormModel
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
+        private readonly LeadRepository $leadRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -501,6 +499,16 @@ class FieldModel extends FormModel
     public function getRepository(): LeadFieldRepository
     {
         return $this->leadFieldRepository;
+    }
+
+    /**
+     * @param array<mixed> $args
+     *
+     * @return array<int, LeadField>|Paginator<LeadField>
+     */
+    public function getEntities(array $args = []): iterable
+    {
+        return parent::getEntities($args);
     }
 
     public function getPermissionBase(): string
@@ -520,10 +528,7 @@ class FieldModel extends FormModel
         return parent::getEntity($id);
     }
 
-    /**
-     * @return array
-     */
-    public function getLeadFields()
+    public function getLeadFields(): iterable
     {
         return $this->getEntities([
             'filter' => [
@@ -545,12 +550,12 @@ class FieldModel extends FormModel
     {
         $forceFilter = [
             [
-                'column' => $this->getRepository()->getTableAlias().'.object',
+                'column' => $this->leadFieldRepository->getTableAlias().'.object',
                 'expr'   => 'like',
                 'value'  => 'lead',
             ],
             [
-                'column' => $this->getRepository()->getTableAlias().'.dateAdded',
+                'column' => $this->leadFieldRepository->getTableAlias().'.dateAdded',
                 'expr'   => 'isNotNull',
             ],
         ];
@@ -584,7 +589,7 @@ class FieldModel extends FormModel
     /**
      * @return array
      */
-    public function getCompanyFields()
+    public function getCompanyFields(): iterable
     {
         return $this->getEntities([
             'filter' => [
@@ -601,16 +606,15 @@ class FieldModel extends FormModel
 
     /**
      * @param LeadField $entity
-     * @param bool      $unlock
      *
      * @throws AbortColumnCreateException
      * @throws AbortColumnUpdateException
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws SchemaException
      * @throws \Mautic\CoreBundle\Exception\SchemaException
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         if (!$entity instanceof LeadField) {
             throw new MethodNotAllowedHttpException(['LeadEntity']);
@@ -628,7 +632,7 @@ class FieldModel extends FormModel
                 $this->customFieldColumn->createLeadColumn($entity);
             } catch (CustomFieldLimitException $e) {
                 // Convert to original Exception not to cause BC
-                throw new \Doctrine\DBAL\Exception($this->translator->trans($e->getMessage()), $e->getCode(), $e);
+                throw new DbalException($this->translator->trans($e->getMessage()), $e->getCode(), $e);
             }
         } else {
             $this->leadFieldSaver->saveLeadFieldEntity($entity, false);
@@ -642,16 +646,13 @@ class FieldModel extends FormModel
     /**
      * Build schema for each entity.
      *
-     * @param array $entities
-     * @param bool  $unlock
-     *
      * @throws AbortColumnCreateException
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws SchemaException
      * @throws \Mautic\CoreBundle\Exception\SchemaException
      */
-    public function saveEntities($entities, $unlock = true): void
+    public function saveEntities(iterable $entities, bool $unlock = true): void
     {
         foreach ($entities as $entity) {
             $this->saveEntity($entity, $unlock);
@@ -662,12 +663,12 @@ class FieldModel extends FormModel
      * @param LeadField $entity
      *
      * @throws AbortColumnUpdateException
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws SchemaException
      * @throws DeleteEntityDependencyException
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         if (!$entity instanceof LeadField) {
             throw new MethodNotAllowedHttpException(['LeadEntity']);
@@ -692,7 +693,7 @@ class FieldModel extends FormModel
      *
      * @throws \Mautic\CoreBundle\Exception\SchemaException
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
         $entities = parent::deleteEntities($ids);
 
@@ -714,10 +715,8 @@ class FieldModel extends FormModel
 
     /**
      * Returns list of all segments that use $field.
-     *
-     * @return Paginator
      */
-    public function getFieldSegments(LeadField $field)
+    public function getFieldSegments(LeadField $field): \Countable
     {
         return $this->leadListModel->getFieldSegments($field);
     }
@@ -730,13 +729,9 @@ class FieldModel extends FormModel
     /**
      * Reorder fields based on passed entity position.
      */
-    public function reorderFieldsByEntity($entity): void
+    public function reorderFieldsByEntity(LeadField $entity): void
     {
-        if (!$entity instanceof LeadField) {
-            throw new MethodNotAllowedHttpException(['LeadEntity']);
-        }
-
-        $fields = $this->getRepository()->findBy([], ['order' => 'ASC']);
+        $fields = $this->leadFieldRepository->findBy([], ['order' => 'ASC']);
         $count  = 1;
         $order  = $entity->getOrder();
         $id     = $entity->getId();
@@ -766,9 +761,9 @@ class FieldModel extends FormModel
      *
      * @param int $start Number to start the order by (used for paginated reordering)
      */
-    public function reorderFieldsByList(array $list, $start = 1): void
+    public function reorderFieldsByList(array $list, int $start = 1): void
     {
-        $fields = $this->getRepository()->findBy([], ['order' => 'ASC']);
+        $fields = $this->leadFieldRepository->findBy([], ['order' => 'ASC']);
         foreach ($fields as $field) {
             if (in_array($field->getId(), $list)) {
                 $order = ((int) array_search($field->getId(), $list) + $start);
@@ -781,27 +776,18 @@ class FieldModel extends FormModel
 
     /**
      * Get list of custom field values for autopopulate fields.
-     *
-     * @param string $type
-     * @param string $filter
-     * @param int    $limit
-     *
-     * @return array
      */
-    public function getLookupResults($type, $filter = '', $limit = 10)
+    public function getLookupResults(string $type, string $filter = '', int $limit = 10): array
     {
-        /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
-
-        return $contactRepository->getValueList($type, $filter, $limit);
+        return $this->leadRepository->getValueList($type, $filter, $limit);
     }
 
     /**
-     * @param array $options
+     * @param LeadField|array<string, mixed> $entity
      *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof LeadField) {
             throw new MethodNotAllowedHttpException(['LeadField']);
@@ -811,15 +797,17 @@ class FieldModel extends FormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(FieldType::class, $entity, $options);
+        return $this->formFactory->create(FieldType::class, $entity, $options);
     }
 
     /**
+     * @param array<string, mixed> $properties
+     *
      * @return string|true
      */
     public function setFieldProperties(LeadField $entity, array $properties)
     {
-        if (!empty($properties) && is_array($properties)) {
+        if ([] !== $properties && is_array($properties)) {
             $properties = InputHelper::clean($properties);
         } else {
             $properties = [];
@@ -853,56 +841,9 @@ class FieldModel extends FormModel
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        switch ($action) {
-            case 'pre_save':
-                $action = LeadEvents::FIELD_PRE_SAVE;
-                break;
-            case 'post_save':
-                $action = LeadEvents::FIELD_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $action = LeadEvents::FIELD_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $action = LeadEvents::FIELD_POST_DELETE;
-                break;
-        }
-
-        if (!$entity instanceof LeadField) {
-            throw new MethodNotAllowedHttpException(['LeadField']);
-        }
-
-        if (null !== $event && !$event instanceof LeadFieldEvent) {
-            throw new \RuntimeException('Event should be LeadFieldEvent|null.');
-        }
-
-        try {
-            return $this->fieldSaveDispatcher->dispatchEvent($action, $entity, $isNew, $event);
-        } catch (NoListenerException) {
-            return $event;
-        }
-    }
-
-    /**
-     * @deprecated Use FieldList::getFieldList method instead
-     *
-     * @return mixed[]
-     */
-    public function getFieldList(bool $byGroup = true, bool $alphabetical = true, array $filters = ['isPublished' => true, 'object' => 'lead']): array
-    {
-        return $this->fieldList->getFieldList($byGroup, $alphabetical, $filters);
-    }
-
-    /**
-     * @param string $object
-     *
      * @return array
      */
-    public function getPublishedFieldArrays($object = 'lead')
+    public function getPublishedFieldArrays(string $object = 'lead'): iterable
     {
         return $this->getEntities(
             [
@@ -926,10 +867,7 @@ class FieldModel extends FormModel
         );
     }
 
-    /**
-     * @param string $object
-     */
-    public function getFieldListWithProperties($object = 'lead'): array
+    public function getFieldListWithProperties(string|bool $object = 'lead'): array
     {
         return $this->getFieldsProperties(['object' => $object]);
     }
@@ -981,10 +919,8 @@ class FieldModel extends FormModel
 
     /**
      * Get the fields for a specific group.
-     *
-     * @param array $filters
      */
-    public function getGroupFields($group, $filters = ['isPublished' => true]): array
+    public function getGroupFields($group, array $filters = ['isPublished' => true]): array
     {
         $forceFilters = [
             [
@@ -1020,7 +956,7 @@ class FieldModel extends FormModel
 
     public function getEntityByAlias($alias, $categoryAlias = null, $lang = null)
     {
-        return $this->getRepository()->findOneByAlias($alias);
+        return $this->leadFieldRepository->findOneByAlias($alias);
     }
 
     /**
@@ -1069,7 +1005,7 @@ class FieldModel extends FormModel
         $originalAlias = $alias;
         $i             = 1;
 
-        while ($this->getRepository()->findOneByAlias($alias)) {
+        while ($this->leadFieldRepository->findOneByAlias($alias)) {
             $alias = $originalAlias.'_'.$i;
             ++$i;
         }

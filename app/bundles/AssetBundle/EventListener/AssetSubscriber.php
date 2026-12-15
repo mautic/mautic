@@ -1,35 +1,35 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\AssetBundle\EventListener;
 
-use Mautic\AssetBundle\AssetEvents;
-use Mautic\AssetBundle\Event as Events;
+use Mautic\AssetBundle\Entity\Asset;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class AssetSubscriber implements EventSubscriberInterface
+final readonly class AssetSubscriber
 {
     public function __construct(
-        private readonly IpLookupHelper $ipLookupHelper,
-        private readonly AuditLogModel $auditLogModel,
+        private IpLookupHelper $ipLookupHelper,
+        private AuditLogModel $auditLogModel,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            AssetEvents::ASSET_POST_SAVE   => ['onAssetPostSave', 0],
-            AssetEvents::ASSET_POST_DELETE => ['onAssetDelete', 0],
-        ];
     }
 
     /**
      * Add an entry to the audit log.
      */
-    public function onAssetPostSave(Events\AssetEvent $event): void
+    #[AsEventListener]
+    public function onAssetPostSave(EntityPostSave $event): void
     {
-        $asset = $event->getAsset();
+        $asset = $event->getEntity();
+        if (!$asset instanceof Asset) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'asset',
@@ -46,10 +46,15 @@ class AssetSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onAssetDelete(Events\AssetEvent $event): void
+    #[AsEventListener]
+    public function onAssetDelete(EntityPostDelete $event): void
     {
-        $asset = $event->getAsset();
-        $log   = [
+        $asset = $event->getEntity();
+        if (!$asset instanceof Asset) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'asset',
             'object'    => 'asset',
             'objectId'  => $asset->deletedId,

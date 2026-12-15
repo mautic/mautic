@@ -19,6 +19,9 @@
                 </div> #}
             {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
                 'searchValue': searchValue,
+                'searchPlaceholder': 'mautic.category.search.placeholder',
+                'searchScopes': searchScopes|default([]),
+                'searchScopeHint': searchScopeHint|default(null),
                 'filters': {
                     'bundle': {
                         'options': categoryTypes,
@@ -52,20 +55,25 @@
                         'bundle': bundle
                     }
                 },
-                'quickFilters': [
-                    {
-                        'search': 'mautic.core.searchcommand.ispublished',
-                        'label': 'mautic.core.form.available',
-                        'tooltip': 'mautic.core.searchcommand.ispublished.description',
-                        'icon': 'ri-check-line'
-                    },
-                    {
-                        'search': 'mautic.core.searchcommand.isunpublished',
-                        'label': 'mautic.core.form.unavailable',
-                        'tooltip': 'mautic.core.searchcommand.isunpublished.description',
-                        'icon': 'ri-close-line'
+                'quickFilters': {
+                    'mautic.core.quick_filters.status': {
+                        'conflictGroup': true,
+                        'filters': [
+                            {
+                                'search': 'mautic.core.searchcommand.ispublished',
+                                'label': 'mautic.core.form.available',
+                                'tooltip': 'mautic.core.searchcommand.ispublished.description',
+                                'icon': 'ri-check-line'
+                            },
+                            {
+                                'search': 'mautic.core.searchcommand.isunpublished',
+                                'label': 'mautic.core.form.unavailable',
+                                'tooltip': 'mautic.core.searchcommand.isunpublished.description',
+                                'icon': 'ri-close-line'
+                            }
+                        ]
                     }
-                ]
+                }
             }) -}}
             <div class="page-list">
                 {{ block('listResults') }}
@@ -94,7 +102,7 @@
                             {
                                 'sessionVar' :  'category',
                                 'text'       :  '',
-                                'class'      :  'col-category-color',
+                                'class'      :  'w-48',
                             }
                         ) -}}
 
@@ -145,8 +153,10 @@
                             }) -}}
 							</td>
 							<td>
-								{% set color = item.getColor() %}
-								<span class="label label-gray label-category" style="background: {{ '#' not in color ? '#' : ''}}{{ color }};"> </span>
+								{% set categoryColor = item.getColor()|default('') %}
+								{% set colorIsHex = categoryColor matches '/^#?(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})$/iD' %}
+								{% set color = colorIsHex ? (categoryColor|slice(0, 1) == '#' ? categoryColor : '#' ~ categoryColor) : 'var(--label-background-gray)' %}
+								<span class="label label-gray label-category" style="background: {{ color|e('html_attr') }};"> </span>
 							</td>
 							<td>
                                 <div>
@@ -197,23 +207,7 @@
             {% if searchValue is not empty %}
                 {{- include('@MauticCore/Helper/noresults.html.twig', {'tip' : 'mautic.category.noresults.tip'}) -}}
             {% else %}
-                <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
-                    {% set childContainer %}
-                        <div class="mt-32 mb-md">
-                            {% include '@MauticCore/Components/pictogram.html.twig' with {
-                                'pictogram': 'folder',
-                                'size': '80'
-                            } %}
-                        </div>
-                    {% endset %}
-        
-                    {{ include('@MauticCore/Components/content-block.html.twig', {
-                        heading: 'mautic.category.contentblock.heading',
-                        subheading: 'mautic.category.contentblock.subheading',
-                        copy: 'mautic.category.contentblock.copy',
-                        childContainer: childContainer,
-                    }) }}
-                </div>
+                {{ include('@MauticCategory/Category/List/introduction.html.twig') }}
             {% endif %}
 		{% endif %}
 	{% endblock %}

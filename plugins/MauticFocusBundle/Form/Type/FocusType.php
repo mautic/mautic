@@ -26,7 +26,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<Focus>
  */
-class FocusType extends AbstractType
+final class FocusType extends AbstractType
 {
     public function __construct(
         private readonly CorePermissions $security,
@@ -38,12 +38,15 @@ class FocusType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['website' => 'url', 'html' => 'html', 'editor' => 'html', 'description' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('focus', $options));
 
+        /** @var Focus $focus */
+        $focus = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -53,7 +56,7 @@ class FocusType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -64,7 +67,7 @@ class FocusType extends AbstractType
             EmailUtmTagsType::class,
             [
                 'label'      => 'mautic.email.utm_tags',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.email.utm_tags.tooltip',
@@ -78,8 +81,8 @@ class FocusType extends AbstractType
             ButtonGroupType::class,
             [
                 'label'      => 'mautic.focus.form.html_mode',
-                'label_attr' => ['class' => 'control-label'],
-                'data'       => !empty($options['data']->getHtmlMode()) ? $options['data']->getHtmlMode() : 'basic',
+                'label_attr' => ['class' => 'form-label'],
+                'data'       => !empty($focus->getHtmlMode()) ? $focus->getHtmlMode() : 'basic',
                 'attr'       => [
                     'class'    => 'form-control',
                     'onchange' => 'Mautic.focusUpdatePreview()',
@@ -98,7 +101,7 @@ class FocusType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.focus.form.editor',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control editor editor-basic',
                     'data-show-on' => '{"focus_html_mode_1":"checked"}',
@@ -112,7 +115,7 @@ class FocusType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.focus.form.html',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'rows'         => 12,
@@ -128,12 +131,13 @@ class FocusType extends AbstractType
             UrlType::class,
             [
                 'label'      => 'mautic.focus.form.website',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.focus.form.website.tooltip',
                 ],
                 'required' => false,
+                'default_protocol' => 'http',
             ]
         );
 
@@ -148,9 +152,9 @@ class FocusType extends AbstractType
 
         $builder->add('projects', ProjectType::class);
 
-        if (!empty($options['data']) && $options['data']->getId()) {
+        if (!empty($options['data']) && $focus->getId()) {
             $readonly = !$this->security->isGranted('focus:items:publish');
-            $data     = $options['data']->isPublished(false);
+            $data     = $focus->isPublished(false);
         } elseif (!$this->security->isGranted('focus:items:publish')) {
             $readonly = true;
             $data     = false;
@@ -172,7 +176,7 @@ class FocusType extends AbstractType
 
         $builder->add('publishUp', PublishUpDateType::class);
         $builder->add('publishDown', PublishDownDateType::class);
-        $builder->add('properties', PropertiesType::class, ['data' => $options['data']->getProperties()]);
+        $builder->add('properties', PropertiesType::class, ['data' => $focus->getProperties()]);
 
         // Will be managed by JS
         $builder->add('type', HiddenType::class);

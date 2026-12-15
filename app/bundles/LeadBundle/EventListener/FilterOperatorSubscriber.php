@@ -10,40 +10,68 @@ use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
 use Mautic\LeadBundle\Event\LeadListFiltersOperatorsEvent;
 use Mautic\LeadBundle\Exception\ChoicesNotFoundException;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Provider\FieldChoicesProviderInterface;
 use Mautic\LeadBundle\Provider\TypeOperatorProviderInterface;
+use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\SegmentFilterIconTrait;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class FilterOperatorSubscriber implements EventSubscriberInterface
+final class FilterOperatorSubscriber
 {
     use SegmentFilterIconTrait;
 
+    /**
+     * @var array<string, string[]>
+     */
+    private array $behaviorOperators = [
+        'datetime' => [
+            OperatorOptions::EQUAL_TO,
+            OperatorOptions::NOT_EQUAL_TO,
+            OperatorOptions::GREATER_THAN,
+            OperatorOptions::LESS_THAN,
+            OperatorOptions::GREATER_THAN_OR_EQUAL,
+            OperatorOptions::LESS_THAN_OR_EQUAL,
+        ],
+        'number' => [
+            OperatorOptions::EQUAL_TO,
+            OperatorOptions::GREATER_THAN,
+            OperatorOptions::LESS_THAN,
+            OperatorOptions::GREATER_THAN_OR_EQUAL,
+            OperatorOptions::LESS_THAN_OR_EQUAL,
+        ],
+        'text' => [
+            OperatorOptions::EQUAL_TO,
+            OperatorOptions::NOT_EQUAL_TO,
+            OperatorOptions::LIKE,
+            OperatorOptions::NOT_LIKE,
+            OperatorOptions::REGEXP,
+            OperatorOptions::NOT_REGEXP,
+            OperatorOptions::STARTS_WITH,
+            OperatorOptions::ENDS_WITH,
+            OperatorOptions::CONTAINS,
+        ],
+        'lead_email_received' => [
+            OperatorOptions::INCLUDING_ANY,
+            OperatorOptions::EXCLUDING_ANY,
+            OperatorOptions::INCLUDING_ALL,
+            OperatorOptions::EXCLUDING_ALL,
+        ],
+    ];
+
     public function __construct(
-        private OperatorOptions $operatorOptions,
-        private LeadFieldRepository $leadFieldRepository,
-        private TypeOperatorProviderInterface $typeOperatorProvider,
-        private FieldChoicesProviderInterface $fieldChoicesProvider,
-        private TranslatorInterface $translator,
+        private readonly OperatorOptions $operatorOptions,
+        private readonly LeadFieldRepository $leadFieldRepository,
+        private readonly TypeOperatorProviderInterface $typeOperatorProvider,
+        private readonly FieldChoicesProviderInterface $fieldChoicesProvider,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LIST_FILTERS_OPERATORS_ON_GENERATE => ['onListOperatorsGenerate', 0],
-            LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE   => [
-                ['onGenerateSegmentFiltersAddStaticFields', 0],
-                ['onGenerateSegmentFiltersAddCustomFields', 0],
-                ['onGenerateSegmentFiltersAddBehaviors', 0],
-                ['onGenerateSegmentFiltersNormalizeOperatorLabels', -1000],
-            ],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LeadListFiltersOperatorsEvent::class,
+    )]
     public function onListOperatorsGenerate(LeadListFiltersOperatorsEvent $event): void
     {
         foreach ($this->operatorOptions->getFilterExpressionFunctionsNonStatic() as $operatorName => $operatorOptions) {
@@ -51,6 +79,9 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onGenerateSegmentFiltersAddCustomFields(LeadListFiltersChoicesEvent $event): void
     {
         $this->leadFieldRepository->getListablePublishedFields()->map(function (LeadField $field) use ($event): void {
@@ -73,20 +104,29 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                 }
             }
 
-            $event->addChoice(
-                $field->getObject(),
-                $field->getAlias(),
-                [
-                    'label'      => $field->getLabel(),
-                    'properties' => $properties,
-                    'object'     => $field->getObject(),
-                    'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType($type),
-                    'iconClass'  => $this->getSegmentFilterIcon($field->getAlias()),
-                ]
-            );
+            $choiceConfig = [
+                'label'      => $field->getLabel(),
+                'properties' => $properties,
+                'object'     => $field->getObject(),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType($type),
+                'iconClass'  => $this->getSegmentFilterIcon($field->getAlias()),
+            ];
+
+            $event->addChoice($field->getObject(), $field->getAlias(), $choiceConfig);
+
+            if (ContactSegmentFilterCrate::COMPANY_OBJECT === $field->getObject() && (null === $event->getRequest() || $event->isForSegmentation())) {
+                $companyAllConfig           = $choiceConfig;
+                $companyAllConfig['object'] = ContactSegmentFilterCrate::COMPANY_ALL_OBJECT;
+                $event->addChoice(ContactSegmentFilterCrate::COMPANY_ALL_OBJECT, $field->getAlias(), $companyAllConfig);
+            }
         });
     }
 
+    // priority 1 so static fields register before custom fields; addChoice() is first-wins
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+        priority: 1
+    )]
     public function onGenerateSegmentFiltersAddStaticFields(LeadListFiltersChoicesEvent $event): void
     {
         $event->addChoice(
@@ -104,6 +144,20 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
             ]
         );
 
+        $event->addChoice(
+            'lead',
+            'tags',
+            [
+                'label'      => $this->translator->trans('mautic.lead.list.filter.tags'),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('multiselect'),
+                'object'     => 'lead',
+                'properties' => [
+                    'type' => 'tags',
+                    'list' => $this->fieldChoicesProvider->getChoicesForField('multiselect', 'tags'),
+                ],
+            ]
+        );
+
         // Only show for segments and not dynamic content addressed by https://github.com/mautic/mautic/pull/9260
         if (!$event->isForSegmentation()) {
             return;
@@ -114,25 +168,25 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
             'date_added' => [
                 'label'      => $this->translator->trans('mautic.core.date.added'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('default'),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('date'),
                 'object'     => 'lead',
             ],
             'date_identified' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.date_identified'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('default'),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('date'),
                 'object'     => 'lead',
             ],
             'last_active' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.last_active'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('default'),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('date'),
                 'object'     => 'lead',
             ],
             'date_modified' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.date_modified'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('default'),
+                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('date'),
                 'object'     => 'lead',
             ],
             'owner_id' => [
@@ -158,15 +212,6 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                 ],
                 'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('multiselect'),
                 'object'     => 'lead',
-            ],
-            'tags' => [
-                'label'      => $this->translator->trans('mautic.lead.list.filter.tags'),
-                'operators'  => $this->typeOperatorProvider->getOperatorsForFieldType('multiselect'),
-                'object'     => 'lead',
-                'properties' => [
-                    'type' => 'tags',
-                    'list' => $this->fieldChoicesProvider->getChoicesForField('multiselect', 'tags'),
-                ],
             ],
             'device_type' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.device_type'),
@@ -319,6 +364,9 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onGenerateSegmentFiltersAddBehaviors(LeadListFiltersChoicesEvent $event): void
     {
         // Only show for segments and not dynamic content addressed by https://github.com/mautic/mautic/pull/9260
@@ -344,12 +392,7 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                     'type' => 'lead_email_received',
                     'list' => $this->fieldChoicesProvider->getChoicesForField('select', 'lead_email_received'),
                 ],
-                'operators' => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::INCLUDING_ANY,
-                    OperatorOptions::EXCLUDING_ANY,
-                    OperatorOptions::INCLUDING_ALL,
-                    OperatorOptions::EXCLUDING_ALL,
-                ]),
+                'operators' => $this->getBehaviorOperators('lead_email_received'),
             ],
             'lead_email_sent' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.lead_email_sent'),
@@ -358,91 +401,43 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                     'type' => 'lead_email_received',
                     'list' => $this->fieldChoicesProvider->getChoicesForField('select', 'lead_email_sent'),
                 ],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::INCLUDING_ANY,
-                    OperatorOptions::EXCLUDING_ANY,
-                    OperatorOptions::INCLUDING_ALL,
-                    OperatorOptions::EXCLUDING_ALL,
-                ]),
+                'operators' => $this->getBehaviorOperators('lead_email_received'),
             ],
             'lead_email_sent_date' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.lead_email_sent_date'),
                 'object'     => 'lead',
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
+                'operators'  => $this->getBehaviorOperators('datetime'),
             ],
             'lead_email_read_date' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.lead_email_read_date'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'operators'  => $this->getBehaviorOperators('datetime'),
+                'object'     => 'lead',
             ],
             'lead_email_read_count' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.lead_email_read_count'),
                 'object'     => 'lead',
                 'properties' => ['type' => 'number'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
+                'operators'  => $this->getBehaviorOperators('number'),
             ],
             'hit_url' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.visited_url'),
                 'properties' => ['type' => 'text'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::LIKE,
-                    OperatorOptions::NOT_LIKE,
-                    OperatorOptions::REGEXP,
-                    OperatorOptions::NOT_REGEXP,
-                    OperatorOptions::STARTS_WITH,
-                    OperatorOptions::ENDS_WITH,
-                    OperatorOptions::CONTAINS,
-                ]),
-                'object' => 'lead',
+                'object'     => 'lead',
+                'operators'  => $this->getBehaviorOperators('text'),
             ],
             'hit_url_date' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.visited_url_date'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'object'     => 'lead',
+                'operators'  => $this->getBehaviorOperators('datetime'),
             ],
             'hit_url_count' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.visited_url_count'),
                 'properties' => ['type' => 'number'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'object'     => 'lead',
+                'operators'  => $this->getBehaviorOperators('number'),
             ],
             // Clicked any link from any email
             'email_id' => [ // kept as email_id for BC
@@ -451,22 +446,15 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                     'type' => 'boolean',
                     'list' => $this->fieldChoicesProvider->getChoicesForField('boolean', 'email_id'),
                 ],
-                'operators' => $this->typeOperatorProvider->getOperatorsForFieldType('bool'),
                 'object'    => 'lead',
+                'operators' => $this->typeOperatorProvider->getOperatorsForFieldType('bool'),
             ],
             // Clicked any link from any email relative to time
             'email_clicked_link_date' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.email_clicked_link_date'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'object'     => 'lead',
+                'operators'  => $this->getBehaviorOperators('datetime'),
             ],
             // Clicked any link from any sms
             'sms_clicked_link' => [
@@ -475,82 +463,39 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
                     'type' => 'boolean',
                     'list' => $this->fieldChoicesProvider->getChoicesForField('boolean', 'sms_clicked_link'),
                 ],
-                'operators' => $this->typeOperatorProvider->getOperatorsForFieldType('bool'),
                 'object'    => 'lead',
+                'operators' => $this->typeOperatorProvider->getOperatorsForFieldType('bool'),
             ],
             // Clicked any link from any sms relative to time
             'sms_clicked_link_date' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.sms_clicked_link_date'),
                 'properties' => ['type' => 'datetime'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'object'     => 'lead',
+                'operators'  => $this->getBehaviorOperators('datetime'),
             ],
             'sessions' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.session'),
                 'properties' => ['type' => 'number'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::GREATER_THAN,
-                    OperatorOptions::LESS_THAN,
-                    OperatorOptions::GREATER_THAN_OR_EQUAL,
-                    OperatorOptions::LESS_THAN_OR_EQUAL,
-                ]),
-                'object' => 'lead',
+                'operators'  => $this->getBehaviorOperators('number'),
+                'object'     => 'lead',
             ],
             'referer' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.referer'),
                 'properties' => ['type' => 'text'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::LIKE,
-                    OperatorOptions::NOT_LIKE,
-                    OperatorOptions::REGEXP,
-                    OperatorOptions::NOT_REGEXP,
-                    OperatorOptions::STARTS_WITH,
-                    OperatorOptions::ENDS_WITH,
-                    OperatorOptions::CONTAINS,
-                ]),
-                'object' => 'lead',
+                'operators'  => $this->getBehaviorOperators('text'),
+                'object'     => 'lead',
             ],
             'url_title' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.url_title'),
                 'properties' => ['type' => 'text'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::LIKE,
-                    OperatorOptions::NOT_LIKE,
-                    OperatorOptions::REGEXP,
-                    OperatorOptions::NOT_REGEXP,
-                    OperatorOptions::STARTS_WITH,
-                    OperatorOptions::ENDS_WITH,
-                    OperatorOptions::CONTAINS,
-                ]),
-                'object' => 'lead',
+                'operators'  => $this->getBehaviorOperators('text'),
+                'object'     => 'lead',
             ],
             'source' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.source'),
                 'properties' => ['type' => 'text'],
-                'operators'  => $this->typeOperatorProvider->getOperatorsIncluding([
-                    OperatorOptions::EQUAL_TO,
-                    OperatorOptions::NOT_EQUAL_TO,
-                    OperatorOptions::LIKE,
-                    OperatorOptions::NOT_LIKE,
-                    OperatorOptions::REGEXP,
-                    OperatorOptions::NOT_REGEXP,
-                    OperatorOptions::STARTS_WITH,
-                    OperatorOptions::ENDS_WITH,
-                    OperatorOptions::CONTAINS,
-                ]),
-                'object' => 'lead',
+                'operators'  => $this->getBehaviorOperators('text'),
+                'object'     => 'lead',
             ],
             'source_id' => [
                 'label'      => $this->translator->trans('mautic.lead.list.filter.source.id'),
@@ -623,6 +568,23 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         $event->setChoices($choices);
     }
 
+    /**
+     * @return mixed[]
+     */
+    private function getBehaviorOperators(string $fieldType): array
+    {
+        if ('segment' === $this->typeOperatorProvider->getContext()) {
+            $this->behaviorOperators['datetime'][] = OperatorOptions::IN_LAST;
+            $this->behaviorOperators['datetime'][] = OperatorOptions::IN_NEXT;
+        }
+
+        return $this->typeOperatorProvider->getOperatorsIncluding($this->behaviorOperators[$fieldType]);
+    }
+
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+        priority: -1000
+    )]
     public function onGenerateSegmentFiltersNormalizeOperatorLabels(LeadListFiltersChoicesEvent $event): void
     {
         $choices = $event->getChoices();

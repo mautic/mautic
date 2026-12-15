@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Command;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Mautic\CoreBundle\Helper\ExitCode;
 use Mautic\FormBundle\Entity\FormRepository;
 use Psr\Log\LoggerInterface;
@@ -19,14 +20,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
     name: DeleteOrphanFormResultsTableCommand::COMMAND_NAME,
     description: 'Deletes form results table for already deleted forms'
 )]
-class DeleteOrphanFormResultsTableCommand extends Command
+final class DeleteOrphanFormResultsTableCommand extends Command
 {
-    public const COMMAND_NAME = 'mautic:forms:delete-results-table';
+    public const string COMMAND_NAME = 'mautic:forms:delete-results-table';
 
     private readonly Connection $conn;
 
     public function __construct(
-        private readonly EntityManager $entityManager,
+        private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
         private readonly FormRepository $formRepository,
@@ -69,9 +70,9 @@ class DeleteOrphanFormResultsTableCommand extends Command
 
         try {
             $validFormTables = $this->formRepository->getValidFormResultsTable();
-        } catch (\Exception $e) {
+        } catch (\Exception $exception) {
             $this->logger->error('An exception occurred in retrieving orphan form results table');
-            $this->logger->error($e->getMessage());
+            $this->logger->error($exception->getMessage());
         }
 
         $tempTables = [];
@@ -82,7 +83,7 @@ class DeleteOrphanFormResultsTableCommand extends Command
 
         $validFormTables = $tempTables;
 
-        $allTables = $this->conn->createSchemaManager()->listTableNames();
+        $allTables = array_map(AssetName::fromName(...), $this->conn->createSchemaManager()->introspectTableNames());
 
         $inValidFormResultsTable = [];
 

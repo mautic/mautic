@@ -9,7 +9,9 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Model\ListModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -27,14 +29,13 @@ final class SegmentSubscriberTest extends MauticMysqlTestCase
      * @param mixed[]  $filters
      * @param string[] $expectedTranslations
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('filterProvider')]
+    #[DataProvider('filterProvider')]
     public function testSegmentFilterAlertMessages(array $filters, array $expectedTranslations): void
     {
         $segment   = $this->saveSegment('Segment D', 'segment-d', $filters);
         $crawler   = $this->client->request(Request::METHOD_GET, '/s/segments/edit/'.$segment->getId());
         self::assertResponseIsSuccessful();
-        /** @var TranslatorInterface $translator */
-        $translator = $this->getContainer()->get('translator');
+        $translator = $this->getService(TranslatorInterface::class);
 
         $expectedTranslationString = implode(' ', array_map(fn (string $trans) => $translator->trans($trans), $expectedTranslations));
 
@@ -103,23 +104,21 @@ final class SegmentSubscriberTest extends MauticMysqlTestCase
         // Run segments update command.
         $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segmentId]);
 
-        /** @var ListModel $listModel */
-        $listModel = $this->getContainer()->get('mautic.lead.model.list');
-        $this->assertInstanceOf(ListModel::class, $listModel);
+        $listModel = $this->getService(ListModel::class);
 
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentId);
-        self::assertSame(5, $leadCount);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentId);
+        $this->assertSame(5, $leadCount);
 
         $listModel->deleteEntity($segment);
         $this->em->flush();
 
-        self::assertNull($listModel->getEntity($segmentId));
+        $this->assertNotInstanceOf(LeadList::class, $listModel->getEntity($segmentId));
 
         $deletedEntity = $listModel->getSoftDeletedEntity($segmentId);
-        self::assertNull($deletedEntity);
+        $this->assertNotInstanceOf(LeadList::class, $deletedEntity);
 
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentId);
-        self::assertSame(0, $leadCount);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentId);
+        $this->assertSame(0, $leadCount);
     }
 
     /**
@@ -128,8 +127,7 @@ final class SegmentSubscriberTest extends MauticMysqlTestCase
     private function saveContacts(): array
     {
         // Add 5 contacts
-        $contactRepo = $this->em->getRepository(Lead::class);
-        $this->assertInstanceOf(LeadRepository::class, $contactRepo);
+        $contactRepo = $this->getService(LeadRepository::class);
 
         $contacts = [];
 
@@ -149,8 +147,7 @@ final class SegmentSubscriberTest extends MauticMysqlTestCase
      */
     private function saveSegment(string $name, string $alias, array $filters): LeadList
     {
-        $segmentRepo = $this->em->getRepository(LeadList::class);
-        $this->assertInstanceOf(LeadListRepository::class, $segmentRepo);
+        $segmentRepo = $this->getService(LeadListRepository::class);
         $segment     = new LeadList();
         $segment->setName($name)
             ->setPublicName($name)

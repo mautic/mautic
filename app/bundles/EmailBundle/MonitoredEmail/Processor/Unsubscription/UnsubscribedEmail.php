@@ -1,31 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscription;
 
-class UnsubscribedEmail
+final readonly class UnsubscribedEmail
 {
-    /**
-     * @param string $contactEmail
-     * @param string $unsubscriptionAddress
-     */
     public function __construct(
-        private $contactEmail,
-        private $unsubscriptionAddress,
+        private ?string $contactEmail,
+        private string $unsubscriptionAddress,
     ) {
     }
 
-    /**
-     * @return string
-     */
-    public function getContactEmail()
+    public function getContactEmail(): ?string
     {
         return $this->contactEmail;
     }
 
-    /**
-     * @return string
-     */
-    public function getUnsubscriptionAddress()
+    public function getUnsubscriptionAddress(): string
     {
         return $this->unsubscriptionAddress;
     }

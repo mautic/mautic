@@ -16,13 +16,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class DynamicContentFilterEntryFiltersType extends AbstractType
+final class DynamicContentFilterEntryFiltersType extends AbstractType
 {
     use FilterTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private ListModel $listModel,
+        private readonly TranslatorInterface $translator,
+        private readonly ListModel $listModel,
     ) {
     }
 

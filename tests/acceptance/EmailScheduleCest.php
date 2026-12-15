@@ -8,13 +8,9 @@ use Step\Acceptance\SegmentStep;
 
 final class EmailScheduleCest
 {
-    public function _before(AcceptanceTester $I): void
-    {
-        $I->login();
-    }
-
     public function triggeredEmailShowsScheduleOptionsOnCreate(AcceptanceTester $I): void
     {
+        $I->login(reuseSessionSnapshot: false);
         $I->amOnPage(EmailsPage::URL);
 
         // Create a new email
@@ -22,17 +18,17 @@ final class EmailScheduleCest
         $I->click(EmailsPage::NEW_BUTTON);
 
         // Wait for email type modal
-        $I->waitForElementVisible(EmailsPage::EMAIL_TYPE_MODAL, 10);
+        $I->waitForElementVisible(EmailsPage::EMAIL_TYPE_MODAL, AcceptanceTester::TIMEOUT);
 
         // Click "Triggered email"
         $I->waitForElementClickable(EmailsPage::SELECT_TRIGGERED_EMAIL);
         $I->click(EmailsPage::SELECT_TRIGGERED_EMAIL);
 
         // Wait until modal closes
-        $I->waitForElementNotVisible(EmailsPage::EMAIL_TYPE_MODAL, 10);
+        $I->waitForElementNotVisible(EmailsPage::EMAIL_TYPE_MODAL, AcceptanceTester::TIMEOUT);
 
         // Assert schedule container is visible
-        $I->waitForElementVisible('#scheduleOptions', 10);
+        $I->waitForElementVisible('#scheduleOptions', AcceptanceTester::TIMEOUT);
         $I->seeElement('#scheduleOptions');
 
         // Assert publish up/down datetime fields exist
@@ -45,6 +41,7 @@ final class EmailScheduleCest
 
     public function segmentEmailHidesScheduleOptionsOnCreate(AcceptanceTester $I): void
     {
+        $I->login();
         $I->amOnPage(EmailsPage::URL);
 
         // Create a new email
@@ -52,12 +49,12 @@ final class EmailScheduleCest
         $I->click(EmailsPage::NEW_BUTTON);
 
         // Wait for email type modal
-        $I->waitForElementVisible(EmailsPage::EMAIL_TYPE_MODAL, 10);
+        $I->waitForElementVisible(EmailsPage::EMAIL_TYPE_MODAL, AcceptanceTester::TIMEOUT);
 
         // Click "Segment email"
         $I->waitForElementClickable(EmailsPage::SELECT_SEGMENT_EMAIL);
         $I->click(EmailsPage::SELECT_SEGMENT_EMAIL);
-        $I->waitForElementNotVisible(EmailsPage::EMAIL_TYPE_MODAL, 10);
+        $I->waitForElementNotVisible(EmailsPage::EMAIL_TYPE_MODAL, AcceptanceTester::TIMEOUT);
 
         // Schedule options should exist in DOM but be hidden (class "hide")
         $I->seeElementInDOM('#scheduleOptions');
@@ -68,36 +65,38 @@ final class EmailScheduleCest
         $I->dontSeeElement('#scheduleOptions');
     }
 
-    public function createTriggeredEmailAndVerifyScheduleOptionsOnEdit(AcceptanceTester $I, EmailStep $email): void
+    public function createTriggeredEmailAndVerifyScheduleOptionsOnEdit(EmailStep $email): void
     {
+        $email->login(reuseSessionSnapshot: false);
         $name = 'Triggered Email '.date('YmdHis');
 
         $email->createTriggeredEmail($name);
 
         // Wait for redirect to email detail page
-        $I->waitForText($name, 10, 'h1.page-header-title');
+        $email->waitForText($name, AcceptanceTester::TIMEOUT, 'h1.page-header-title');
 
         // Assert the header contains the created email name
-        $I->see($name, 'h1.page-header-title');
+        $email->see($name, 'h1.page-header-title');
 
         // Click on Edit button
-        $I->waitForElementClickable(EmailsPage::EDIT_BUTTON, 10);
-        $I->click(EmailsPage::EDIT_BUTTON);
+        $email->waitForElementClickable(EmailsPage::EDIT_BUTTON, AcceptanceTester::TIMEOUT);
+        $email->click(EmailsPage::EDIT_BUTTON);
 
         // Assert schedule container is visible
-        $I->waitForElementVisible('#scheduleOptions', 10);
-        $I->seeElement('#scheduleOptions');
+        $email->waitForElementVisible('#scheduleOptions', AcceptanceTester::TIMEOUT);
+        $email->seeElement('#scheduleOptions');
 
         // Assert publish up/down datetime fields exist
-        $I->seeElement('#emailform_publishUp');
-        $I->seeElement('#emailform_publishDown');
+        $email->seeElement('#emailform_publishUp');
+        $email->seeElement('#emailform_publishDown');
 
         // Scheduling options notice must NOT exist
-        $I->dontSeeElement('#scheduleOptionsNotice');
+        $email->dontSeeElement('#scheduleOptionsNotice');
     }
 
     public function createSegmentEmailAndVerifyScheduleNoticeTogglesOnEdit(AcceptanceTester $I, SegmentStep $segment, EmailStep $email): void
     {
+        $I->login();
         $contactSegmentName = 'Segment '.date('YmdHis');
 
         $segment->createAContactSegment($contactSegmentName);
@@ -107,17 +106,17 @@ final class EmailScheduleCest
         $email->createSegmentEmail($segmentEmailName);
 
         // Wait for redirect to email detail page
-        $I->waitForText($segmentEmailName, 10, 'h1.page-header-title');
+        $I->waitForText($segmentEmailName, AcceptanceTester::TIMEOUT, 'h1.page-header-title');
 
         // Assert the header contains the created email name
         $I->see($segmentEmailName, 'h1.page-header-title');
 
         // Click on Edit button
-        $I->waitForElementClickable(EmailsPage::EDIT_BUTTON, 10);
+        $I->waitForElementClickable(EmailsPage::EDIT_BUTTON, AcceptanceTester::TIMEOUT);
         $I->click(EmailsPage::EDIT_BUTTON);
 
         // Assert schedule container is visible
-        $I->waitForElementVisible('#scheduleOptions', 10);
+        $I->waitForElementVisible('#scheduleOptions', AcceptanceTester::TIMEOUT);
         $I->seeElement('#scheduleOptions');
 
         // Assert publish up/down datetime fields does not exist
@@ -143,6 +142,7 @@ final class EmailScheduleCest
 
     public function createSegmentEmailAndVerifyScheduleButtonOnView(AcceptanceTester $I, SegmentStep $segment, EmailStep $email): void
     {
+        $I->login();
         $contactSegmentName = 'Segment '.date('YmdHis');
 
         $segment->createAContactSegment($contactSegmentName);
@@ -152,11 +152,11 @@ final class EmailScheduleCest
         $email->createSegmentEmail($segmentEmailName);
 
         // Confirm we're on the email view page for the created email
-        $I->waitForText($segmentEmailName, 10, 'h1.page-header-title');
+        $I->waitForText($segmentEmailName, AcceptanceTester::TIMEOUT, 'h1.page-header-title');
         $I->see($segmentEmailName, 'h1.page-header-title');
 
         // Assert Schedule button exists on view page
-        $I->waitForElementVisible(EmailsPage::SCHEDULE_BUTTON, 10);
+        $I->waitForElementVisible(EmailsPage::SCHEDULE_BUTTON, AcceptanceTester::TIMEOUT);
         $I->seeElement(EmailsPage::SCHEDULE_BUTTON);
 
         // Verify it links to scheduleSend/<id>

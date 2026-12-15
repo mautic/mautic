@@ -2,16 +2,15 @@
 
 namespace Mautic\EmailBundle\Form\Type;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\MonitoredEmailEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * @extends AbstractType<mixed>
  */
-class ConfigMonitoredEmailType extends AbstractType
+final class ConfigMonitoredEmailType extends AbstractType
 {
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
@@ -27,7 +26,7 @@ class ConfigMonitoredEmailType extends AbstractType
             // Default email bundles
             $event->addFolder('general', '', 'mautic.email.config.monitored_email.general');
 
-            $this->dispatcher->dispatch($event, EmailEvents::MONITORED_EMAIL_CONFIG);
+            $this->dispatcher->dispatch($event);
 
             $folderSettings = $event->getFolders();
             foreach ($folderSettings as $key => $settings) {

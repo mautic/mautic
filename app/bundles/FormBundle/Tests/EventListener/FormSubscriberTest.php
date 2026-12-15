@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\EventListener;
 
+use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\LanguageHelper;
@@ -14,8 +15,10 @@ use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\EventListener\FormSubscriber;
+use Mautic\FormBundle\Exception\ValidationException;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -85,6 +88,67 @@ New line',
         ], 'Form data should be decode before posting to next form');
     }
 
+    public function testOnFormSubmitActionRepostForKioskSubmissionWithoutIpAddressOrContact(): void
+    {
+        $postData = [
+            'first_name' => 'Kiosk',
+            'formId'     => '1',
+            'return'     => '',
+            'formName'   => 'form190122',
+        ];
+
+        $request    = new Request();
+        $submission = new Submission();
+        $submission->setForm($this->getForm());
+
+        $submissionEvent = new SubmissionEvent($submission, $postData, $request->server, $request);
+        $submissionEvent->setResults(['first_name' => 'Kiosk'])
+            ->setFields($this->getFormFields())
+            ->setAction($this->getFormRepostAction());
+
+        $this->subscriber->onFormSubmitActionRepost($submissionEvent);
+
+        $payload = $submissionEvent->getPostSubmitPayload();
+        $this->assertSame('Kiosk', $payload['first_name']);
+        $this->assertSame([], $payload['mautic_contact']);
+    }
+
+    public function testParseResponseThrowsRuntimeExceptionForServerError(): void
+    {
+        $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Remote system failed');
+
+        $method->invoke($this->subscriber, new Response(500, [], 'Remote system failed'), []);
+    }
+
+    public function testParseResponseThrowsValidationExceptionForViolations(): void
+    {
+        $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
+
+        try {
+            $method->invoke(
+                $this->subscriber,
+                new Response(400, [], json_encode(['violations' => ['remote_email' => 'Required value']])),
+                ['remote_email' => 'email']
+            );
+            $this->fail('Expected ValidationException was not thrown.');
+        } catch (ValidationException $validationException) {
+            $this->assertSame(['email' => 'Required value'], $validationException->getViolations());
+        }
+    }
+
+    public function testParseResponseThrowsRuntimeExceptionForEmptyBodyWithErrorStatus(): void
+    {
+        $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Repost endpoint returned HTTP 502');
+
+        $method->invoke($this->subscriber, new Response(502, [], ''), []);
+    }
+
     public function testOnFormSubmitSendsNothingIfNoEmailsWereSet(): void
     {
         $tokensData = [];
@@ -103,13 +167,13 @@ New line',
             ->setFields($this->getFormFields())
             ->setAction($action);
 
-        $this->mailer->expects(self::never())
+        $this->mailer->expects($this->never())
             ->method('send');
 
         $this->subscriber->onFormSubmitActionSendEmail($submissionEvent);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('toCcBccProvider')]
+    #[DataProvider('toCcBccProvider')]
     public function testOnFormSubmitSendsIfOneOfEmailsEmailsWereSet(?string $to, ?string $cc, ?string $bcc): void
     {
         $subject    = 'subject';
@@ -148,19 +212,19 @@ New line',
         if (null !== $to) {
             $this->mailer->expects($this->once())
                 ->method('setTo')
-                ->with(array_fill_keys(array_map('trim', explode(',', $to)), null));
+                ->with(array_fill_keys(array_map(trim(...), explode(',', $to)), null));
         }
 
         if (null !== $cc) {
             $this->mailer->expects($this->once())
                 ->method('setCc')
-                ->with(array_fill_keys(array_map('trim', explode(',', $cc)), null));
+                ->with(array_fill_keys(array_map(trim(...), explode(',', $cc)), null));
         }
 
         if (null !== $bcc) {
             $this->mailer->expects($this->once())
                 ->method('setBcc')
-                ->with(array_fill_keys(array_map('trim', explode(',', $bcc)), null));
+                ->with(array_fill_keys(array_map(trim(...), explode(',', $bcc)), null));
         }
 
         $this->mailer->expects($this->once())
@@ -227,14 +291,14 @@ New line',
         $this->mailer->expects($this->once())
             ->method('send');
 
-        $this->mailer->expects(self::never())
+        $this->mailer->expects($this->never())
             ->method('setTo');
         $this->mailer->expects($this->once())
             ->method('setCc')
-            ->with(array_fill_keys(array_map('trim', explode(',', $cc)), null));
+            ->with(array_fill_keys(array_map(trim(...), explode(',', $cc)), null));
         $this->mailer->expects($this->once())
             ->method('setBcc')
-            ->with(array_fill_keys(array_map('trim', explode(',', $bcc)), null));
+            ->with(array_fill_keys(array_map(trim(...), explode(',', $bcc)), null));
         $this->mailer->expects($this->once())
             ->method('setSubject')
             ->with($subject);
@@ -415,11 +479,11 @@ New line',
             ->setFields($this->getFormFields())
             ->setAction($action);
 
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('reset');
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('send');
-        $matcher = self::exactly(3);
+        $matcher = $this->exactly(3);
 
         $this->mailer->expects($matcher)
             ->method('setTo')->willReturnCallback(function (...$parameters) use ($matcher, $to, $leadEmail, $ownerEmail): true {
@@ -437,24 +501,24 @@ New line',
             });
         $this->mailer->expects($this->once())
             ->method('setCc')
-            ->with(array_fill_keys(array_map('trim', explode(',', $cc)), null));
+            ->with(array_fill_keys(array_map(trim(...), explode(',', $cc)), null));
         $this->mailer->expects($this->once())
             ->method('setBcc')
             ->with([$bcc => null]);
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('setSubject')
             ->with($subject);
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('setBody')
             ->with($message);
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('parsePlainText')
             ->with($message);
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('addTokens')
             ->with($emailTokens);
 
-        $this->mailer->expects(self::exactly(3))
+        $this->mailer->expects($this->exactly(3))
             ->method('setLead');
 
         $this->subscriber->onFormSubmitActionSendEmail($submissionEvent);

@@ -15,10 +15,12 @@ use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -27,9 +29,10 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ListModelTest extends TestCase
 {
-    protected ?MockObject $fixture = null;
+    private ?MockObject $fixture = null;
 
     private ListModel $model;
 
@@ -48,6 +51,11 @@ final class ListModelTest extends TestCase
      */
     private MockObject $contactSegmentServiceMock;
 
+    /**
+     * @var MockObject&DoNotContactRepository
+     */
+    private MockObject $doNotContactRepositoryMock;
+
     protected function setUp(): void
     {
         $eventDispatcherInterfaceMock = $this->createMock(EventDispatcherInterface::class);
@@ -57,8 +65,12 @@ final class ListModelTest extends TestCase
         $entityManagerMock = $this->createMock(EntityManager::class);
         $entityManagerMock->method('getRepository')
             ->willReturn($this->leadListRepositoryMock);
+        $entityManagerMock->method('getReference')
+            ->willReturn(new LeadList());
         $this->contactSegmentServiceMock       = $this->createMock(ContactSegmentService::class);
         $this->segmentCountCacheHelper         = $this->createMock(SegmentCountCacheHelper::class);
+
+        $this->doNotContactRepositoryMock = $this->createMock(DoNotContactRepository::class);
 
         $this->model = new ListModel(
             $this->createStub(CategoryModel::class),
@@ -67,14 +79,16 @@ final class ListModelTest extends TestCase
             $this->createStub(SegmentChartQueryFactory::class),
             $this->createStub(RequestStack::class),
             $this->segmentCountCacheHelper,
-            $this->createStub(DoNotContactRepository::class),
+            $this->doNotContactRepositoryMock,
             $entityManagerMock,
             $this->createStub(CorePermissions::class),
             $eventDispatcherInterfaceMock,
             $this->createStub(UrlGeneratorInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(UserHelper::class),
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $this->leadListRepositoryMock,
+            $this->createStub(ListLeadRepository::class),
         );
     }
 
@@ -119,7 +133,9 @@ final class ListModelTest extends TestCase
                 $this->createStub(UrlGeneratorInterface::class),
                 $this->createStub(Translator::class),
                 $this->createStub(UserHelper::class),
-                $this->createStub(LoggerInterface::class)])
+                $this->createStub(LoggerInterface::class),
+                $this->createStub(LeadListRepository::class),
+                $this->createStub(ListLeadRepository::class)])
             ->onlyMethods([])
             ->getMock();
 
@@ -127,66 +143,64 @@ final class ListModelTest extends TestCase
     }
 
     /**
-     * @return array<int, array{0: array<int, mixed>, 1: string|null, 2: array<string|int, mixed>}>
+     * @return \Iterator<int, array{array<int, mixed>, (string|null), array<(int|string), mixed>}>
      */
-    public static function sourceTypeTestDataProvider(): array
+    public static function sourceTypeTestDataProvider(): \Iterator
     {
-        return [
+        yield [
+            [],
+            'categories',
+            [],
+        ];
+        yield [
             [
-                [],
-                'categories',
-                [],
-            ],
-            [
-                [
-                    0 => [
-                        'id'     => 1,
-                        'title'  => 'Segment Test Category 1',
-                        'alias'  => 'Alias Test Category 1',
-                        'bundle' => 'segment',
-                    ],
-                    1 => [
-                        'id'     => 2,
-                        'title'  => 'Segment Test Category 2',
-                        'alias'  => 'Alias Test Category 2',
-                        'bundle' => 'segment',
-                    ],
+                0 => [
+                    'id'     => 1,
+                    'title'  => 'Segment Test Category 1',
+                    'alias'  => 'Alias Test Category 1',
+                    'bundle' => 'segment',
                 ],
-                null,
-                [
-                    'categories' => [
-                        'Alias Test Category 1' => 'Segment Test Category 1',
-                        'Alias Test Category 2' => 'Segment Test Category 2',
-                    ],
+                1 => [
+                    'id'     => 2,
+                    'title'  => 'Segment Test Category 2',
+                    'alias'  => 'Alias Test Category 2',
+                    'bundle' => 'segment',
                 ],
             ],
+            null,
             [
-                [
-                    0 => [
-                        'id'     => 1,
-                        'title'  => 'Segment Test Category 1',
-                        'alias'  => 'Alias Test Category 1',
-                        'bundle' => 'segment',
-                    ],
-                    1 => [
-                        'id'     => 2,
-                        'title'  => 'Segment Test Category 2',
-                        'alias'  => 'Alias Test Category 2',
-                        'bundle' => 'segment',
-                    ],
-                ],
-                'categories',
-                [
+                'categories' => [
                     'Alias Test Category 1' => 'Segment Test Category 1',
                     'Alias Test Category 2' => 'Segment Test Category 2',
                 ],
             ],
+        ];
+        yield [
             [
-                [],
-                null,
-                [
-                    'categories' => [],
+                0 => [
+                    'id'     => 1,
+                    'title'  => 'Segment Test Category 1',
+                    'alias'  => 'Alias Test Category 1',
+                    'bundle' => 'segment',
                 ],
+                1 => [
+                    'id'     => 2,
+                    'title'  => 'Segment Test Category 2',
+                    'alias'  => 'Alias Test Category 2',
+                    'bundle' => 'segment',
+                ],
+            ],
+            'categories',
+            [
+                'Alias Test Category 1' => 'Segment Test Category 1',
+                'Alias Test Category 2' => 'Segment Test Category 2',
+            ],
+        ];
+        yield [
+            [],
+            null,
+            [
+                'categories' => [],
             ],
         ];
     }
@@ -208,6 +222,7 @@ final class ListModelTest extends TestCase
             ->method('setSegmentContactCount')
             ->with($segmentId, $leadCount);
 
+        $newLeadsCount             = [];
         $newLeadsCount[$segmentId] = [
             'maxId' => 0,
             'count' => 0,
@@ -219,6 +234,7 @@ final class ListModelTest extends TestCase
             ->with($leadList)
             ->willReturn($newLeadsCount);
 
+        $orphanLeadsCount             = [];
         $orphanLeadsCount[$segmentId] = [
             'maxId' => 0,
             'count' => 0,
@@ -230,7 +246,7 @@ final class ListModelTest extends TestCase
             ->with($leadList)
             ->willReturn($orphanLeadsCount);
 
-        self::assertSame(0, $this->model->rebuildListLeads($leadList));
+        $this->assertSame(0, $this->model->rebuildListLeads($leadList));
 
         $this->segmentCountCacheHelper
             ->expects($this->once())
@@ -240,7 +256,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCountFromCache([$segmentId]);
 
-        self::assertSame([$segmentId => $leadCount], $leadCounts);
+        $this->assertSame([$segmentId => $leadCount], $leadCounts);
     }
 
     public function testRemoveLeadWillDecrementCacheCounter(): void
@@ -260,7 +276,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCountFromCache([$segmentId]);
 
-        self::assertSame([$segmentId => $currentLeadCount - 1], $leadCounts);
+        $this->assertSame([$segmentId => $currentLeadCount - 1], $leadCounts);
     }
 
     public function testGetSegmentContactCountFromCache(): void
@@ -277,7 +293,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCountFromCache([$segmentId]);
 
-        self::assertSame([$segmentId => $leadCount], $leadCounts);
+        $this->assertSame([$segmentId => $leadCount], $leadCounts);
     }
 
     public function testAddLeadWillIncrementCacheCounter(): void
@@ -297,7 +313,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCountFromCache([$segmentId]);
 
-        self::assertSame([$segmentId => $currentLeadCount + 1], $leadCounts);
+        $this->assertSame([$segmentId => $currentLeadCount + 1], $leadCounts);
     }
 
     public function testGetSegmentContactCountFromDatabaseHavingCache(): void
@@ -320,7 +336,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCount([$segmentId]);
 
-        self::assertSame([$segmentId => $leadCount], $leadCounts);
+        $this->assertSame([$segmentId => $leadCount], $leadCounts);
     }
 
     public function testGetSegmentContactCountFromDatabase(): void
@@ -343,7 +359,7 @@ final class ListModelTest extends TestCase
 
         $leadCounts = $this->model->getSegmentContactCount([$segmentId]);
 
-        self::assertSame([$segmentId => $leadCount], $leadCounts);
+        $this->assertSame([$segmentId => $leadCount], $leadCounts);
     }
 
     public function testGetActiveSegmentContactCount(): void
@@ -358,19 +374,13 @@ final class ListModelTest extends TestCase
             ->with($segmentId)
             ->willReturn($total);
 
-        $doNotContactRepository = $this->createMock(DoNotContactRepository::class);
-        $doNotContactRepository
-            ->expects($this->once())
+        $this->doNotContactRepositoryMock->expects($this->once())
             ->method('getCount')
-            ->with(null, null, null, $segmentId)
+            ->with('email', null, null, $segmentId)
             ->willReturn($dnc);
 
-        $reflection = new \ReflectionClass($this->model);
-        $property   = $reflection->getProperty('doNotContactRepository');
-        $property->setValue($this->model, $doNotContactRepository);
-
         $active = $this->model->getActiveSegmentContactCount($segmentId);
-        self::assertSame($total - $dnc, $active);
+        $this->assertSame($total - $dnc, $active);
     }
 
     public function testLeadListExists(): void
@@ -382,7 +392,7 @@ final class ListModelTest extends TestCase
             ->with($segmentId)
             ->willReturn(true);
 
-        self::assertTrue($this->model->leadListExists($segmentId));
+        $this->assertTrue($this->model->leadListExists($segmentId));
     }
 
     private function mockLeadList(int $id): LeadList

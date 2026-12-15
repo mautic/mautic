@@ -16,12 +16,14 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<Webhook>
  */
-class WebhookApiController extends CommonApiController
+final class WebhookApiController extends CommonApiController
 {
     /**
      * @var WebhookModel|null
@@ -40,10 +42,8 @@ class WebhookApiController extends CommonApiController
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
+        WebhookModel $webhookModel,
     ) {
-        $webhookModel = $modelFactory->getModel('webhook');
-        \assert($webhookModel instanceof WebhookModel);
-
         $this->model            = $webhookModel;
         $this->entityClass      = Webhook::class;
         $this->entityNameOne    = 'hook';
@@ -66,9 +66,8 @@ class WebhookApiController extends CommonApiController
      * @param Webhook              $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): void
     {
         $eventsToKeep = [];
 
@@ -88,7 +87,13 @@ class WebhookApiController extends CommonApiController
         }
     }
 
-    public function getTriggersAction()
+    #[Route(
+        path: '/api/hooks/triggers',
+        name: 'mautic_api_webhookevents',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getTriggersAction(): Response
     {
         return $this->handleView(
             $this->view(

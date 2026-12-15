@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Field\Helper;
 
 use Doctrine\DBAL\Exception as DBALException;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\LeadBundle\Entity\Lead;
 
 /**
@@ -13,9 +13,9 @@ use Mautic\LeadBundle\Entity\Lead;
  *
  * @see Lead
  */
-class IndexHelper
+final class IndexHelper
 {
-    public const MAX_COUNT_ALLOWED = 64;
+    public const int MAX_COUNT_ALLOWED = 64;
 
     /**
      * @var bool|array<string>
@@ -28,7 +28,7 @@ class IndexHelper
     private int $indexCount = 0;
 
     public function __construct(
-        private readonly EntityManager $entityManager,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 

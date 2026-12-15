@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticCrmBundle\Tests\Integration;
 
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Model\IntegrationEntityModel;
 use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use MauticPlugin\MauticCrmBundle\Api\ConnectwiseApi;
 use MauticPlugin\MauticCrmBundle\Integration\ConnectwiseIntegration;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestDox;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(ConnectwiseIntegration::class)]
+#[CoversClass(ConnectwiseIntegration::class)]
+#[AllowMockObjectsWithoutExpectations]
 final class ConnectwiseIntegrationTest extends AbstractIntegrationTestCase
 {
     use DataGeneratorTrait;
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Test that all records are fetched till last page of results are consumed')]
+    #[TestDox('Test that all records are fetched till last page of results are consumed')]
     public function testMultiplePagesOfRecordsAreFetched(): void
     {
         $this->reset();
@@ -43,7 +49,7 @@ final class ConnectwiseIntegrationTest extends AbstractIntegrationTestCase
         $integration->getRecords([], 'Contact');
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Test that all records are fetched till last page of results are consumed')]
+    #[TestDox('Test that all records are fetched till last page of results are consumed')]
     public function testMultiplePagesOfCampaignMemberRecordsAreFetched(): void
     {
         $this->reset();
@@ -76,6 +82,7 @@ final class ConnectwiseIntegrationTest extends AbstractIntegrationTestCase
                 $integrationEntityModel,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
             ])
             ->onlyMethods(['isAuthorized', 'getApiHelper', 'getRecords', 'saveCampaignMembers'])
             ->getMock();

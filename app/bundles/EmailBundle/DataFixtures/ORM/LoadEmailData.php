@@ -2,18 +2,19 @@
 
 namespace Mautic\EmailBundle\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Model\EmailModel;
+use Mautic\EmailBundle\Entity\EmailRepository;
+use Mautic\LeadBundle\Entity\LeadList;
 
-class LoadEmailData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadEmailData extends Fixture implements OrderedFixtureInterface
 {
     public function __construct(
-        private readonly EmailModel $emailModel,
+        private readonly EmailRepository $emailRepository,
     ) {
     }
 
@@ -34,17 +35,14 @@ class LoadEmailData extends AbstractFixture implements OrderedFixtureInterface
                     $email->{$setter}($val);
                 }
             }
-            $email->addList($this->getReference('lead-list'));
+            $email->addList($this->getReference('lead-list', LeadList::class));
 
-            $this->emailModel->getRepository()->saveEntity($email);
+            $this->emailRepository->saveEntity($email);
             $this->setReference('email-'.$key, $email);
         }
     }
 
-    /**
-     * @return int
-     */
-    public function getOrder()
+    public function getOrder(): int
     {
         return 9;
     }

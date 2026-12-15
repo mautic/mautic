@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller\Api;
 
 use Doctrine\Bundle\DoctrineBundle\DataCollector\DoctrineDataCollector;
-use Doctrine\Common\Cache\CacheProvider;
+use Mautic\CoreBundle\Cache\ResultCacheHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -36,10 +35,8 @@ final class LeadApiControllerProfilerTest extends MauticMysqlTestCase
         // reset result cache if any
         $cache = $this->em->getConfiguration()->getResultCache();
 
-        if ($cache instanceof CacheProvider) {
-            $cache = clone $cache;
-            $cache->setNamespace('leadCount');
-            $cache->deleteAll();
+        if (null !== $cache) {
+            ResultCacheHelper::getNamespacedCache($cache, 'leadCount')->clear();
         }
 
         for ($i = 0; $i < 11; ++$i) {
@@ -60,7 +57,7 @@ final class LeadApiControllerProfilerTest extends MauticMysqlTestCase
         $this->getContacts(5, ['where' => [['col' => 'l.points', 'expr' => 'lt', 'val' => 5]]]);
 
         // Without the cache, there would be 4 COUNT queries. With the cache, there is just one.
-        Assert::assertCount(2, $this->findCountQueries());
+        $this->assertCount(2, $this->findCountQueries());
     }
 
     /**
@@ -69,8 +66,7 @@ final class LeadApiControllerProfilerTest extends MauticMysqlTestCase
     private function getContacts(int $expectedCount, array $queryParams = []): void
     {
         // We have to reset the param counter to emulate 2 requests otherwise the counter will cause the queries to be different.
-        $leadRepository = $this->em->getRepository(Lead::class);
-        $this->assertInstanceOf(LeadRepository::class, $leadRepository);
+        $leadRepository = $this->getService(LeadRepository::class);
         $reflection = new \ReflectionClass($leadRepository);
         $counter    = $reflection->getProperty('lastUsedParameterId');
         $counter->setValue($leadRepository, 0);
@@ -79,8 +75,8 @@ final class LeadApiControllerProfilerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         $response = json_decode($this->client->getResponse()->getContent(), true);
-        Assert::assertSame($expectedCount, (int) $response['total']);
-        Assert::assertCount($expectedCount, $response['contacts']);
+        $this->assertSame($expectedCount, (int) $response['total']);
+        $this->assertCount($expectedCount, $response['contacts']);
     }
 
     /**

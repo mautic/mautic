@@ -27,11 +27,7 @@ final class ReportCleanupTest extends TestCase
     public function testCleanupAll(): void
     {
         $reportIds  = [11, 13, 33];
-        $reportsDir = sys_get_temp_dir().'/csv_reports';
-
-        if (false === file_exists($reportsDir)) {
-            mkdir($reportsDir);
-        }
+        $reportsDir = $this->createReportsDir();
 
         $filePaths = [];
 
@@ -70,11 +66,7 @@ final class ReportCleanupTest extends TestCase
     public function testCleanup(): void
     {
         $reportId   = 9;
-        $reportsDir = sys_get_temp_dir().'/csv_reports';
-
-        if (false === file_exists($reportsDir)) {
-            mkdir($reportsDir);
-        }
+        $reportsDir = $this->createReportsDir();
 
         $filePath     = $this->getFilePath($reportsDir, $reportId);
         $days         = ReportCleanup::KEEP_FILE_DAYS + 1;
@@ -95,6 +87,14 @@ final class ReportCleanupTest extends TestCase
 
         unlink($filePath);
         rmdir($reportsDir);
+    }
+
+    private function createReportsDir(): string
+    {
+        $reportsDir = sys_get_temp_dir().'/'.uniqid('csv_reports_', true);
+        mkdir($reportsDir);
+
+        return $reportsDir;
     }
 
     private function createTmpFile(string $filePath, ?int $modifiedDate = null, string $content = ''): string

@@ -3,15 +3,17 @@
 namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\Language\Installer;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Helper class for managing Mautic's installed languages.
  */
-class LanguageHelper
+final class LanguageHelper
 {
     private readonly string $cacheFile;
 
@@ -43,7 +45,7 @@ class LanguageHelper
      */
     public function getSupportedLanguages(): array
     {
-        if (!empty($this->supportedLanguages)) {
+        if ([] !== $this->supportedLanguages) {
             return $this->supportedLanguages;
         }
 
@@ -56,6 +58,8 @@ class LanguageHelper
      * Extracts a downloaded package for the specified language.
      *
      * This will attempt to download the package if it is not found
+     *
+     * @return array{error: bool, message?: string, vars?: array<string, string|int>}
      */
     public function extractLanguagePackage($languageCode): array
     {
@@ -116,12 +120,8 @@ class LanguageHelper
 
     /**
      * Fetches the list of available languages.
-     *
-     * @param bool $overrideCache
-     *
-     * @return array
      */
-    public function fetchLanguages($overrideCache = false, $returnError = true)
+    public function fetchLanguages(bool $overrideCache = false, bool $returnError = true): array
     {
         $overrideFile = $this->coreParametersHelper->get('language_list_file');
         if (!empty($overrideFile) && is_readable($overrideFile)) {
@@ -150,7 +150,7 @@ class LanguageHelper
         try {
             $data = $this->client->get(
                 $this->coreParametersHelper->get('translations_list_url'),
-                [\GuzzleHttp\RequestOptions::TIMEOUT => 10]
+                [RequestOptions::TIMEOUT => 10]
             );
             $manifest  = json_decode($data->getBody(), true);
             $languages = [];
@@ -178,7 +178,7 @@ class LanguageHelper
             $this->logger->error(
                 sprintf(
                     'An unexpected %1$s code was returned while attempting to fetch the language.  The message received was: %2$s',
-                    $data->code,
+                    $data->getStatusCode(),
                     (string) $data->getBody()
                 )
             );
@@ -205,9 +205,9 @@ class LanguageHelper
     /**
      * Fetches a language package from the remote server.
      *
-     * @param string $languageCode
+     * @return array{error: bool, message?: string, vars?: array<string, string|int>}
      */
-    public function fetchPackage($languageCode): array
+    public function fetchPackage(?string $languageCode): array
     {
         // Check if we have a cache file, generate it if not
         if (!is_readable($this->cacheFile)) {
@@ -221,10 +221,12 @@ class LanguageHelper
             ];
         }
 
-        $cacheData = json_decode(file_get_contents($this->cacheFile), true);
+        $cacheData     = json_decode(file_get_contents($this->cacheFile), true);
+        $languageCode  = (string) $languageCode;
+        $cacheLanguages = is_array($cacheData['languages'] ?? null) ? $cacheData['languages'] : [];
 
-        // Make sure the language actually exists
-        if (!isset($cacheData['languages'][$languageCode])) {
+        // Make sure the language code is valid and the language actually exists.
+        if ('' === $languageCode || !isset($cacheLanguages[$languageCode])) {
             return [
                 'error'   => true,
                 'message' => 'mautic.core.language.helper.invalid.language',
@@ -297,7 +299,7 @@ class LanguageHelper
 
         foreach (array_merge($mauticBundles, $pluginBundles) as $bundle) {
             // Apply the bundle filter.
-            if (!empty($forBundles) && !in_array($bundle['bundle'], $forBundles)) {
+            if ([] !== $forBundles && !in_array($bundle['bundle'], $forBundles)) {
                 continue;
             }
 
@@ -311,7 +313,7 @@ class LanguageHelper
                 $finder = new Finder();
                 $finder->files()->in($translationsDir)->name('*.ini');
 
-                /** @var \Symfony\Component\Finder\SplFileInfo $file */
+                /** @var SplFileInfo $file */
                 foreach ($finder as $file) {
                     $files[$bundle['bundle']][] = $file->getPathname();
                 }

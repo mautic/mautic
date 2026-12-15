@@ -9,17 +9,20 @@ use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
-use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\PluginBundle\Entity\Plugin;
-use Mautic\PluginBundle\Entity\PluginRepository;
 use Mautic\PluginBundle\Event\PluginIntegrationKeyEvent;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\PluginBundle\Model\PluginModel;
 use Mautic\PluginBundle\PluginEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ConfigFormTest extends KernelTestCase
 {
     protected function setUp(): void
@@ -42,6 +45,10 @@ final class ConfigFormTest extends KernelTestCase
         $plugins = $this->getIntegrationObject()->getIntegrationObjects();
 
         foreach ($plugins as $plugin) {
+            if (!$plugin instanceof AbstractIntegration) {
+                continue;
+            }
+
             $featureSettings = $plugin->getFormSettings();
 
             $this->assertArrayHasKey('requires_callback', $featureSettings);
@@ -55,7 +62,7 @@ final class ConfigFormTest extends KernelTestCase
     public function testOauth(): void
     {
         $connectWiseHeader = ['appcookie' => 'rookie'];
-        self::getContainer()->get('event_dispatcher')->addListener(
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
             PluginEvents::PLUGIN_ON_INTEGRATION_KEYS_DECRYPT,
             function (PluginIntegrationKeyEvent $event) use ($connectWiseHeader): PluginIntegrationKeyEvent {
                 $event->setKeys($connectWiseHeader);
@@ -72,7 +79,6 @@ final class ConfigFormTest extends KernelTestCase
 
         $expected                = [];
         $expected['Connectwise'] = $this->getOauthData('', ['clientId' => $connectWiseHeader['appcookie']]);
-        $expected['OneSignal']   = $this->getOauthData('');
         $expected['Twilio']      = $this->getOauthData('');
         $expected['Vtiger']      = $this->getOauthData('sessionName');
         $expected['Dynamics']    = $this->getOauthData('access_token');
@@ -82,6 +88,10 @@ final class ConfigFormTest extends KernelTestCase
         $expected['Hubspot']     = $this->getOauthData('hapikey');
 
         foreach ($plugins as $index => $integration) {
+            if (!$integration instanceof AbstractIntegration) {
+                continue;
+            }
+
             $this->assertSame($expected[$index], $integration->prepareRequest($url, $parameters, $method, ['appcookie' => 'ololo'], $authType));
         }
     }
@@ -131,30 +141,14 @@ final class ConfigFormTest extends KernelTestCase
         $bundleHelper         = $this->createMock(BundleHelper::class);
         $pluginModel          = $this->createMock(PluginModel::class);
         $coreParametersHelper = new CoreParametersHelper(self::$kernel->getContainer());
-        $entityManager        = $this->createMock(EntityManager::class);
 
-        $pluginRepository = $this->createMock(PluginRepository::class);
-
-        $registeredPluginBundles = static::getContainer()->getParameter('mautic.plugin.bundles');
-        $mauticPlugins           = static::getContainer()->getParameter('mautic.bundles');
+        $registeredPluginBundles = self::getContainer()->getParameter('mautic.plugin.bundles');
+        $mauticPlugins           = self::getContainer()->getParameter('mautic.bundles');
         $bundleHelper->method('getPluginBundles')->willReturn($registeredPluginBundles);
 
         $bundleHelper->method('getMauticBundles')->willReturn(array_merge($mauticPlugins, $registeredPluginBundles));
-        $integrationEntityRepository = $this->createMock(IntegrationEntityRepository::class);
 
-        $integrationRepository = $this->createMock(IntegrationRepository::class);
-
-        $entityManager->expects($this->exactly(3))
-                ->method('getRepository')
-                ->willReturnMap(
-                    [
-                        [Plugin::class, $pluginRepository],
-                        [\Mautic\PluginBundle\Entity\Integration::class, $integrationRepository],
-                        [\Mautic\PluginBundle\Entity\IntegrationEntity::class, $integrationEntityRepository],
-                    ]
-                );
-
-        $pluginModel->method('getEntities')
+        $pluginModel->expects($this->once())->method('getEntities')
             ->with(
                 [
                     'hydration_mode' => 'hydrate_array',
@@ -167,12 +161,14 @@ final class ConfigFormTest extends KernelTestCase
 
         return new IntegrationHelper(
             self::getContainer(),
-            $entityManager,
+            $this->createStub(EntityManager::class),
             $this->createStub(PathsHelper::class),
             $bundleHelper,
             $coreParametersHelper,
             $this->createStub(Environment::class),
-            $pluginModel
+            $pluginModel,
+            $this->createStub(IntegrationRepository::class),
+            $this->createStub(LeadRepository::class)
         );
     }
 }

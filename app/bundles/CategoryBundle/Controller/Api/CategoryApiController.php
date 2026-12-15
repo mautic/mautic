@@ -20,13 +20,22 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * @extends CommonApiController<Category>
  */
-class CategoryApiController extends CommonApiController
+final class CategoryApiController extends CommonApiController
 {
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
-        $categoryModel = $modelFactory->getModel('category');
-        \assert($categoryModel instanceof CategoryModel);
-
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        CategoryModel $categoryModel,
+    ) {
         $this->model            = $categoryModel;
         $this->entityClass      = Category::class;
         $this->entityNameOne    = 'category';
@@ -42,7 +51,7 @@ class CategoryApiController extends CommonApiController
      * @param Category $entity
      * @param string   $action view|create|edit|publish|delete
      */
-    protected function checkEntityAccess($entity, $action = 'view'): bool
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool
     {
         if (!$bundle = $entity->getBundle()) {
             $bundle = 'category';
@@ -55,7 +64,7 @@ class CategoryApiController extends CommonApiController
             $permissionBase = $bundle.':categories';
         }
 
-        if ('create' != $action) {
+        if ('create' !== $action) {
             $ownPerm   = "{$permissionBase}:{$action}own";
             $otherPerm = "{$permissionBase}:{$action}other";
 

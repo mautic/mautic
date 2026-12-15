@@ -54,7 +54,7 @@ Mautic.campaignOnLoad = function (container, response) {
             mQuery("[data-campaign-event-insert-button]").off('click.ajax').on('click.ajax', Mautic.handleCampaignEventAjaxClick);
 
             // adding delete option ajax for sources
-            mQuery("#CampaignCanvas .list-campaign-source a[data-toggle='ajax-delete']").on("click.ajax", function (event) {
+            mQuery("#CampaignCanvas .list-campaign-source a[data-toggle='ajax-delete']").off('click.ajax').on("click.ajax", function (event) {
                 event.preventDefault();
                 mQuery('.btns-builder').find('button').prop('disabled', true);
                 extraData = {
@@ -220,6 +220,62 @@ Mautic.campaignOnLoad = function (container, response) {
     }
 
     Mautic.campaignAuditlogOnLoad(container, response);
+    Mautic.campaignShareOnLoad(container, response);
+};
+
+Mautic.campaignShareOnLoad = function (container, response) {
+    const headlineInput = document.querySelector('[data-share-headline]');
+    const counter = document.getElementById('headline-counter');
+    if (headlineInput && counter) {
+        const updateCounter = function () {
+            counter.textContent = headlineInput.value.length + '/60';
+        };
+        headlineInput.addEventListener('input', updateCounter);
+        updateCounter();
+    }
+
+    const addBtn = document.getElementById('add-gallery-slot');
+    const maxSlots = 8;
+    if (addBtn) {
+        addBtn.addEventListener('click', function () {
+            const slots = document.querySelectorAll('[data-gallery-slot]');
+            let shown = 0;
+            let nextHidden = null;
+            for (let i = 0; i < slots.length; i++) {
+                if (slots[i].style.display !== 'none') {
+                    shown++;
+                } else if (!nextHidden) {
+                    nextHidden = slots[i];
+                }
+            }
+            if (nextHidden) {
+                nextHidden.style.display = '';
+                nextHidden.style.marginTop = '10px';
+                shown++;
+            }
+            if (shown >= maxSlots) {
+                addBtn.style.display = 'none';
+            }
+        });
+    }
+
+    const $shareForm = mQuery('form[name="campaign_share"]');
+    const $downloadBtn = $shareForm.find('#campaign_share_download');
+    if ($shareForm.length && $downloadBtn.length) {
+        $downloadBtn.off('click.shareDownload').on('click.shareDownload', function (e) {
+            e.preventDefault();
+
+            $shareForm.find('input.button-clicked').remove();
+            mQuery('<input type="hidden" class="button-clicked">')
+                .attr({
+                    name: $downloadBtn.attr('name'),
+                    value: $downloadBtn.attr('value') || ''
+                })
+                .appendTo($shareForm);
+
+            $shareForm.get(0).submit();
+        });
+    }
 };
 
 Mautic.lazyLoadContactListOnCampaignDetail = function() {
@@ -336,23 +392,19 @@ Mautic.campaignBuilderUpdateEventListTooltips = function(theSelect, onlyDestroy)
     const $select = mQuery('#'+theSelect);
     const dataAttribute = 'tooltips';
 
-    // create a stack
-    if (undefined === $select.data(dataAttribute)) {
-        $select.data(dataAttribute, []);
-    }
-
     // remove existing tooltips before we create new ones.
-    const tooltips = $select.data(dataAttribute);
+    const tooltips = $select.data(dataAttribute) || [];
+
+    // Clear the stack first so another teardown cannot process the same tooltips.
+    $select.data(dataAttribute, []);
 
     mQuery.each(tooltips, function (index, $tooltip) {
         if (undefined === $tooltip) {
             return;
         }
 
-        $tooltip.tooltip('hide');
-        $tooltip.tooltip('destroy');
+        $tooltip.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     });
-    $select.data(dataAttribute, []);
 
     if (true === onlyDestroy) {
         return;
@@ -364,7 +416,7 @@ Mautic.campaignBuilderUpdateEventListTooltips = function(theSelect, onlyDestroy)
             // Initiate a tooltip on each option since chosen doesn't copy over the data attributes
             const chosenOption = '#' + theSelect + '_chosen .option_' + mQuery(this).attr('id');
 
-            const $tooltip = mQuery(chosenOption).tooltip({html: true, container: 'body', placement: 'left'});
+            const $tooltip = mQuery(chosenOption).each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {animation: false, html: true, container: 'body', placement: 'left'}));
             $select.data(dataAttribute).push($tooltip);
         }
     });
@@ -421,6 +473,8 @@ Mautic.handleCampaignEventAjaxClick = function (event) {
  * @param response
  */
 Mautic.campaignEventOnLoad = function (container, response) {
+    Mautic.messageSendOnLoad(container);
+
     if (mQuery('#campaignevent_triggerHour').length) {
         Mautic.campaignEventUpdateIntervalHours();
         mQuery('#campaignevent_triggerHour').on('change', Mautic.campaignEventUpdateIntervalHours);
@@ -515,7 +569,8 @@ Mautic.campaignEventOnLoad = function (container, response) {
             });
 
         //initialize tooltips
-        mQuery(eventId + " *[data-toggle='tooltip']").tooltip({html: true});
+        window.MauticBootstrapCompatibility?.mirrorLegacyMarkup(mQuery(eventId)[0]);
+        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
 
         // Connect into last anchor clicked
         Mautic.campaignBuilderInstance.connect({
@@ -674,7 +729,7 @@ Mautic.campaignSourceOnLoad = function (container, response) {
         Mautic.campaignBuilderInstance.draggable(domEventId, Mautic.campaignDragOptions);
 
         //activate new stuff
-        mQuery(eventId + " a[data-toggle='ajax']").click(function (event) {
+        mQuery(eventId + " a[data-toggle='ajax-delete']").off('click.ajax').on('click.ajax', function (event) {
             event.preventDefault();
             const extraData = {
                 'modifiedSources': JSON.stringify(Mautic.campaignBuilderCampaignElements.modifiedSources),
@@ -705,7 +760,8 @@ Mautic.campaignSourceOnLoad = function (container, response) {
             });
 
         //initialize tooltipslist-campaign-event
-        mQuery(eventId + " *[data-toggle='tooltip']").tooltip({html: true});
+        window.MauticBootstrapCompatibility?.mirrorLegacyMarkup(mQuery(eventId)[0]);
+        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
         if (autoConnect) {
             // Connect into last anchor clicked
             if (Mautic.campaignBuilderAnchorClicked.search('left') !== -1) {
@@ -1193,7 +1249,7 @@ Mautic.initCampaignCanvasPan = function () {
                 return;
             }
 
-            if (mQuery('.modal.in').length > 0) {
+            if (mQuery('.modal.show').length > 0) {
                 return;
             }
 
@@ -1520,7 +1576,7 @@ Mautic.campaignToggleTimeframes = function() {
  */
 Mautic.closeCampaignBuilder = function() {
     // Disable buttons
-    mQuery('.btns-builder').find('button').prop('disabled', true);
+    mQuery('#campaign-builder .header__action').prop('disabled', true);
     var builderCss = {
         margin: "0",
         padding: "0",
@@ -1541,14 +1597,13 @@ Mautic.closeCampaignBuilder = function() {
 
     Mautic.updateConnections(function(err, response) {
         mQuery('body').css('overflow-y', '');
+        mQuery('#builder-overlay').remove();
+        mQuery('#campaign-builder .header__action').prop('disabled', false);
 
         if (!err) {
-            mQuery('#builder-overlay').remove();
             mQuery('body').css('overflow-y', '');
             if (response.success) {
                 mQuery('#campaign-builder').trigger('campaign-builder:hide');
-                // Enable buttons
-                mQuery('.btns-builder').find('button').prop('disabled', false);
             }
         }
     });
@@ -1557,10 +1612,10 @@ Mautic.closeCampaignBuilder = function() {
 
 Mautic.saveCampaignFromBuilder = function() {
     // Disable buttons
-    mQuery('.btns-builder').find('button').prop('disabled', true);
+    mQuery('#campaign-builder .header__action').prop('disabled', true);
     Mautic.activateButtonLoadingIndicator(mQuery('.btn-apply-builder'));
-    Mautic.updateConnections(function(err) {
-        if (!err) {
+    Mautic.updateConnections(function(err, response) {
+        if (!err && response.success) {
             var applyBtn = mQuery('.btn-apply');
             mQuery('#campaign_campaignElements').val(JSON.stringify(Mautic.campaignBuilderCampaignElements));
             Mautic.inBuilderSubmissionOn(applyBtn.closest('form'));
@@ -1572,6 +1627,9 @@ Mautic.saveCampaignFromBuilder = function() {
 
             // Call our handler initialization function
             Mautic.ensureCampaignEventHandlers();
+        } else {
+            Mautic.removeButtonLoadingIndicator(mQuery('.btn-apply-builder'));
+            mQuery('#campaign-builder .header__action').prop('disabled', false);
         }
     });
 };
@@ -2239,7 +2297,7 @@ Mautic.campaignBuilderUpdateEventList = function (groups, hidden, view, active, 
 
             });
 
-        mQuery('#CampaignEventPanel').removeClass('hide');
+        mQuery('#CampaignEventPanel').removeClass('d-none').addClass('d-flex');
         mQuery('#CampaignEventPanelGroups').removeClass('hide');
         mQuery('#CampaignEventPanelLists').addClass('hide');
 
@@ -2260,7 +2318,7 @@ Mautic.campaignBuilderUpdateEventList = function (groups, hidden, view, active, 
 
         mQuery('#CampaignEventPanelGroups').addClass('hide');
         mQuery('#CampaignEventPanelLists').removeClass('hide');
-        mQuery('#CampaignEventPanel').removeClass('hide');
+        mQuery('#CampaignEventPanel').removeClass('d-none').addClass('d-flex');
 
         if (groups.length === 1) {
             setTimeout(function () {
@@ -2771,7 +2829,7 @@ Mautic.clearCampaignEventClone = function() {
 }
 
 Mautic.hideCampaignEventPanel = function() {
-    mQuery('#CampaignEventPanel').addClass('hide');
+    mQuery('#CampaignEventPanel').removeClass('d-flex').addClass('d-none');
 }
 
 Mautic.getCampaignBuilderHtmlElements = function() {
@@ -2852,7 +2910,7 @@ Mautic.previewCampaignEventDetails = function() {
     });
 
     const renderEventDetails = function($el, data) {
-        const $dl = mQuery('<dl class="dl-horizontal campaign-event-details-dl"/>');
+        const $dl = mQuery('<dl class="dl-horizontal mb-0"/>');
 
         Object.entries(data).forEach(([key, stat]) => {
             const translationKey = 'mautic.campaign.event.' + key;

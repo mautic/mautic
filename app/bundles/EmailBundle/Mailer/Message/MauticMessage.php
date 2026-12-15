@@ -11,7 +11,7 @@ class MauticMessage extends Email
     /**
      * @var array<string, array<string, mixed[]>>
      */
-    protected $metadata = [];
+    protected array $metadata = [];
 
     protected ?string $leadIdHash = null;
 
@@ -31,9 +31,6 @@ class MauticMessage extends Email
         return $this->metadata;
     }
 
-    /**
-     * Clears the metadata.
-     */
     public function clearMetadata(): void
     {
         $this->metadata = [];

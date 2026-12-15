@@ -10,6 +10,8 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
@@ -43,7 +45,7 @@ final class LeadEmailReadDateSegmentFunctionalTest extends MauticMysqlTestCase
         ];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('emailReadDateOperatorProvider')]
+    #[DataProvider('emailReadDateOperatorProvider')]
     public function testEmailReadDateFilterUsesMostRecentReadDate(
         string $operator,
         bool $expectRecentOnly,
@@ -58,9 +60,9 @@ final class LeadEmailReadDateSegmentFunctionalTest extends MauticMysqlTestCase
 
         $memberLeadIds = $this->getSegmentMemberLeadIds($segment);
 
-        $this->assertMembership((int) $recentOnly->getId(), $memberLeadIds, $expectRecentOnly);
-        $this->assertMembership((int) $oldOnly->getId(), $memberLeadIds, $expectOldOnly);
-        $this->assertMembership((int) $both->getId(), $memberLeadIds, $expectBoth);
+        $this->assertMembership($recentOnly->getId(), $memberLeadIds, $expectRecentOnly);
+        $this->assertMembership($oldOnly->getId(), $memberLeadIds, $expectOldOnly);
+        $this->assertMembership($both->getId(), $memberLeadIds, $expectBoth);
     }
 
     /**
@@ -181,8 +183,8 @@ final class LeadEmailReadDateSegmentFunctionalTest extends MauticMysqlTestCase
     private function getSegmentMemberLeadIds(LeadList $segment): array
     {
         return array_map(
-            static fn (ListLead $member): int => (int) $member->getLead()->getId(),
-            $this->em->getRepository(ListLead::class)->findBy(['list' => $segment->getId()])
+            static fn (ListLead $member): int => $member->getLead()->getId(),
+            $this->getService(ListLeadRepository::class)->findBy(['list' => $segment->getId()])
         );
     }
 }

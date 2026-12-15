@@ -7,7 +7,7 @@ use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
 use Mautic\LeadBundle\Segment\Query\QueryException;
 
-class ForeignFuncFilterQueryBuilder extends BaseFilterQueryBuilder
+final class ForeignFuncFilterQueryBuilder extends BaseFilterQueryBuilder
 {
     public static function getServiceId(): string
     {
@@ -85,12 +85,15 @@ class ForeignFuncFilterQueryBuilder extends BaseFilterQueryBuilder
             default:
                 if ($filterAggr) {
                     if ('sum' === $filterAggr) {
-                        $expressionArg = $queryBuilder->expr()->func('COALESCE',
+                        $expressionArg = $queryBuilder->expr()->func(
+                            'COALESCE',
                             $queryBuilder->expr()->func('SUM', $tableAlias.'.'.$filter->getField()),
                             0
                         );
-                        $expression = $queryBuilder->expr()->{$filterOperator}($expressionArg,
-                            $filterParametersHolder);
+                        $expression = $queryBuilder->expr()->{$filterOperator}(
+                            $expressionArg,
+                            $filterParametersHolder
+                        );
                     } else {
                         $expressionArg = sprintf('%s(DISTINCT %s)', $filterAggr, $tableAlias.'.'
                             .$filter->getField());

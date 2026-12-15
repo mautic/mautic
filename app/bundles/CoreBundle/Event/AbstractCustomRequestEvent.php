@@ -7,25 +7,21 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 abstract class AbstractCustomRequestEvent extends Event
 {
-    /**
-     * @var Request
-     */
-    protected $request;
+    protected ?Request $request = null;
 
     /**
      * @var string
      */
     protected $route;
 
-    /**
-     * @var array
-     */
-    protected $routeParams = [];
+    protected ?array $routeParams = [];
 
     public function __construct(?Request $request = null)
     {
         if ($request) {
-            $this->request = ($request->isXmlHttpRequest() && $request->attributes->has('request')) ? $request->attributes->get('request') : $request;
+            /** @var Request $resolvedRequest */
+            $resolvedRequest = ($request->isXmlHttpRequest() && $request->attributes->has('request')) ? $request->attributes->get('request') : $request;
+            $this->request   = $resolvedRequest;
             if ($this->request->attributes->has('ajaxRoute')) {
                 $ajaxRoute         = $this->request->attributes->get('ajaxRoute');
                 $this->route       = $ajaxRoute['_route'];
@@ -35,16 +31,11 @@ abstract class AbstractCustomRequestEvent extends Event
                 $this->routeParams = $this->request->attributes->get('_route_params');
             }
 
-            if (null === $this->routeParams) {
-                $this->routeParams = [];
-            }
+            $this->routeParams ??= [];
         }
     }
 
-    /**
-     * @return Request
-     */
-    public function getRequest()
+    public function getRequest(): ?Request
     {
         return $this->request;
     }
@@ -52,11 +43,9 @@ abstract class AbstractCustomRequestEvent extends Event
     /**
      * Get Symfony route name for the current view.
      *
-     * @param bool $withParams
-     *
      * @return array|mixed
      */
-    public function getRoute($withParams = false)
+    public function getRoute(bool $withParams = false)
     {
         return ($withParams) ? [$this->route, $this->routeParams] : $this->route;
     }

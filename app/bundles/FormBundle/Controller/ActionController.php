@@ -2,23 +2,46 @@
 
 namespace Mautic\FormBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Form\Type\ActionType;
 use Mautic\FormBundle\Model\FormModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ActionController extends CommonFormController
+final class ActionController extends CommonFormController
 {
+    private FormModel $formModel;
+
+    #[Required]
+    public function autowireActionController(
+        FormModel $formModel,
+    ): void {
+        $this->formModel = $formModel;
+    }
+
+    #[Route(
+        path: '/s/forms/action/{objectAction}/{objectId}',
+        name: 'mautic_formaction_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     /**
      * Generates new form and processes post data.
      */
     public function newAction(Request $request): JsonResponse|Response
     {
         $success = 0;
-        $valid   = $cancelled   = false;
+        $valid   = false;
+        $cancelled   = false;
         $method  = $request->getMethod();
         $session = $request->getSession();
 
@@ -41,11 +64,7 @@ class ActionController extends CommonFormController
         ) {
             return $this->modalAccessDenied();
         }
-
-        // fire the form builder event
-        $formModel = $this->getModel('form.form');
-        \assert($formModel instanceof FormModel);
-        $customComponents = $formModel->getCustomComponents();
+        $customComponents = $this->formModel->getCustomComponents();
         $form             = $this->formFactory->create(ActionType::class, $formAction, [
             'action'   => $this->generateUrl('mautic_formaction_action', ['objectAction' => 'new']),
             'settings' => $customComponents['actions'][$actionType],
@@ -146,14 +165,13 @@ class ActionController extends CommonFormController
         $formId     = 'POST' === $method ? ($formaction['formId'] ?? '') : $request->query->get('formId');
         $actions    = $session->get('mautic.form.'.$formId.'.actions.modified', []);
         $success    = 0;
-        $valid      = $cancelled      = false;
-        $formAction = array_key_exists($objectId, $actions) ? $actions[$objectId] : null;
+        $valid      = false;
+        $cancelled      = false;
+        $formAction = $actions[$objectId] ?? null;
 
         if (null !== $formAction) {
-            $formModel = $this->getModel('form.form');
-            \assert($formModel instanceof FormModel);
             $actionType             = $formAction['type'];
-            $customComponents       = $formModel->getCustomComponents();
+            $customComponents       = $this->formModel->getCustomComponents();
             $formAction['settings'] = $customComponents['actions'][$actionType];
 
             // ajax only for form fields
@@ -204,7 +222,7 @@ class ActionController extends CommonFormController
                                 $session->set('mautic.formactions.submits', $submits);
                             } elseif ('submit' != $formAction['properties']['type'] && in_array($keyId, $submits)) {
                                 // button type updated to something other than submit
-                                $key = array_search($keyId, $submits);
+                                $key = array_search($keyId, $submits, true);
                                 unset($submits[$key]);
                                 $session->set('mautic.formactions.submits', $submits);
                             }
@@ -269,10 +287,8 @@ class ActionController extends CommonFormController
 
     /**
      * Deletes the entity.
-     *
-     * @return JsonResponse
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): JsonResponse
     {
         $session = $request->getSession();
         $formId  = $request->query->get('formId');
@@ -286,7 +302,7 @@ class ActionController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $formAction = (array_key_exists($objectId, $actions)) ? $actions[$objectId] : null;
+        $formAction = $actions[$objectId] ?? null;
         if ('POST' === $request->getMethod() && null !== $formAction) {
             // add the field to the delete list
             if (!in_array($objectId, $delete)) {
@@ -299,7 +315,7 @@ class ActionController extends CommonFormController
                 $submits    = $session->get('mautic.formactions.submits', []);
                 $properties = $formAction['properties'];
                 if ('submit' == $properties['type'] && in_array($objectId, $submits)) {
-                    $key = array_search($objectId, $submits);
+                    $key = array_search($objectId, $submits, true);
                     unset($submits[$key]);
                     $session->set('mautic.formactions.submits', $submits);
                 }

@@ -3,15 +3,18 @@
 namespace Mautic\CampaignBundle\Executioner\Helper;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Executioner\ContactFinder\InactiveContactFinder;
 use Mautic\CampaignBundle\Executioner\Exception\DecisionNotApplicableException;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
+use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\LoggerInterface;
 
-class InactiveHelper
+final class InactiveHelper
 {
     private ?\DateTimeInterface $earliestInactiveDate = null;
 
@@ -43,15 +46,16 @@ class InactiveHelper
     }
 
     /**
-     * @param int $lastActiveEventId
+     * @param Collection<int, Lead> $contacts
+     * @param Collection<int, Event> $negativeChildren
      *
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws NotSchedulableException
      */
     public function removeContactsThatAreNotApplicable(
         \DateTime $now,
-        ArrayCollection $contacts,
-        $lastActiveEventId,
-        ArrayCollection $negativeChildren,
+        Collection $contacts,
+        ?int $lastActiveEventId,
+        Collection $negativeChildren,
         Event $event,
     ): void {
         $contactIds                 = $contacts->getKeys();
@@ -104,7 +108,10 @@ class InactiveHelper
         return $this->earliestInactiveDate;
     }
 
-    public function getCollectionByDecisionId($decisionId): ArrayCollection
+    /**
+     * @return Collection<int, Event>
+     */
+    public function getCollectionByDecisionId($decisionId): Collection
     {
         $collection = new ArrayCollection();
 
@@ -118,9 +125,10 @@ class InactiveHelper
     }
 
     /**
-     * @throws \Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException
+     * @throws NotSchedulableException
+     * @param Collection<int, Event> $negativeChildren
      */
-    public function getEarliestInactiveDate(ArrayCollection $negativeChildren, \DateTimeInterface $lastActiveDate): ?\DateTimeInterface
+    public function getEarliestInactiveDate(Collection $negativeChildren, \DateTimeInterface $lastActiveDate): ?\DateTimeInterface
     {
         $earliestDate = null;
         foreach ($negativeChildren as $event) {
@@ -134,9 +142,11 @@ class InactiveHelper
     }
 
     /**
+     * @param int[]|string[] $contactIds
+     *
      * @return array<string, \DateTimeInterface>|null
      */
-    private function getLastActiveDates($lastActiveEventId, array $contactIds): ?array
+    private function getLastActiveDates(?int $lastActiveEventId, array $contactIds): ?array
     {
         // If there is a parent ID, get last active dates based on when that event was executed for the given contact
         // Otherwise, use when the contact was added to the campaign for comparison

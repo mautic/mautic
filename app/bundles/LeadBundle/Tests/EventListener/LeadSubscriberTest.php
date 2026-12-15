@@ -4,32 +4,39 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
-use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\CoreBundle\Tests\CommonMocks;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Entity\LeadEventLog;
+use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Entity\LeadListRepository;
-use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\Entity\LeadNoteRepository;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
+use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
+use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
 use Mautic\LeadBundle\EventListener\LeadSubscriber;
 use Mautic\LeadBundle\Helper\LeadChangeEventDispatcher;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Twig\Helper\DncReasonHelper;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class LeadSubscriberTest extends CommonMocks
+#[AllowMockObjectsWithoutExpectations]
+final class LeadSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&AuditLogModel
@@ -39,29 +46,29 @@ final class LeadSubscriberTest extends CommonMocks
     private DncReasonHelper $dncReasonHelper;
 
     /**
-     * @var MockObject&EntityManager
+     * @var MockObject&LeadEventLogRepository
      */
-    private MockObject $entityManager;
+    private MockObject $leadEventLogRepository;
 
     /**
      * @var MockObject&TranslatorInterface
      */
     private MockObject $translator;
 
-    private LeadListRepository&\PHPUnit\Framework\MockObject\Stub $leadListRepository;
+    private LeadListRepository&Stub $leadListRepository;
 
-    private SegmentCountCacheHelper&\PHPUnit\Framework\MockObject\Stub $segmentCountCacheHelper;
+    private SegmentCountCacheHelper&Stub $segmentCountCacheHelper;
 
-    private CoreParametersHelper&\PHPUnit\Framework\MockObject\Stub $coreParametersHelper;
+    private CoreParametersHelper&Stub $coreParametersHelper;
 
-    private CompanyLeadRepository&\PHPUnit\Framework\MockObject\Stub $companyLeadRepository;
+    private CompanyLeadRepository&Stub $companyLeadRepository;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->auditLogModel           = $this->createMock(AuditLogModel::class);
         $this->dncReasonHelper         = new DncReasonHelper($this->createStub(TranslatorInterface::class));
-        $this->entityManager           = $this->createMock(EntityManager::class);
+        $this->leadEventLogRepository  = $this->createMock(LeadEventLogRepository::class);
         $this->translator              = $this->createMock(TranslatorInterface::class);
         $this->leadListRepository      = $this->createStub(LeadListRepository::class);
         $this->segmentCountCacheHelper = $this->createStub(SegmentCountCacheHelper::class);
@@ -116,22 +123,30 @@ final class LeadSubscriberTest extends CommonMocks
             ->method('writeToLog');
 
         $subscriber = new LeadSubscriber(
-            $this->createStub(IpLookupHelper::class),
+            $this->createConfiguredStub(IpLookupHelper::class, ['getIpAddressFromRequest' => '127.0.0.1']),
             $this->auditLogModel,
             $this->createStub(LeadChangeEventDispatcher::class),
             $this->dncReasonHelper,
-            $this->entityManager,
             $this->translator,
             $this->createStub(RouterInterface::class),
             $this->leadListRepository,
             $this->segmentCountCacheHelper,
             $this->coreParametersHelper,
-            $this->companyLeadRepository
+            $this->companyLeadRepository,
+            $this->leadEventLogRepository,
+            $this->createStub(PointsChangeLogRepository::class),
+            $this->createStub(ListLeadRepository::class),
+            $this->createStub(LeadNoteRepository::class),
+            $this->createStub(LeadDeviceRepository::class),
+            $this->createStub(UtmTagRepository::class),
+            $this->createStub(DoNotContactRepository::class),
+            $this->createStub(ModelFactory::class),
+            $this->createStub(AuditLogRepository::class),
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
 
-        Assert::assertEmpty($lead->getChanges()); // changes were reset after they were processed.
+        $this->assertEmpty($lead->getChanges()); // changes were reset after they were processed.
     }
 
     /**
@@ -181,11 +196,10 @@ final class LeadSubscriberTest extends CommonMocks
         ];
 
         $leadEvent = new LeadTimelineEvent($lead);
-        $repo      = $this->createMock(LeadEventLogRepository::class);
         $matcher   = $this->exactly(2);
 
-        $repo->expects($matcher)
-            ->method('getEvents')->willReturnCallback(function (...$parameters) use ($matcher, $lead, $leadEvent, $logs) {
+        $this->leadEventLogRepository->expects($matcher)
+            ->method('getEvents')->willReturnCallback(function (...$parameters) use ($matcher, $lead, $leadEvent, $logs): array {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame($lead, $parameters[0]);
                     $this->assertSame('lead', $parameters[1]);
@@ -204,32 +218,37 @@ final class LeadSubscriberTest extends CommonMocks
 
                     return ['total' => 0, 'results' => []];
                 }
+
+                return [];
             });
 
-        $this->entityManager->method('getRepository')
-            ->with(LeadEventLog::class)
-            ->willReturn($repo);
-
         $subscriber = new LeadSubscriber(
-            $this->createStub(IpLookupHelper::class),
+            $this->createConfiguredStub(IpLookupHelper::class, ['getIpAddressFromRequest' => '127.0.0.1']),
             $this->auditLogModel,
             $this->createStub(LeadChangeEventDispatcher::class),
             $this->dncReasonHelper,
-            $this->entityManager,
             $this->translator,
             $this->createStub(RouterInterface::class),
             $this->leadListRepository,
             $this->segmentCountCacheHelper,
             $this->coreParametersHelper,
             $this->companyLeadRepository,
+            $this->leadEventLogRepository,
+            $this->createStub(PointsChangeLogRepository::class),
+            $this->createStub(ListLeadRepository::class),
+            $this->createStub(LeadNoteRepository::class),
+            $this->createStub(LeadDeviceRepository::class),
+            $this->createStub(UtmTagRepository::class),
+            $this->createStub(DoNotContactRepository::class),
             $this->createStub(ModelFactory::class),
+            $this->createStub(AuditLogRepository::class),
             true
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
 
-        $dispatcher->dispatch($leadEvent, LeadEvents::TIMELINE_ON_GENERATE);
+        $dispatcher->dispatch($leadEvent);
 
         $this->assertSame([$timelineEvent], $leadEvent->getEvents());
     }
@@ -275,7 +294,7 @@ final class LeadSubscriberTest extends CommonMocks
                             'firstname' => [null, 'John'],
                             'lastname'  => [null, 'Doe'],
                         ],
-                        'ipAddress' => null,
+                        'ipAddress' => '127.0.0.1',
                     ], $parameters[0]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
@@ -294,7 +313,7 @@ final class LeadSubscriberTest extends CommonMocks
                             'firstname' => [null, 'Jane'],
                             'lastname'  => [null, 'Doe'],
                         ],
-                        'ipAddress' => null,
+                        'ipAddress' => '127.0.0.1',
                     ], $parameters[0]);
                 }
                 if (3 === $matcher->numberOfInvocations()) {
@@ -309,33 +328,40 @@ final class LeadSubscriberTest extends CommonMocks
                                 'lastname' => [null, 'Somebody'],
                             ],
                         ],
-                        'ipAddress' => null,
+                        'ipAddress' => '127.0.0.1',
                     ], $parameters[0]);
                 }
             });
 
         $subscriber = new LeadSubscriber(
-            $this->createStub(IpLookupHelper::class),
+            $this->createConfiguredStub(IpLookupHelper::class, ['getIpAddressFromRequest' => '127.0.0.1']),
             $this->auditLogModel,
             $this->createStub(LeadChangeEventDispatcher::class),
             $this->dncReasonHelper,
-            $this->entityManager,
             $this->translator,
             $this->createStub(RouterInterface::class),
             $this->leadListRepository,
             $this->segmentCountCacheHelper,
             $this->coreParametersHelper,
             $this->companyLeadRepository,
+            $this->leadEventLogRepository,
+            $this->createStub(PointsChangeLogRepository::class),
+            $this->createStub(ListLeadRepository::class),
+            $this->createStub(LeadNoteRepository::class),
+            $this->createStub(LeadDeviceRepository::class),
+            $this->createStub(UtmTagRepository::class),
+            $this->createStub(DoNotContactRepository::class),
             $this->createStub(ModelFactory::class),
+            $this->createStub(AuditLogRepository::class),
             true
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
-        $subscriber->onLeadPostSave(new LeadEvent($lead2));
-        $subscriber->onLeadPostSave(new LeadEvent($lead2));
-        $subscriber->onLeadPostSave(new LeadEvent($lead3));
-        $subscriber->onLeadPostSave(new LeadEvent($lead3));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead2));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead2));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead3));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead3));
     }
 
     public function testManipulatorLogged(): void
@@ -373,26 +399,33 @@ final class LeadSubscriberTest extends CommonMocks
                         'manipulated_by'  => 'Event Name (Campaign Name)',
                         'manipulator_key' => 'campaign:trigger-action:1',
                     ],
-                    'ipAddress' => null,
+                    'ipAddress' => '127.0.0.1',
                 ]
             );
 
         $subscriber = new LeadSubscriber(
-            $this->createStub(IpLookupHelper::class),
+            $this->createConfiguredStub(IpLookupHelper::class, ['getIpAddressFromRequest' => '127.0.0.1']),
             $this->auditLogModel,
             $this->createStub(LeadChangeEventDispatcher::class),
             $this->dncReasonHelper,
-            $this->entityManager,
             $this->translator,
             $this->createStub(RouterInterface::class),
             $this->leadListRepository,
             $this->segmentCountCacheHelper,
             $this->coreParametersHelper,
             $this->companyLeadRepository,
+            $this->leadEventLogRepository,
+            $this->createStub(PointsChangeLogRepository::class),
+            $this->createStub(ListLeadRepository::class),
+            $this->createStub(LeadNoteRepository::class),
+            $this->createStub(LeadDeviceRepository::class),
+            $this->createStub(UtmTagRepository::class),
+            $this->createStub(DoNotContactRepository::class),
             $this->createStub(ModelFactory::class),
+            $this->createStub(AuditLogRepository::class),
             true
         );
 
-        $subscriber->onLeadPostSave(new LeadEvent($lead));
+        $subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 }

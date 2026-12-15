@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Security\Authentication\Token\Permissions;
 
-use Doctrine\ORM\EntityManagerInterface;
 use FOS\OAuthServerBundle\Model\TokenInterface as OAuthTokenInterface;
 use FOS\OAuthServerBundle\Security\Authenticator\Token\OAuthToken;
-use Mautic\ApiBundle\Entity\oAuth2\AccessToken;
+use Mautic\ApiBundle\Entity\oAuth2\AccessTokenRepository;
 use Mautic\ApiBundle\Entity\oAuth2\Client;
 use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\User;
@@ -16,12 +15,12 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-class TokenPermissions
+final readonly class TokenPermissions
 {
     public function __construct(
-        private readonly TokenStorageInterface $tokenStorage,
-        private readonly PermissionRepository $permissionRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private TokenStorageInterface $tokenStorage,
+        private PermissionRepository $permissionRepository,
+        private AccessTokenRepository $accessTokenRepository,
     ) {
     }
 
@@ -30,9 +29,7 @@ class TokenPermissions
      */
     public function setActivePermissionsOnAuthToken(TokenInterface|OAuthTokenInterface|null $token = null): ?UserInterface
     {
-        if (null === $token) {
-            $token = $this->tokenStorage->getToken();
-        }
+        $token ??= $this->tokenStorage->getToken();
 
         if (null === $token) {
             return null;
@@ -68,8 +65,7 @@ class TokenPermissions
      */
     private function assignRoleFromToken(string $tokenIdentifier): User
     {
-        /** @var AccessToken|null $accessToken assert ill yield phpstan error. */
-        $accessToken = $this->entityManager->getRepository(AccessToken::class)->findOneBy(['token' => $tokenIdentifier]);
+        $accessToken = $this->accessTokenRepository->findOneBy(['token' => $tokenIdentifier]);
 
         if (null === $accessToken) {
             throw new UserNotFoundException('API access token not found.');
@@ -91,7 +87,9 @@ class TokenPermissions
         $user->setFirstName($client->getName());
         $user->setLastName(sprintf('[%s]', $client->getId()));
         $user->setUsername($user->getName());
-        defined('MAUTIC_AUDITLOG_USER') || define('MAUTIC_AUDITLOG_USER', $user->getName());
+        if (!defined('MAUTIC_AUDITLOG_USER')) {
+            define('MAUTIC_AUDITLOG_USER', $user->getName());
+        }
 
         return $user;
     }

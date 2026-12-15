@@ -1,38 +1,31 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PointBundle\EventListener;
 
 use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
 use Mautic\LeadBundle\Event\SegmentDictionaryGenerationEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Provider\TypeOperatorProviderInterface;
 use Mautic\LeadBundle\Segment\Query\Filter\ForeignValueFilterQueryBuilder;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\GroupRepository;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class SegmentFilterSubscriber implements EventSubscriberInterface
+final readonly class SegmentFilterSubscriber
 {
     public function __construct(
-        private readonly GroupRepository $groupRepository,
-        private readonly TypeOperatorProviderInterface $typeOperatorProvider,
-        private readonly TranslatorInterface $translator,
+        private GroupRepository $groupRepository,
+        private TypeOperatorProviderInterface $typeOperatorProvider,
+        private TranslatorInterface $translator,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE   => [
-                ['onGenerateSegmentFiltersAddPointGroups', -10],
-            ],
-            LeadEvents::SEGMENT_DICTIONARY_ON_GENERATE   => [
-                ['onSegmentDictionaryGenerate', 0],
-            ],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+        priority: -10
+    )]
     public function onGenerateSegmentFiltersAddPointGroups(LeadListFiltersChoicesEvent $event): void
     {
         // Only show for segments and not dynamic content addressed by https://github.com/mautic/mautic/pull/9260
@@ -58,6 +51,9 @@ class SegmentFilterSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: SegmentDictionaryGenerationEvent::class,
+    )]
     public function onSegmentDictionaryGenerate(SegmentDictionaryGenerationEvent $event): void
     {
         $groups = $this->groupRepository->getEntities();

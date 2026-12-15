@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\SmsBundle\Integration\Twilio;
 
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Twilio\Exceptions\ConfigurationException;
 
-class Configuration
+final class Configuration
 {
     /**
      * @var string

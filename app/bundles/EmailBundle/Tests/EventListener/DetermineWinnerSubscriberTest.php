@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\EventListener;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\EventListener\DetermineWinnerSubscriber;
-use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DetermineWinnerSubscriberTest extends TestCase
 {
     /**
-     * @var MockObject&EntityManagerInterface
+     * @var MockObject&StatRepository
      */
-    private MockObject $em;
+    private MockObject $statRepository;
+
+    /**
+     * @var MockObject&HitRepository
+     */
+    private MockObject $hitRepository;
 
     /**
      * @var MockObject&TranslatorInterface
@@ -33,20 +38,23 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->em         = $this->createMock(EntityManagerInterface::class);
-        $this->translator = $this->createMock(TranslatorInterface::class);
-        $this->subscriber = new DetermineWinnerSubscriber($this->em, $this->translator);
+        $this->statRepository = $this->createMock(StatRepository::class);
+        $this->hitRepository  = $this->createMock(HitRepository::class);
+        $this->translator     = $this->createMock(TranslatorInterface::class);
+        $this->subscriber     = new DetermineWinnerSubscriber($this->statRepository, $this->hitRepository, $this->translator);
     }
 
     public function testOnDetermineOpenRateWinner(): void
     {
-        $parentMock = $this->createMock(Email::class);
-        $children   = [2 => $this->createStub(Email::class)];
-        $repoMock   = $this->createMock(StatRepository::class);
-        $ids        = [1, 2];
-        $parameters = ['parent' => $parentMock, 'children' => $children];
-        $event      = new DetermineWinnerEvent($parameters);
-        $startDate  = new \DateTime();
+        $parent       = new Email();
+        $variantChild = new Email();
+        $child        = new Email();
+        $child->setId(2);
+        $children     = [2 => $child];
+        $ids          = [1, 2];
+        $parameters   = ['parent' => $parent, 'children' => $children];
+        $event        = new DetermineWinnerEvent($parameters);
+        $startDate    = new \DateTime();
 
         $openedRates = [
             1 => [
@@ -66,23 +74,12 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
             ['mautic.email.abtest.label.sent', [], null, null, 'sent'],
         ]);
 
-        $this->em->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($repoMock);
+        $parent->setId(1);
+        $variantChild->setId(2);
+        $parent->addVariantChild($variantChild);
+        $parent->setVariantStartDate($startDate);
 
-        $parentMock->expects($this->once())
-            ->method('getRelatedEntityIds')
-            ->willReturn($ids);
-
-        $parentMock
-            ->method('getId')
-            ->willReturn(1);
-
-        $parentMock->expects($this->once())
-            ->method('getVariantStartDate')
-            ->willReturn($startDate);
-
-        $repoMock->expects($this->once())
+        $this->statRepository->expects($this->once())
             ->method('getOpenedRates')
             ->with($ids, $startDate)
             ->willReturn($openedRates);
@@ -96,18 +93,19 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $abTestResults = $event->getAbTestResults();
 
-        $this->assertEquals($abTestResults['winners'], [2]);
+        $this->assertEquals([2], $abTestResults['winners']);
         $this->assertEquals($abTestResults['support']['data'], $expectedData);
     }
 
     public function testOnDetermineOClickthroughRateWinner(): void
     {
-        $parentMock    = $this->createMock(Email::class);
-        $children      = [2 => $this->createStub(Email::class)];
-        $pageRepoMock  = $this->createMock(HitRepository::class);
-        $emailRepoMock = $this->createMock(StatRepository::class);
+        $parent        = new Email();
+        $variantChild  = new Email();
+        $child         = new Email();
+        $child->setId(2);
+        $children      = [2 => $child];
         $ids           = [1, 2];
-        $parameters    = ['parent' => $parentMock, 'children' => $children];
+        $parameters    = ['parent' => $parent, 'children' => $children];
         $event         = new DetermineWinnerEvent($parameters);
         $startDate     = new \DateTime();
 
@@ -128,39 +126,17 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
             ]
         );
 
-        $matcher = $this->exactly(2);
+        $parent->setId(1);
+        $variantChild->setId(2);
+        $parent->addVariantChild($variantChild);
+        $parent->setVariantStartDate($startDate);
 
-        $this->em->expects($matcher)->method('getRepository')->willReturnCallback(function (...$parameters) use ($matcher, $pageRepoMock, $emailRepoMock) {
-            if (1 === $matcher->numberOfInvocations()) {
-                $this->assertSame(Hit::class, $parameters[0]);
-
-                return $pageRepoMock;
-            }
-            if (2 === $matcher->numberOfInvocations()) {
-                $this->assertSame(Stat::class, $parameters[0]);
-
-                return $emailRepoMock;
-            }
-        });
-
-        $parentMock->expects($this->once())
-            ->method('getRelatedEntityIds')
-            ->willReturn($ids);
-
-        $parentMock
-            ->method('getId')
-            ->willReturn(1);
-
-        $parentMock->expects($this->once())
-            ->method('getVariantStartDate')
-            ->willReturn($startDate);
-
-        $pageRepoMock->expects($this->once())
+        $this->hitRepository->expects($this->once())
             ->method('getEmailClickthroughHitCount')
             ->with($ids, $startDate)
             ->willReturn($clickthroughCounts);
 
-        $emailRepoMock->expects($this->once())
+        $this->statRepository->expects($this->once())
             ->method('getSentCounts')
             ->with($ids, $startDate)
             ->willReturn($sentCounts);
@@ -174,7 +150,7 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $abTestResults = $event->getAbTestResults();
 
-        $this->assertEquals($abTestResults['winners'], [2]);
+        $this->assertEquals([2], $abTestResults['winners']);
         $this->assertEquals($abTestResults['support']['data'], $expectedData);
     }
 }

@@ -11,13 +11,14 @@ use Mautic\ProjectBundle\Entity\ProjectRepository;
 use Mautic\ProjectBundle\Model\ProjectModel;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Model\RoleModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
 final class ProjectControllerTest extends MauticMysqlTestCase
 {
-    public const USERNAME = 'johny';
+    public const string USERNAME = 'johny';
 
     private ProjectRepository $projectRepository;
 
@@ -32,8 +33,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
             'project4',
         ];
 
-        /** @var ProjectModel $projectModel */
-        $projectModel            = self::getContainer()->get(ProjectModel::class);
+        $projectModel            = $this->getService(ProjectModel::class);
         $this->projectRepository = $projectModel->getRepository();
 
         foreach ($projects as $projectName) {
@@ -43,10 +43,10 @@ final class ProjectControllerTest extends MauticMysqlTestCase
         }
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('indexUrlsProvider')]
+    #[DataProvider('indexUrlsProvider')]
     public function testIndexActionDisplaysProjects(string $url): void
     {
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $clientResponse        = $this->client->getResponse();
         $clientResponseContent = $clientResponse->getContent();
 
@@ -66,7 +66,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
 
     public function testIndexActionWhenFiltered(): void
     {
-        $this->client->request('GET', '/s/projects?search=project1');
+        $this->client->request(Request::METHOD_GET, '/s/projects?search=project1');
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
 
@@ -90,7 +90,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
 
         $projectId = $project->getId();
 
-        $this->client->request('POST', '/s/projects/delete/'.$projectId);
+        $this->client->request(Request::METHOD_POST, '/s/projects/delete/'.$projectId);
 
         $this->assertResponseIsSuccessful();
         $this->assertNull($this->projectRepository->find($projectId), 'Assert that project is deleted');
@@ -101,17 +101,51 @@ final class ProjectControllerTest extends MauticMysqlTestCase
     {
         $project = $this->projectRepository->findOneBy([]);
 
-        $this->client->request('GET', '/s/projects/view/'.$project->getId());
+        $this->client->request(Request::METHOD_GET, '/s/projects/view/'.$project->getId());
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString($project->getName(), (string) $clientResponseContent, 'The return must contain project');
     }
 
+    public function testViewActionOpensTheOnlyEditableEntityTypeDirectly(): void
+    {
+        $project = $this->projectRepository->findOneBy([]);
+
+        $this->createAndLoginUser([
+            'project:project' => ['view'],
+            'asset:assets'    => ['viewown', 'editown'],
+        ]);
+
+        $this->client->request('GET', '/s/projects/view/'.$project->getId());
+        $content = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('/s/projects/addEntity/', $content);
+        $this->assertStringContainsString('entityType=asset', $content);
+    }
+
+    public function testViewActionOpensEntityTypeSelectorWhenSeveralEntityTypesAreEditable(): void
+    {
+        $project = $this->projectRepository->findOneBy([]);
+
+        $this->createAndLoginUser([
+            'project:project' => ['view'],
+            'asset:assets'    => ['viewown', 'editown'],
+            'email:emails'    => ['viewown', 'editown'],
+        ]);
+
+        $this->client->request('GET', '/s/projects/view/'.$project->getId());
+        $content = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('/s/projects/selectEntityType/', $content);
+    }
+
     public function testViewActionNotFound(): void
     {
         $this->client->followRedirects(false);
-        $this->client->request('GET', '/s/projects/view/99999');
+        $this->client->request(Request::METHOD_GET, '/s/projects/view/99999');
         $clientResponse = $this->client->getResponse();
         $this->assertTrue($clientResponse->isRedirection(), 'Must be redirect response.');
     }
@@ -120,11 +154,11 @@ final class ProjectControllerTest extends MauticMysqlTestCase
     {
         $projectName            = 'Test project';
         $project                = $this->projectRepository->findOneBy([]);
-        $crawler                = $this->client->request('GET', '/s/projects/edit/'.$project->getId());
+        $crawler                = $this->client->request(Request::METHOD_GET, '/s/projects/edit/'.$project->getId());
         $clientResponse         = $this->client->getResponse();
         $clientResponseContent  = $clientResponse->getContent();
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('Edit project: '.$project->getName(), (string) $clientResponseContent, 'The return must contain \'Edit project\' text');
+        $this->assertStringContainsString('Edit project: '.$project->getName(), (string) $clientResponseContent, "The return must contain 'Edit project' text");
 
         $form = $crawler->selectButton('Save & Close')->form();
         $form['project_entity[name]']->setValue($projectName);
@@ -136,7 +170,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
     public function testEditActionNotFound(): void
     {
         $this->client->followRedirects(false);
-        $this->client->request('GET', '/s/projects/edit/99999');
+        $this->client->request(Request::METHOD_GET, '/s/projects/edit/99999');
         $clientResponse = $this->client->getResponse();
         $this->assertTrue($clientResponse->isRedirection(), 'Must be redirect response.');
     }
@@ -144,7 +178,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
     public function testNewAction(): void
     {
         $projectName = 'Test project';
-        $crawler     = $this->client->request('GET', '/s/projects/new');
+        $crawler     = $this->client->request(Request::METHOD_GET, '/s/projects/new');
         $this->assertResponseIsSuccessful();
 
         $form = $crawler->selectButton('Save')->form();
@@ -158,7 +192,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
     {
         $projects   = $this->projectRepository->findAll();
         $projectsId = array_map(fn (Project $project): ?int => $project->getId(), $projects);
-        $this->client->request('POST', '/s/projects/batchDelete?ids='.json_encode($projectsId));
+        $this->client->request(Request::METHOD_POST, '/s/projects/batchDelete?ids='.json_encode($projectsId));
         $this->assertResponseIsSuccessful();
         $this->assertEmpty($this->projectRepository->count([]), 'All projects must be deleted.');
     }
@@ -173,7 +207,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
         $form->setValues(['project_entity[name]' => '']);
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
-        Assert::assertStringContainsString('A name is required.', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('A name is required.', (string) $this->client->getResponse()->getContent());
     }
 
     public function testEditProjectWithNoPermission(): void
@@ -184,10 +218,15 @@ final class ProjectControllerTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(403, (string) $this->client->getResponse()->getStatusCode());
     }
 
-    private function createAndLoginUser(): User
+    /**
+     * @param array<string, array<int, string>> $permissions
+     */
+    private function createAndLoginUser(array $permissions = []): User
     {
         // Create non-admin role
         $role = $this->createRole();
+        $roleModel = $this->getService(RoleModel::class);
+        $roleModel->setRolePermissions($role, $permissions);
         // Create non-admin user
         $user = $this->createUser($role);
 
@@ -219,8 +258,7 @@ final class ProjectControllerTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername(self::USERNAME);
         $user->setEmail('john.doe@email.com');
-        $hasher = self::getContainer()->get('security.password_hasher_factory')->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('mautic'));
         $user->setRole($role);
 

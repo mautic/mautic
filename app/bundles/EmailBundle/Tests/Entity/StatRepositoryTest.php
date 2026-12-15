@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Entity;
 
-use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\DBAL\ArrayParameterType;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 
-final class StatRepositoryTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class StatRepositoryTest extends TestCase
 {
     use RepositoryConfiguratorTrait;
 
@@ -33,7 +37,7 @@ final class StatRepositoryTest extends \PHPUnit\Framework\TestCase
             ->with(
                 $expectedQuery,
                 ['contacts' => [6, 8]],
-                ['contacts' => 101]
+                ['contacts' => ArrayParameterType::INTEGER]
             )
             ->willReturn($this->result);
 
@@ -126,12 +130,12 @@ final class StatRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->connection->expects($this->once())
             ->method('executeQuery')
             ->willReturnCallback(function (string $sql, array $params = [], array $types = []) {
-                self::assertStringContainsString('SELECT s.id AS id, s.lead_id AS lead_id, s.email_address AS email_address, s.is_read AS is_read, s.email_id AS email_id, s.date_sent AS date_sent, s.date_read AS date_read, e.name AS email_name, c.id AS company_id, c.companyname AS company_name, campaign.id AS campaign_id, campaign.name AS campaign_name, ll.id AS segment_id, ll.name AS segment_name, COUNT(ph.id) AS link_hits', $sql);
-                self::assertStringContainsString('LEFT JOIN test_companies_leads cl ON s.lead_id = cl.lead_id AND cl.is_primary = 1', $sql);
-                self::assertStringContainsString('GROUP BY s.id, s.lead_id, s.email_address, s.is_read, s.email_id, s.date_sent, s.date_read, e.name, c.id, c.companyname, campaign.id, campaign.name, ll.id, ll.name', $sql);
-                self::assertStringNotContainsString('GROUP BY s.id AS', $sql);
-                self::assertSame('2026-03-01 00:00:00', $params['dateFrom']);
-                self::assertSame('2026-03-31 23:59:59', $params['dateTo']);
+                $this->assertStringContainsString('SELECT s.id AS id, s.lead_id AS lead_id, s.email_address AS email_address, s.is_read AS is_read, s.email_id AS email_id, s.date_sent AS date_sent, s.date_read AS date_read, e.name AS email_name, c.id AS company_id, c.companyname AS company_name, campaign.id AS campaign_id, campaign.name AS campaign_name, ll.id AS segment_id, ll.name AS segment_name, COUNT(ph.id) AS link_hits', $sql);
+                $this->assertStringContainsString('LEFT JOIN test_companies_leads cl ON s.lead_id = cl.lead_id AND cl.is_primary = 1', $sql);
+                $this->assertStringContainsString('GROUP BY s.id, s.lead_id, s.email_address, s.is_read, s.email_id, s.date_sent, s.date_read, e.name, c.id, c.companyname, campaign.id, campaign.name, ll.id, ll.name', $sql);
+                $this->assertStringNotContainsString('GROUP BY s.id AS', $sql);
+                $this->assertSame('2026-03-01 00:00:00', $params['dateFrom']);
+                $this->assertSame('2026-03-31 23:59:59', $params['dateTo']);
 
                 return $this->result;
             });

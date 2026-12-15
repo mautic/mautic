@@ -5,8 +5,11 @@ namespace Mautic\LeadBundle\Helper;
 use Mautic\CoreBundle\Helper\AbstractFormFieldHelper;
 use Symfony\Component\Intl\Locales;
 
-class FormFieldHelper extends AbstractFormFieldHelper
+final class FormFieldHelper extends AbstractFormFieldHelper
 {
+    /**
+     * @var array<string, array<string, array<mixed[]>>>
+     */
     private static array $types = [
         'text' => [
             'properties' => [],
@@ -92,9 +95,6 @@ class FormFieldHelper extends AbstractFormFieldHelper
         ],
     ];
 
-    /**
-     * Set the translation key prefix.
-     */
     public function setTranslationKeyPrefix(): void
     {
         $this->translationKeyPrefix = 'mautic.lead.field.type.';
@@ -105,6 +105,9 @@ class FormFieldHelper extends AbstractFormFieldHelper
         return self::$types;
     }
 
+    /**
+     * @return array<int, string>
+     */
     public static function getListTypes(): array
     {
         return ['select', 'multiselect', 'boolean', 'lookup', 'country', 'region', 'timezone', 'locale'];
@@ -113,7 +116,7 @@ class FormFieldHelper extends AbstractFormFieldHelper
     /**
      * @return array{0: bool, 1:string}
      */
-    public static function validateProperties($type, array &$properties): array
+    public static function validateProperties($type, array $properties): array
     {
         if (!array_key_exists($type, self::$types)) {
             // ensure the field type is supported
@@ -122,7 +125,7 @@ class FormFieldHelper extends AbstractFormFieldHelper
 
         $fieldType = self::$types[$type]['properties'];
         foreach ($fieldType as $key => $property) {
-            $value = array_key_exists($key, $properties) ? $properties[$key] : null;
+            $value = $properties[$key] ?? null;
             if (!empty($property['required']) && empty($value)) {
                 return [false, $property['error_msg']];
             }
@@ -169,7 +172,7 @@ class FormFieldHelper extends AbstractFormFieldHelper
      *
      * @return array<string, mixed>
      */
-    public static function getTimezonesChoices()
+    public static function getTimezonesChoices(): array
     {
         static $timezones;
 
@@ -207,6 +210,8 @@ class FormFieldHelper extends AbstractFormFieldHelper
 
     /**
      * Get date field choices.
+     *
+     * @return array<string, string>
      */
     public function getDateChoices(): array
     {

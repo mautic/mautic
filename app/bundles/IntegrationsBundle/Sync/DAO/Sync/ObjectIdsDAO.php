@@ -9,7 +9,7 @@ use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 /**
  * Holds IDs for different types of objects. Can be used for Mautic or integration objects.
  */
-class ObjectIdsDAO
+final class ObjectIdsDAO
 {
     /**
      * Expected structure:
@@ -49,9 +49,7 @@ class ObjectIdsDAO
 
     public function addObjectId(string $objectType, string $id): void
     {
-        if (!isset($this->objects[$objectType])) {
-            $this->objects[$objectType] = [];
-        }
+        $this->objects[$objectType] ??= [];
 
         $this->objects[$objectType][] = $id;
     }

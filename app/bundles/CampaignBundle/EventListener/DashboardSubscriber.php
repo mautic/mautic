@@ -7,7 +7,7 @@ use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSubscriber;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -21,24 +21,22 @@ class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'events.in.time'      => [],
         'leads.added.in.time' => [],
     ];
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'campaign:campaigns:viewown',
         'campaign:campaigns:viewother',
     ];
 
     public function __construct(
-        protected CampaignModel $campaignModel,
-        protected EventModel $campaignEventModel,
+        private readonly CampaignModel $campaignModel,
+        private readonly EventModel $campaignEventModel,
     ) {
     }
 

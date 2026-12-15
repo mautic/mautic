@@ -1,18 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PluginBundle\Security\Permissions;
 
 use Mautic\CoreBundle\Security\Permissions\AbstractPermissions;
 use Symfony\Component\Form\FormBuilderInterface;
 
-class PluginPermissions extends AbstractPermissions
+final class PluginPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
         $this->addManagePermission('plugins');
     }
 

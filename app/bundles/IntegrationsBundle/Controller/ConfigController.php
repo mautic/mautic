@@ -6,8 +6,9 @@ namespace Mautic\IntegrationsBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Twig\Extension\FormExtension;
+use Mautic\IntegrationsBundle\Event\ConfigAfterSaveEvent;
 use Mautic\IntegrationsBundle\Event\ConfigAuthUrlEvent;
-use Mautic\IntegrationsBundle\Event\ConfigSaveEvent;
+use Mautic\IntegrationsBundle\Event\ConfigBeforeSaveEvent;
 use Mautic\IntegrationsBundle\Event\FormLoadEvent;
 use Mautic\IntegrationsBundle\Event\KeysSaveEvent;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
@@ -24,41 +25,30 @@ use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormFeaturesInterface
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormNotesInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\PluginBundle\Entity\Integration;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ConfigController extends AbstractFormController
+final class ConfigController extends AbstractFormController
 {
-    /**
-     * @var BasicIntegration|ConfigFormInterface
-     */
-    private $integrationObject;
+    private ConfigFormInterface|BasicIntegration|null $integrationObject = null;
 
-    /**
-     * @var Integration
-     */
-    private $integrationConfiguration;
+    private ?Integration $integrationConfiguration = null;
 
-    /**
-     * @return array|JsonResponse|RedirectResponse|Response
-     */
+    #[Route(
+        path: '/s/integration/{integration}/config',
+        name: 'mautic_integration_config',
+    )]
     public function editAction(
         Request $request,
         ConfigIntegrationsHelper $integrationsHelper,
-        EventDispatcherInterface $dispatcher,
         FieldValidationHelper $fieldValidator,
-        FormFactoryInterface $formFactory,
         FormExtension $formExtension,
         string $integration,
-    ) {
+    ): Response {
         // Check ACL
         if (!$this->security->isGranted('plugin:plugins:manage')) {
             $this->throwAccessDenied();
@@ -72,17 +62,16 @@ class ConfigController extends AbstractFormController
         }
 
         $event = new FormLoadEvent($this->integrationConfiguration);
-        $dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_CONFIG_FORM_LOAD);
+        $this->dispatcher->dispatch($event);
 
         // Create the form
-        $form = $this->getForm($formFactory);
+        $form = $this->getForm();
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->submitForm($request, $integrationsHelper, $fieldValidator, $dispatcher, $formFactory, $formExtension, $form);
+            return $this->submitForm($request, $integrationsHelper, $fieldValidator, $formExtension, $form);
         }
 
         // Clear the session of previously stored fields in case it got stuck
-        /** @var Session $session */
         $session = $request->getSession();
         $session->remove("{$integration}-fields");
 
@@ -96,8 +85,6 @@ class ConfigController extends AbstractFormController
         Request $request,
         ConfigIntegrationsHelper $integrationsHelper,
         FieldValidationHelper $fieldValidator,
-        EventDispatcherInterface $eventDispatcher,
-        FormFactoryInterface $formFactory,
         FormExtension $formExtension,
         FormInterface $form,
     ): JsonResponse|Response {
@@ -114,7 +101,7 @@ class ConfigController extends AbstractFormController
         $form->handleRequest($request);
 
         $configEvent = new KeysSaveEvent($this->integrationConfiguration, $oldApiKeys);
-        $this->dispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_API_KEYS_BEFORE_SAVE);
+        $this->dispatcher->dispatch($configEvent);
 
         if ($this->integrationObject instanceof ConfigFormSyncInterface) {
             $integration   = $this->integrationObject->getName();
@@ -136,8 +123,7 @@ class ConfigController extends AbstractFormController
         }
 
         // Dispatch event prior to saving the Integration. Bundles/plugins may need to modify some field values before save
-        $configEvent = new ConfigSaveEvent($this->integrationConfiguration);
-        $eventDispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_CONFIG_BEFORE_SAVE);
+        $this->dispatcher->dispatch(new ConfigBeforeSaveEvent($this->integrationConfiguration));
 
         // Show the form if there are errors and the plugin is published or the authorized button was clicked
         $integrationDetailsPost = $request->request->all()['integration_details'] ?? [];
@@ -150,15 +136,15 @@ class ConfigController extends AbstractFormController
         $integrationsHelper->saveIntegrationConfiguration($this->integrationConfiguration);
 
         // Dispatch after save event
-        $eventDispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_CONFIG_AFTER_SAVE);
+        $this->dispatcher->dispatch(new ConfigAfterSaveEvent($this->integrationConfiguration));
 
         // Show the form if the apply button was clicked
         if ($this->isFormApplied($form)) {
             // Regenerate the form
             $this->resetFieldsInSession($request);
-            $form = $this->getForm($formFactory);
+            $form = $this->getForm();
 
-            return $this->showForm($request, $form, $formExtension);
+            return $this->showForm($request, $form, $formExtension, true);
         }
 
         // Otherwise close the modal
@@ -168,9 +154,9 @@ class ConfigController extends AbstractFormController
     /**
      * @return FormInterface<mixed>
      */
-    private function getForm(FormFactoryInterface $formFactory): FormInterface
+    private function getForm(): FormInterface
     {
-        return $formFactory->create(
+        return $this->createForm(
             $this->integrationObject->getConfigFormName() ?: IntegrationConfigType::class,
             $this->integrationConfiguration,
             [
@@ -183,46 +169,45 @@ class ConfigController extends AbstractFormController
     /**
      * @param FormInterface<mixed> $form
      */
-    private function showForm(Request $request, FormInterface $form, FormExtension $formExtension): Response
+    private function showForm(Request $request, FormInterface $form, FormExtension $formExtension, bool $saved = false): Response
     {
-        $integrationObject = $this->integrationObject;
-        $formView          = $form->createView();
+        $formView = $form->createView();
 
-        $showFeaturesTab = $integrationObject instanceof ConfigFormFeaturesInterface
-            || $integrationObject instanceof ConfigFormSyncInterface
-            || $integrationObject instanceof ConfigFormFeatureSettingsInterface;
+        $showFeaturesTab = $this->integrationObject instanceof ConfigFormFeaturesInterface
+            || $this->integrationObject instanceof ConfigFormSyncInterface
+            || $this->integrationObject instanceof ConfigFormFeatureSettingsInterface;
 
         $hasFeatureErrors = (
-            $integrationObject instanceof ConfigFormFeatureSettingsInterface
+            $this->integrationObject instanceof ConfigFormFeatureSettingsInterface
             && $formExtension->containsErrors($formView['featureSettings']['integration'])
         ) || (
             isset($formView['featureSettings']['sync']['integration'])
             && $formExtension->containsErrors($formView['featureSettings']['sync']['integration'])
         );
 
-        $hasAuthErrors = $integrationObject instanceof ConfigFormAuthInterface && $formExtension->containsErrors($formView['apiKeys']);
+        $hasAuthErrors = $this->integrationObject instanceof ConfigFormAuthInterface && $formExtension->containsErrors($formView['apiKeys']);
 
-        $useSyncFeatures = $integrationObject instanceof ConfigFormSyncInterface;
+        $useSyncFeatures = $this->integrationObject instanceof ConfigFormSyncInterface;
 
-        $useFeatureSettings = $integrationObject instanceof ConfigFormFeatureSettingsInterface;
+        $useFeatureSettings = $this->integrationObject instanceof ConfigFormFeatureSettingsInterface;
 
-        $useAuthorizationUrl = $integrationObject instanceof ConfigFormAuthorizeButtonInterface;
+        $useAuthorizationUrl = $this->integrationObject instanceof ConfigFormAuthorizeButtonInterface;
 
-        $callbackUrl = $integrationObject instanceof ConfigFormCallbackInterface ?
-            $integrationObject->getRedirectUri()
+        $callbackUrl = $this->integrationObject instanceof ConfigFormCallbackInterface ?
+            $this->integrationObject->getRedirectUri()
             : false;
 
-        $useConfigFormNotes = $integrationObject instanceof ConfigFormNotesInterface;
+        $useConfigFormNotes = $this->integrationObject instanceof ConfigFormNotesInterface;
 
-        $plugin  = $integrationObject->getIntegrationSettings()->getPlugin();
+        $plugin  = $this->integrationObject?->getIntegrationSettings()?->getPlugin();
         $version = $plugin?->getVersion();
 
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'integrationObject'   => $integrationObject,
+                    'integrationObject'   => $this->integrationObject,
                     'form'                => $formView,
-                    'activeTab'           => $request->get('activeTab'),
+                    'activeTab'           => $request->attributes->all()['activeTab'] ?? $request->query->all()['activeTab'] ?? $request->request->all()['activeTab'] ?? null,
                     'showFeaturesTab'     => $showFeaturesTab,
                     'hasFeatureErrors'    => $hasFeatureErrors,
                     'hasAuthErrors'       => $hasAuthErrors,
@@ -232,13 +217,14 @@ class ConfigController extends AbstractFormController
                     'callbackUrl'         => $callbackUrl,
                     'useConfigFormNotes'  => $useConfigFormNotes,
                 ],
-                'contentTemplate' => $integrationObject->getConfigFormContentTemplate()
+                'contentTemplate' => $this->integrationObject->getConfigFormContentTemplate()
                     ?: '@Integrations/Config/form.html.twig',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_plugin_index',
                     'mauticContent' => 'integrationsConfig',
                     'route'         => false,
                     'pluginVersion' => $version,
+                    ...($saved ? ['name' => $this->integrationConfiguration->getName(), 'enabled' => $this->integrationConfiguration->isPublished()] : []),
                 ],
             ]
         );
@@ -250,7 +236,7 @@ class ConfigController extends AbstractFormController
 
         $response = [
             'closeModal'    => 1,
-            'enabled'       => $this->integrationConfiguration->getIsPublished(),
+            'enabled'       => $this->integrationConfiguration->isPublished(),
             'name'          => $this->integrationConfiguration->getName(),
             'mauticContent' => 'integrationsConfig',
             'flashes'       => $this->getFlashContent(),
@@ -260,7 +246,7 @@ class ConfigController extends AbstractFormController
             // Dispatch event to allow listeners to extract information and/or manipulate the URL
             $authUrl      = $this->integrationObject->getAuthorizationUrl();
             $authUrlEvent = new ConfigAuthUrlEvent($this->integrationConfiguration, $authUrl);
-            $this->dispatcher->dispatch($authUrlEvent, IntegrationEvents::INTEGRATION_CONFIG_ON_GENERATE_AUTH_URL);
+            $this->dispatcher->dispatch($authUrlEvent);
 
             $response['authUrl'] = $authUrlEvent->getAuthUrl();
         }

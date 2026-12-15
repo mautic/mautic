@@ -4,7 +4,7 @@ namespace Mautic\CoreBundle\Security\Cryptography\Cipher\Symmetric;
 
 use Mautic\CoreBundle\Security\Exception\Cryptography\Symmetric\InvalidDecryptionException;
 
-class OpenSSLCipher implements SymmetricCipherInterface
+final class OpenSSLCipher implements SymmetricCipherInterface
 {
     private string $cipher = 'AES-256-CBC';
 
@@ -66,10 +66,7 @@ class OpenSSLCipher implements SymmetricCipherInterface
         return openssl_cipher_iv_length($this->cipher);
     }
 
-    /**
-     * @param string $data
-     */
-    private function getHash($data, string $key): string
+    private function getHash(string $data, string $key): string
     {
         return hash_hmac('sha256', $data, $key);
     }

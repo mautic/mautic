@@ -6,17 +6,32 @@ use Mautic\CoreBundle\Model\FormModel as CommonFormModel;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Entity\TriggerEventRepository;
 use Mautic\PointBundle\Form\Type\TriggerEventType;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends CommonFormModel<TriggerEvent>
  */
-class TriggerEventModel extends CommonFormModel
+final class TriggerEventModel extends CommonFormModel
 {
+    public static function getName(): string
+    {
+        return 'point.triggerevent';
+    }
+
+    private TriggerEventRepository $triggerEventRepository;
+
+    #[Required]
+    public function autowireTriggerEventModel(
+        TriggerEventRepository $triggerEventRepository,
+    ): void {
+        $this->triggerEventRepository = $triggerEventRepository;
+    }
+
     public function getRepository(): TriggerEventRepository
     {
-        return $this->em->getRepository(TriggerEvent::class);
+        return $this->triggerEventRepository;
     }
 
     public function getPermissionBase(): string
@@ -34,9 +49,11 @@ class TriggerEventModel extends CommonFormModel
     }
 
     /**
+     * @param TriggerEvent|array<string, mixed> $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof TriggerEvent) {
             throw new MethodNotAllowedHttpException(['Trigger']);
@@ -46,15 +63,13 @@ class TriggerEventModel extends CommonFormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(TriggerEventType::class, $entity, $options);
+        return $this->formFactory->create(TriggerEventType::class, $entity, $options);
     }
 
     /**
      * Get segments which are dependent on given segment.
-     *
-     * @param int $segmentId
      */
-    public function getReportIdsWithDependenciesOnSegment($segmentId): array
+    public function getReportIdsWithDependenciesOnSegment(int $segmentId): array
     {
         $filter = [
             'force'  => [
@@ -68,6 +83,7 @@ class TriggerEventModel extends CommonFormModel
         );
         $dependents = [];
         foreach ($entities as $entity) {
+            /** @var TriggerEvent $entity */
             $retrFilters = $entity->getProperties();
             foreach ($retrFilters as $eachFilter) {
                 if (in_array($segmentId, $eachFilter)) {
@@ -96,6 +112,7 @@ class TriggerEventModel extends CommonFormModel
         );
         $triggerIds = [];
         foreach ($entities as $entity) {
+            /** @var TriggerEvent $entity */
             $properties = $entity->getProperties();
             if (isset($properties['email']) && (int) $properties['email'] === $emailId) {
                 $triggerIds[] = $entity->getTrigger()->getId();
@@ -125,6 +142,7 @@ class TriggerEventModel extends CommonFormModel
         );
         $triggerIds = [];
         foreach ($entities as $entity) {
+            /** @var TriggerEvent $entity */
             $properties = $entity->getProperties();
             foreach ($properties as $property) {
                 if (in_array($tagName, $property)) {

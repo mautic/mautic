@@ -14,6 +14,8 @@ use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Mautic\IntegrationsBundle\Integration\Interfaces\BuilderInterface;
 use Mautic\PluginBundle\Entity\Integration;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Finder\Finder;
@@ -27,6 +29,7 @@ use Twig\Loader\FilesystemLoader;
 use Twig\RuntimeLoader\FactoryRuntimeLoader;
 use Twig\TwigFilter;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ThemeHelperTest extends TestCase
 {
     /**
@@ -61,6 +64,8 @@ final class ThemeHelperTest extends TestCase
 
     private ThemeHelper $themeHelper;
 
+    private Finder $finder;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -70,7 +75,6 @@ final class ThemeHelperTest extends TestCase
         $this->translator          = $this->createMock(TranslatorInterface::class);
         $this->coreParameterHelper = $this->createMock(CoreParametersHelper::class);
         $this->coreParameterHelper->method('get')
-            ->with('theme_import_allowed_extensions')
             ->willReturn(['json', 'twig', 'css', 'js', 'htm', 'html', 'txt', 'jpg', 'jpeg', 'png', 'gif']);
 
         $this->builderIntegrationsHelper = $this->createMock(BuilderIntegrationsHelper::class);
@@ -83,7 +87,7 @@ final class ThemeHelperTest extends TestCase
             $this->translator,
             $this->coreParameterHelper,
             new Filesystem(),
-            new Finder(),
+            $this->finder = new Finder(),
             $this->builderIntegrationsHelper
         );
     }
@@ -92,7 +96,7 @@ final class ThemeHelperTest extends TestCase
     {
         $this->expectException(FileNotFoundException::class);
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->with('themes', true)
             ->willReturn(__DIR__.'/resource/themes');
 
@@ -112,7 +116,7 @@ final class ThemeHelperTest extends TestCase
     {
         $this->expectException(FileNotFoundException::class);
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->with('themes', true)
             ->willReturn(__DIR__.'/resource/themes');
 
@@ -132,7 +136,7 @@ final class ThemeHelperTest extends TestCase
     {
         $this->expectException(FileNotFoundException::class);
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->with('themes', true)
             ->willReturn(__DIR__.'/resource/themes');
 
@@ -153,7 +157,7 @@ final class ThemeHelperTest extends TestCase
         $fs = new Filesystem();
         $fs->copy(__DIR__.'/resource/themes/good.zip', __DIR__.'/resource/themes/good-tmp.zip');
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->with('themes', true)
             ->willReturn(__DIR__.'/resource/themes');
 
@@ -164,8 +168,123 @@ final class ThemeHelperTest extends TestCase
         $fs->remove(__DIR__.'/resource/themes/good-tmp');
     }
 
+    public function testThemeIsInstalledFromSingleTopLevelFolder(): void
+    {
+        $themeRoot = sys_get_temp_dir().'/theme_install_'.uniqid();
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
+            ->with('themes', true)
+            ->willReturn($themeRoot);
+
+        $zipPath = sys_get_temp_dir().'/theme_install_'.uniqid().'.zip';
+        $zipName = basename($zipPath, '.zip');
+
+        $zip = new \ZipArchive();
+        $zip->open($zipPath, \ZipArchive::CREATE);
+        $zip->addFromString('my-theme/config.json', json_encode(['features' => []], JSON_THROW_ON_ERROR));
+        $zip->addFromString('my-theme/html/message.html.twig', '<p>Message</p>');
+        $zip->addFromString('my-theme/html/page.html.twig', '<p>Page</p>');
+        $zip->close();
+
+        try {
+            $this->themeHelper->install($zipPath);
+
+            $this->assertFileExists($themeRoot.'/'.$zipName.'/config.json');
+            $this->assertFileExists($themeRoot.'/'.$zipName.'/html/message.html.twig');
+            $this->assertFileExists($themeRoot.'/'.$zipName.'/html/page.html.twig');
+        } finally {
+            $filesystem = new Filesystem();
+            $filesystem->remove([$themeRoot, $zipPath]);
+        }
+    }
+
+    /**
+     * @param list<array{0: string, 1: string}> $zipEntries
+     * @param list<string>                      $escapedPaths absolute paths that must not be written
+     */
+    #[DataProvider('zipSlipThemeInstallProvider')]
+    public function testThemeInstallRejectsZipSlipEntries(array $zipEntries, array $escapedPaths): void
+    {
+        $themeRoot = sys_get_temp_dir().'/theme_install_'.uniqid();
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
+            ->with('themes', true)
+            ->willReturn($themeRoot);
+
+        $zipPath = sys_get_temp_dir().'/theme_install_'.uniqid().'.zip';
+        $zipName = basename($zipPath, '.zip');
+
+        $zip = new \ZipArchive();
+        $zip->open($zipPath, \ZipArchive::CREATE);
+        foreach ($zipEntries as [$name, $contents]) {
+            $zip->addFromString($name, $contents);
+        }
+        $zip->close();
+
+        $this->translator->expects($this->once())
+            ->method('trans')
+            ->with('mautic.core.update.error_extracting_package')
+            ->willReturn('some translation');
+
+        $thrown = false;
+
+        try {
+            $this->themeHelper->install($zipPath);
+        } catch (\Exception $exception) {
+            $thrown = true;
+            $this->assertSame('some translation', $exception->getMessage());
+        } finally {
+            $filesystem = new Filesystem();
+            foreach ($escapedPaths as $escapedPath) {
+                $this->assertFileDoesNotExist(str_replace('{themeRoot}', $themeRoot, $escapedPath));
+            }
+            $this->assertDirectoryDoesNotExist($themeRoot.'/'.$zipName);
+            $filesystem->remove([$themeRoot, $zipPath]);
+        }
+
+        $this->assertTrue($thrown);
+    }
+
+    /**
+     * @return \Generator<string, array{0: list<array{0: string, 1: string}>, 1: list<string>}>
+     */
+    public static function zipSlipThemeInstallProvider(): \Generator
+    {
+        $config  = json_encode(['features' => []], JSON_THROW_ON_ERROR);
+        $message = '<p>Message</p>';
+        $page    = '<p>Page</p>';
+
+        yield 'parent directory entry' => [
+            [
+                ['config.json', $config],
+                ['html/message.html.twig', $message],
+                ['../outside.txt', 'zip-slip'],
+            ],
+            ['{themeRoot}/outside.txt'],
+        ];
+
+        yield 'absolute path entry' => [
+            [
+                ['config.json', $config],
+                ['html/message.html.twig', $message],
+                ['/tmp/absolute-theme-slip.txt', 'zip-slip'],
+            ],
+            ['/tmp/absolute-theme-slip.txt'],
+        ];
+
+        yield 'wrapped parent directory entry' => [
+            [
+                ['my-theme/config.json', $config],
+                ['my-theme/html/message.html.twig', $message],
+                ['my-theme/html/page.html.twig', $page],
+                ['my-theme/../../outside.txt', 'zip-slip'],
+            ],
+            ['{themeRoot}/outside.txt'],
+        ];
+    }
+
     public function testThemeFallbackToDefaultIfTemplateIsMissing(): void
     {
+        $themesDirectory = __DIR__.'/../../../../../../themes';
+
         $this->twig->expects($this->exactly(2))
             ->method('getLoader')
             ->willReturn($this->loader);
@@ -177,12 +296,24 @@ final class ThemeHelperTest extends TestCase
                 true, // default themes twig exists
             );
 
-        $this->pathsHelper->method('getSystemPath')
+        $themesCount = $this->finder->files()
+            ->in($themesDirectory.'/*/')
+            ->depth('0')
+            ->name('config.json')
+            ->count();
+
+        // Create theme helper: call with "themes" and "themes_root". (2)
+        // Load themes call with "themes". (1)
+        // Check all theme directories. ($themesCount)
+        // Load from getTheme (2)
+        $count = $themesCount + 5;
+
+        $this->pathsHelper->expects($this->exactly($count))->method('getSystemPath')
             ->willReturnCallback(
-                function ($path, $absolute) {
+                function (string $path, bool $absolute) use ($themesDirectory) {
                     switch ($path) {
                         case 'themes':
-                            return ($absolute) ? __DIR__.'/../../../../../../themes' : 'themes';
+                            return ($absolute) ? $themesDirectory : 'themes';
                         case 'themes_root':
                             return __DIR__.'/../../../../../..';
                     }
@@ -197,6 +328,7 @@ final class ThemeHelperTest extends TestCase
 
     public function testThemeFallbackToNextBestIfTemplateIsMissingForBothRequestedAndDefaultThemes(): void
     {
+        $themesDirectory = __DIR__.'/../../../../../../themes';
         $this->twig->expects($this->exactly(3))
             ->method('getLoader')
             ->willReturn($this->loader);
@@ -212,12 +344,24 @@ final class ThemeHelperTest extends TestCase
                 true
             );
 
-        $this->pathsHelper->method('getSystemPath')
+        $themesCount = $this->finder->files()
+            ->in($themesDirectory.'/*/')
+            ->depth('0')
+            ->name('config.json')
+            ->count();
+
+        // Create theme helper: call with "themes" and "themes_root". (2)
+        // Load themes call with "themes". (1)
+        // Check all theme directories. ($themesCount)
+        // Load from getTheme (2)
+        $count = $themesCount + 5;
+
+        $this->pathsHelper->expects($this->exactly($count))->method('getSystemPath')
             ->willReturnCallback(
-                function ($path, $absolute) {
+                function (string $path, bool $absolute) use ($themesDirectory) {
                     switch ($path) {
                         case 'themes':
-                            return ($absolute) ? __DIR__.'/../../../../../../themes' : 'themes';
+                            return ($absolute) ? $themesDirectory : 'themes';
                         case 'themes_root':
                             return __DIR__.'/../../../../../..';
                     }
@@ -240,7 +384,7 @@ final class ThemeHelperTest extends TestCase
                 {
                 }
 
-                public function getSystemPath($name, $fullPath = false): string
+                public function getSystemPath(string $name, bool $fullPath = false): string
                 {
                     Assert::assertSame('themes', $name);
 
@@ -259,10 +403,7 @@ final class ThemeHelperTest extends TestCase
                 }
             },
             new class() extends Filesystem {
-                /**
-                 * @param string $files
-                 */
-                public function exists($files): bool
+                public function exists(string|iterable $files): bool
                 {
                     return '/path/to/themes/new-theme-name' !== $files;
                 }
@@ -300,7 +441,7 @@ final class ThemeHelperTest extends TestCase
                 {
                 }
 
-                public function in($dirs): static
+                public function in(string|array $dirs): static
                 {
                     $this->dirs = [
                         new SplFileInfo('origin-template-dir', 'origin-template-dir', 'origin-template-dir'),
@@ -328,7 +469,7 @@ final class ThemeHelperTest extends TestCase
                 {
                 }
 
-                public function getSystemPath($name, $fullPath = false): string
+                public function getSystemPath(string $name, bool $fullPath = false): string
                 {
                     Assert::assertSame('themes', $name);
 
@@ -347,10 +488,7 @@ final class ThemeHelperTest extends TestCase
                 }
             },
             new class() extends Filesystem {
-                /**
-                 * @param string $files
-                 */
-                public function exists($files): bool
+                public function exists(string|iterable $files): bool
                 {
                     return '/path/to/themes/requested-theme-dir' !== $files;
                 }
@@ -388,7 +526,7 @@ final class ThemeHelperTest extends TestCase
                 {
                 }
 
-                public function in($dirs): static
+                public function in(string|array $dirs): static
                 {
                     $this->dirs = [
                         new SplFileInfo('origin-template-dir', 'origin-template-dir', 'origin-template-dir'),
@@ -410,26 +548,26 @@ final class ThemeHelperTest extends TestCase
 
     public function testLegacyThemesAreReturnedForFeatureIfNoCustomBuilderIsEnabled(): void
     {
-        $this->builderIntegrationsHelper->method('getBuilder')
+        $this->builderIntegrationsHelper->expects($this->exactly(6))->method('getBuilder')
             ->willThrowException(new IntegrationNotFoundException());
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(4))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $themes = $this->themeHelper->getInstalledThemes('email');
-        Assert::assertCount(2, $themes);
-        Assert::assertArrayHasKey('theme-legacy-email', $themes);
-        Assert::assertArrayHasKey('theme-legacy-all', $themes);
+        $this->assertCount(2, $themes);
+        $this->assertArrayHasKey('theme-legacy-email', $themes);
+        $this->assertArrayHasKey('theme-legacy-all', $themes);
 
         $themes = $this->themeHelper->getInstalledThemes('page');
-        Assert::assertCount(1, $themes);
-        Assert::assertArrayHasKey('theme-legacy-all', $themes);
+        $this->assertCount(1, $themes);
+        $this->assertArrayHasKey('theme-legacy-all', $themes);
     }
 
     public function testCustomThemesAreReturnedForFeatureIfCustomBuilderIsEnabled(): void
     {
         $mockBuilder = $this->createMock(BuilderInterface::class);
-        $mockBuilder->method('getName')
+        $mockBuilder->expects($this->exactly(6))->method('getName')
             ->willReturn('custom');
 
         $integration = new Integration();
@@ -440,58 +578,58 @@ final class ThemeHelperTest extends TestCase
         $this->builderIntegrationsHelper->method('getBuilder')
             ->willReturn($mockBuilder);
 
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(4))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $themes = $this->themeHelper->getInstalledThemes('page');
-        Assert::assertCount(2, $themes);
-        Assert::assertArrayHasKey('theme-custom-builder-all', $themes);
-        Assert::assertArrayHasKey('theme-custom-builder-page', $themes);
+        $this->assertCount(2, $themes);
+        $this->assertArrayHasKey('theme-custom-builder-all', $themes);
+        $this->assertArrayHasKey('theme-custom-builder-page', $themes);
 
         $themes = $this->themeHelper->getInstalledThemes('email');
-        Assert::assertCount(1, $themes);
-        Assert::assertArrayHasKey('theme-custom-builder-all', $themes);
+        $this->assertCount(1, $themes);
+        $this->assertArrayHasKey('theme-custom-builder-all', $themes);
     }
 
     public function testAllThemesAreReturned(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(5))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $themes = $this->themeHelper->getInstalledThemes();
-        Assert::assertCount(4, $themes);
+        $this->assertCount(4, $themes);
 
         // Test that a list of themes are returned by default
         $themeKeys   = array_keys($themes);
         $themeValues = array_values($themes);
-        Assert::assertSame($themeKeys, $themeValues);
+        $this->assertSame($themeKeys, $themeValues);
     }
 
     public function testExtendedThemeDetailsAreReturned(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(5))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $themes = $this->themeHelper->getInstalledThemes('all', true);
-        Assert::assertCount(4, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-email']);
-        Assert::assertArrayHasKey('dir', $themes['theme-legacy-email']);
+        $this->assertCount(4, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-email']);
+        $this->assertArrayHasKey('dir', $themes['theme-legacy-email']);
     }
 
     public function testExtendedThemeDetailsWithoutDirectoriesAreReturned(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $themes = $this->themeHelper->getInstalledThemes('all', true, false, false);
-        Assert::assertCount(4, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-email']);
-        Assert::assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
+        $this->assertCount(4, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-email']);
+        $this->assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
     }
 
     public function testCachedThemesReturnAsExpected(): void
     {
-        $this->builderIntegrationsHelper->method('getBuilder')
+        $this->builderIntegrationsHelper->expects($this->exactly(6))->method('getBuilder')
             ->willThrowException(new IntegrationNotFoundException());
         $matcher = $this->exactly(2);
 
@@ -511,53 +649,53 @@ final class ThemeHelperTest extends TestCase
             });
 
         $themes = $this->themeHelper->getInstalledThemes('all', true, false, false);
-        Assert::assertCount(4, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-email']);
-        Assert::assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
+        $this->assertCount(4, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-email']);
+        $this->assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
 
         // this should return cached results
         $themes = $this->themeHelper->getInstalledThemes('all', true, false, false);
-        Assert::assertCount(4, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-email']);
-        Assert::assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
+        $this->assertCount(4, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-email']);
+        $this->assertArrayNotHasKey('dir', $themes['theme-legacy-email']);
 
         $themes = $this->themeHelper->getInstalledThemes('page', true, false, false);
-        Assert::assertCount(1, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-all']);
-        Assert::assertArrayNotHasKey('dir', $themes['theme-legacy-all']);
+        $this->assertCount(1, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-all']);
+        $this->assertArrayNotHasKey('dir', $themes['theme-legacy-all']);
 
         $themes = $this->themeHelper->getInstalledThemes('page', true, false, true);
-        Assert::assertCount(1, $themes);
-        Assert::assertArrayHasKey('name', $themes['theme-legacy-all']);
-        Assert::assertArrayHasKey('dir', $themes['theme-legacy-all']);
+        $this->assertCount(1, $themes);
+        $this->assertArrayHasKey('name', $themes['theme-legacy-all']);
+        $this->assertArrayHasKey('dir', $themes['theme-legacy-all']);
     }
 
     public function testGetCurrentThemeWillReturnCodeModeIfTheThemeIsCodeMode(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
-        Assert::assertTrue($this->themeHelper->exists('theme-legacy-email'));
+        $this->assertTrue($this->themeHelper->exists('theme-legacy-email'));
     }
 
     public function testExistsReturnsFalseIfThemeDoesNotExist(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
-        Assert::assertFalse($this->themeHelper->exists('theme-legacy-email-foo'));
+        $this->assertFalse($this->themeHelper->exists('theme-legacy-email-foo'));
     }
 
     public function testDefaultThemeNotShouldNotGetRemoved(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(7))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $filesystem = $this->createMock(Filesystem::class);
         $filesystem->expects($this->exactly(5))
             ->method('exists')->willReturn(true);
 
-        $filesystem->method('readFile')->willReturn('{"name": "Test Theme"}');
+        $filesystem->expects($this->exactly(4))->method('readFile')->willReturn('{"name": "Test Theme"}');
 
         $themeHelper = new ThemeHelper(
             $this->pathsHelper,
@@ -571,12 +709,12 @@ final class ThemeHelperTest extends TestCase
 
         // custom theme name - theme-legacy-email
         $themeHelper->delete('theme-legacy-email');
-        Assert::assertTrue($themeHelper->exists('theme-legacy-email'));
+        $this->assertTrue($themeHelper->exists('theme-legacy-email'));
     }
 
     public function testDeleteThemeThrowsExceptionIfThemeDoesNotExist(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->exactly(6))->method('getSystemPath')
             ->willReturn(__DIR__.'/resource/themes');
 
         $this->expectException(FileNotFoundException::class);
@@ -605,12 +743,15 @@ final class ThemeHelperTest extends TestCase
 
         $rendered = $themeHelper->renderThemeTemplate('@themes/test/html/page.html.twig', ['value' => 'runtime ok']);
 
-        Assert::assertSame('runtime ok [runtime]', $rendered);
+        $this->assertSame('runtime ok [runtime]', $rendered);
     }
 }
 
 final class ThemeHelperRuntimeBackedFilterExtension extends AbstractExtension
 {
+    /**
+     * @return TwigFilter[]
+     */
     public function getFilters(): array
     {
         return [

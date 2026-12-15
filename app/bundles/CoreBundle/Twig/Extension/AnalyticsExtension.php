@@ -5,25 +5,18 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Twig\Extension;
 
 use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
-use Twig\Extension\AbstractExtension;
-use Twig\TwigFunction;
+use Twig\Attribute\AsTwigFunction;
 
-class AnalyticsExtension extends AbstractExtension
+final readonly class AnalyticsExtension
 {
     public function __construct(
-        protected AnalyticsHelper $helper,
+        private AnalyticsHelper $helper,
     ) {
     }
 
-    public function getFunctions(): array
-    {
-        return [
-            new TwigFunction('analyticsGetCode', $this->getCode(...), ['is_safe' => ['all']]),
-        ];
-    }
-
+    #[AsTwigFunction(name: 'analyticsGetCode', isSafe: ['all'])]
     public function getCode(): string
     {
-        return (string) $this->helper->getCode();
+        return $this->helper->getCode();
     }
 }

@@ -24,7 +24,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<Client>
  */
-class ClientType extends AbstractType
+final class ClientType extends AbstractType
 {
     public function __construct(
         private readonly RequestStack $requestStack,
@@ -39,29 +39,28 @@ class ClientType extends AbstractType
      */
     private function getApiMode()
     {
-        return $this->requestStack->getCurrentRequest()->get(
-            'api_mode',
-            $this->requestStack->getSession()->get('mautic.client.filter.api_mode', 'oauth2')
-        );
+        return $this->requestStack->getCurrentRequest()->attributes->all()['api_mode'] ?? $this->requestStack->getCurrentRequest()->query->all()['api_mode'] ?? $this->requestStack->getCurrentRequest()->request->all()['api_mode'] ?? $this->requestStack->getSession()->get('mautic.client.filter.api_mode', 'oauth2');
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $apiMode = $this->getApiMode();
+        /** @var Client $client */
+        $client = $options['data'];
         $builder->addEventSubscriber(new CleanFormSubscriber([]));
         $builder->addEventSubscriber(new FormExitSubscriber('api.client', $options));
 
-        if (!$options['data']->getId()) {
+        if (!$client->getId()) {
             $builder->add(
                 'api_mode',
                 ChoiceType::class,
                 [
                     'mapped'     => false,
                     'label'      => 'mautic.api.client.form.auth_protocol',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
-                        'onchange' => 'Mautic.refreshApiClientForm(\''.$this->router->generate('mautic_client_action', ['objectAction' => 'new']).'\', this)',
+                        'onchange' => "Mautic.refreshApiClientForm('".$this->router->generate('mautic_client_action', ['objectAction' => 'new'])."', this)",
                     ],
                     'choices' => [
                         'OAuth 2'    => 'oauth2',
@@ -78,7 +77,7 @@ class ClientType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -90,7 +89,7 @@ class ClientType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.api.client.redirecturis',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.api.client.form.help.requesturis',
@@ -105,12 +104,12 @@ class ClientType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.api.client.form.clientid',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'disabled'   => true,
                 'required'   => false,
                 'mapped'     => false,
-                'data'       => $options['data']->getPublicId(),
+                'data'       => $client->getPublicId(),
             ]
         );
 
@@ -119,7 +118,7 @@ class ClientType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.api.client.form.clientsecret',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'disabled'   => true,
                 'required'   => false,
@@ -130,6 +129,7 @@ class ClientType extends AbstractType
             FormEvents::POST_SUBMIT,
             function (FormEvent $event): void {
                 $form = $event->getForm();
+                /** @var Client $data */
                 $data = $event->getData();
 
                 if ($form->has('redirectUris')) {

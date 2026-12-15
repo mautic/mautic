@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Controller\Api;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Controller\Api\FieldApiController;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Field\Command\CreateCustomFieldCommand;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\LeadBundle\Controller\Api\FieldApiController::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\LeadBundle\Field\Command\CreateCustomFieldCommand::class)]
+#[CoversClass(FieldApiController::class)]
+#[CoversClass(CreateCustomFieldCommand::class)]
 final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['create_custom_field_in_background'] = 'testFieldApiEndpointsWithBackgroundProcessingEnabled' === $this->name();
@@ -27,6 +29,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
     }
 
+    #[ResetDatabase]
     public function testCreatingMultiselectField(): void
     {
         $payload = [
@@ -49,14 +52,14 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $fieldResponse  = json_decode($clientResponse->getContent(), true);
 
         self::assertResponseStatusCodeSame(Response::HTTP_CREATED, $clientResponse->getContent());
-        Assert::assertTrue($fieldResponse['field']['isPublished']);
-        Assert::assertGreaterThan(0, $fieldResponse['field']['id']);
-        Assert::assertSame($payload['label'], $fieldResponse['field']['label']);
-        Assert::assertSame($payload['alias'], $fieldResponse['field']['alias']);
-        Assert::assertSame($payload['type'], $fieldResponse['field']['type']);
-        Assert::assertSame($payload['isPubliclyUpdatable'], $fieldResponse['field']['isPubliclyUpdatable']);
-        Assert::assertSame($payload['isUniqueIdentifier'], $fieldResponse['field']['isUniqueIdentifier']);
-        Assert::assertSame($payload['properties'], $fieldResponse['field']['properties']);
+        $this->assertTrue($fieldResponse['field']['isPublished']);
+        $this->assertGreaterThan(0, $fieldResponse['field']['id']);
+        $this->assertSame($payload['label'], $fieldResponse['field']['label']);
+        $this->assertSame($payload['alias'], $fieldResponse['field']['alias']);
+        $this->assertSame($payload['type'], $fieldResponse['field']['type']);
+        $this->assertSame($payload['isPubliclyUpdatable'], $fieldResponse['field']['isPubliclyUpdatable']);
+        $this->assertSame($payload['isUniqueIdentifier'], $fieldResponse['field']['isUniqueIdentifier']);
+        $this->assertSame($payload['properties'], $fieldResponse['field']['properties']);
 
         // Cleanup
         $this->client->request(Request::METHOD_DELETE, '/api/fields/contact/'.$fieldResponse['field']['id'].'/delete', $payload);
@@ -64,6 +67,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful($clientResponse->getContent());
     }
 
+    #[ResetDatabase]
     public function testFieldApiEndpointsWithBackgroundProcessingEnabled(): void
     {
         $alias   = uniqid('field');
@@ -89,6 +93,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertDeleteEntityActionFieldUsedInSegment(true);
     }
 
+    #[ResetDatabase]
     public function testFieldApiEndpointsWithBackgroundProcessingDisabled(): void
     {
         $alias   = uniqid('field');
@@ -112,7 +117,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, array<string, string>> $properties
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataForCreatingNewBooleanFieldApiEndpoint')]
+    #[DataProvider('dataForCreatingNewBooleanFieldApiEndpoint')]
     public function testCreatingNewBooleanFieldApiEndpoint(array $properties, string $expectedMessage): void
     {
         $payload = [
@@ -130,9 +135,9 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $errorResponse  = json_decode($clientResponse->getContent(), true);
 
-        Assert::assertArrayHasKey('errors', $errorResponse);
+        $this->assertArrayHasKey('errors', $errorResponse);
         self::assertResponseStatusCodeSame($errorResponse['errors'][0]['code']);
-        Assert::assertSame($expectedMessage, $errorResponse['errors'][0]['message']);
+        $this->assertSame($expectedMessage, $errorResponse['errors'][0]['message']);
     }
 
     /**
@@ -143,7 +148,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         yield 'No properties' => [
             [
             ],
-            'A \'positive\' label is required.',
+            "A 'positive' label is required.",
         ];
 
         yield 'Only Yes' => [
@@ -152,7 +157,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
                     'yes' => 'Yes',
                 ],
             ],
-            'A \'negative\' label is required.',
+            "A 'negative' label is required.",
         ];
 
         yield 'Only No' => [
@@ -161,20 +166,20 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
                     'no' => 'No',
                 ],
             ],
-            'A \'positive\' label is required.',
+            "A 'positive' label is required.",
         ];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideEmptyMultiSelectValue')]
+    #[DataProvider('provideEmptyMultiSelectValue')]
+    #[ResetDatabase]
     public function testMultiselectSetDefaultValue(mixed $defaultFieldValue): void
     {
         $fieldAlias = 'test_multi';
 
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
-        $this->assertInstanceOf(FieldModel::class, $fieldModel);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $fields = $fieldModel->getLeadFieldCustomFields();
-        Assert::assertEmpty($fields, 'There are no Custom Fields.');
+        $this->assertEmpty($fields, 'There are no Custom Fields.');
 
         // Add field.
         $leadField = new LeadField();
@@ -206,25 +211,24 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $contact->setEmail('email@acquia.cz');
 
         $contact->addUpdatedField($fieldAlias, ['bramborak', 'makovec']);
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
 
         $this->em->flush();
         $this->em->clear();
 
         // Call endpoint
-        $this->client->request('GET', '/api/contacts/'.$contact->getId());
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contact->getId());
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $responseJson = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
 
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('bramborak|makovec', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('bramborak|makovec', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
 
         // Test patch and values should be updated
         $updatedValues = [
@@ -232,18 +236,18 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             sprintf('/api/contacts/%d/edit', $contact->getId()),
             $updatedValues
         );
         $clientResponse = $this->client->getResponse();
         $responseJson   = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('halusky', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('halusky', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
 
         // Test empty patch and values should be updated
         $updatedValues = [
@@ -252,18 +256,18 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             sprintf('/api/contacts/%d/edit', $contact->getId()),
             $updatedValues
         );
         $clientResponse = $this->client->getResponse();
         $responseJson   = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
     }
 
     /**
@@ -277,16 +281,16 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         yield 'empty array with null value' => [[null]];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideEmptySelectValue')]
+    #[DataProvider('provideEmptySelectValue')]
+    #[ResetDatabase]
     public function testSelectSetDefaultValue(mixed $defaultFieldValue): void
     {
         $fieldAlias = 'test_single';
 
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
-        $this->assertInstanceOf(FieldModel::class, $fieldModel);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $fields = $fieldModel->getLeadFieldCustomFields();
-        Assert::assertEmpty($fields, 'There are no Custom Fields.');
+        $this->assertEmpty($fields, 'There are no Custom Fields.');
 
         // Add field.
         $leadField = new LeadField();
@@ -318,25 +322,24 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $contact->setEmail('email@acquia.cz');
 
         $contact->addUpdatedField($fieldAlias, ['makovec']);
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
 
         $this->em->flush();
         $this->em->clear();
 
         // Call endpoint
-        $this->client->request('GET', '/api/contacts/'.$contact->getId());
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contact->getId());
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $responseJson = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
 
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('makovec', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('makovec', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
 
         // Test patch and values should be updated
         $updatedValues = [
@@ -344,18 +347,18 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             sprintf('/api/contacts/%d/edit', $contact->getId()),
             $updatedValues
         );
         $clientResponse = $this->client->getResponse();
         $responseJson   = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('halusky', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('halusky', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
 
         // Test empty patch and values should be updated
         $updatedValues = [
@@ -364,18 +367,18 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             sprintf('/api/contacts/%d/edit', $contact->getId()),
             $updatedValues
         );
         $clientResponse = $this->client->getResponse();
         $responseJson   = \json_decode($clientResponse->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        self::assertArrayHasKey('contact', $responseJson);
-        self::assertArrayHasKey('fields', $responseJson['contact']);
-        self::assertArrayHasKey('core', $responseJson['contact']['fields']);
-        self::assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
-        self::assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
-        self::assertSame('', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
+        $this->assertArrayHasKey('contact', $responseJson);
+        $this->assertArrayHasKey('fields', $responseJson['contact']);
+        $this->assertArrayHasKey('core', $responseJson['contact']['fields']);
+        $this->assertArrayHasKey($fieldAlias, $responseJson['contact']['fields']['core']);
+        $this->assertArrayHasKey('value', $responseJson['contact']['fields']['core'][$fieldAlias]);
+        $this->assertSame('', $responseJson['contact']['fields']['core'][$fieldAlias]['value']);
     }
 
     /**
@@ -395,7 +398,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         // Test creating a new field
 
         $typeSafePayload = $this->generateTypeSafePayload($payload);
-        $this->client->request('POST', '/api/fields/contact/new', $typeSafePayload);
+        $this->client->request(Request::METHOD_POST, '/api/fields/contact/new', $typeSafePayload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -424,7 +427,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
     private function assertGetResponse(array $payload, int $id): void
     {
         // Test get and that the field was published
-        $this->client->request('GET', sprintf('/api/fields/contact/%s', $id));
+        $this->client->request(Request::METHOD_GET, sprintf('/api/fields/contact/%s', $id));
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
@@ -442,7 +445,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
     private function assertPatchResponse(array $payload, int $id, string $alias): void
     {
         $typeSafePayload = $this->generateTypeSafePayload($payload);
-        $this->client->request('PATCH', sprintf('/api/fields/contact/%s/edit', $id), $typeSafePayload);
+        $this->client->request(Request::METHOD_PATCH, sprintf('/api/fields/contact/%s/edit', $id), $typeSafePayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $response = json_decode($clientResponse->getContent(), true);
@@ -466,7 +469,7 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
     private function assertDeleteResponse(array $payload, int $id, string $alias, bool $isBackground): void
     {
         // Test the field is deleted
-        $this->client->request('DELETE', sprintf('/api/fields/contact/%s/delete', $id));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/fields/contact/%s/delete', $id));
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $response = json_decode($clientResponse->getContent(), true);
@@ -569,12 +572,12 @@ final class FieldApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         // Try deleting field which is used in segment.
-        $this->client->request('DELETE', sprintf('/api/fields/contact/%s/delete', $id));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/fields/contact/%s/delete', $id));
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CONFLICT, $clientResponse->getStatusCode());
 
         // Test with Bulk Delete.
-        $this->client->request('DELETE', sprintf('/api/fields/contact/batch/delete?ids=%s', $id));
+        $this->client->request(Request::METHOD_DELETE, sprintf('/api/fields/contact/batch/delete?ids=%s', $id));
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode());
         $this->assertStringContainsString(

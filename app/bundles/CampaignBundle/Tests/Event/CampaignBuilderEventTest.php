@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Event;
 
 use Mautic\AssetBundle\Form\Type\PointActionAssetDownloadType;
+use Mautic\AssetBundle\Helper\PointActionHelper;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
 use Mautic\CampaignBundle\Tests\CampaignTestAbstract;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Form\Type\CampaignEventFormFieldValueType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignBuilderEventTest extends CampaignTestAbstract
 {
     public function testAddGetDecision(): void
@@ -106,7 +109,7 @@ final class CampaignBuilderEventTest extends CampaignTestAbstract
             'group'       => 'mautic.asset.actions',
             'label'       => 'mautic.asset.point.action.download',
             'description' => 'mautic.asset.point.action.download_descr',
-            'callback'    => [\Mautic\AssetBundle\Helper\PointActionHelper::class, 'validateAssetDownload'],
+            'callback'    => [PointActionHelper::class, 'validateAssetDownload'],
             'formType'    => PointActionAssetDownloadType::class,
         ];
         $event = $this->initEvent();
@@ -135,11 +138,7 @@ final class CampaignBuilderEventTest extends CampaignTestAbstract
 
         $translator
             ->method('trans')
-            ->willReturnCallback(function (): string {
-                $args = func_get_args();
-
-                return $args[0];
-            });
+            ->willReturnCallback(fn(...$args): string => $args[0]);
 
         return new CampaignBuilderEvent($translator);
     }

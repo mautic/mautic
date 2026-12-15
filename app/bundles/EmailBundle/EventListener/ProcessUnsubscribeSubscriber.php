@@ -3,41 +3,37 @@
 namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Event\MonitoredEmailEvent;
 use Mautic\EmailBundle\Event\ParseEmailEvent;
 use Mautic\EmailBundle\MonitoredEmail\Processor\FeedbackLoop;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscribe;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class ProcessUnsubscribeSubscriber implements EventSubscriberInterface
+final readonly class ProcessUnsubscribeSubscriber
 {
-    public const BUNDLE     = 'EmailBundle';
+    public const string BUNDLE     = 'EmailBundle';
 
-    public const FOLDER_KEY = 'unsubscribes';
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::MONITORED_EMAIL_CONFIG => ['onEmailConfig', 0],
-            EmailEvents::EMAIL_PARSE            => ['onEmailParse', 0],
-            EmailEvents::EMAIL_ON_SEND          => ['onEmailSend', 0],
-        ];
-    }
+    public const string FOLDER_KEY = 'unsubscribes';
 
     public function __construct(
-        private readonly Unsubscribe $unsubscriber,
-        private readonly FeedbackLoop $looper,
-        private readonly CoreParametersHelper $coreParametersHelper,
+        private Unsubscribe $unsubscriber,
+        private FeedbackLoop $looper,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
+    #[AsEventListener(
+        event: MonitoredEmailEvent::class,
+    )]
     public function onEmailConfig(MonitoredEmailEvent $event): void
     {
         $event->addFolder(self::BUNDLE, self::FOLDER_KEY, 'mautic.email.config.monitored_email.unsubscribe_folder');
     }
 
+    #[AsEventListener(
+        event: ParseEmailEvent::class,
+    )]
     public function onEmailParse(ParseEmailEvent $event): void
     {
         if ($event->isApplicable(self::BUNDLE, self::FOLDER_KEY)) {
@@ -54,6 +50,9 @@ class ProcessUnsubscribeSubscriber implements EventSubscriberInterface
     /**
      * Add an unsubscribe email to the List-Unsubscribe header if applicable.
      */
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
     public function onEmailSend(EmailSendEvent $event): void
     {
         if ($this->coreParametersHelper->get('disable_unsubscribe_link_header')) {

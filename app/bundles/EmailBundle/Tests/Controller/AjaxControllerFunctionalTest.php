@@ -4,28 +4,31 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Event\EntityTogglePublishEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
-use Mautic\EmailBundle\Event\EmailEvent;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mime\Email as EmailMime;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 {
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideSendToDncStatus')]
+    #[DataProvider('provideSendToDncStatus')]
     public function testGetEmailSendToDncStatusAction(bool $sendToDnc, string $expectedTranslationKey): void
     {
         $email = $this->createEmailWithParams(
@@ -51,7 +54,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertArrayHasKey('sendToDncStatus', $content);
         $this->assertSame($sendToDnc, $content['sendToDncStatus']);
         $this->assertSame(
-            static::getContainer()->get('translator')->trans($expectedTranslationKey),
+            $this->getService(TranslatorInterface::class)->trans($expectedTranslationKey),
             $content['sendToDncText']
         );
     }
@@ -77,8 +80,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testSendTestEmailAction(): void
     {
-        /** @var CoreParametersHelper $parameters */
-        $parameters = self::getContainer()->get('mautic.helper.core_parameters');
+        $parameters = $this->getService(CoreParametersHelper::class);
 
         $this->client->request(Request::METHOD_POST, '/s/ajax?action=email:sendTestEmail');
         self::assertResponseIsSuccessful();
@@ -89,19 +91,18 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $email = KernelTestCase::getMailerMessage();
         $this->assertInstanceOf(EmailMime::class, $email);
 
-        /** @var UserHelper $userHelper */
-        $userHelper = static::getContainer()->get(UserHelper::class);
+        $userHelper = $this->getService(UserHelper::class);
         $user       = $userHelper->getUser();
 
-        Assert::assertSame('Mautic test email', $email->getSubject());
-        Assert::assertSame('Hi! This is a test email from Mautic. Testing...testing...1...2...3!', $email->getTextBody());
-        Assert::assertCount(1, $email->getFrom());
-        Assert::assertSame($parameters->get('mailer_from_name'), $email->getFrom()[0]->getName());
-        Assert::assertSame($parameters->get('mailer_from_email'), $email->getFrom()[0]->getAddress());
-        Assert::assertCount(1, $email->getTo());
-        $this->assertInstanceOf(\Mautic\UserBundle\Entity\User::class, $user);
-        Assert::assertSame($user->getFirstName().' '.$user->getLastName(), $email->getTo()[0]->getName());
-        Assert::assertSame($user->getEmail(), $email->getTo()[0]->getAddress());
+        $this->assertSame('Mautic test email', $email->getSubject());
+        $this->assertSame('Hi! This is a test email from Mautic. Testing...testing...1...2...3!', $email->getTextBody());
+        $this->assertCount(1, $email->getFrom());
+        $this->assertSame($parameters->get('mailer_from_name'), $email->getFrom()[0]->getName());
+        $this->assertSame($parameters->get('mailer_from_email'), $email->getFrom()[0]->getAddress());
+        $this->assertCount(1, $email->getTo());
+        $this->assertInstanceOf(User::class, $user);
+        $this->assertSame($user->getFirstName().' '.$user->getLastName(), $email->getTo()[0]->getName());
+        $this->assertSame($user->getEmail(), $email->getTo()[0]->getAddress());
     }
 
     public function testGetDeliveredCount(): void
@@ -264,13 +265,13 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testEmailGetLookupChoiceListAction(): void
     {
-        $emailName = 'It\'s an email';
+        $emailName = "It's an email";
         $email     = new Email();
         $email->setName($emailName);
         $email->setSubject('Email Subject');
         $email->setEmailType('template');
         $this->em->persist($email);
-        $this->em->flush($email);
+        $this->em->flush();
 
         $payload = [
             'action'     => 'email:getLookupChoiceList',
@@ -294,19 +295,18 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/ajax?action=email:getBuilderTokens');
         self::assertResponseIsSuccessful();
         $response = json_decode($this->client->getResponse()->getContent(), true);
-        Assert::assertArrayHasKey('tokens', $response);
-        Assert::assertArrayHasKey('{contactfield=email}', $response['tokens']);
-        Assert::assertArrayHasKey('{ownerfield=email}', $response['tokens']);
-        Assert::assertArrayHasKey('{unsubscribe_url}', $response['tokens']);
+        $this->assertArrayHasKey('tokens', $response);
+        $this->assertArrayHasKey('{contactfield=email}', $response['tokens']);
+        $this->assertArrayHasKey('{ownerfield=email}', $response['tokens']);
+        $this->assertArrayHasKey('{unsubscribe_url}', $response['tokens']);
     }
 
     public function testTogglePublishEventIsDispatched(): void
     {
         $dispatchedEvent = null;
 
-        self::getContainer()
-            ->get(EventDispatcherInterface::class)
-            ->addListener(EmailEvents::EMAIL_ON_TOGGLE_PUBLISH, function (EmailEvent $event) use (&$dispatchedEvent): void {
+        $this->getService(EventDispatcherInterface::class)
+            ->addListener(EntityTogglePublishEvent::class, function (EntityTogglePublishEvent $event) use (&$dispatchedEvent): void {
                 $dispatchedEvent = $event;
             });
 
@@ -323,12 +323,12 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->find($email->getId());
+        $email = $this->getService(EmailRepository::class)->find($email->getId());
         $this->assertInstanceOf(Email::class, $email);
-        Assert::assertFalse($email->isPublished(), 'The email should not be published.');
-        Assert::assertInstanceOf(EmailEvent::class, $dispatchedEvent, 'The event should have been dispatched.');
-        $this->assertInstanceOf(Email::class, $email);
-        Assert::assertSame($email->getId(), $dispatchedEvent->getEmail()->getId(), 'The email entity should match the one in the request.');
+        $this->assertFalse($email->isPublished(), 'The email should not be published.');
+        $this->assertInstanceOf(EntityTogglePublishEvent::class, $dispatchedEvent, 'The event should have been dispatched.');
+        $this->assertInstanceOf(Email::class, $dispatchedEvent->getEntity());
+        $this->assertSame($email->getId(), $dispatchedEvent->getEntity()->getId(), 'The email entity should match the one in the request.');
     }
 
     private function createContact(string $email): Lead
@@ -369,7 +369,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<int, mixed> $segments
      *
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     private function createEmailWithParams(string $name, string $subject, string $emailType, string $template, string $customHtml, array $segments = []): Email
     {

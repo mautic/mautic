@@ -8,9 +8,11 @@ use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\Decorator\Date\Other\DateDefault;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(DateDefault::class)]
-final class DateDefaultTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(DateDefault::class)]
+final class DateDefaultTest extends TestCase
 {
     public function testGetParameterValue(): void
     {

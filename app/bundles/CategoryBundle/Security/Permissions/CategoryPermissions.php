@@ -1,19 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CategoryBundle\Security\Permissions;
 
 use Mautic\CoreBundle\Security\Permissions\AbstractPermissions;
 use Symfony\Component\Form\FormBuilderInterface;
 
-class CategoryPermissions extends AbstractPermissions
+final class CategoryPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
-
         $this->addStandardPermissions('categories');
     }
 

@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\Event;
 
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class EmailReplyEvent extends Event
+final class EmailReplyEvent extends Event
 {
     private readonly ?Email $email;
 

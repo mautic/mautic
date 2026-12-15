@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\Stat;
 
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\Stat\Exception\StatNotFoundException;
 
-class StatHelper
+final class StatHelper
 {
     /**
      * Just store email ID and lead ID to avoid doctrine RAM issues with entities.
@@ -15,14 +18,18 @@ class StatHelper
      */
     private array $stats = [];
 
+    /**
+     * @var string[]|null[]
+     */
     private array $deleteUs = [];
 
     public function __construct(
         private readonly EmailStatModel $emailStatModel,
+        private readonly StatRepository $statRepository,
     ) {
     }
 
-    public function storeStat(Stat $stat, $emailAddress): void
+    public function storeStat(Stat $stat, string $emailAddress): void
     {
         $this->emailStatModel->saveEntity($stat);
 
@@ -30,13 +37,13 @@ class StatHelper
         $this->stats[$emailAddress] = new Reference($stat);
 
         // clear stat from doctrine memory
-        $this->emailStatModel->getRepository()->detachEntity($stat);
+        $this->statRepository->detachEntity($stat);
     }
 
     public function deletePending(): void
     {
         if (count($this->deleteUs)) {
-            $this->emailStatModel->getRepository()->deleteStats($this->deleteUs);
+            $this->statRepository->deleteStats($this->deleteUs);
         }
     }
 
@@ -46,11 +53,9 @@ class StatHelper
     }
 
     /**
-     * @return Reference
-     *
      * @throws StatNotFoundException
      */
-    public function getStat($emailAddress)
+    public function getStat(string $emailAddress): Reference
     {
         if (!isset($this->stats[$emailAddress])) {
             throw new StatNotFoundException();

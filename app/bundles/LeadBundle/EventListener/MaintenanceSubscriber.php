@@ -3,26 +3,21 @@
 namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\DBAL\Connection;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class MaintenanceSubscriber implements EventSubscriberInterface
+final readonly class MaintenanceSubscriber
 {
     public function __construct(
-        private readonly Connection $db,
-        private readonly TranslatorInterface $translator,
+        private Connection $db,
+        private TranslatorInterface $translator,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::MAINTENANCE_CLEANUP_DATA => ['onDataCleanup', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: MaintenanceEvent::class,
+    )]
     public function onDataCleanup(MaintenanceEvent $event): void
     {
         $qb = $this->db->createQueryBuilder()
@@ -40,7 +35,8 @@ class MaintenanceSubscriber implements EventSubscriberInterface
                     $qb->expr()->and(
                         $qb->expr()->lte('l.date_added', ':date2'),
                         $qb->expr()->isNull('l.last_active')
-                    ));
+                    )
+                );
                 $qb->setParameter('date2', $event->getDate()->format('Y-m-d H:i:s'));
             }
             $rows = $qb->executeQuery()->fetchOne();
@@ -55,7 +51,8 @@ class MaintenanceSubscriber implements EventSubscriberInterface
                     $qb->expr()->and(
                         $qb->expr()->lte('l.date_added', ':date2'),
                         $qb->expr()->isNull('l.last_active')
-                    ));
+                    )
+                );
                 $qb->setParameter('date2', $event->getDate()->format('Y-m-d H:i:s'));
             }
 
@@ -65,14 +62,15 @@ class MaintenanceSubscriber implements EventSubscriberInterface
             $qb2 = $this->db->createQueryBuilder();
             while (true) {
                 $leadsIds = array_column($qb->executeQuery()->fetchAllAssociative(), 'id');
-                if (0 === sizeof($leadsIds)) {
+                if (0 === count($leadsIds)) {
                     break;
                 }
                 foreach ($leadsIds as $leadId) {
                     $rows += $qb2->delete(MAUTIC_TABLE_PREFIX.'leads')
                       ->where(
                           $qb2->expr()->eq(
-                              'id', $leadId
+                              'id',
+                              $leadId
                           )
                       )->executeStatement();
                 }

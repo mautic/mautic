@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Helper;
 
-use Mautic\EmailBundle\EmailEvents;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\EmailBundle\Event\EmailValidationEvent;
 use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\EmailBundle\Tests\Helper\EventListener\EmailValidationSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class EmailValidatorTest extends TestCase
 {
     /**
      * @var MockObject&TranslatorInterface
@@ -51,7 +54,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     {
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(EmailValidationEvent::class), EmailEvents::ON_EMAIL_VALIDATION)
+            ->with($this->isInstanceOf(EmailValidationEvent::class))
             ->willReturn($this->event);
 
         $this->event->expects($this->once())
@@ -65,7 +68,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     {
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(EmailValidationEvent::class), EmailEvents::ON_EMAIL_VALIDATION)
+            ->with($this->isInstanceOf(EmailValidationEvent::class))
             ->willReturn($this->event);
 
         $this->event->expects($this->once())
@@ -79,7 +82,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     {
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($this->isInstanceOf(EmailValidationEvent::class), EmailEvents::ON_EMAIL_VALIDATION)
+            ->with($this->isInstanceOf(EmailValidationEvent::class))
             ->willReturn($this->event);
 
         $this->event->expects($this->once())
@@ -93,7 +96,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     {
         $this->dispatcher->expects($this->once())
         ->method('dispatch')
-        ->with($this->isInstanceOf(EmailValidationEvent::class), EmailEvents::ON_EMAIL_VALIDATION)
+        ->with($this->isInstanceOf(EmailValidationEvent::class))
         ->willReturn($this->event);
 
         $this->event->expects($this->once())
@@ -131,7 +134,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     public function testValidateEmailWithApostropheInTheDomainPortion(): void
     {
         $this->expectException(InvalidEmailException::class);
-        $this->emailValidator->validate('john@gm\'ail.com');
+        $this->emailValidator->validate("john@gm'ail.com");
     }
 
     public function testValidateEmailWithSemicolonInIt(): void
@@ -173,7 +176,7 @@ final class EmailValidatorTest extends \PHPUnit\Framework\TestCase
     public function testIntegrationInvalidatesEmail(): void
     {
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new EmailValidationSubscriber());
+        AttributeEventListenerRegistrar::register($dispatcher, new EmailValidationSubscriber());
 
         $emailValidator = new EmailValidator($this->translator, $dispatcher);
 

@@ -1,26 +1,32 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ApiBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Symfony\Component\HttpFoundation\Request;
 
-class ApiEntityEvent extends CommonEvent
+/**
+ * @template TEntity of object
+ */
+abstract class ApiEntityEvent extends CommonEvent
 {
     /**
-     * @param object $entity
+     * @param TEntity $entity
      */
     public function __construct(
-        protected $entity,
-        protected array $entityRequestParameters,
+        object $entity,
+        private readonly array $entityRequestParameters,
         private readonly Request $request,
     ) {
+        $this->entity = $entity;
     }
 
     /**
-     * @return object
+     * @return TEntity
      */
-    public function getEntity()
+    public function getEntity(): object
     {
         return $this->entity;
     }

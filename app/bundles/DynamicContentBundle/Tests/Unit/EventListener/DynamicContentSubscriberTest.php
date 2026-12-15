@@ -15,15 +15,18 @@ use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\FormBundle\Helper\TokenHelper as FormTokenHelper;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\Helper\TokenHelper as PageTokenHelper;
 use Mautic\PageBundle\Model\TrackableModel;
 use MauticPlugin\MauticFocusBundle\Helper\TokenHelper as FocusTokenHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DynamicContentSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&TrackableModel
@@ -77,11 +80,6 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
 
     private DynamicContentSubscriber $subscriber;
 
-    /**
-     * @var MockObject&CompanyModel
-     */
-    private MockObject $companyModel;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -96,7 +94,6 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->dynamicContentModel       = $this->createMock(DynamicContentModel::class);
         $this->security                  = $this->createMock(CorePermissions::class);
         $this->contactTracker            = $this->createMock(ContactTracker::class);
-        $this->companyModel              = $this->createMock(CompanyModel::class);
         $this->companyLeadRepositoryMock = $this->createMock(CompanyLeadRepository::class);
         $this->subscriber                = new DynamicContentSubscriber(
             $this->trackableModel,
@@ -109,7 +106,7 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->dynamicContentModel,
             $this->security,
             $this->contactTracker,
-            $this->companyModel
+            $this->companyLeadRepositoryMock
         );
     }
 
@@ -259,6 +256,195 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
+    public function testDecodeTokensWithDwcTokenInHrefAttribute(): void
+    {
+        $content = <<< HTML
+<!DOCTYPE html>
+<html>
+    <head></head>
+    <body>
+        <h2>Hello there!</h2>
+        <a href="{dwc=link-token}">Click here</a>
+        {dwc=link-token}
+    </body>
+</html>
+
+HTML;
+
+        $expected = <<< HTML
+<!DOCTYPE html>
+<html>
+    <head></head>
+    <body>
+        <h2>Hello there!</h2>
+        <a href="https://example.com/path">Click here</a>
+        <p>https://example.com/path</p>
+    </body>
+</html>
+
+HTML;
+        $dwcContent = '<p>https://example.com/path</p>';
+        $event      = $this->createMock(PageDisplayEvent::class);
+        $contact    = new Lead();
+
+        $event->expects($this->once())
+            ->method('getContent')
+            ->willReturn($content);
+
+        $event->method('getLead')
+            ->willReturn(null);
+
+        $this->security->expects($this->once())
+            ->method('isAnonymous')
+            ->willReturn(true);
+
+        $this->contactTracker->expects($this->once())
+            ->method('getContact')
+            ->willReturn($contact);
+
+        $this->dynamicContentHelper->expects($this->once())
+            ->method('findDwcTokens')
+            ->with($content, $contact)
+            ->willReturn([
+                '{dwc=link-token}' => [
+                    'content' => $dwcContent,
+                    'filters' => [],
+                ],
+            ]);
+
+        $this->dynamicContentHelper->expects($this->never())
+            ->method('getDynamicContentForLead');
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->with($expected);
+
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function hrefTokenFormatProvider(): iterable
+    {
+        yield 'url-encoded token' => ['%7Bdwc=link-token%7D', 'https://example.com/path'];
+        yield 'plain token' => ['{dwc=link-token}', 'https://example.com/path'];
+        yield 'url-encoded token inside url' => ['https://example.com/?a=%7Bdwc=link-token%7D&b=1', 'https://example.com/?a=https://example.com/path&b=1'];
+        yield 'plain token inside url' => ['https://example.com/?a={dwc=link-token}&b=1', 'https://example.com/?a=https://example.com/path&b=1'];
+    }
+
+    #[DataProvider('hrefTokenFormatProvider')]
+    public function testDecodeTokensReplacesHrefTokenInAnyEncoding(string $href, string $expectedHref): void
+    {
+        $content = '<html><body><a href="'.$href.'">Click here</a></body></html>';
+        $contact = new Lead();
+        $event   = $this->createMock(PageDisplayEvent::class);
+
+        $event->method('getLead')->willReturn($contact);
+        $event->method('getContent')->willReturn($content);
+
+        $this->dynamicContentHelper->method('findDwcTokens')
+            ->willReturn([
+                '{dwc=link-token}' => [
+                    'content' => '<p>https://example.com/path</p>',
+                    'filters' => [],
+                ],
+            ]);
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->willReturnCallback(function (string $output) use ($expectedHref): void {
+                $dom = new \DOMDocument();
+                $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+                $link = $dom->getElementsByTagName('a')->item(0);
+
+                $this->assertInstanceOf(\DOMElement::class, $link);
+                $this->assertSame($expectedHref, $link->getAttribute('href'));
+            });
+
+        $this->subscriber->decodeTokens($event);
+    }
+
+    #[DataProvider('srcActionTokenProvider')]
+    public function testDecodeTokensReplacesSrcAndActionTokens(string $html, string $tag, string $attribute): void
+    {
+        $contact = new Lead();
+        $event   = $this->createMock(PageDisplayEvent::class);
+
+        $event->method('getLead')->willReturn($contact);
+        $event->method('getContent')->willReturn($html);
+
+        $this->dynamicContentHelper->method('findDwcTokens')
+            ->willReturn([
+                '{dwc=link-token}' => [
+                    'content' => '<p>https://example.com/path</p>',
+                    'filters' => [],
+                ],
+            ]);
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->willReturnCallback(function (string $output) use ($tag, $attribute): void {
+                $dom = new \DOMDocument();
+                $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+                $element = $dom->getElementsByTagName($tag)->item(0);
+
+                $this->assertInstanceOf(\DOMElement::class, $element);
+                $this->assertSame('https://example.com/path', $element->getAttribute($attribute));
+            });
+
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function srcActionTokenProvider(): iterable
+    {
+        yield 'plain src' => ['<html><body><img src="{dwc=link-token}"></body></html>', 'img', 'src'];
+        yield 'encoded src' => ['<html><body><img src="%7Bdwc=link-token%7D"></body></html>', 'img', 'src'];
+        yield 'plain action' => ['<html><body><form action="{dwc=link-token}"></form></body></html>', 'form', 'action'];
+        yield 'encoded action' => ['<html><body><form action="%7Bdwc=link-token%7D"></form></body></html>', 'form', 'action'];
+    }
+
+    public function testDecodeTokensEscapesHrefAttributeContent(): void
+    {
+        $content    = '<html><body><a href="{dwc=link-token}">Click here</a>{dwc=link-token}</body></html>';
+        $dwcContent = '<p>https://example.com/?q=" onmouseover="alert(1)&raw=1&amp;encoded=2&quot;quoted</p>';
+        $contact    = new Lead();
+        $event      = $this->createMock(PageDisplayEvent::class);
+
+        $event->method('getLead')->willReturn($contact);
+        $event->method('getContent')->willReturn($content);
+
+        $this->dynamicContentHelper->expects($this->once())
+            ->method('findDwcTokens')
+            ->with($content, $contact)
+            ->willReturn([
+                '{dwc=link-token}' => [
+                    'content' => $dwcContent,
+                    'filters' => [],
+                ],
+            ]);
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->willReturnCallback(function (string $output) use ($dwcContent): void {
+                $dom = new \DOMDocument();
+                $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+                $link = $dom->getElementsByTagName('a')->item(0);
+
+                $this->assertInstanceOf(\DOMElement::class, $link);
+                $this->assertSame(1, $link->attributes->length);
+                $this->assertFalse($link->hasAttribute('onmouseover'));
+                $this->assertSame('https://example.com/?q=" onmouseover="alert(1)&raw=1&encoded=2"quoted', $link->getAttribute('href'));
+                $this->assertStringContainsString('href="https://example.com/?q=&quot; onmouseover=&quot;alert(1)&amp;raw=1&amp;encoded=2&quot;quoted"', $output);
+                $this->assertStringContainsString($dwcContent, $output);
+            });
+
+        $this->subscriber->decodeTokens($event);
+    }
+
     public function testOnTokenReplacement(): void
     {
         $content = <<< HTML
@@ -285,7 +471,7 @@ HTML;
     </body>
 </html>
 HTML;
-        $contact = $this->createMock(Lead::class);
+        $contact = new Lead();
         $event   = $this->createMock(TokenReplacementEvent::class);
 
         $event
@@ -307,21 +493,13 @@ HTML;
                 'lead'               => 1,
             ]);
 
-        $contact
-            ->expects($this->once())
-            ->method('getProfileFields')
-            ->willReturn([
-                'id'        => 1,
-                'firstname' => 'John',
-                'lastname'  => 'Doe',
-                'company'   => 'Doe Corp',
-                'email'     => 'john@doe.com',
-            ]);
-
-        $this->companyModel
-            ->expects($this->once())
-            ->method('getCompanyLeadRepository')
-            ->willReturn($this->companyLeadRepositoryMock);
+        $contact->setFields([
+            'id'        => 1,
+            'firstname' => 'John',
+            'lastname'  => 'Doe',
+            'company'   => 'Doe Corp',
+            'email'     => 'john@doe.com',
+        ]);
 
         $this->companyLeadRepositoryMock->expects($this->once())
             ->method('getPrimaryCompanyByLeadId')
@@ -335,20 +513,20 @@ HTML;
                 ]
             );
 
-        $this->pageTokenHelper
+        $this->pageTokenHelper->expects($this->once())
             ->method('findPageTokens')
             ->willReturn([]);
-        $this->assetTokenHelper
+        $this->assetTokenHelper->expects($this->once())
             ->method('findAssetTokens')
             ->willReturn([]);
-        $this->formTokenHelper
+        $this->formTokenHelper->expects($this->once())
             ->method('findFormTokens')
             ->willReturn([]);
-        $this->focusTokenHelper
+        $this->focusTokenHelper->expects($this->once())
             ->method('findFocusTokens')
             ->willReturn([]);
 
-        $this->trackableModel
+        $this->trackableModel->expects($this->once())
             ->method('parseContentForTrackables')
             ->willReturn([
                 $content,

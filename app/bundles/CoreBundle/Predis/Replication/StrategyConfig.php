@@ -12,11 +12,11 @@ final readonly class StrategyConfig
     }
 
     /**
-     * @param mixed[] $options
+     * @param array<string, mixed> $options
      */
     public static function fromArray(array $options): self
     {
-        return new StrategyConfig($options['primaryOnly'] ?? false);
+        return new self($options['primaryOnly'] ?? false);
     }
 
     /**

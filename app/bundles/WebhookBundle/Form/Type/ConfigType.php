@@ -4,6 +4,7 @@ namespace Mautic\WebhookBundle\Form\Type;
 
 use Doctrine\Common\Collections\Order;
 use Mautic\CoreBundle\Form\DataTransformer\ArrayLinebreakTransformer;
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -14,7 +15,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class ConfigType extends AbstractType
+final class ConfigType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -31,21 +32,18 @@ class ConfigType extends AbstractType
             'placeholder' => false,
             'constraints' => [
                 new NotBlank(
-                    [
-                        'message' => 'mautic.core.value.required',
-                    ]
+                    message: 'mautic.core.value.required'
                 ),
             ],
         ]);
 
-        $builder->add('events_orderby_dir', ChoiceType::class, [
+        $builder->add('events_orderby_dir', SegmentedControlType::class, [
             'choices' => [
                 'mautic.webhook.config.event.orderby.chronological'         => Order::Ascending->value,
                 'mautic.webhook.config.event.orderby.reverse.chronological' => Order::Descending->value,
             ],
             'label' => 'mautic.webhook.config.event.orderby',
             'attr'  => [
-                'class'   => 'form-control',
                 'tooltip' => 'mautic.webhook.config.event.orderby.tooltip',
             ],
             'required'          => false,
@@ -70,7 +68,7 @@ class ConfigType extends AbstractType
                 TextareaType::class,
                 [
                     'label'      => 'mautic.webhook.config.allowed_private_addresses',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.webhook.config.allowed_private_addresses.tooltip',

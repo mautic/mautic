@@ -16,6 +16,8 @@ use Mautic\LeadBundle\Entity\Tag;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\ReportBundle\Entity\Report;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class TagDependenciesTest extends MauticMysqlTestCase
 {
@@ -26,11 +28,11 @@ final class TagDependenciesTest extends MauticMysqlTestCase
         $campaign  = $this->createCampaignWithChangeTag($tag);
         $campaign2 = $this->createCampaignWithTagCondition($tag);
 
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
-        $searchIds      = join(',', [$campaign->getId(), $campaign2->getId()]);
-        $this->assertStringContainsString("href=\"/s/campaigns?search=ids:{$searchIds}\"", (string) $content);
+        $searchIds      = implode(',', [$campaign->getId(), $campaign2->getId()]);
+        $this->assertCount(1, new Crawler((string) $content)->filter("a[href=\"/s/campaigns?search=ids:{$searchIds}\"]"));
     }
 
     public function testTagUsageInSegments(): void
@@ -54,11 +56,11 @@ final class TagDependenciesTest extends MauticMysqlTestCase
 
         $this->createSegment('other');
 
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
-        $searchIds      = join(',', [$segmentWithTag->getId()]);
-        $this->assertStringContainsString("href=\"/s/segments?search=ids:{$searchIds}\"", (string) $content);
+        $searchIds      = implode(',', [$segmentWithTag->getId()]);
+        $this->assertCount(1, new Crawler((string) $content)->filter("a[href=\"/s/segments?search=ids:{$searchIds}\"]"));
     }
 
     public function testTagUsageInForms(): void
@@ -68,11 +70,11 @@ final class TagDependenciesTest extends MauticMysqlTestCase
         $form = $this->createForm('form-with-tag-action');
         $this->createFormActionChangeTags($form, $tag->getTag());
 
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
-        $searchIds      = join(',', [$form->getId()]);
-        $this->assertStringContainsString("href=\"/s/forms?search=ids:{$searchIds}\"", (string) $content);
+        $searchIds      = implode(',', [$form->getId()]);
+        $this->assertCount(1, new Crawler((string) $content)->filter("a[href=\"/s/forms?search=ids:{$searchIds}\"]"));
     }
 
     public function testTagUsageInPointTriggers(): void
@@ -81,29 +83,29 @@ final class TagDependenciesTest extends MauticMysqlTestCase
 
         $pointActionIsSent = $this->createPointTriggerWithChangeTagsEvent($tag);
 
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
-        $searchIds      = join(',', [$pointActionIsSent->getId()]);
-        $this->assertStringContainsString("href=\"/s/points/triggers?search=ids:{$searchIds}\"", (string) $content);
+        $searchIds      = implode(',', [$pointActionIsSent->getId()]);
+        $this->assertCount(1, new Crawler((string) $content)->filter("a[href=\"/s/points/triggers?search=ids:{$searchIds}\"]"));
     }
 
     public function testTagUsageInReports(): void
     {
         $tag         = $this->createTag('TagA');
         $report      = $this->createReportWithTag($tag->getId());
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $clientResponse = $this->client->getResponse();
         $content        = $clientResponse->getContent();
-        $searchIds      = join(',', [$report->getId()]);
-        $this->assertStringContainsString("href=\"/s/reports?search=ids:{$searchIds}\"", (string) $content);
+        $searchIds      = implode(',', [$report->getId()]);
+        $this->assertCount(1, new Crawler((string) $content)->filter("a[href=\"/s/reports?search=ids:{$searchIds}\"]"));
     }
 
     public function testTagUsageInReportsEmpty(): void
     {
         $tag         = $this->createTag('TagA');
         $this->createReportWithTagEmpty();
-        $this->client->request('GET', "/s/tags/view/{$tag->getId()}");
+        $this->client->request(Request::METHOD_GET, "/s/tags/view/{$tag->getId()}");
         $this->assertResponseIsSuccessful();
     }
 

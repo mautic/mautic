@@ -3,6 +3,7 @@
 namespace Mautic\PluginBundle\Form\Type;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -16,12 +17,12 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class FeatureSettingsType extends AbstractType
+final class FeatureSettingsType extends AbstractType
 {
     public function __construct(
-        protected RequestStack $requestStack,
-        protected CoreParametersHelper $coreParametersHelper,
-        protected LoggerInterface $logger,
+        private readonly RequestStack $requestStack,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -31,6 +32,7 @@ class FeatureSettingsType extends AbstractType
      */
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        /** @var AbstractIntegration $integrationObject */
         $integrationObject = $options['integration_object'];
 
         // add custom feature settings
@@ -57,7 +59,7 @@ class FeatureSettingsType extends AbstractType
                 $fields = $integrationObject->getFormLeadFields($settings);
                 $fields = $fields[0] ?? $fields;
 
-                if (isset($settings['feature_settings']['objects']) and in_array('company', $settings['feature_settings']['objects'])) {
+                if (isset($settings['feature_settings']['objects']) && in_array('company', $settings['feature_settings']['objects'])) {
                     $integrationCompanyFields = $integrationObject->getFormCompanyFields($settings);
                     if (isset($integrationCompanyFields['company'])) {
                         $integrationCompanyFields = $integrationCompanyFields['company'];
@@ -68,13 +70,14 @@ class FeatureSettingsType extends AbstractType
                     $fields = [];
                 }
                 $error = '';
-            } catch (\Exception $e) {
-                $error = $e->getMessage();
-                $this->logger->error($e);
+            } catch (\Exception $exception) {
+                $error = $exception->getMessage();
+                $this->logger->error($exception);
 
                 // Prevent pagination from confusing things by using the cache
                 $page   = 1;
-                $fields = $integrationCompanyFields = [];
+                $fields = [];
+                $integrationCompanyFields = [];
             }
 
             $enableDataPriority = $integrationObject->getDataPriority();

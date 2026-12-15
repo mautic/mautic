@@ -1,17 +1,16 @@
 .*
 !.github
 !.gitignore
+!.editorconfig
 !.htaccess
 !.gitkeep
 !.ddev
-!.php-cs-fixer.php
 !.github/ci-files/.my.cnf
 .ddev/mautic-preference
 /.ddev/docker-compose.host-docker-internal.yaml
 !/.ddev/.env.*.dist
 /.ddev/docker-compose.phpmyadmin_norouter.yaml
 !.ddev/commands/web/dd
-.php_cs.cache
 /.env.local
 /.env.local.php
 /.env.*.local
@@ -48,6 +47,8 @@ phpstan.neon.dist
 /var/tmp/*
 !/var/tmp/.gitkeep
 
+/var/import/*
+
 /app/config/local*.php
 /app/config/config_local.php
 /app/config/paths_local.php
@@ -59,14 +60,13 @@ phpstan.neon.dist
 /vendor/*
 !/vendor/.htaccess
 
-/bin/*
-!/bin/.htaccess
-!/bin/console
-
 /assets/ckeditor/build/*
 /assets/build/*
 /var/dart-sass/*
 /var/sass/*
+
+/saml_default.crt
+/saml_default.key
 
 /bundles
 /node_modules
@@ -107,7 +107,6 @@ phpstan.neon.dist
 
 /plugins/*
 !/plugins/GrapesJsBuilderBundle
-!/plugins/MauticClearbitBundle
 !/plugins/MauticCloudStorageBundle
 !/plugins/MauticCrmBundle
 !/plugins/MauticDynamicsBundle
@@ -116,7 +115,6 @@ phpstan.neon.dist
 !/plugins/MauticFullContactBundle
 !/plugins/MauticGmailBundle
 !/plugins/MauticOutlookBundle
-!/plugins/MauticSocialBundle
 !/plugins/MauticZapierBundle
 !/plugins/MauticTagManagerBundle
 !/plugins/index.html

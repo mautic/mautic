@@ -8,11 +8,14 @@ use Mautic\IntegrationsBundle\Exception\InvalidFormOptionException;
 use Mautic\IntegrationsBundle\Form\Type\IntegrationSyncSettingsObjectFieldType;
 use Mautic\IntegrationsBundle\Mapping\MappedFieldInfoInterface;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\ObjectMappingDAO;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\FormBuilderInterface;
 
-final class IntegrationSyncSettingsObjectFieldTypeTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class IntegrationSyncSettingsObjectFieldTypeTest extends TestCase
 {
     /**
      * @var MockObject&FormBuilderInterface
@@ -50,11 +53,11 @@ final class IntegrationSyncSettingsObjectFieldTypeTest extends \PHPUnit\Framewor
             ],
         ];
 
-        $field->method('showAsRequired')->willReturn(true);
-        $field->method('getName')->willReturn('Integration Field A');
-        $field->method('isBidirectionalSyncEnabled')->willReturn(false);
-        $field->method('isToIntegrationSyncEnabled')->willReturn(true);
-        $field->method('isToMauticSyncEnabled')->willReturn(true);
+        $field->expects($this->once())->method('showAsRequired')->willReturn(true);
+        $field->expects($this->exactly(2))->method('getName')->willReturn('Integration Field A');
+        $field->expects($this->once())->method('isBidirectionalSyncEnabled')->willReturn(false);
+        $field->expects($this->once())->method('isToIntegrationSyncEnabled')->willReturn(true);
+        $field->expects($this->once())->method('isToMauticSyncEnabled')->willReturn(true);
         $matcher = $this->exactly(2);
 
         $this->formBuilder->expects($matcher)

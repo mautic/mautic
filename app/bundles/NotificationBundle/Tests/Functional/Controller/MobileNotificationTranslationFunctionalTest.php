@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\NotificationBundle\Tests\Functional\Controller;
 
+use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\NotificationBundle\Entity\Notification;
+use Mautic\NotificationBundle\Entity\NotificationRepository;
 use Mautic\NotificationBundle\Entity\Stat;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -31,7 +33,7 @@ final class MobileNotificationTranslationFunctionalTest extends MauticMysqlTestC
         $this->assertResponseIsSuccessful();
 
         // Assert
-        $childNotification = $this->em->getRepository(Notification::class)->findOneBy(['name' => 'Child Notification']);
+        $childNotification = $this->getService(NotificationRepository::class)->findOneBy(['name' => 'Child Notification']);
         $this->assertInstanceOf(Notification::class, $childNotification);
         $this->assertInstanceOf(Notification::class, $childNotification->getTranslationParent());
         $this->assertSame($parentNotification->getId(), $childNotification->getTranslationParent()->getId());
@@ -108,7 +110,7 @@ final class MobileNotificationTranslationFunctionalTest extends MauticMysqlTestC
 
         // Assert
         $this->em->refresh($childNotification);
-        $this->assertNotInstanceOf(\Mautic\CoreBundle\Entity\TranslationEntityInterface::class, $childNotification->getTranslationParent());
+        $this->assertNotInstanceOf(TranslationEntityInterface::class, $childNotification->getTranslationParent());
     }
 
     public function testTranslationsAreDisplayedOnViewPage(): void

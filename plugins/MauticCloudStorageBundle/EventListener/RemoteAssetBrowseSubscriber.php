@@ -2,24 +2,19 @@
 
 namespace MauticPlugin\MauticCloudStorageBundle\EventListener;
 
-use Mautic\AssetBundle\AssetEvents;
 use Mautic\AssetBundle\Event as Events;
 use MauticPlugin\MauticCloudStorageBundle\Exception\InvalidCredentialConfigurationException;
 use MauticPlugin\MauticCloudStorageBundle\Integration\CloudStorageIntegration;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class RemoteAssetBrowseSubscriber implements EventSubscriberInterface
+final class RemoteAssetBrowseSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            AssetEvents::ASSET_ON_REMOTE_BROWSE => ['onAssetRemoteBrowse', 0],
-        ];
-    }
-
     /**
      * Fetches the connector for an event's integration.
      */
+    #[AsEventListener(
+        event: Events\RemoteAssetBrowseEvent::class,
+    )]
     public function onAssetRemoteBrowse(Events\RemoteAssetBrowseEvent $event): void
     {
         /** @var CloudStorageIntegration $integration */
@@ -27,8 +22,8 @@ class RemoteAssetBrowseSubscriber implements EventSubscriberInterface
 
         try {
             $event->setAdapter($integration->getAdapter());
-        } catch (InvalidCredentialConfigurationException $e) {
-            $event->setFailed($e->getMessage());
+        } catch (InvalidCredentialConfigurationException $invalidCredentialConfigurationException) {
+            $event->setFailed($invalidCredentialConfigurationException->getMessage());
         }
     }
 }

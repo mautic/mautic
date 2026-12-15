@@ -10,7 +10,7 @@ use Mautic\CampaignBundle\EventCollector\Accessor\Exception\EventNotFoundExcepti
 use Mautic\CampaignBundle\EventCollector\Accessor\Exception\TypeNotFoundException;
 use Mautic\CampaignBundle\EventCollector\Builder\EventBuilder;
 
-class EventAccessor
+final class EventAccessor
 {
     private array $actions = [];
 
@@ -43,13 +43,11 @@ class EventAccessor
     }
 
     /**
-     * @param string $key
-     *
      * @return ActionAccessor
      *
      * @throws EventNotFoundException
      */
-    public function getAction($key)
+    public function getAction(string $key)
     {
         if (!isset($this->actions[$key])) {
             throw new EventNotFoundException("Action {$key} is not valid");
@@ -64,13 +62,11 @@ class EventAccessor
     }
 
     /**
-     * @param string $key
-     *
      * @return mixed
      *
      * @throws EventNotFoundException
      */
-    public function getCondition($key)
+    public function getCondition(string $key)
     {
         if (!isset($this->conditions[$key])) {
             throw new EventNotFoundException("Condition {$key} is not valid");
@@ -85,13 +81,11 @@ class EventAccessor
     }
 
     /**
-     * @param string $key
-     *
      * @return DecisionAccessor
      *
      * @throws EventNotFoundException
      */
-    public function getDecision($key)
+    public function getDecision(string $key)
     {
         if (!isset($this->decisions[$key])) {
             throw new EventNotFoundException("Decision {$key} is not valid");
@@ -105,6 +99,9 @@ class EventAccessor
         return $this->decisions;
     }
 
+    /**
+     * @param array<string, mixed> $events
+     */
     private function buildEvents(array $events): void
     {
         if (isset($events[Event::TYPE_ACTION])) {

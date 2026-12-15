@@ -6,11 +6,12 @@ namespace Mautic\CoreBundle\Tests\Unit\Form\Type;
 
 use Mautic\CoreBundle\Form\Type\DynamicListType;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 
-final class DynamicListTypeTest extends \PHPUnit\Framework\TestCase
+final class DynamicListTypeTest extends TestCase
 {
     /**
      * @var MockObject&FormBuilderInterface
@@ -46,7 +47,8 @@ final class DynamicListTypeTest extends \PHPUnit\Framework\TestCase
                     $formModifier($formEvent);
 
                     return true;
-                })
+                }),
+                512
             );
 
         $this->form->buildForm($this->formBuilder, []);
@@ -73,9 +75,47 @@ final class DynamicListTypeTest extends \PHPUnit\Framework\TestCase
                     $formModifier($formEvent);
 
                     return true;
-                })
+                }),
+                512
             );
 
         $this->form->buildForm($this->formBuilder, []);
+    }
+
+    public function testPreSubmitRemovesStrayKeysAndReindexesEntries(): void
+    {
+        $listener = null;
+
+        $this->formBuilder->expects($this->once())
+            ->method('addEventListener')
+            ->with(
+                FormEvents::PRE_SUBMIT,
+                $this->callback(function ($formModifier) use (&$listener): true {
+                    $listener = $formModifier;
+
+                    return true;
+                }),
+                512
+            );
+
+        $this->form->buildForm($this->formBuilder, []);
+
+        $formEvent = $this->createMock(FormEvent::class);
+        $formEvent->expects($this->once())
+            ->method('getData')
+            ->willReturn([
+                'filter' => 'stray',
+                0        => ['content' => 'first'],
+                2        => ['content' => 'third'],
+            ]);
+        $formEvent->expects($this->once())
+            ->method('setData')
+            ->with([
+                ['content' => 'first'],
+                ['content' => 'third'],
+            ]);
+
+        $this->assertNotNull($listener);
+        $listener($formEvent);
     }
 }

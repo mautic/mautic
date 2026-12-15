@@ -2,14 +2,14 @@
 
 namespace Mautic\LeadBundle\Form\Type;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Form\DataTransformer\IdToEntityModelTransformer;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Form\Type\StageListType;
 use Mautic\UserBundle\Entity\User;
@@ -25,15 +25,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<Lead>
  */
-class LeadType extends AbstractType
+final class LeadType extends AbstractType
 {
     use EntityFieldsBuildFormTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private CompanyModel $companyModel,
-        private EntityManager $entityManager,
-        private CoreParametersHelper $coreParametersHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly CompanyLeadRepository $companyLeadRepository,
     ) {
     }
 
@@ -41,13 +41,16 @@ class LeadType extends AbstractType
     {
         $builder->addEventSubscriber(new FormExitSubscriber('lead.lead', $options));
 
+        /** @var Lead $lead */
+        $lead = $options['data'];
+
         if (!$options['isShortForm']) {
             $imageChoices = [
                 'Gravatar'                             => 'gravatar',
                 'mautic.lead.lead.field.custom_avatar' => 'custom',
             ];
 
-            $cache = $options['data']->getSocialCache() ?? [];
+            $cache = $lead->getSocialCache() ?? [];
             if (count($cache)) {
                 foreach ($cache as $key => $data) {
                     $imageChoices[$key] = $key;
@@ -60,7 +63,7 @@ class LeadType extends AbstractType
                 [
                     'choices'           => $imageChoices,
                     'label'             => 'mautic.lead.lead.field.preferred_profile',
-                    'label_attr'        => ['class' => 'control-label'],
+                    'label_attr'        => ['class' => 'form-label'],
                     'attr'              => ['class' => 'form-control'],
                     'required'          => true,
                     'multiple'          => false,
@@ -72,23 +75,18 @@ class LeadType extends AbstractType
                 FileType::class,
                 [
                     'label'      => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'required'   => false,
                     'attr'       => [
                         'class' => 'form-control',
                     ],
                     'mapped'      => false,
                     'constraints' => [
-                        new File(
-                            [
-                                'mimeTypes' => [
-                                    'image/gif',
-                                    'image/jpeg',
-                                    'image/png',
-                                ],
-                                'mimeTypesMessage' => 'mautic.lead.avatar.types_invalid',
-                            ]
-                        ),
+                        new File(mimeTypes: [
+                            'image/gif',
+                            'image/jpeg',
+                            'image/png',
+                        ], mimeTypesMessage: 'mautic.lead.avatar.types_invalid'),
                     ],
                 ]
             );
@@ -120,14 +118,14 @@ class LeadType extends AbstractType
         );
 
         $allowMultipleCompanies = $this->coreParametersHelper->get('contact_allow_multiple_companies');
-        $companyIds             = $this->companyModel->getCompanyLeadRepository()->getCompanyIdsByLeadId((string) $options['data']->getId());
+        $companyIds             = $this->companyLeadRepository->getCompanyIdsByLeadId((string) $lead->getId());
 
         $builder->add(
             'companies',
             CompanyListType::class,
             [
                 'label'      => 'mautic.company.selectcompany',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'multiple'   => $allowMultipleCompanies,
                 'required'   => false,
                 'mapped'     => false,
@@ -143,7 +141,7 @@ class LeadType extends AbstractType
                 UserListType::class,
                 [
                     'label'      => 'mautic.lead.lead.field.owner',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -162,7 +160,7 @@ class LeadType extends AbstractType
                 StageListType::class,
                 [
                     'label'      => 'mautic.lead.lead.field.stage',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -182,6 +180,17 @@ class LeadType extends AbstractType
                 [
                     'apply_text' => false,
                     'save_text'  => 'mautic.core.form.save',
+                    'post_extra_buttons' => [
+                        [
+                            'name'  => 'save_and_new',
+                            'label' => 'mautic.lead.lead.save_and_new',
+                            'type'  => true,
+                            'attr'  => [
+                                'class' => 'btn btn-secondary btn-save-and-new',
+                                'icon'  => 'ri-add-line',
+                            ],
+                        ],
+                    ],
                 ]
             );
         }

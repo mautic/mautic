@@ -6,26 +6,20 @@ namespace Mautic\CacheBundle\EventListener;
 
 use Mautic\CacheBundle\Cache\CacheProvider;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\HttpKernel\CacheClearer\CacheClearerInterface;
 
-class CacheClearSubscriber implements CacheClearerInterface
+final readonly class CacheClearSubscriber implements CacheClearerInterface
 {
-    /**
-     * @param CacheProvider $cacheProvider
-     */
     public function __construct(
-        private readonly AdapterInterface $cacheProvider,
-        private readonly LoggerInterface $logger,
+        private CacheProvider $cacheProvider,
+        private LoggerInterface $logger,
     ) {
     }
 
     /**
-     * @param string $cacheDir
-     *
      * @throws \Exception
      */
-    public function clear($cacheDir): void
+    public function clear(string $cacheDir): void
     {
         try {
             $reflect = new \ReflectionClass($this->cacheProvider->getCacheAdapter());

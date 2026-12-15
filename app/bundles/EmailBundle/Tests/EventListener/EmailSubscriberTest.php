@@ -11,7 +11,10 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
+use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Event\QueueEmailEvent;
@@ -28,8 +31,9 @@ use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -39,7 +43,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
-final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class EmailSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&EmailModel
@@ -58,7 +63,7 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
         parent::setUp();
         $this->emailModel       = $this->createMock(EmailModel::class);
         $this->mockMessage      = $this->createMock(MauticMessage::class);
-        $this->subscriber       = new EmailSubscriber($this->createStub(IpLookupHelper::class), $this->createStub(AuditLogModel::class), $this->emailModel, $this->createStub(TranslatorInterface::class), $this->createStub(EntityManagerInterface::class), $this->createStub(EmailDraftModel::class));
+        $this->subscriber       = new EmailSubscriber($this->createStub(IpLookupHelper::class), $this->createStub(AuditLogModel::class), $this->emailModel, $this->createStub(TranslatorInterface::class), $this->createStub(EntityManagerInterface::class), $this->createStub(EmailDraftModel::class), $this->createStub(EmailRepository::class));
     }
 
     public function testOnEmailResendWithNoLeadIdHash(): void
@@ -70,7 +75,7 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->subscriber->onEmailResend($event);
 
-        Assert::assertFalse($event->shouldTryAgain());
+        $this->assertFalse($event->shouldTryAgain());
     }
 
     public function testOnEmailResendWithNoStat(): void
@@ -92,7 +97,7 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->subscriber->onEmailResend($event);
 
-        Assert::assertFalse($event->shouldTryAgain());
+        $this->assertFalse($event->shouldTryAgain());
     }
 
     public function testOnEmailResendWithNoRetry(): void
@@ -117,8 +122,8 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->subscriber->onEmailResend($event);
 
-        Assert::assertSame(1, $stat->getRetryCount());
-        Assert::assertTrue($event->shouldTryAgain());
+        $this->assertSame(1, $stat->getRetryCount());
+        $this->assertTrue($event->shouldTryAgain());
     }
 
     public function testOnEmailResendWhenShouldTryAgain(): void
@@ -171,8 +176,8 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
         $message->subject('Subject');
 
         $event = new QueueEmailEvent($message);
-        $stat  = new Stat();
 
+        $stat  = new Stat();
         $stat->setRetryCount(4);
 
         $this->emailModel->expects($this->once())
@@ -189,8 +194,8 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->subscriber->onEmailResend($event);
 
-        Assert::assertSame(5, $stat->getRetryCount());
-        Assert::assertFalse($event->shouldTryAgain());
+        $this->assertSame(5, $stat->getRetryCount());
+        $this->assertFalse($event->shouldTryAgain());
     }
 
     public function testOnEmailSendAddPreheaderText(): void
@@ -219,7 +224,8 @@ final class EmailSubscriberTest extends \PHPUnit\Framework\TestCase
             </center>
         </div>
 </body></html>
-CONTENT,
+CONTENT
+,
             function (string $content): void {
                 $preheaderTextHtml = EmailSubscriber::PREHEADER_HTML_ELEMENT_BEFORE.'this is a nice preheader text'.EmailSubscriber::PREHEADER_HTML_ELEMENT_AFTER;
                 $this->assertStringContainsString($preheaderTextHtml, $content);
@@ -253,8 +259,8 @@ CONTENT,
             </center>
         </div>
 </body></html>
-CONTENT,
-
+CONTENT
+,
             function (string $content): void {
                 $preheaderTextHtml = EmailSubscriber::PREHEADER_HTML_ELEMENT_BEFORE.'this is a nice preheader text'.EmailSubscriber::PREHEADER_HTML_ELEMENT_AFTER;
                 $this->assertStringContainsString($preheaderTextHtml, $content);
@@ -270,7 +276,7 @@ CONTENT,
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
 
         $themeHelper = $this->createMock(ThemeHelper::class);
-        $themeHelper->expects(self::never())
+        $themeHelper->expects($this->never())
             ->method('checkForTwigTemplate');
 
         $coreParametersHelper->method('get')
@@ -305,6 +311,7 @@ CONTENT,
             $this->createStub(RedirectModel::class),
             $this->createStub(SMimeHelper::class),
             $this->createStub(EmailStatModel::class),
+            $this->createStub(CopyRepository::class),
         );
 
         $email = new Email();
@@ -313,7 +320,7 @@ CONTENT,
         $mailHelper->setEmail($email);
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($this->subscriber);
+        AttributeEventListenerRegistrar::register($dispatcher, $this->subscriber);
 
         $event = new EmailSendEvent($mailHelper);
 

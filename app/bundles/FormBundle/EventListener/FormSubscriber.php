@@ -2,61 +2,57 @@
 
 namespace Mautic\FormBundle\EventListener;
 
+use Exception;
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\ClientException;
-use GuzzleHttp\Exception\ServerException;
-use GuzzleHttp\Psr7\Response;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Event as Events;
+use Mautic\FormBundle\Exception\ResponseParsingException;
 use Mautic\FormBundle\Exception\ValidationException;
 use Mautic\FormBundle\Form\Type\SubmitActionEmailType;
 use Mautic\FormBundle\Form\Type\SubmitActionRepostType;
 use Mautic\FormBundle\FormEvents;
 use Mautic\LeadBundle\Entity\Lead;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\UserBundle\Entity\User;
+use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class FormSubscriber implements EventSubscriberInterface
+final readonly class FormSubscriber
 {
-    private readonly MailHelper $mailer;
+    private MailHelper $mailer;
 
     public function __construct(
-        private readonly IpLookupHelper $ipLookupHelper,
-        private readonly AuditLogModel $auditLogModel,
+        private IpLookupHelper $ipLookupHelper,
+        private AuditLogModel $auditLogModel,
         MailHelper $mailer,
-        private readonly TranslatorInterface $translator,
-        private readonly RouterInterface $router,
-        private readonly LanguageHelper $languageHelper,
+        private TranslatorInterface $translator,
+        private RouterInterface $router,
+        private LanguageHelper $languageHelper,
     ) {
         $this->mailer = $mailer->getMailer();
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            FormEvents::FORM_POST_SAVE           => ['onFormPostSave', 0],
-            FormEvents::FORM_POST_DELETE         => ['onFormDelete', 0],
-            FormEvents::FORM_ON_BUILD            => ['onFormBuilder', 0],
-            FormEvents::ON_EXECUTE_SUBMIT_ACTION => [
-                ['onFormSubmitActionSendEmail', 0],
-                ['onFormSubmitActionRepost', 0],
-            ],
-        ];
     }
 
     /**
      * Add an entry to the audit log.
      */
-    public function onFormPostSave(Events\FormEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onFormPostSave(EntityPostSave $event): void
     {
-        $form = $event->getForm();
+        $form = $event->getEntity();
+        if (!$form instanceof Form) {
+            return;
+        }
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'form',
@@ -76,9 +72,15 @@ class FormSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onFormDelete(Events\FormEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onFormDelete(EntityPostDelete $event): void
     {
-        $form = $event->getForm();
+        $form = $event->getEntity();
+        if (!$form instanceof Form) {
+            return;
+        }
         $log  = [
             'bundle'    => 'form',
             'object'    => 'form',
@@ -93,6 +95,9 @@ class FormSubscriber implements EventSubscriberInterface
     /**
      * Add a simple email form.
      */
+    #[AsEventListener(
+        event: Events\FormBuilderEvent::class,
+    )]
     public function onFormBuilder(Events\FormBuilderEvent $event): void
     {
         $event->addSubmitAction('form.email', [
@@ -123,6 +128,9 @@ class FormSubscriber implements EventSubscriberInterface
         ]);
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+    )]
     public function onFormSubmitActionSendEmail(Events\SubmissionEvent $event): void
     {
         if (!$event->checkContext('form.email')) {
@@ -139,8 +147,9 @@ class FormSubscriber implements EventSubscriberInterface
 
         $config    = $event->getActionConfig();
         $lead      = $event->getSubmission()->getLead();
-        $leadEmail = null !== $lead ? $lead->getEmail() : null;
-        $ccEmails  = $bccEmails = [];
+        $leadEmail = $lead?->getEmail();
+        $ccEmails  = [];
+        $bccEmails = [];
         $emails    = $this->getEmailsFromString($config['to']);
 
         if (isset($config['cc']) && '' !== $config['cc']) {
@@ -180,8 +189,8 @@ class FormSubscriber implements EventSubscriberInterface
             $this->mailer->send(true);
         }
 
-        $owner = null !== $lead ? $lead->getOwner() : null;
-        if (!empty($config['email_to_owner']) && null !== $owner) {
+        $owner = $lead?->getOwner();
+        if (!empty($config['email_to_owner']) && $owner instanceof User) {
             // Send copy to owner
             $this->setMailer($config, $tokens, [$owner->getEmail() => null], $lead);
 
@@ -189,6 +198,9 @@ class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+    )]
     public function onFormSubmitActionRepost(Events\SubmissionEvent $event): void
     {
         if (!$event->checkContext('form.repost')) {
@@ -202,7 +214,7 @@ class FormSubscriber implements EventSubscriberInterface
         $lead          = $event->getSubmission()->getLead();
         $matchedFields = [];
         $payload       = [
-            'mautic_contact' => $lead->getProfileFields(),
+            'mautic_contact' => $lead?->getProfileFields() ?? [],
             'mautic_form'    => [
                 'id'   => $post['formId'],
                 'name' => $post['formName'],
@@ -228,9 +240,12 @@ class FormSubscriber implements EventSubscriberInterface
 
         $event->setPostSubmitPayload($payload);
 
-        $headers = [
-            'X-Forwarded-For' => $event->getSubmission()->getIpAddress()->getIpAddress(),
-        ];
+        $headers = [];
+
+        // Kiosk mode submissions are stored without an IP address
+        if ($ipAddress = $event->getSubmission()->getIpAddress()) {
+            $headers['X-Forwarded-For'] = $ipAddress->getIpAddress();
+        }
 
         if (!empty($config['authorization_header'])) {
             if (str_contains($config['authorization_header'], ':')) {
@@ -243,7 +258,7 @@ class FormSubscriber implements EventSubscriberInterface
         }
 
         try {
-            $client   = new Client(['timeout' => 15]);
+            $client   = new Client(['timeout' => 15, 'http_errors' => false]);
             $response = $client->post(
                 $config['post_url'],
                 [
@@ -255,9 +270,7 @@ class FormSubscriber implements EventSubscriberInterface
             if ($redirect = $this->parseResponse($response, $matchedFields)) {
                 $event->setPostSubmitCallbackResponse('form.repost', new RedirectResponse($redirect));
             }
-        } catch (ClientException|ServerException $exception) {
-            $this->parseResponse($exception->getResponse(), $matchedFields);
-        } catch (\Exception $exception) {
+        } catch (Exception $exception) {
             if ($exception instanceof ValidationException) {
                 if ($violations = $exception->getViolations()) {
                     throw $exception;
@@ -281,7 +294,7 @@ class FormSubscriber implements EventSubscriberInterface
 
                 $results    = $this->postToHtml($post);
                 $submission = $event->getSubmission();
-                $emails     = $emails     = $this->getEmailsFromString($email);
+                $emails     = $this->getEmailsFromString($email);
                 $this->mailer->setTo($emails);
                 $this->mailer->setSubject(
                     $this->translator->trans('mautic.form.action.repost.failed_subject', ['%form%' => $submission->getForm()->getName()])
@@ -310,21 +323,12 @@ class FormSubscriber implements EventSubscriberInterface
     /**
      * @return bool|mixed
      */
-    private function parseResponse(Response $response, array $matchedFields = [])
+    private function parseResponse(ResponseInterface $response, array $matchedFields = [])
     {
-        $body       = (string) $response->getBody();
+        $body       = $this->decodeBody((string) $response->getBody());
         $error      = false;
         $redirect   = false;
         $violations = [];
-
-        if ($json = json_decode($body, true)) {
-            $body = $json;
-        } else {
-            parse_str($body, $output);
-            if ([] !== $output) {
-                $body = $output;
-            }
-        }
 
         if (is_array($body)) {
             if (isset($body['error'])) {
@@ -332,37 +336,78 @@ class FormSubscriber implements EventSubscriberInterface
             } elseif (isset($body['errors'])) {
                 $error = implode(', ', $body['errors']);
             } elseif (isset($body['violations'])) {
-                $error          = $this->translator->trans('mautic.form.action.repost.validation_failed');
-                $formViolations = $body['violations'];
-
-                // Ensure the violations match up to Mautic's
-                foreach ($formViolations as $field => $violation) {
-                    if (isset($matchedFields[$field])) {
-                        $violations[$matchedFields[$field]] = $violation;
-                    } else {
-                        $error .= ' '.$violation;
-                    }
-                }
+                $mapped     = $this->mapViolations($body['violations'], $matchedFields);
+                $error      = $mapped['error'];
+                $violations = $mapped['violations'];
             } elseif (isset($body['redirect'])) {
                 $redirect = $body['redirect'];
             }
         }
 
-        if (!$error && 200 !== $response->getStatusCode()) {
-            $error = (string) $response->getBody();
+        if (!$error && ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300)) {
+            $rawBody = (string) $response->getBody();
+            $error   = !empty($rawBody) ? $rawBody : sprintf(
+                'Repost endpoint returned HTTP %d',
+                $response->getStatusCode()
+            );
         }
 
-        if ($error || $violations) {
-            $exception = (new ValidationException($error))
+        if ($violations) {
+            $exception = new ValidationException($error)
                 ->setViolations($violations);
 
             throw $exception;
         }
 
+        if ($error) {
+            throw new ResponseParsingException($error);
+        }
+
         return $redirect;
     }
 
-    private function postToHtml($post): string
+    /**
+     * @return mixed
+     */
+    private function decodeBody(string $raw)
+    {
+        if ($json = json_decode($raw, true)) {
+            return $json;
+        }
+
+        parse_str($raw, $output);
+
+        if ($output !== []) {
+            return $output;
+        }
+
+        return $raw;
+    }
+
+    /**
+     * @param array<string, string> $formViolations
+     * @param array<string, string> $matchedFields
+     *
+     * @return array{error: string, violations: array<string, string>}
+     */
+    private function mapViolations(array $formViolations, array $matchedFields): array
+    {
+        $error      = $this->translator->trans('mautic.form.action.repost.validation_failed');
+        $violations = [];
+
+        // Ensure the violations match up to Mautic's field aliases
+        foreach ($formViolations as $field => $violation) {
+            if (isset($matchedFields[$field])) {
+                $violations[$matchedFields[$field]] = $violation;
+            } else {
+                $error .= ' '.$violation;
+            }
+        }
+
+        return ['error' => $error, 'violations' => $violations];
+    }
+
+    private function postToHtml(array $post): string
     {
         $output = '<table>';
         foreach ($post as $key => $row) {
@@ -381,7 +426,7 @@ class FormSubscriber implements EventSubscriberInterface
     /**
      * @return array<string, null>
      */
-    private function getEmailsFromString($emailString): array
+    private function getEmailsFromString(?string $emailString): array
     {
         return (!empty($emailString)) ? array_fill_keys(array_map(trim(...), explode(',', $emailString)), null) : [];
     }
@@ -404,7 +449,7 @@ class FormSubscriber implements EventSubscriberInterface
         $this->mailer->setBody($config['message']);
         $this->mailer->parsePlainText($config['message']);
 
-        if ($lead) {
+        if ($lead instanceof Lead) {
             $this->mailer->setLead($lead->getProfileFields(), $internalSend);
         }
     }

@@ -22,9 +22,7 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Event\FormBuilderEvent;
-use Mautic\FormBundle\Event\FormEvent;
 use Mautic\FormBundle\Form\Type\FormType;
-use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\ProgressiveProfiling\DisplayManager;
@@ -36,11 +34,10 @@ use Mautic\LeadBundle\Model\FieldModel as LeadFieldModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
 
 /**
@@ -48,6 +45,11 @@ use Twig\Environment;
  */
 class FormModel extends CommonFormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'form.form';
+    }
+
     public function __construct(
         protected RequestStack $requestStack,
         protected Environment $twig,
@@ -70,13 +72,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
+        private readonly FormRepository $formRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function getRepository(): FormRepository
     {
-        return $this->em->getRepository(Form::class);
+        return $this->formRepository;
     }
 
     public function getPermissionBase(): string
@@ -89,7 +92,10 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return 'getName';
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    /**
+     * @param Form|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Form) {
             throw new MethodNotAllowedHttpException(['Form']);
@@ -99,7 +105,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(FormType::class, $entity, $options);
+        return $this->formFactory->create(FormType::class, $entity, $options);
     }
 
     /**
@@ -122,53 +128,13 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return $entity;
     }
 
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Form) {
-            throw new MethodNotAllowedHttpException(['Form']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = FormEvents::FORM_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = FormEvents::FORM_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = FormEvents::FORM_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = FormEvents::FORM_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new FormEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
     public function setFields(Form $entity, $sessionFields): void
     {
         $order          = 1;
         $existingFields = $entity->getFields()->toArray();
         $formName       = $entity->generateFormName();
         foreach ($sessionFields as $key => $properties) {
-            $isNew = (!empty($properties['id']) && isset($existingFields[$properties['id']])) ? false : true;
+            $isNew = empty($properties['id']) || !isset($existingFields[$properties['id']]);
             $field = !$isNew ? $existingFields[$properties['id']] : new Field();
 
             if (!$isNew) {
@@ -253,7 +219,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
 
         foreach ($sessionActions as $properties) {
-            $isNew  = (!empty($properties['id']) && isset($existingActions[$properties['id']])) ? false : true;
+            $isNew  = empty($properties['id']) || !isset($existingActions[$properties['id']]);
             $action = !$isNew ? $existingActions[$properties['id']] : new Action();
 
             foreach ($properties as $f => $v) {
@@ -289,12 +255,9 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    /**
-     * @param array $actions
-     */
-    public function deleteActions(Form $entity, $actions): void
+    public function deleteActions(Form $entity, array $actions): void
     {
-        if (empty($actions)) {
+        if ($actions === []) {
             return;
         }
 
@@ -314,7 +277,10 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    public function saveEntity($entity, $unlock = true): void
+    /**
+     * @param Form $entity
+     */
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $isNew = !(bool) $entity->getId();
 
@@ -322,8 +288,6 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             $alias = $this->cleanAlias($entity->getName(), '', 10);
             $entity->setAlias($alias);
         }
-
-        $this->backfillReplacedPropertiesForBc($entity);
 
         // save the form so that the ID is available for the form html
         parent::saveEntity($entity, $unlock);
@@ -338,11 +302,8 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
 
     /**
      * Obtains the content.
-     *
-     * @param bool|true $withScript
-     * @param bool|true $useCache
      */
-    public function getContent(Form $form, $withScript = true, $useCache = true): string
+    public function getContent(Form $form, bool $withScript = true, bool $useCache = true): string
     {
         if ($form->isSubmissionLimitReached()) {
             $message = $form->getSubmissionLimitMessage() ?? $this->translator->trans('mautic.form.submission.limit_reached');
@@ -353,22 +314,18 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $html = $this->getFormHtml($form, $useCache);
 
         if ($withScript) {
-            $html = $this->getFormScript($form)."\n\n".$this->removeScriptTag($html);
-        } else {
-            $html = $this->removeScriptTag($html);
+            return $this->getFormScript($form)."\n\n".$this->removeScriptTag($html);
         }
 
-        return $html;
+        return $this->removeScriptTag($html);
     }
 
     /**
      * Obtains the cached HTML of a form and generates it if missing.
      *
-     * @param bool|true $useCache
-     *
      * @return string
      */
-    public function getFormHtml(Form $form, $useCache = true)
+    public function getFormHtml(Form $form, bool $useCache = true)
     {
         if ($useCache && !$form->usesProgressiveProfiling()) {
             $cachedHtml = $form->getCachedHtml();
@@ -389,11 +346,10 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      * Get results for a form and lead.
      *
      * @param int $leadId
-     * @param int $limit
      */
-    public function getLeadSubmissions(Form $form, $leadId, $limit = 200): array
+    public function getLeadSubmissions(Form $form, $leadId, int $limit = 200): array
     {
-        return $this->getRepository()->getFormResults(
+        return $this->formRepository->getFormResults(
             $form,
             [
                 'leadId' => $leadId,
@@ -403,16 +359,22 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * Generate the form's html.
-     *
-     * @param bool $persist
+     * Looking up the visitor while rendering a form would track them, so it is skipped when form submitters are not tracked.
      */
-    public function generateHtml(Form $entity, $persist = true): string
+    private function tracksVisitors(): bool
+    {
+        return (bool) $this->coreParametersHelper->get('form_track_submitters');
+    }
+
+    /**
+     * Generate the form's html.
+     */
+    public function generateHtml(Form $entity, bool $persist = true): string
     {
         // Use specific template or system-wide default theme
         $theme         = $entity->getTemplate() ?? $this->coreParametersHelper->get('theme');
         $submissions   = null;
-        $lead          = ($this->requestStack->getCurrentRequest()) ? $this->contactTracker->getContact() : null;
+        $lead          = ($this->requestStack->getCurrentRequest() && $this->tracksVisitors()) ? $this->contactTracker->getContact() : null;
         $style         = '';
         $styleToRender = '@MauticForm/Builder/_style.html.twig';
         $formToRender  = '@MauticForm/Builder/form.html.twig';
@@ -441,7 +403,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $fields = $entity->getFields()->toArray();
 
         // Ensure the correct order in case this is generated right after a form save with new fields
-        uasort($fields, fn (Field $a, Field $b): int => $this->compareFieldOrder($a, $b));
+        uasort($fields, $this->compareFieldOrder(...));
 
         $viewOnlyFields     = $this->getCustomComponents()['viewOnlyFields'];
         $displayManager     = new DisplayManager($entity, !empty($viewOnlyFields) ? $viewOnlyFields : []);
@@ -471,19 +433,24 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
 
             if ($persist) {
                 // bypass model function as events aren't needed for this
-                $this->getRepository()->saveEntity($entity);
+                $this->formRepository->saveEntity($entity);
             }
         }
 
         return $html;
     }
 
+    /**
+     * @param Field[] $fields
+     *
+     * @return array{array{open: array<array-key, int>, close: array<array-key, int>}, int|string|false}
+     */
     public function getPages(array $fields): array
     {
         $pages = ['open' => [], 'close' => []];
 
-        $openFieldId  =
-        $previousId   =
+        $openFieldId  = false;
+        $previousId   = false;
         $lastPage     = false;
         $pageCount    = 1;
 
@@ -521,11 +488,8 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
 
     /**
      * Creates the table structure for form results.
-     *
-     * @param bool $isNew
-     * @param bool $dropExisting
      */
-    public function createTableSchema(Form $entity, $isNew = false, $dropExisting = false): void
+    public function createTableSchema(Form $entity, bool $isNew = false, bool $dropExisting = false): void
     {
         // create the field as its own column in the leads table
         $name         = 'form_results_'.$entity->getId().'_'.$entity->getAlias();
@@ -553,9 +517,9 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param object $entity
+     * @param Form $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         /** @var Form $entity */
         $this->deleteFormFiles($entity);
@@ -573,7 +537,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      *
      * @return mixed[]
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
         $entities     = parent::deleteEntities($ids);
         foreach ($entities as $id => $entity) {
@@ -610,10 +574,12 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             ],
         ];
         $ignoreTypes = $this->getCustomComponents()['viewOnlyFields'];
+        $platform    = $this->em->getConnection()->getDatabasePlatform();
         foreach ($fields as $f) {
             if (!in_array($f->getType(), $ignoreTypes)) {
                 $columns[] = [
-                    'name'    => $f->getAlias(),
+                    // Doctrine does not quote the column names in the schema changes by itself
+                    'name'    => $platform->quoteSingleIdentifier((string) $f->getAlias()),
                     'type'    => 'text',
                     'options' => [
                         'notnull' => false,
@@ -637,7 +603,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         if (empty($customComponents)) {
             // build them
             $event = new FormBuilderEvent($this->translator);
-            $this->dispatcher->dispatch($event, FormEvents::FORM_ON_BUILD);
+            $this->dispatcher->dispatch($event);
             $customComponents['fields']     = $event->getFormFields();
             $customComponents['actions']    = $event->getSubmitActions();
             $customComponents['choices']    = $event->getSubmitActionGroups();
@@ -656,6 +622,11 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return $customComponents;
     }
 
+    public function isFieldTypeRegistered(string $type): bool
+    {
+        return 'button' === $type || isset($this->fieldHelper->getTypes()[$type]);
+    }
+
     /**
      * Get the document write javascript for the form.
      */
@@ -664,23 +635,33 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $html       = $this->getContent($form, false);
         $formScript = $this->getFormScript($form);
 
-        // replace line breaks with literal symbol and escape quotations
-        $search        = ["\r\n", "\n", '"'];
-        $replace       = ['', '', '\"'];
-        $html          = str_replace($search, $replace, $html);
-        $oldFormScript = str_replace($search, $replace, $formScript);
+        // Remove line breaks for inline JavaScript string literals
+        $search  = ["\r\n", "\n"];
+        $replace = ['', ''];
+        $html    = str_replace($search, $replace, $html);
+
+        // generateJsScript uses createTextNode which can handle newlines,
+        // so pass the original formScript to preserve single-line // comments
         $newFormScript = $this->generateJsScript($formScript);
+
+        // The document.write fallback embeds formScript in a string literal,
+        // so newlines must be stripped there
+        $formScriptStripped = str_replace($search, $replace, $formScript);
+
+        // Use proper JSON encoding for JavaScript strings
+        $htmlEscaped       = json_encode($html, JSON_UNESCAPED_SLASHES);
+        $formScriptEscaped = json_encode($formScriptStripped, JSON_UNESCAPED_SLASHES);
 
         // Write html for all browser and fallback for IE
         $script = '
             var scr  = document.currentScript;
-            var html = "'.$html.'";
+            var html = '.$htmlEscaped.';
 
             if (scr !== undefined) {
                 scr.insertAdjacentHTML("afterend", html);
                 '.$newFormScript.'
             } else {
-                document.write("'.$oldFormScript.'"+html);
+                document.write('.$formScriptEscaped.'+html);
             }
         ';
 
@@ -741,6 +722,10 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function populateValuesWithLead(Form $form, &$formHtml, ?string $formName = null): void
     {
+        if (!(bool) $this->coreParametersHelper->get('form_field_autofill', false)) {
+            return;
+        }
+
         $formName ??= $form->generateFormName();
         $fields            = $form->getFields();
         $autoFillFields    = [];
@@ -763,14 +748,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             return;
         }
 
-        $lead = $this->contactTracker->getContact();
+        $lead = $this->tracksVisitors() ? $this->contactTracker->getContact() : null;
         if (!$lead instanceof Lead) {
             return;
         }
 
         // get the contact (lead) and primary company field values
         $leadArray = $this->primaryCompanyHelper->getProfileFieldsWithPrimaryCompany($lead);
-        if (!is_array($leadArray) || count($leadArray) <= 0) {
+        if (count($leadArray) <= 0) {
             return;
         }
 
@@ -789,7 +774,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    public function getFilterExpressionFunctions($operator = null): array
+    public function getFilterExpressionFunctions(?string $operator = null): array
     {
         $operatorOptions = [
             '=' => [
@@ -855,10 +840,9 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Get a list of assets in a date range.
      *
-     * @param int   $limit
-     * @param array $filters
+     * @param array<string, mixed> $options
      */
-    public function getFormList($limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $filters = [], array $options = []): array
+    public function getFormList(int $limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, array $filters = [], array $options = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('t.id, t.name, t.date_added, t.date_modified')
@@ -880,7 +864,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Load HTML consider Libxml < 2.7.8.
      */
-    private function loadHTML(\DOMDocument &$dom, $html): void
+    private function loadHTML(\DOMDocument $dom, string $html): void
     {
         if (defined('LIBXML_HTML_NOIMPLIED') && defined('LIBXML_HTML_NODEFDTD')) {
             $dom->loadHTML(mb_encode_numericentity($html, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
@@ -907,7 +891,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Extract script from html.
      */
-    private function extractScriptTag($html): array
+    private function extractScriptTag(string $html): array
     {
         libxml_use_internal_errors(true);
         $dom = new \DOMDocument();
@@ -925,7 +909,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Remove script from html.
      */
-    private function removeScriptTag($html): string
+    private function removeScriptTag(string $html): string
     {
         libxml_use_internal_errors(true);
         $dom = new \DOMDocument();
@@ -969,10 +953,11 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
                 document.getElementsByTagName('head')[0].appendChild(script{$key});";
             } else {
                 $scriptContent = $script->nodeValue;
-                $scriptContent = str_replace(["\r\n", "\n", '"'], ['', '', '\"'], $scriptContent);
+                // Use json_encode to properly escape content for JavaScript string
+                $escapedContent = json_encode($scriptContent, JSON_UNESCAPED_SLASHES);
 
                 $javascript .= "
-                var inlineScript{$key} = document.createTextNode(\"{$scriptContent}\");
+                var inlineScript{$key} = document.createTextNode({$escapedContent});
                 var script{$key}       = document.createElement('script');
                 script{$key}.appendChild(inlineScript{$key});
                 document.getElementsByTagName('head')[0].appendChild(script{$key});";
@@ -1065,34 +1050,19 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return null;
     }
 
-    private function backfillReplacedPropertiesForBc(Form $entity): void
-    {
-        /** @var Field $field */
-        foreach ($entity->getFields() as $field) {
-            if (!$field->getLeadField() && $field->getMappedField()) {
-                $field->setLeadField($field->getMappedField());
-            } elseif ($field->getLeadField() && !$field->getMappedField()) {
-                $field->setMappedField($field->getLeadField());
-                $field->setMappedObject(
-                    str_starts_with($field->getLeadField(), 'company') && 'company' !== $field->getLeadField() ? 'company' : 'contact'
-                );
-            }
-        }
-    }
-
     public function getEntitiesForGlobalSearch(GlobalSearchFilterDTO $filterDTO): ?Paginator
     {
         $filter = $filterDTO->getFilters();
 
         if (!$this->canViewOthersEntity()) {
             $filter['force'][] = [
-                'column' => $this->getRepository()->getTableAlias().'.createdBy',
+                'column' => $this->formRepository->getTableAlias().'.createdBy',
                 'expr'   => 'eq',
                 'value'  => $this->userHelper->getUser()->getId(),
             ];
         }
 
-        return $this->getRepository()->getEntitiesForGlobalSearch($filter);
+        return $this->formRepository->getEntitiesForGlobalSearch($filter);
     }
 
     private function compareFieldOrder(Field $a, Field $b): int

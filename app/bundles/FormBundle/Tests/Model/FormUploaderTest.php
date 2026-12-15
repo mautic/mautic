@@ -7,14 +7,18 @@ namespace Mautic\FormBundle\Tests\Model;
 use Mautic\CoreBundle\Exception\FileUploadException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FileUploader;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\FormBundle\Crate\UploadFileCrate;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Helper\FormUploader;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\Exception;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
-final class FormUploaderTest extends \PHPUnit\Framework\TestCase
+final class FormUploaderTest extends TestCase
 {
     private int $formId1   = 1;
 
@@ -22,7 +26,7 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
 
     private string $uploadDir = __DIR__.'/DummyFiles';
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Uploader uploads files correctly')]
+    #[TestDox('Uploader uploads files correctly')]
     public function testSuccessfulUploadFiles(): void
     {
         $fileUploaderMock         = $this->createMock(FileUploader::class);
@@ -30,59 +34,30 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
         $formUploader             = new FormUploader($fileUploaderMock, $coreParametersHelperMock);
         $file1Mock                = $this->createStub(UploadedFile::class);
         $file2Mock                = $this->createStub(UploadedFile::class);
-        $form1Mock                = $this->createMock(Form::class);
-        $field1Mock               = $this->createMock(Field::class);
-        $form2Mock                = $this->createMock(Form::class);
-        $field2Mock               = $this->createMock(Field::class);
+        $form1                    = new Form();
+        ReflectionHelper::setEntityId($form1, $this->formId1);
+
+        $field1 = new Field();
+        ReflectionHelper::setEntityId($field1, 'fieldId1');
+        $field1->setForm($form1);
+        $field1->setAlias('file1');
+
+        $form2 = new Form();
+        ReflectionHelper::setEntityId($form2, $this->formId2);
+
+        $field2 = new Field();
+        ReflectionHelper::setEntityId($field2, 'fieldId2');
+        $field2->setForm($form2);
+        $field2->setAlias('file2');
 
         $coreParametersHelperMock->expects($this->exactly(2))
             ->method('get')
             ->with('form_upload_dir')
             ->willReturn($this->uploadDir);
 
-        $form1Mock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn($this->formId1);
-
-        $field1Mock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn('fieldId1');
-
-        $field1Mock->expects($this->once())
-            ->method('getForm')
-            ->with()
-            ->willReturn($form1Mock);
-
-        $field1Mock->expects($this->once())
-            ->method('getAlias')
-            ->with()
-            ->willReturn('file1');
-
-        $form2Mock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn($this->formId2);
-
-        $field2Mock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn('fieldId2');
-
-        $field2Mock->expects($this->once())
-            ->method('getForm')
-            ->with()
-            ->willReturn($form2Mock);
-
-        $field2Mock->expects($this->once())
-            ->method('getAlias')
-            ->with()
-            ->willReturn('file2');
-
         $filesToUpload = new UploadFileCrate();
-        $filesToUpload->addFile($file1Mock, $field1Mock);
-        $filesToUpload->addFile($file2Mock, $field2Mock);
+        $filesToUpload->addFile($file1Mock, $field1);
+        $filesToUpload->addFile($file2Mock, $field2);
 
         $submission = new Submission();
         $submission->setResults(['key' => 'value']);
@@ -106,7 +81,7 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
                     return 'upload2.txt';
                 }
 
-                throw new \PHPUnit\Framework\Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
+                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
             });
 
         $formUploader->uploadFiles($filesToUpload, $submission);
@@ -120,7 +95,7 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($expected, $submission->getResults());
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Uploader delete uploaded file if anz error occures')]
+    #[TestDox('Uploader delete uploaded file if anz error occures')]
     public function testUploadFilesWithError(): void
     {
         $fileUploaderMock         = $this->createMock(FileUploader::class);
@@ -128,51 +103,30 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
         $formUploader             = new FormUploader($fileUploaderMock, $coreParametersHelperMock);
         $file1Mock                = $this->createStub(UploadedFile::class);
         $file2Mock                = $this->createStub(UploadedFile::class);
-        $form1Mock                = $this->createMock(Form::class);
-        $field1Mock               = $this->createMock(Field::class);
-        $form2Mock                = $this->createMock(Form::class);
-        $field2Mock               = $this->createMock(Field::class);
+        $form1                    = new Form();
+        ReflectionHelper::setEntityId($form1, $this->formId1);
+
+        $field1 = new Field();
+        ReflectionHelper::setEntityId($field1, 'fieldId1');
+        $field1->setForm($form1);
+        $field1->setAlias('file1');
+
+        $form2 = new Form();
+        ReflectionHelper::setEntityId($form2, $this->formId2);
+
+        $field2 = new Field();
+        ReflectionHelper::setEntityId($field2, 'fieldId2');
+        $field2->setForm($form2);
+        $field2->setAlias('file2');
 
         $coreParametersHelperMock->expects($this->exactly(2))
             ->method('get')
             ->with('form_upload_dir')
             ->willReturn($this->uploadDir);
 
-        $form1Mock->expects($this->once())
-            ->method('getId')
-            ->willReturn($this->formId1);
-
-        $field1Mock->expects($this->once())
-            ->method('getId')
-            ->willReturn('fieldId1');
-
-        $field1Mock->expects($this->once())
-            ->method('getForm')
-            ->willReturn($form1Mock);
-
-        $field1Mock->expects($this->once())
-            ->method('getAlias')
-            ->willReturn('file1');
-
-        $form2Mock->expects($this->once())
-            ->method('getId')
-            ->willReturn($this->formId2);
-
-        $field2Mock->expects($this->once())
-            ->method('getId')
-            ->willReturn('fieldId2');
-
-        $field2Mock->expects($this->once())
-            ->method('getForm')
-            ->willReturn($form2Mock);
-
-        $field2Mock->expects($this->once())
-            ->method('getAlias')
-            ->willReturn('file2');
-
         $filesToUpload = new UploadFileCrate();
-        $filesToUpload->addFile($file1Mock, $field1Mock);
-        $filesToUpload->addFile($file2Mock, $field2Mock);
+        $filesToUpload->addFile($file1Mock, $field1);
+        $filesToUpload->addFile($file2Mock, $field2);
 
         $submission = new Submission();
         $submission->setResults(['key' => 'value']);
@@ -203,18 +157,18 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
         $this->expectException(FileUploadException::class);
         $this->expectExceptionMessage('file2');
 
-        $formUploader->uploadFiles($filesToUpload, $submission);
+        // file2 fails, so the successful upload is rolled back and the
+        // submission keeps the results it already had.
+        $expected = ['key' => 'value'];
 
-        $expected = [
-            'key'   => 'value',
-            'file1' => 'upload1.jpg',
-            'file2' => 'upload2.txt',
-        ];
-
-        $this->assertSame($expected, $submission->getResults());
+        try {
+            $formUploader->uploadFiles($filesToUpload, $submission);
+        } finally {
+            $this->assertSame($expected, $submission->getResults());
+        }
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Uploader do nothing if no files for upload provided')]
+    #[TestDox('Uploader do nothing if no files for upload provided')]
     public function testNoFilesUploadFiles(): void
     {
         $fileUploaderMock = $this->createMock(FileUploader::class);
@@ -235,7 +189,7 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
         $formUploader->uploadFiles($filesToUpload, $submission);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Uploader returs correct path for file')]
+    #[TestDox('Uploader returs correct path for file')]
     public function testGetCompleteFilePath(): void
     {
         $fileUploaderMock = $this->createStub(FileUploader::class);
@@ -246,33 +200,21 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
             ->with('form_upload_dir')
             ->willReturn($this->uploadDir);
 
-        $formMock = $this->createMock(Form::class);
+        $form = new Form();
+        ReflectionHelper::setEntityId($form, $this->formId1);
 
-        $formMock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn($this->formId1);
-
-        $fieldMock = $this->createMock(Field::class);
-
-        $fieldMock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn('fieldId1');
-
-        $fieldMock->expects($this->once())
-            ->method('getForm')
-            ->with()
-            ->willReturn($formMock);
+        $field = new Field();
+        ReflectionHelper::setEntityId($field, 'fieldId1');
+        $field->setForm($form);
 
         $formUploader = new FormUploader($fileUploaderMock, $coreParametersHelperMock);
 
-        $actual = $formUploader->getCompleteFilePath($fieldMock, 'fileName');
+        $actual = $formUploader->getCompleteFilePath($field, 'fileName');
 
         $this->assertSame($this->uploadDir.'/1/fieldId1/fileName', $actual);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Uploader delete files correctly')]
+    #[TestDox('Uploader delete files correctly')]
     public function testDeleteAllFilesOfFormField(): void
     {
         $fileUploaderMock = $this->createMock(FileUploader::class);
@@ -289,40 +231,25 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
 
         $formUploader = new FormUploader($fileUploaderMock, $coreParametersHelperMock);
 
-        $formMock = $this->createMock(Form::class);
+        $form = new Form();
+        ReflectionHelper::setEntityId($form, $this->formId1);
 
-        $formMock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn($this->formId1);
+        $field = new Field();
+        ReflectionHelper::setEntityId($field, 'fieldId1');
+        $field->setForm($form);
+        $field->setType('file');
 
-        $fieldMock = $this->createMock(Field::class);
-
-        $fieldMock->expects($this->once())
-            ->method('getId')
-            ->with()
-            ->willReturn('fieldId1');
-
-        $fieldMock->expects($this->once())
-            ->method('getForm')
-            ->with()
-            ->willReturn($formMock);
-
-        $fieldMock->expects($this->once())
-            ->method('isFileType')
-            ->with()
-            ->willReturn(true);
-
-        $formUploader->deleteAllFilesOfFormField($fieldMock);
+        $formUploader->deleteAllFilesOfFormField($field);
     }
 
     public function testDeleteFilesOfForm(): void
     {
         $fileUploaderMock         = $this->createMock(FileUploader::class);
-        $formMock                 = $this->createMock(Form::class);
+        $form                     = new Form();
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $fileUploaderMock
+            ->expects($this->exactly(2))
             ->method('delete')
             ->with($this->uploadDir.'/1');
 
@@ -331,15 +258,15 @@ final class FormUploaderTest extends \PHPUnit\Framework\TestCase
             ->with('form_upload_dir')
             ->willReturn($this->uploadDir);
 
-        $formMock->expects($this->exactly(2))
-            ->method('getId')
-            ->willReturnOnConsecutiveCalls($this->formId1, null);
+        ReflectionHelper::setEntityId($form, $this->formId1);
 
         $formUploader = new FormUploader($fileUploaderMock, $coreParametersHelperMock);
-        $formUploader->deleteFilesOfForm($formMock);
+        $formUploader->deleteFilesOfForm($form);
 
-        $formMock->deletedId = $this->formId1;
+        // emulate Doctrine wiping the id after deletion, leaving only deletedId
+        ReflectionHelper::setEntityId($form, null);
+        $form->deletedId = $this->formId1;
 
-        $formUploader->deleteFilesOfForm($formMock);
+        $formUploader->deleteFilesOfForm($form);
     }
 }

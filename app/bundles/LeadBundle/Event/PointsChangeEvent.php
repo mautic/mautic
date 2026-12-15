@@ -1,21 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\LeadBundle\Entity\Lead;
 
-class PointsChangeEvent extends CommonEvent
+final class PointsChangeEvent extends CommonEvent
 {
-    protected int $old;
-
-    protected int $new;
-
-    public function __construct(Lead &$lead, $old, $new)
+    public function __construct(
+        Lead &$lead,
+        private readonly int $old,
+        private readonly int $new
+    )
     {
         $this->entity = &$lead;
-        $this->old    = (int) $old;
-        $this->new    = (int) $new;
     }
 
     /**

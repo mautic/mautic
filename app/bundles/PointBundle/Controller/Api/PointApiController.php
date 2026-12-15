@@ -21,32 +21,37 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<Point>
  */
-class PointApiController extends CommonApiController
+final class PointApiController extends CommonApiController
 {
     use LeadAccessTrait;
-
-    protected LeadModel $leadModel;
 
     /**
      * @var PointModel|null
      */
     protected $model;
 
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
-        $leadModel = $modelFactory->getModel('lead');
-        \assert($leadModel instanceof LeadModel);
-
-        $pointModel = $modelFactory->getModel('point');
-        \assert($pointModel instanceof PointModel);
-
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        private readonly LeadModel $leadModel,
+        PointModel $pointModel,
+    ) {
         $this->model            = $pointModel;
-        $this->leadModel        = $leadModel;
         $this->entityClass      = Point::class;
         $this->entityNameOne    = 'point';
         $this->entityNameMulti  = 'points';
@@ -58,7 +63,13 @@ class PointApiController extends CommonApiController
     /**
      * Return array of available point action types.
      */
-    public function getPointActionTypesAction()
+    #[Route(
+        path: '/api/points/actions/types',
+        name: 'mautic_api_getpointactiontypes',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getPointActionTypesAction(): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':view', $this->permissionBase.':viewown'])) {
             return $this->accessDenied();
@@ -73,13 +84,17 @@ class PointApiController extends CommonApiController
     /**
      * Subtract points from a lead.
      *
-     * @param int    $leadId
      * @param string $operator
      * @param int    $delta
-     *
-     * @return Response
      */
-    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, $leadId, $operator, $delta)
+    #[Route(
+        path: '/api/contacts/{leadId}/points/{operator}/{delta}',
+        name: 'mautic_api_adjustcontactpoints',
+        requirements: ['leadId' => '\d+', 'delta' => '-?\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, int|string $leadId, $operator, $delta): Response
     {
         $lead = $this->checkLeadAccess($leadId, 'edit');
         if ($lead instanceof Response) {
@@ -88,8 +103,8 @@ class PointApiController extends CommonApiController
 
         try {
             $this->logApiPointChange($request, $ipLookupHelper, $lead, $delta, $operator);
-        } catch (\Exception $e) {
-            return $this->returnError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+        } catch (\Exception $exception) {
+            return $this->returnError($exception->getMessage(), Response::HTTP_BAD_REQUEST);
         }
 
         return $this->handleView($this->view(['success' => 1], Response::HTTP_OK));
@@ -100,12 +115,11 @@ class PointApiController extends CommonApiController
      *
      * @param int $delta
      */
-    protected function logApiPointChange(Request $request, IpLookupHelper $ipLookupHelper, $lead, $delta, $operator)
+    protected function logApiPointChange(Request $request, IpLookupHelper $ipLookupHelper, object $lead, $delta, $operator): void
     {
-        $trans      = $this->translator;
         $ip         = $ipLookupHelper->getIpAddress();
-        $eventName  = InputHelper::clean($request->request->get('eventName', $trans->trans('mautic.lead.lead.submitaction.operator_'.$operator)));
-        $actionName = InputHelper::clean($request->request->get('actionName', $trans->trans('mautic.lead.event.api')));
+        $eventName  = InputHelper::clean($request->request->get('eventName', $this->translator->trans('mautic.lead.lead.submitaction.operator_'.$operator)));
+        $actionName = InputHelper::clean($request->request->get('actionName', $this->translator->trans('mautic.lead.event.api')));
 
         $lead->adjustPoints($delta, $operator);
         $lead->addPointsChangeLogEntry('API', $eventName, $actionName, $delta, $ip);

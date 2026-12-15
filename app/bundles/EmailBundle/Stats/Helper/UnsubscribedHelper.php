@@ -6,9 +6,9 @@ use Mautic\EmailBundle\Stats\FetchOptions\EmailStatOptions;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\StatsBundle\Aggregate\Collection\StatCollection;
 
-class UnsubscribedHelper extends AbstractHelper
+final class UnsubscribedHelper extends AbstractHelper
 {
-    public const NAME = 'email-unsubscribed';
+    public const string NAME = 'email-unsubscribed';
 
     public function getName(): string
     {
@@ -30,7 +30,7 @@ class UnsubscribedHelper extends AbstractHelper
 
         $this->limitQueryToEmailIds($q, $options->getEmailIds(), 'channel_id', 't');
 
-        $q->join('t', MAUTIC_TABLE_PREFIX.'email_stats', 'es', 't.channel_id = es.email_id AND t.channel = \'email\' AND t.lead_id = es.lead_id');
+        $q->join('t', MAUTIC_TABLE_PREFIX.'email_stats', 'es', "t.channel_id = es.email_id AND t.channel = 'email' AND t.lead_id = es.lead_id");
 
         if (!$options->canViewOthers()) {
             $this->limitQueryToCreator($q, 'es.email_id');

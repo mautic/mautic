@@ -4,29 +4,29 @@ namespace Mautic\ApiBundle\Helper;
 
 use Mautic\CoreBundle\Helper\CsvHelper;
 
-class BatchIdToEntityHelper
+final class BatchIdToEntityHelper
 {
     private array $ids = [];
 
     private array $originalKeys = [];
 
+    /**
+     * @var string[]
+     */
     private array $errors = [];
 
     private bool $isAssociative = false;
 
-    /**
-     * @param string $idKey
-     */
     public function __construct(
         array $parameters,
-        private $idKey = 'id',
+        private readonly string $idKey = 'id',
     ) {
         $this->extractIds($parameters);
     }
 
     public function hasIds(): bool
     {
-        return !empty($this->ids);
+        return [] !== $this->ids;
     }
 
     public function getIds(): array
@@ -36,15 +36,23 @@ class BatchIdToEntityHelper
 
     public function hasErrors(): bool
     {
-        return !empty($this->errors);
+        return [] !== $this->errors;
     }
 
+    /**
+     * @return string[]
+     */
     public function getErrors(): array
     {
         return $this->errors;
     }
 
     /**
+     * @template TEntity as object
+     *
+     * @param TEntity[] $entities
+     * @return TEntity[]
+     *
      * Reorder the entities based on the original keys
      * BC allowed a request to have associative keys (don't ask why; yes it's terrible implementation but we're keeping BC here)
      * The issue this solves is the response should match the format given by the request. If the request had associative keys, the response
@@ -69,7 +77,7 @@ class BatchIdToEntityHelper
             if (!isset($entitiesKeyedById[$id])) {
                 $hasPreviousId = array_filter(
                     $entities,
-                    fn ($entity): bool => $id == $entity->getPreviousId()
+                    fn (object $entity): bool => $id == $entity->getPreviousId()
                 );
 
                 if ([] !== $hasPreviousId) {
@@ -86,6 +94,9 @@ class BatchIdToEntityHelper
         return $orderedEntities;
     }
 
+    /**
+     * @param array<string, mixed> $parameters
+     */
     private function extractIds(array $parameters): void
     {
         $this->ids = [];
@@ -99,10 +110,7 @@ class BatchIdToEntityHelper
         $this->extractIdsFromParams($parameters);
     }
 
-    /**
-     * @param mixed $ids
-     */
-    private function extractIdsFromIdKey($ids): void
+    private function extractIdsFromIdKey(mixed $ids): void
     {
         // ['ids' => [1,2,3]]
         if (is_array($ids)) {
@@ -127,6 +135,9 @@ class BatchIdToEntityHelper
         $this->errors[] = 'mautic.api.call.id_missing';
     }
 
+    /**
+     * @param array<string, mixed> $parameters
+     */
     private function extractIdsFromParams(array $parameters): void
     {
         $this->isAssociative = $this->isAssociativeArray($parameters);
@@ -153,9 +164,12 @@ class BatchIdToEntityHelper
         }
     }
 
+    /**
+     * @param array<string, mixed> $array
+     */
     private function isAssociativeArray(array $array): bool
     {
-        if (empty($array)) {
+        if ([] === $array) {
             return false;
         }
         $firstKey = array_key_first($array);

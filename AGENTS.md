@@ -10,8 +10,8 @@ Mautic is an open-source marketing automation platform built on **Symfony 7.4** 
 
 ### Command Execution Rule
 - Prefer `ddev` wrappers for agent-run PHP, Composer, Symfony console, and PHPUnit commands in this repository.
-- Use forms like `ddev exec php bin/phpunit -c app/phpunit.xml.dist ...`, `ddev exec php bin/console ...`, and `ddev composer ...`.
-- Avoid running `php`, `composer`, `bin/console`, or `bin/phpunit` directly on the host unless the user explicitly asks for that.
+- Use forms like `ddev exec php vendor/bin/phpunit -c app/phpunit.xml.dist ...`, `ddev exec php bin/console ...`, and `ddev composer ...`.
+- Avoid running `php`, `composer`, `bin/console`, or `vendor/bin/phpunit` directly on the host unless the user explicitly asks for that.
 
 ### Development Setup
 ```bash
@@ -30,13 +30,13 @@ ddev exec php bin/console mautic:install <site-url>
 ddev composer test
 
 # Run specific test file
-ddev exec php bin/phpunit -c app/phpunit.xml.dist app/bundles/EmailBundle/Tests/Functional/EmailClickTrackingTest.php
+ddev exec php vendor/bin/phpunit -c app/phpunit.xml.dist app/bundles/EmailBundle/Tests/Functional/EmailClickTrackingTest.php
 
 # Run specific bundle tests
-ddev exec php bin/phpunit -c app/phpunit.xml.dist app/bundles/CoreBundle/Tests
+ddev exec php vendor/bin/phpunit -c app/phpunit.xml.dist app/bundles/CoreBundle/Tests
 
 # Run specific test method
-ddev exec php bin/phpunit -c app/phpunit.xml.dist --filter testGuessTimezoneFromOffset
+ddev exec php vendor/bin/phpunit -c app/phpunit.xml.dist --filter testGuessTimezoneFromOffset
 
 # E2E acceptance tests (Codeception)
 ddev composer run e2e-test
@@ -92,6 +92,15 @@ MauticExampleBundle/
 - **Unit tests**: Extend `PHPUnit\Framework\TestCase`
 - **Functional tests**: Extend `Mautic\CoreBundle\Test\MauticMysqlTestCase` (provides `$this->em`, `$this->client`, database access)
 
+### Test Rules
+- Never write tests that read source files by path (readFileSync, vm.runInNewContext) to reach internals. They pin file layout, not behavior.
+- Never write tests that stub a library or helper and assert its exact call arguments, call order, or hard-coded style values (colours, coordinates, tick arrays). Assert the observable result through the public entry point.
+- Never add globals or exports only so a test can reach a helper.
+
+## Design System
+
+Before building or changing any UI, read `DESIGN.md` in the repository root.
+
 ## Coding Standards
 
 - **PHP 8.2+** with strict types, PSR-12/Symfony style
@@ -124,3 +133,11 @@ For UI changes, also run `ddev composer run e2e-test`.
 - Environment configs: `app/config/config_*.php`
 - Test environment: `APP_ENV=test`
 - DDEV auto-generates `config/local.php` from `.ddev/local.config.php.dist`
+
+## Agent Skills
+
+Deeper, task-specific guidance lives in `.agents/skills/`, the directory Codex, Cursor, Gemini CLI and Copilot scan. Each skill also has a symlink in `.claude/skills/` pointing to it, for Claude Code. Each skill is a `SKILL.md` with optional `references/`, following the [Agent Skills](https://agentskills.io) format, and is loaded on demand by agents that support it. Any agent can read the files directly.
+
+`.gitignore` ignores every directory that starts with a dot, so a new skill and its symlink are added with `git add -f`. Once tracked, Git follows changes to them as usual, and contributors' own skills and agent settings stay ignored.
+
+- `.agents/skills/mautic-dev/`: Mautic-specific pitfalls, how to verify a change before CI does, and links to the developer documentation and to code examples, for core and plugin development.

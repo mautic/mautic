@@ -3,7 +3,8 @@
 namespace Mautic\LeadBundle\Model;
 
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Form\RequestTrait;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -23,20 +24,20 @@ use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Event\CompanyEvent;
-use Mautic\LeadBundle\Event\CompanyMergeEvent;
+use Mautic\LeadBundle\Event\CompanyPostMergeEvent;
+use Mautic\LeadBundle\Event\CompanyPreMergeEvent;
+use Mautic\LeadBundle\Event\CompanySoftDeleteEvent;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
 use Mautic\LeadBundle\Exception\UniqueFieldNotFoundException;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Form\Type\CompanyType;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends CommonFormModel<Company>
@@ -48,15 +49,17 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     use DefaultValueTrait;
     use RequestTrait;
 
+    public static function getName(): string
+    {
+        return 'lead.company';
+    }
+
     /**
      * @var array
      */
     protected $companyFields;
 
-    /**
-     * @var array
-     */
-    private $fields = [];
+    private iterable $fields = [];
 
     private bool $repoSetup = false;
 
@@ -64,7 +67,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         protected FieldModel $leadFieldModel,
         protected EmailValidator $emailValidator,
         protected CompanyDeduper $companyDeduper,
-        EntityManager $em,
+        EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
@@ -72,16 +75,19 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
-        private FieldList $fieldList,
+        private readonly FieldList $fieldList,
+        private readonly CompanyRepository $companyRepository,
+        private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly LeadRepository $leadRepository,
+        private readonly UserRepository $userRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     /**
      * @param Company $entity
-     * @param bool    $unlock
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         // Update leads primary company name
         $this->setEntityDefaultValues($entity, 'company');
@@ -91,11 +97,8 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
 
     /**
      * Save an array of entities.
-     *
-     * @param array $entities
-     * @param bool  $unlock
      */
-    public function saveEntities($entities, $unlock = true): void
+    public function saveEntities(iterable $entities, bool $unlock = true): void
     {
         // Update leads primary company name
         foreach ($entities as $entity) {
@@ -106,11 +109,8 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
 
     public function getRepository(): CompanyRepository
     {
-        $repo = $this->em->getRepository(Company::class);
-
         if (!$this->repoSetup) {
             $this->repoSetup = true;
-            $repo->setDispatcher($this->dispatcher);
             // set the point trigger model in order to get the color code for the lead
             $fields = $this->fieldList->getFieldList(true, true, ['isPublished' => true, 'object' => 'company']);
 
@@ -118,15 +118,10 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             foreach ($fields as $groupFields) {
                 $searchFields = array_merge($searchFields, array_keys($groupFields));
             }
-            $repo->setAvailableSearchFields($searchFields);
+            $this->companyRepository->setAvailableSearchFields($searchFields);
         }
 
-        return $repo;
-    }
-
-    public function getCompanyLeadRepository(): CompanyLeadRepository
-    {
-        return $this->em->getRepository(CompanyLead::class);
+        return $this->companyRepository;
     }
 
     public function getPermissionBase(): string
@@ -141,9 +136,11 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
+     * @param Company|array<string, mixed> $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Company) {
             throw new MethodNotAllowedHttpException(['Company']);
@@ -152,7 +149,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(CompanyType::class, $entity, $options);
+        return $this->formFactory->create(CompanyType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?Company
@@ -164,15 +161,12 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         return parent::getEntity($id);
     }
 
-    /**
-     * @return mixed
-     */
-    public function getUserCompanies()
+    public function getUserCompanies(): array
     {
         $user = (!$this->security->isGranted('lead:leads:viewother')) ?
             $this->userHelper->getUser() : false;
 
-        return $this->em->getRepository(Company::class)->getCompanies($user);
+        return $this->companyRepository->getCompanies($user);
     }
 
     /**
@@ -210,9 +204,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         // make sure each group key is present
         $groups = ['core', 'social', 'personal', 'professional'];
         foreach ($groups as $g) {
-            if (!isset($array[$g])) {
-                $array[$g] = [];
-            }
+            $array[$g] ??= [];
         }
 
         return $array;
@@ -226,7 +218,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         // save the field values
         $fieldValues = $company->getFields();
 
-        if (empty($fieldValues)) {
+        if ($fieldValues === []) {
             // Lead is new or they haven't been populated so let's build the fields now
             if (empty($this->fields)) {
                 $this->fields = $this->leadFieldModel->getEntities(
@@ -244,9 +236,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         // update existing values
         foreach ($fieldValues as &$groupFields) {
             foreach ($groupFields as $alias => &$field) {
-                if (!isset($field['value'])) {
-                    $field['value'] = null;
-                }
+                $field['value'] ??= null;
                 // Only update fields that are part of the passed $data array
                 if (array_key_exists($alias, $data)) {
                     $curValue = $field['value'];
@@ -267,12 +257,25 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
+     * @param int[]|int|Company $companies
+     * @param array|Lead    $lead
+     *
+     * @throws ORMException
+     */
+    public function addLeadToCompany($companies, $lead): bool
+    {
+        return [] !== $this->addLeadToCompanyReturningAddedIds($companies, $lead);
+    }
+
+    /**
      * @param array|Company $companies
      * @param array|Lead    $lead
      *
-     * @throws \Doctrine\ORM\ORMException
+     * @return list<int> IDs of companies the lead was newly added to
+     *
+     * @throws ORMException
      */
-    public function addLeadToCompany($companies, $lead): bool
+    public function addLeadToCompanyReturningAddedIds($companies, $lead): array
     {
         // Primary company name to be persisted to the lead's contact company field
         $companyName        = '';
@@ -302,7 +305,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             }
         }
 
-        if (!empty($searchForCompanies)) {
+        if ([] !== $searchForCompanies) {
             $companyEntities = $this->getEntities([
                 'filter' => [
                     'force' => [
@@ -324,14 +327,13 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
 
         $persistCompany = [];
         $dispatchEvents = [];
-        $contactAdded   = false;
         foreach ($companies as $companyId) {
             if (!isset($companyLeadAdd[$companyId])) {
                 // List no longer exists in the DB so continue to the next
                 continue;
             }
 
-            $companyLead = $this->getCompanyLeadRepository()->findOneBy(
+            $companyLead = $this->companyLeadRepository->findOneBy(
                 [
                     'lead'    => $lead,
                     'company' => $companyLeadAdd[$companyId],
@@ -348,7 +350,6 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             $companyLead->setCompany($companyLeadAdd[$companyId]);
             $companyLead->setLead($lead);
             $companyLead->setDateAdded($dateManipulated);
-            $contactAdded     = true;
             $persistCompany[] = $companyLead;
             $dispatchEvents[] = $companyId;
 
@@ -359,8 +360,8 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             }
         }
 
-        if (!empty($persistCompany)) {
-            $this->getCompanyLeadRepository()->saveEntities($persistCompany);
+        if ([] !== $persistCompany) {
+            $this->companyLeadRepository->saveEntities($persistCompany);
         }
 
         if (!empty($companyName)) {
@@ -371,31 +372,27 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
                 $lead->addUpdatedField('company', $companyName)
                     ->setDateModified(new \DateTime());
 
-                /** @var LeadRepository $leadRepository */
-                $leadRepository = $this->em->getRepository(Lead::class);
-                $leadRepository->saveEntity($lead);
+                $this->leadRepository->saveEntity($lead);
             }
         }
 
-        if (!empty($dispatchEvents) && $this->dispatcher->hasListeners(LeadEvents::LEAD_COMPANY_CHANGE)) {
+        if ([] !== $dispatchEvents && $this->dispatcher->hasListeners(LeadChangeCompanyEvent::class)) {
             foreach ($dispatchEvents as $companyId) {
                 $event = new LeadChangeCompanyEvent($lead, $companyLeadAdd[$companyId]);
-                $this->dispatcher->dispatch($event, LeadEvents::LEAD_COMPANY_CHANGE);
+                $this->dispatcher->dispatch($event);
 
                 unset($event);
             }
         }
 
         // Clear CompanyLead entities from Doctrine memory
-        $this->getCompanyLeadRepository()->detachEntities($persistCompany);
+        $this->companyLeadRepository->detachEntities($persistCompany);
 
-        return $contactAdded;
+        return $dispatchEvents;
     }
 
     /**
-     * Remove a lead from company.
-     *
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     public function removeLeadFromCompany($companies, $lead): void
     {
@@ -412,7 +409,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
                 $l                    = (int) $l;
                 $searchForCompanies[] = $l;
             }
-            if (!empty($searchForCompanies)) {
+            if ([] !== $searchForCompanies) {
                 $companyEntities = $this->getEntities(
                     [
                         'filter' => [
@@ -454,7 +451,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             }
 
             /** @var CompanyLead $companyLead */
-            $companyLead = $this->getCompanyLeadRepository()->findOneBy(
+            $companyLead = $this->companyLeadRepository->findOneBy(
                 [
                     'lead'    => $lead,
                     'company' => $companyLeadRemove[$companyId],
@@ -478,8 +475,8 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             unset($companyLead);
         }
 
-        if (!empty($deleteCompanyLead)) {
-            $this->getCompanyLeadRepository()->deleteEntities($deleteCompanyLead);
+        if ([] !== $deleteCompanyLead) {
+            $this->companyLeadRepository->deleteEntities($deleteCompanyLead);
         }
 
         if ($primaryRemoved) {
@@ -489,12 +486,12 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         }
 
         // Clear CompanyLead entities from Doctrine memory
-        $this->getCompanyLeadRepository()->detachEntities($deleteCompanyLead);
+        $this->companyLeadRepository->detachEntities($deleteCompanyLead);
 
-        if (!empty($dispatchEvents) && $this->dispatcher->hasListeners(LeadEvents::LEAD_COMPANY_CHANGE)) {
+        if ([] !== $dispatchEvents && $this->dispatcher->hasListeners(LeadChangeCompanyEvent::class)) {
             foreach ($dispatchEvents as $companyId) {
                 $event = new LeadChangeCompanyEvent($lead, $companyLeadRemove[$companyId], false);
-                $this->dispatcher->dispatch($event, LeadEvents::LEAD_COMPANY_CHANGE);
+                $this->dispatcher->dispatch($event);
 
                 unset($event);
             }
@@ -513,7 +510,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     public function getSimpleLookupResults(string $type, array|string $filter = '', int $limit = 10, int $start = 0, ?string $exclude = ''): array
     {
         $valueColumn = 'id';
-        if (!in_array($type, ['companyfield', 'lead.company'])) {
+        if (!in_array($type, ['companyfield', 'lead.company'], true)) {
             return [];
         }
         if ('lead.company' === $type) {
@@ -545,9 +542,9 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
                 $expr->or(
                     $expr->and(
                         $expr->isNull('comp.owner_id'),
-                        $expr->eq('comp.created_by', (int) $this->userHelper->getUser()->getId())
+                        $expr->eq('comp.created_by', (string) ((int) $this->userHelper->getUser()->getId()))
                     ),
-                    $expr->eq('comp.owner_id', (int) $this->userHelper->getUser()->getId())
+                    $expr->eq('comp.owner_id', (string) ((int) $this->userHelper->getUser()->getId()))
                 )
             );
         }
@@ -558,15 +555,12 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     /**
      * Get list of entities for autopopulate fields.
      *
-     * @param string                   $type
      * @param string|array<int,string> $filter
-     * @param int                      $limit
-     * @param int                      $start
      * @param array<string, mixed>     $options
      *
      * @return array<mixed>
      */
-    public function getLookupResults($type, $filter = '', $limit = 10, $start = 0, array $options = []): array
+    public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         $results = [];
         switch ($type) {
@@ -584,18 +578,22 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
                     }
                 }
 
+                if (!preg_match('/^[a-zA-Z0-9_-]+$/', $column)) {
+                    return [];
+                }
+
                 $expr      = new ExpressionBuilder($this->em->getConnection());
                 $composite = $expr->and($expr->like("comp.{$column}", ':filterVar'));
 
                 // Validate owner permissions
                 if (!$this->security->isGranted('lead:leads:viewother')) {
-                    $composite->with(
+                    $composite = $composite->with(
                         $expr->or(
                             $expr->and(
                                 $expr->isNull('comp.owner_id'),
-                                $expr->eq('comp.created_by', (int) $this->userHelper->getUser()->getId())
+                                $expr->eq('comp.created_by', (string) ((int) $this->userHelper->getUser()->getId()))
                             ),
-                            $expr->eq('comp.owner_id', (int) $this->userHelper->getUser()->getId())
+                            $expr->eq('comp.owner_id', (string) ((int) $this->userHelper->getUser()->getId()))
                         )
                     );
                 }
@@ -616,52 +614,10 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Company) {
-            throw new MethodNotAllowedHttpException(['Email']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::COMPANY_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::COMPANY_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::COMPANY_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::COMPANY_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new CompanyEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Company Merge function, will merge $mainCompany with $secCompany -  empty records from main company will be
      * filled with secondary then secondary will be deleted.
-     *
-     * @return mixed
      */
-    public function companyMerge($mainCompany, $secCompany)
+    public function companyMerge(Company $mainCompany, Company $secCompany): Company
     {
         $this->logger->debug('COMPANY: Merging companies');
 
@@ -694,20 +650,18 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         }
 
         // move all leads from secondary company to main company
-        $companyLeadRepo = $this->getCompanyLeadRepository();
-        $secCompanyLeads = $companyLeadRepo->getCompanyLeads($secCompanyId);
+        $secCompanyLeads = $this->companyLeadRepository->getCompanyLeads($secCompanyId);
 
         foreach ($secCompanyLeads as $lead) {
             $this->addLeadToCompany($mainCompany->getId(), $lead['lead_id']);
         }
 
-        $event = new CompanyMergeEvent($mainCompany, $secCompany);
-        $this->dispatcher->dispatch($event, LeadEvents::COMPANY_PRE_MERGE);
+        $this->dispatcher->dispatch(new CompanyPreMergeEvent($mainCompany, $secCompany));
 
         // save the updated company
         $this->saveEntity($mainCompany, false);
 
-        $this->dispatcher->dispatch($event, LeadEvents::COMPANY_POST_MERGE);
+        $this->dispatcher->dispatch(new CompanyPostMergeEvent($mainCompany, $secCompany));
 
         // delete the old company
         $this->deleteEntity($secCompany);
@@ -716,10 +670,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         return $mainCompany;
     }
 
-    /**
-     * @return array
-     */
-    public function fetchCompanyFields()
+    public function fetchCompanyFields(): iterable
     {
         if (empty($this->companyFields)) {
             $this->companyFields = $this->leadFieldModel->getEntities(
@@ -747,6 +698,9 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         return $this->companyFields;
     }
 
+    /**
+     * @return array{array<mixed>, array<mixed>}
+     */
     public function extractCompanyDataFromImport(array &$mappedFields, array &$data): array
     {
         $companyData    = [];
@@ -779,9 +733,9 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
      * @param array<mixed>    $data
      * @param int|string|null $owner
      */
-    public function import(array $fields, array $data, $owner = null, bool $skipIfExists = false): bool
+    public function import(array $fields, array $data, $owner = null, bool $skipIfExists = false, bool $createNew = true): bool
     {
-        $company = $this->importCompany($fields, $data, $owner, false, $skipIfExists);
+        $company = $this->importCompany($fields, $data, $owner, false, $skipIfExists, $createNew);
 
         if (null === $company) {
             throw new \Exception($this->translator->trans('mautic.lead.import.unique_field_not_exist', [], 'flashes'));
@@ -795,9 +749,12 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
+     * @param string[]             $fields
+     * @param array<string, mixed> $data
+     *
      * @throws \Exception
      */
-    public function importCompany(array $fields, array $data, $owner = null, $persist = true, $skipIfExists = false): ?Company
+    public function importCompany(array $fields, array $data, $owner = null, bool $persist = true, bool $skipIfExists = false, bool $createNew = true): ?Company
     {
         try {
             $duplicateCompanies = $this->companyDeduper->checkForDuplicateCompanies($this->getFieldData($fields, $data));
@@ -805,8 +762,11 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             return null;
         }
 
-        $company = !empty($duplicateCompanies) ? $duplicateCompanies[0] : new Company();
-        \assert($company instanceof Company);
+        $company = $duplicateCompanies[0] ?? new Company();
+
+        if (!$createNew && $company->isNew()) {
+            throw new \Exception($this->translator->trans('mautic.lead.import.creating_companies_disabled'));
+        }
 
         if (!$company->isNew() && !$this->existDataForUpdate($fields, $data)) {
             return $company;
@@ -823,7 +783,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         }
 
         if (!$granted) {
-            throw new \Exception($this->translator->trans('mautic.lead.import.error.unauthorized', ['%username%' => $this->userHelper->getUser()->getUsername()]));
+            throw new \Exception($this->translator->trans('mautic.lead.import.error.unauthorized', ['%username%' => $this->userHelper->getUser()->getUserIdentifier()]));
         }
 
         if (!empty($fields['dateAdded']) && !empty($data[$fields['dateAdded']])) {
@@ -839,8 +799,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         unset($fields['dateModified']);
 
         if (!empty($fields['createdByUser']) && !empty($data[$fields['createdByUser']])) {
-            $userRepo      = $this->em->getRepository(User::class);
-            $createdByUser = $userRepo->findByIdentifier($data[$fields['createdByUser']]);
+            $createdByUser = $this->userRepository->findByIdentifier($data[$fields['createdByUser']]);
             if (null !== $createdByUser) {
                 $company->setCreatedBy($createdByUser);
             }
@@ -848,8 +807,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         unset($fields['createdByUser']);
 
         if (!empty($fields['modifiedByUser']) && !empty($data[$fields['modifiedByUser']])) {
-            $userRepo       = $this->em->getRepository(User::class);
-            $modifiedByUser = $userRepo->findByIdentifier($data[$fields['modifiedByUser']]);
+            $modifiedByUser = $this->userRepository->findByIdentifier($data[$fields['modifiedByUser']]);
             if (null !== $modifiedByUser) {
                 $company->setModifiedBy($modifiedByUser);
             }
@@ -914,7 +872,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @return mixed[]
+     * @return Company[]
      */
     public function checkForDuplicateCompanies(array $queryFields): array
     {
@@ -922,9 +880,9 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @param array $fields
+     * @param array<string, mixed> $data
      */
-    protected function getFieldData($fields, array $data): array
+    protected function getFieldData(array $fields, array $data): array
     {
         // Set profile data using the form so that values are validated
         $fieldData = [];
@@ -944,13 +902,13 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
         $companyLead        = null;
 
         // Find another company to make primary if applicable
-        $leadCompanies = $this->getCompanyLeadRepository()->getCompaniesByLeadId($lead->getId());
+        $leadCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
         if (count($leadCompanies)) {
             $newPrimaryArray   = reset($leadCompanies);
             $newPrimaryCompany = $this->em->getReference(Company::class, $newPrimaryArray['company_id']);
 
             /** @var CompanyLead $companyLead */
-            $companyLead = $this->getCompanyLeadRepository()->findOneBy(
+            $companyLead = $this->companyLeadRepository->findOneBy(
                 [
                     'lead'    => $lead,
                     'company' => $newPrimaryCompany,
@@ -958,31 +916,30 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
             );
 
             $companyLead->setPrimary(true);
-            $this->getCompanyLeadRepository()->saveEntity($companyLead);
+            $this->companyLeadRepository->saveEntity($companyLead);
 
             $primaryCompanyName = $newPrimaryArray['companyname'];
         }
 
         $lead->addUpdatedField('company', $primaryCompanyName)
             ->setDateModified(new \DateTime());
-        $this->em->getRepository(Lead::class)->saveEntity($lead);
+        $this->leadRepository->saveEntity($lead);
 
         if (null !== $companyLead) {
-            $this->getCompanyLeadRepository()->detachEntity($companyLead);
+            $this->companyLeadRepository->detachEntity($companyLead);
         }
     }
 
     /**
      * @param Company $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         $this->dispatchEvent('pre_delete', $entity);
         $entity->setDeleted(new \DateTime());
         $this->getRepository()->saveEntity($entity);
 
-        $event = new CompanyEvent($entity);
-        $this->dispatcher->dispatch($event, LeadEvents::COMPANY_SOFT_DELETE);
+        $this->dispatcher->dispatch(new CompanySoftDeleteEvent($entity));
     }
 
     /**
@@ -990,7 +947,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
      *
      * @return array<int,Company>
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
         $entities = [];
         foreach ($ids as $companyId) {
@@ -1013,7 +970,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
 
     public function changePrimaryCompanyToLatest(int $companyId): void
     {
-        while ($companyLeads = $this->getCompanyLeadRepository()->findBy(['company' => $companyId, 'primary' => 1], [], CompanyLeadRepository::BATCH_SIZE, 0)) {
+        while ($companyLeads = $this->companyLeadRepository->findBy(['company' => $companyId, 'primary' => 1], [], CompanyLeadRepository::BATCH_SIZE, 0)) {
             foreach ($companyLeads as $companyLead) {
                 $this->removeLeadFromCompany($companyLead->getCompany(), $companyLead->getlead());
             }
@@ -1030,8 +987,8 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     }
 
     /**
-     * @param mixed[] $fields
-     * @param mixed[] $data
+     * @param string[]             $fields
+     * @param array<string, mixed> $data
      */
     private function existDataForUpdate(array $fields, array $data): bool
     {

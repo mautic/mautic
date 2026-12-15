@@ -1,19 +1,8 @@
 <?php
 
-return [
-    'routes' => [
-        'main' => [
-            'mautic_config_action' => [
-                'path'       => '/config/{objectAction}/{objectId}',
-                'controller' => 'Mautic\ConfigBundle\Controller\ConfigController::executeAction',
-            ],
-            'mautic_sysinfo_index' => [
-                'path'       => '/sysinfo',
-                'controller' => 'Mautic\ConfigBundle\Controller\SysinfoController::indexAction',
-            ],
-        ],
-    ],
+declare(strict_types=1);
 
+return [
     'menu' => [
         'admin' => [
             'mautic.config.menu.index' => [

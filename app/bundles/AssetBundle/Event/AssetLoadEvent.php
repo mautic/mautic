@@ -2,14 +2,15 @@
 
 namespace Mautic\AssetBundle\Event;
 
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\Download;
 use Mautic\CoreBundle\Event\CommonEvent;
 
-class AssetLoadEvent extends CommonEvent
+final class AssetLoadEvent extends CommonEvent
 {
     public function __construct(
         Download $download,
-        protected bool $unique,
+        private readonly bool $unique,
     ) {
         $this->entity = $download;
     }
@@ -25,7 +26,7 @@ class AssetLoadEvent extends CommonEvent
     }
 
     /**
-     * @return \Mautic\AssetBundle\Entity\Asset
+     * @return Asset
      */
     public function getAsset()
     {

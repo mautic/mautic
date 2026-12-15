@@ -2,14 +2,16 @@
 
 namespace Mautic\CoreBundle\Helper;
 
+use Composer\Autoload\ClassLoader;
 use Mautic\CoreBundle\Loader\ParameterLoader;
+use Mautic\UserBundle\Entity\User;
 
 class PathsHelper
 {
     /**
      * @var array<string, string>
      */
-    private array $paths;
+    private readonly array $paths;
 
     /**
      * @var string
@@ -30,14 +32,21 @@ class PathsHelper
 
     private readonly string $temporaryDir;
 
-    private readonly ?\Mautic\UserBundle\Entity\User $user;
+    private readonly ?User $user;
 
     private readonly string $importLeadsDir;
 
     private readonly string $importCampaignDir;
 
-    public function __construct(UserHelper $userHelper, CoreParametersHelper $coreParametersHelper, string $cacheDir, string $logsDir, string $rootDir)
-    {
+    private readonly string $localRoot;
+
+    public function __construct(
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        string $cacheDir,
+        string $logsDir,
+        string $rootDir,
+    ) {
         $root                         = $rootDir.'/app'; // Do not rename the variable, used in paths_helper.php
         $projectRoot                  = $this->getVendorRootPath();
         $this->user                   = $userHelper->getUser();
@@ -52,10 +61,16 @@ class PathsHelper
         $this->kernelLogsDir          = $this->removeTrailingSlash($logsDir);
         $this->kernelRootDir          = $this->removeTrailingSlash($root);
 
+        /** @var array<string, string> $paths */
         $paths = [];
         include $root.'/config/paths_helper.php';
 
         $this->paths = $paths;
+
+        // Get local_root (webroot) from parameters - this is auto-detected from composer.json
+        // for recommended-project installations, or can be explicitly set in paths_local.php
+        $localRootParam = $this->removeTrailingSlash((string) $coreParametersHelper->get('local_root'));
+        $this->localRoot = '' !== $localRootParam ? $localRootParam : ($this->paths['root'] ?? $rootDir);
     }
 
     public function getLocalConfigurationFile(): string
@@ -118,6 +133,19 @@ class PathsHelper
         return $this->getSystemPath('plugins', true);
     }
 
+    /**
+     * Returns the webroot directory path.
+     *
+     * For standard installations, this is the same as the project root.
+     * For recommended-project installations (with docroot/ or public/),
+     * this returns the actual webroot directory where media/, themes/,
+     * plugins/, etc. are located.
+     */
+    public function getLocalRoot(): string
+    {
+        return $this->localRoot;
+    }
+
     public function getImportLeadsPath(): string
     {
         return $this->getSystemPath('import.leads.dir', true);
@@ -133,7 +161,7 @@ class PathsHelper
      */
     public function getVendorRootPath(): string
     {
-        $reflection = new \ReflectionClass(\Composer\Autoload\ClassLoader::class);
+        $reflection = new \ReflectionClass(ClassLoader::class);
 
         return dirname($reflection->getFileName(), 3);
     }
@@ -142,14 +170,11 @@ class PathsHelper
      * Get the path to specified area.  Returns relative by default with the exception of cache and log
      * which will be absolute regardless of $fullPath setting.
      *
-     * @param string $name
-     * @param bool   $fullPath
-     *
      * @return string
      *
      * @throws \InvalidArgumentException
      */
-    public function getSystemPath($name, $fullPath = false)
+    public function getSystemPath(string $name, bool $fullPath = false)
     {
         switch ($name) {
             case 'currentTheme':
@@ -214,9 +239,25 @@ class PathsHelper
             return $path;
         }
 
-        $rootPath = (!empty($this->paths[$name.'_root'])) ? $this->paths[$name.'_root'] : $this->paths['root'];
-        if (!str_contains($path, $rootPath)) {
-            return $rootPath.'/'.$path;
+        // Explicit per-path roots take precedence. Otherwise, webroot-relative paths resolve
+        // from local_root, and all other paths resolve from the project root as before.
+        $webrootRelativePaths = ['themes', 'media', 'plugins', 'assets', 'images', 'translations'];
+        if (!empty($this->paths[$name.'_root'])) {
+            $rootPath = $this->paths[$name.'_root'];
+        } elseif (in_array($name, $webrootRelativePaths, true)) {
+            $rootPath = $this->localRoot;
+        } else {
+            $rootPath = $this->paths['root'];
+        }
+
+        $rootPath = rtrim($rootPath, '/');
+        if ('' === $rootPath) {
+            $rootPath = '/';
+        }
+
+        $rootPathPrefix = '/' === $rootPath ? $rootPath : $rootPath.'/';
+        if ($path !== $rootPath && !str_starts_with($path, $rootPathPrefix)) {
+            return $rootPathPrefix.$path;
         }
 
         return $path;
@@ -225,7 +266,7 @@ class PathsHelper
     private function removeTrailingSlash(string $dir): string
     {
         if (str_ends_with($dir, '/')) {
-            $dir = substr($dir, 0, -1);
+            return substr($dir, 0, -1);
         }
 
         return $dir;

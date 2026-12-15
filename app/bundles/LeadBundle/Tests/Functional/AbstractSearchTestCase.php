@@ -9,6 +9,7 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Model\CompanyModel;
+use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,10 +21,9 @@ abstract class AbstractSearchTestCase extends MauticMysqlTestCase
      */
     protected function createContact(array $data): void
     {
-        /** @var LeadModel $leadModel */
-        $leadModel = static::getContainer()->get('mautic.lead.model.lead');
+        $leadModel = $this->getService(LeadModel::class);
 
-        $contact = (new Lead())
+        $contact = new Lead()
             ->setFirstname($data['firstname'])
             ->setLastname($data['lastname'])
             ->setEmail($data['email'])
@@ -48,7 +48,7 @@ abstract class AbstractSearchTestCase extends MauticMysqlTestCase
         $field->setIsIndex(true);
         $field->setType('text');
 
-        $fieldModel = static::getContainer()->get('mautic.lead.model.field');
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 
@@ -57,10 +57,9 @@ abstract class AbstractSearchTestCase extends MauticMysqlTestCase
      */
     protected function createCompany(array $data): void
     {
-        /** @var CompanyModel $companyModel */
-        $companyModel = static::getContainer()->get('mautic.lead.model.company');
+        $companyModel = $this->getService(CompanyModel::class);
 
-        $company = (new Company())
+        $company = new Company()
             ->setName($data['name'] ?? null)
             ->setEmail($data['email'] ?? null);
 

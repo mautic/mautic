@@ -2,8 +2,7 @@
 
 namespace Mautic\CampaignBundle\Executioner\Dispatcher;
 
-use Doctrine\Common\Collections\ArrayCollection;
-use Mautic\CampaignBundle\CampaignEvents;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\ExecutedBatchEvent;
@@ -16,31 +15,30 @@ use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedExcept
 use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class ActionDispatcher
+final readonly class ActionDispatcher
 {
     public function __construct(
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly LoggerInterface $logger,
-        private readonly EventScheduler $scheduler,
-        private readonly LegacyEventDispatcher $legacyDispatcher,
+        private EventDispatcherInterface $dispatcher,
+        private LoggerInterface $logger,
+        private EventScheduler $scheduler,
     ) {
     }
 
     /**
      * @throws LogNotProcessedException
      * @throws LogPassedAndFailedException
+     * @param Collection<int, LeadEventLog> $logs
      */
-    public function dispatchEvent(ActionAccessor $config, Event $event, ArrayCollection $logs, ?PendingEvent $pendingEvent = null): PendingEvent
+    public function dispatchEvent(ActionAccessor $config, Event $event, Collection $logs, ?PendingEvent $pendingEvent = null): PendingEvent
     {
         if (!$pendingEvent) {
             $pendingEvent = new PendingEvent($config, $event, $logs);
         }
 
-        // this if statement can be removed when legacy dispatcher is removed
-        if ($customEvent = $config->getBatchEventName()) {
-            $this->dispatcher->dispatch($pendingEvent, $customEvent);
+        if ($batchEventName = $config->getBatchEventName()) {
+            $this->dispatcher->dispatch($pendingEvent, $batchEventName);
 
             $success = $pendingEvent->getSuccessful();
             $failed  = $pendingEvent->getFailures();
@@ -54,19 +52,15 @@ class ActionDispatcher
             if ($failed->count()) {
                 $this->dispatchFailedEvent($config, $failed);
             }
-
-            // Dispatch legacy ON_EVENT_EXECUTION event for BC
-            $this->legacyDispatcher->dispatchExecutionEvents($config, $success, $failed);
         }
-
-        // Execute BC eventName or callback. Or support case where the listener has been converted to batchEventName but still wants to execute
-        // eventName for BC support for plugins that could be listening to it's own custom event.
-        $this->legacyDispatcher->dispatchCustomEvent($config, $logs, $customEvent, $pendingEvent);
 
         return $pendingEvent;
     }
 
-    private function dispatchExecutedEvent(AbstractEventAccessor $config, Event $event, ArrayCollection $logs): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    private function dispatchExecutedEvent(AbstractEventAccessor $config, Event $event, Collection $logs): void
     {
         if (!$logs->count()) {
             return;
@@ -74,18 +68,19 @@ class ActionDispatcher
 
         foreach ($logs as $log) {
             $this->dispatcher->dispatch(
-                new ExecutedEvent($config, $log),
-                CampaignEvents::ON_EVENT_EXECUTED
+                new ExecutedEvent($config, $log)
             );
         }
 
         $this->dispatcher->dispatch(
-            new ExecutedBatchEvent($config, $event, $logs),
-            CampaignEvents::ON_EVENT_EXECUTED_BATCH
+            new ExecutedBatchEvent($config, $event, $logs)
         );
     }
 
-    private function dispatchFailedEvent(AbstractEventAccessor $config, ArrayCollection $logs): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    private function dispatchFailedEvent(AbstractEventAccessor $config, Collection $logs): void
     {
         if (!$logs->count()) {
             return;
@@ -98,8 +93,7 @@ class ActionDispatcher
             );
 
             $this->dispatcher->dispatch(
-                new FailedEvent($config, $log),
-                CampaignEvents::ON_EVENT_FAILED
+                new FailedEvent($config, $log)
             );
         }
 
@@ -107,10 +101,14 @@ class ActionDispatcher
     }
 
     /**
+     * @param Collection<int, LeadEventLog> $pending
+     * @param Collection<int, LeadEventLog> $success
+     * @param Collection<int, LeadEventLog> $failed
+     *
      * @throws LogNotProcessedException
      * @throws LogPassedAndFailedException
      */
-    private function validateProcessedLogs(ArrayCollection $pending, ArrayCollection $success, ArrayCollection $failed): void
+    private function validateProcessedLogs(Collection $pending, Collection $success, Collection $failed): void
     {
         foreach ($pending as $log) {
             if (!$success->contains($log) && !$failed->contains($log)) {

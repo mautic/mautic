@@ -11,7 +11,7 @@ use Twig\TwigTest;
 /**
  * Helper for getting a class reference from a Twig template.
  */
-class ClassExtension extends AbstractExtension
+final class ClassExtension extends AbstractExtension
 {
     /**
      * @return TwigFunction[]
@@ -19,7 +19,7 @@ class ClassExtension extends AbstractExtension
     public function getFunctions(): array
     {
         return [
-            new TwigFunction('get_class', fn ($value): string => (new \ReflectionClass($value))->getShortName()),
+            new TwigFunction('get_class', fn ($value): string => new \ReflectionClass($value)->getShortName()),
         ];
     }
 

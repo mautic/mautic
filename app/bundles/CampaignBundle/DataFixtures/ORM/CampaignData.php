@@ -1,20 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CampaignBundle\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\CampaignBundle\Entity\Campaign;
 
-class CampaignData extends AbstractFixture implements OrderedFixtureInterface
+final class CampaignData extends Fixture implements OrderedFixtureInterface
 {
     public function load(ObjectManager $manager): void
     {
         $campaign = new Campaign();
 
         $campaign->setName('Campaign A');
-        $campaign->setCanvasSettings([
+        $campaign->setCanvasSettings(
+            [
             'nodes' => [
                 0 => [
                     'id'        => '148',
@@ -44,10 +47,7 @@ class CampaignData extends AbstractFixture implements OrderedFixtureInterface
         $manager->flush();
     }
 
-    /**
-     * @return int
-     */
-    public function getOrder()
+    public function getOrder(): int
     {
         return 0;
     }

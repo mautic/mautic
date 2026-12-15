@@ -10,7 +10,7 @@ use Mautic\IntegrationsBundle\Exception\IntegrationNotSetException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
 use Mautic\PluginBundle\Entity\Integration;
 
-class TokenPersistence implements TokenPersistenceInterface
+final class TokenPersistence implements TokenPersistenceInterface
 {
     private ?Integration $integration = null;
 
@@ -43,10 +43,6 @@ class TokenPersistence implements TokenPersistenceInterface
     {
         $integration = $this->getIntegration();
         $oldApiKeys  = $integration->getApiKeys();
-
-        if (null === $oldApiKeys) {
-            $oldApiKeys = [];
-        }
 
         $newApiKeys = [
             'access_token'  => $token->getAccessToken(),
@@ -96,7 +92,7 @@ class TokenPersistence implements TokenPersistenceInterface
      */
     private function getIntegration(): Integration
     {
-        if ($this->integration) {
+        if ($this->integration instanceof Integration) {
             return $this->integration;
         }
 

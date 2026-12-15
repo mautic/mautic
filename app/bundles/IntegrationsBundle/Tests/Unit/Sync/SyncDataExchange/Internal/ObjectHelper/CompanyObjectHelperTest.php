@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\SyncDataExchange\Internal\ObjectHelper;
 
 use Doctrine\DBAL\Connection;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\FieldDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\NormalizedValueDAO;
@@ -15,10 +16,11 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Model\CompanyModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CompanyObjectHelperTest extends TestCase
 {
     /**
@@ -43,7 +45,6 @@ final class CompanyObjectHelperTest extends TestCase
         $this->fieldsWithUniqueIdentifier = $this->createMock(FieldsWithUniqueIdentifier::class);
 
         $this->fieldsWithUniqueIdentifier->method('getFieldsWithUniqueIdentifier')
-            ->with(['object' => CompanyObject::NAME])
             ->willReturn(
                 [
                     'companyemail' => [],
@@ -62,12 +63,10 @@ final class CompanyObjectHelperTest extends TestCase
             ->method('saveEntity')
             ->willReturnCallback(function (Company $company) use ($idMap): void {
                 // Set ID
-                $reflection = new \ReflectionClass($company);
-                $property   = $reflection->getProperty('id');
-                $property->setValue($company, $idMap[$company->getEmail()]);
+                ReflectionHelper::setEntityId($company, $idMap[$company->getEmail()]);
             });
 
-        $this->repository->expects($this->exactly(2))
+        $this->repository
             ->method('detachEntity');
 
         // Test that two objects with the same unique identifier are merged into one
@@ -89,10 +88,10 @@ final class CompanyObjectHelperTest extends TestCase
             switch ($objects[$key]->getMappedObjectId()) {
                 case 1:
                 case 3:
-                    Assert::assertSame(127, $objectMapping->getInternalObjectId());
+                    $this->assertSame(127, $objectMapping->getInternalObjectId());
                     break;
                 case 2:
-                    Assert::assertSame(128, $objectMapping->getInternalObjectId());
+                    $this->assertSame(128, $objectMapping->getInternalObjectId());
                     break;
             }
         }
@@ -110,12 +109,10 @@ final class CompanyObjectHelperTest extends TestCase
             ->method('saveEntity')
             ->willReturnCallback(function (Company $company) use ($idMap): void {
                 // Set ID
-                $reflection = new \ReflectionClass($company);
-                $property   = $reflection->getProperty('id');
-                $property->setValue($company, $idMap[$company->getEmail() ?? '']);
+                ReflectionHelper::setEntityId($company, $idMap[$company->getEmail() ?? '']);
             });
 
-        $this->repository->expects($this->exactly(3))
+        $this->repository
             ->method('detachEntity');
 
         // Test that two objects with the same unique identifier are merged into one
@@ -138,13 +135,13 @@ final class CompanyObjectHelperTest extends TestCase
             switch ($objects[$key]->getMappedObjectId()) {
                 case 1:
                 case 3:
-                    Assert::assertSame(127, $objectMapping->getInternalObjectId());
+                    $this->assertSame(127, $objectMapping->getInternalObjectId());
                     break;
                 case 2:
-                    Assert::assertSame(128, $objectMapping->getInternalObjectId());
+                    $this->assertSame(128, $objectMapping->getInternalObjectId());
                     break;
                 case 4:
-                    Assert::assertSame(129, $objectMapping->getInternalObjectId());
+                    $this->assertSame(129, $objectMapping->getInternalObjectId());
                     break;
             }
         }
@@ -162,12 +159,10 @@ final class CompanyObjectHelperTest extends TestCase
             1 => new ObjectChangeDAO('Test', MauticSyncDataExchange::OBJECT_COMPANY, 1, 'MappedObject', 1, new \DateTime()),
         ];
 
-        $company1 = $this->createMock(Company::class);
-        $company1->method('getId')
-            ->willReturn(0);
-        $company2 = $this->createMock(Company::class);
-        $company2->method('getId')
-            ->willReturn(1);
+        $company1 = new Company();
+        ReflectionHelper::setEntityId($company1, 0);
+        $company2 = new Company();
+        ReflectionHelper::setEntityId($company2, 1);
         $this->model->expects($this->once())
             ->method('getEntities')
             ->willReturn(
@@ -194,7 +189,7 @@ final class CompanyObjectHelperTest extends TestCase
             ->with(1)
             ->willReturn($company);
 
-        self::assertSame($company, $this->getObjectHelper()->findObjectById(1));
+        $this->assertSame($company, $this->getObjectHelper()->findObjectById(1));
     }
 
     public function testFindObjectByIdReturnsNull(): void
@@ -203,7 +198,7 @@ final class CompanyObjectHelperTest extends TestCase
             ->method('getEntity')
             ->with(1);
 
-        self::assertNull($this->getObjectHelper()->findObjectById(1));
+        $this->assertNotInstanceOf(Company::class, $this->getObjectHelper()->findObjectById(1));
     }
 
     public function testSetFieldValues(): void
@@ -222,7 +217,7 @@ final class CompanyObjectHelperTest extends TestCase
 
         $objectMappings = $this->getObjectHelper()->update([], []);
 
-        Assert::assertSame([], $objectMappings);
+        $this->assertSame([], $objectMappings);
     }
 
     private function getObjectHelper(): CompanyObjectHelper

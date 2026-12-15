@@ -5,6 +5,7 @@ namespace Mautic\CoreBundle\Command;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\SymfonyQuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
@@ -15,27 +16,19 @@ use Symfony\Component\Finder\Finder;
  */
 #[AsCommand(
     name: 'mautic:assets:cleanup',
-    description: 'Cleans up obsolete files in the media folder that are present in the app/assets folder'
+    description: 'Cleans up obsolete files in the media folder that are present in the app/assets folder',
+    help: <<<'TXT'
+                The <info>%command.name%</info> command is used to clean up obsolete files in the media folder that are present in the app/assets folder.
+
+<info>php %command.full_name%</info>
+TXT
 )]
-class CleanupMediaAssetsCommand extends Command
+final class CleanupMediaAssetsCommand extends Command
 {
     public function __construct(
         private readonly PathsHelper $pathsHelper,
     ) {
         parent::__construct();
-    }
-
-    protected function configure(): void
-    {
-        $this
-          ->setHelp(
-              <<<'EOT'
-                The <info>%command.name%</info> command is used to clean up obsolete files in the media folder that are present in the app/assets folder.
-
-<info>php %command.full_name%</info>
-EOT
-          );
-        parent::configure();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -70,10 +63,11 @@ EOT
             }
             $output->writeln('');
 
-            /** @var \Symfony\Component\Console\Helper\SymfonyQuestionHelper $helper */
+            /** @var SymfonyQuestionHelper $helper */
             $helper   = $this->getHelperSet()->get('question');
             $question = new ConfirmationQuestion(
-                '<question>delete files?</question> ', false
+                '<question>delete files?</question> ',
+                false
             );
 
             if ($helper->ask($input, $output, $question)) {

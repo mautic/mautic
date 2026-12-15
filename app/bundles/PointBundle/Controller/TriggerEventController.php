@@ -2,23 +2,46 @@
 
 namespace Mautic\PointBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Form\Type\TriggerEventType;
 use Mautic\PointBundle\Model\TriggerModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class TriggerEventController extends CommonFormController
+final class TriggerEventController extends CommonFormController
 {
+    private TriggerModel $triggerModel;
+
+    #[Required]
+    public function autowireTriggerEventController(
+        TriggerModel $triggerModel,
+    ): void {
+        $this->triggerModel = $triggerModel;
+    }
+
+    #[Route(
+        path: '/s/points/triggers/events/{objectAction}/{objectId}',
+        name: 'mautic_pointtriggerevent_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     /**
      * Generates new form and processes post data.
      */
     public function newAction(Request $request): JsonResponse|Response
     {
         $success = 0;
-        $valid   = $cancelled   = false;
+        $valid   = false;
+        $cancelled   = false;
         $method  = $request->getMethod();
         $session = $request->getSession();
 
@@ -46,12 +69,7 @@ class TriggerEventController extends CommonFormController
         ) {
             return $this->modalAccessDenied();
         }
-
-        // fire the builder event
-        /** @var TriggerModel $pointTriggerModel */
-        $pointTriggerModel = $this->getModel('point.trigger');
-        \assert($pointTriggerModel instanceof TriggerModel);
-        $events = $pointTriggerModel->getEvents();
+        $events = $this->triggerModel->getEvents();
         $form   = $this->formFactory->create(TriggerEventType::class, $triggerEvent, [
             'action'   => $this->generateUrl('mautic_pointtriggerevent_action', ['objectAction' => 'new']),
             'settings' => $events[$eventType],
@@ -147,14 +165,13 @@ class TriggerEventController extends CommonFormController
         $triggerId    = 'POST' === $method ? ($triggerEvent['triggerId'] ?? '') : $request->query->get('triggerId');
         $events       = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $success      = 0;
-        $valid        = $cancelled = false;
-        $triggerEvent = array_key_exists($objectId, $events) ? $events[$objectId] : null;
+        $valid        = false;
+        $cancelled = false;
+        $triggerEvent = $events[$objectId] ?? null;
 
         if (null !== $triggerEvent) {
             $eventType         = $triggerEvent['type'];
-            $pointTriggerModel = $this->getModel('point.trigger');
-            \assert($pointTriggerModel instanceof TriggerModel);
-            $events                   = $pointTriggerModel->getEvents();
+            $events                   = $this->triggerModel->getEvents();
             $triggerEvent['settings'] = $events[$eventType];
 
             // ajax only for form fields
@@ -259,13 +276,11 @@ class TriggerEventController extends CommonFormController
      * Deletes the entity.
      *
      * @param int $objectId
-     *
-     * @return JsonResponse
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): JsonResponse
     {
         $session   = $request->getSession();
-        $triggerId = $request->get('triggerId');
+        $triggerId = $request->attributes->all()['triggerId'] ?? $request->query->all()['triggerId'] ?? $request->request->all()['triggerId'] ?? null;
         $events    = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $delete    = $session->get('mautic.point.'.$triggerId.'.triggerevents.deleted', []);
 
@@ -279,7 +294,7 @@ class TriggerEventController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $triggerEvent = (array_key_exists($objectId, $events)) ? $events[$objectId] : null;
+        $triggerEvent = $events[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $triggerEvent) {
             // add the field to the delete list
@@ -320,13 +335,11 @@ class TriggerEventController extends CommonFormController
      * Undeletes the entity.
      *
      * @param int $objectId
-     *
-     * @return JsonResponse
      */
-    public function undeleteAction(Request $request, $objectId)
+    public function undeleteAction(Request $request, $objectId): JsonResponse
     {
         $session   = $request->getSession();
-        $triggerId = $request->get('triggerId');
+        $triggerId = $request->attributes->all()['triggerId'] ?? $request->query->all()['triggerId'] ?? $request->request->all()['triggerId'] ?? null;
         $events    = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $delete    = $session->get('mautic.point.'.$triggerId.'.triggerevents.deleted', []);
 
@@ -340,12 +353,12 @@ class TriggerEventController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $triggerEvent = (array_key_exists($objectId, $events)) ? $events[$objectId] : null;
+        $triggerEvent = $events[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $triggerEvent) {
             // add the field to the delete list
             if (in_array($objectId, $delete)) {
-                $key = array_search($objectId, $delete);
+                $key = array_search($objectId, $delete, true);
                 unset($delete[$key]);
                 $session->set('mautic.point.'.$triggerId.'.triggerevents.deleted', $delete);
             }

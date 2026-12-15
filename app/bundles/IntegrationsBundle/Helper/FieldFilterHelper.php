@@ -7,7 +7,7 @@ namespace Mautic\IntegrationsBundle\Helper;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
 use Mautic\IntegrationsBundle\Mapping\MappedFieldInfoInterface;
 
-class FieldFilterHelper
+final class FieldFilterHelper
 {
     private int $totalFieldCount = 0;
 
@@ -52,6 +52,8 @@ class FieldFilterHelper
     }
 
     /**
+     * @param MappedFieldInfoInterface[] $fields
+     *
      * @return MappedFieldInfoInterface[]
      */
     private function getPageOfFields(array $fields, int $page, int $limit): array
@@ -62,6 +64,8 @@ class FieldFilterHelper
     }
 
     /**
+     * @param MappedFieldInfoInterface[] $fields
+     *
      * @return MappedFieldInfoInterface[]
      */
     private function getFieldsByKeyword(array $fields, string $keyword): array

@@ -3,64 +3,59 @@
 namespace Mautic\NotificationBundle\Model;
 
 use Doctrine\DBAL\Query\QueryBuilder;
-use Doctrine\ORM\EntityManager;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AjaxLookupModelInterface;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Model\TranslationModelTrait;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\NotificationBundle\Entity\Notification;
+use Mautic\NotificationBundle\Entity\NotificationRepository;
 use Mautic\NotificationBundle\Entity\Stat;
-use Mautic\NotificationBundle\Event\NotificationEvent;
+use Mautic\NotificationBundle\Entity\StatRepository;
 use Mautic\NotificationBundle\Form\Type\MobileNotificationType;
 use Mautic\NotificationBundle\Form\Type\NotificationType;
-use Mautic\NotificationBundle\NotificationEvents;
 use Mautic\PageBundle\Model\TrackableModel;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Notification>
  *
  * @implements AjaxLookupModelInterface<Notification>
  */
-class NotificationModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
+final class NotificationModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
 {
     use TranslationModelTrait;
 
-    public function __construct(
-        protected TrackableModel $pageTrackableModel,
-        EntityManager $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        CoreParametersHelper $coreParametersHelper,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    public static function getName(): string
+    {
+        return 'notification.notification';
     }
 
-    public function getRepository(): \Mautic\NotificationBundle\Entity\NotificationRepository
-    {
-        return $this->em->getRepository(Notification::class);
+    private TrackableModel $pageTrackableModel;
+
+    private NotificationRepository $notificationRepository;
+
+    private StatRepository $statRepository;
+
+    #[Required]
+    public function autowireNotificationModel(
+        TrackableModel $pageTrackableModel,
+        NotificationRepository $notificationRepository,
+        StatRepository $statRepository,
+    ): void {
+        $this->pageTrackableModel     = $pageTrackableModel;
+        $this->notificationRepository = $notificationRepository;
+        $this->statRepository         = $statRepository;
     }
 
-    public function getStatRepository(): \Mautic\NotificationBundle\Entity\StatRepository
+    public function getRepository(): NotificationRepository
     {
-        return $this->em->getRepository(Stat::class);
+        return $this->notificationRepository;
     }
 
     public function getPermissionBase(): string
@@ -68,7 +63,7 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
         return 'notification:notifications';
     }
 
-    public function saveEntities($entities, $unlock = true): void
+    public function saveEntities(iterable $entities, bool $unlock = true): void
     {
         // iterate over the results so the events are dispatched on each delete
         $batchSize = 20;
@@ -79,15 +74,11 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
             // set some defaults
             $this->setTimestamps($entity, $isNew, $unlock);
 
-            if ($dispatchEvent = $entity instanceof Notification) {
-                $event = $this->dispatchEvent('pre_save', $entity, $isNew);
-            }
+            $event = $this->dispatchEvent('pre_save', $entity, $isNew);
 
-            $this->getRepository()->saveEntity($entity, false);
+            $this->notificationRepository->saveEntity($entity, false);
 
-            if ($dispatchEvent) {
-                $this->dispatchEvent('post_save', $entity, $isNew, $event);
-            }
+            $this->dispatchEvent('post_save', $entity, $isNew, $event);
 
             if (0 === ++$i % $batchSize) {
                 $this->em->flush();
@@ -97,14 +88,13 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
     }
 
     /**
-     * @param Notification|null $entity
+     * @param Notification|array<string, mixed>      $entity
      * @param string|null       $action
-     * @param array             $options
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Notification) {
             throw new MethodNotAllowedHttpException(['Notification']);
@@ -115,7 +105,7 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
 
         $type = str_contains($action, 'mobile_') ? MobileNotificationType::class : NotificationType::class;
 
-        return $formFactory->create($type, $entity, $options);
+        return $this->formFactory->create($type, $entity, $options);
     }
 
     /**
@@ -124,15 +114,16 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
     public function getEntity($id = null): ?Notification
     {
         if (null === $id) {
-            $entity = new Notification();
-        } else {
-            $entity = parent::getEntity($id);
+            return new Notification();
         }
 
-        return $entity;
+        return parent::getEntity($id);
     }
 
-    public function saveEntity($entity, $unlock = true): void
+    /**
+     * @param Notification $entity
+     */
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         parent::saveEntity($entity, $unlock);
 
@@ -140,10 +131,9 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
     }
 
     /**
-     * @param string $source
      * @param int    $sourceId
      */
-    public function createStatEntry(Notification $notification, Lead $lead, $source = null, $sourceId = null): void
+    public function createStatEntry(Notification $notification, Lead $lead, ?string $source = null, $sourceId = null): void
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
@@ -152,53 +142,13 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
         $stat->setSource($source);
         $stat->setSourceId($sourceId);
 
-        $this->getStatRepository()->saveEntity($stat);
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Notification) {
-            throw new MethodNotAllowedHttpException(['Notification']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = NotificationEvents::NOTIFICATION_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = NotificationEvents::NOTIFICATION_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = NotificationEvents::NOTIFICATION_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = NotificationEvents::NOTIFICATION_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new NotificationEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
+        $this->statRepository->saveEntity($stat);
     }
 
     /**
      * Joins the page table and limits created_by to currently logged in user.
      */
-    public function limitQueryToCreator(QueryBuilder &$q): void
+    public function limitQueryToCreator(QueryBuilder $q): void
     {
         $q->join('t', MAUTIC_TABLE_PREFIX.'push_notifications', 'p', 'p.id = t.notification_id')
             ->andWhere('p.created_by = :userId')
@@ -208,11 +158,11 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
     /**
      * Get line chart data of hits.
      *
-     * @param ?string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string  $dateFormat
-     * @param bool    $canViewOthers
+     * @param ?string              $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getHitsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $flag = null;
 
@@ -238,22 +188,17 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
         return $chart->render();
     }
 
-    /**
-     * @return Stat
-     */
-    public function getNotificationStatus($idHash)
+    public function getNotificationStatus(string $idHash): ?Stat
     {
-        return $this->getStatRepository()->getNotificationStatus($idHash);
+        return $this->statRepository->getNotificationStatus($idHash);
     }
 
     /**
      * Search for an notification stat by notification and lead IDs.
-     *
-     * @return array
      */
-    public function getNotificationStatByLeadId($notificationId, $leadId)
+    public function getNotificationStatByLeadId($notificationId, $leadId): array
     {
-        return $this->getStatRepository()->findBy(
+        return $this->statRepository->findBy(
             [
                 'notification' => (int) $notificationId,
                 'lead'         => (int) $leadId,
@@ -265,23 +210,17 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
     /**
      * Get an array of tracked links.
      */
-    public function getNotificationClickStats($notificationId): array
+    public function getNotificationClickStats(int $notificationId): array
     {
         return $this->pageTrackableModel->getTrackableList('notification', $notificationId);
     }
 
-    /**
-     * @param string $filter
-     * @param int    $limit
-     * @param int    $start
-     * @param array  $options
-     */
-    public function getLookupResults($type, $filter = '', $limit = 10, $start = 0, $options = []): array
+    public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         $results = [];
         switch ($type) {
             case 'notification':
-                $entities = $this->getRepository()->getNotificationList(
+                $entities = $this->notificationRepository->getNotificationList(
                     $filter,
                     $limit,
                     $start,
@@ -298,7 +237,7 @@ class NotificationModel extends FormModel implements AjaxLookupModelInterface, G
 
                 break;
             case 'mobile_notification':
-                $entities = $this->getRepository()->getMobileNotificationList(
+                $entities = $this->notificationRepository->getMobileNotificationList(
                     $filter,
                     $limit,
                     $start,

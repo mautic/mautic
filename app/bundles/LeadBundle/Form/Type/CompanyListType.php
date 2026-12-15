@@ -14,9 +14,9 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<mixed>
  */
-class CompanyListType extends AbstractType
+final class CompanyListType extends AbstractType
 {
-    public const DEFAULT_LIMIT = 100;
+    public const int DEFAULT_LIMIT = 100;
 
     public function __construct(
         private readonly CompanyRepository $companyRepository,
@@ -65,7 +65,7 @@ class CompanyListType extends AbstractType
         }
     }
 
-    public function getParent(): ?string
+    public function getParent(): string
     {
         return EntityLookupType::class;
     }

@@ -2,87 +2,88 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\Controller\FormController;
-use Mautic\CoreBundle\Factory\ModelFactory;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Helper\CsvHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Entity\Import;
+use Mautic\LeadBundle\Entity\ImportRepository;
 use Mautic\LeadBundle\Event\ImportInitEvent;
 use Mautic\LeadBundle\Event\ImportMappingEvent;
 use Mautic\LeadBundle\Event\ImportValidateEvent;
 use Mautic\LeadBundle\Form\Type\LeadImportFieldType;
 use Mautic\LeadBundle\Form\Type\LeadImportType;
 use Mautic\LeadBundle\Helper\Progress;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ImportModel;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Form\Exception\LogicException;
 use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ImportController extends FormController
+final class ImportController extends AbstractStandardFormController
 {
     // Steps of the import
-    public const STEP_UPLOAD_CSV      = 1;
+    public const int STEP_UPLOAD_CSV      = 1;
 
-    public const STEP_MATCH_FIELDS    = 2;
+    public const int STEP_MATCH_FIELDS    = 2;
 
-    public const STEP_PROGRESS_BAR    = 3;
+    public const int STEP_PROGRESS_BAR    = 3;
 
-    public const STEP_IMPORT_FROM_CSV = 4;
+    public const int STEP_IMPORT_FROM_CSV = 4;
 
-    private readonly ImportModel $importModel;
+    private LoggerInterface $logger;
 
-    public function __construct(
-        FormFactoryInterface $formFactory,
-        FormFieldHelper $fieldHelper,
-        private readonly LoggerInterface $logger,
-        ManagerRegistry $doctrine,
-        ModelFactory $modelFactory,
-        UserHelper $userHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        private readonly RequestStack $requestStack,
-        CorePermissions $security,
-    ) {
-        /** @var ImportModel $model */
-        $model = $modelFactory->getModel($this->getModelName());
+    private RequestStack $requestStack;
 
-        $this->importModel = $model;
+    private ImportModel $importModel;
 
-        // @phpstan-ignore-next-line FormController extends deprecated AbstractStandardFormController; fix requires class hierarchy refactoring
-        parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private ImportRepository $importRepository;
+
+    #[Required]
+    public function autowireImportController(
+        LoggerInterface $logger,
+        RequestStack $requestStack,
+        ImportModel $importModel,
+        ImportRepository $importRepository,
+    ): void {
+        $this->logger = $logger;
+        $this->requestStack = $requestStack;
+        $this->importModel = $importModel;
+        $this->importRepository = $importRepository;
     }
 
-    /**
-     * @param int $page
-     *
-     * @return JsonResponse|RedirectResponse
-     */
-    public function indexAction(Request $request, $page = 1): Response
+    #[Route(
+        path: '/s/{object}/import/{objectAction}/{objectId}',
+        name: 'mautic_import_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/{object}/import/{page}',
+        name: 'mautic_import_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, int $page = 1): Response
     {
         $initEvent = $this->dispatchImportOnInit();
         $this->requestStack->getSession()->set('mautic.import.object', $initEvent->objectSingular);
@@ -105,7 +106,7 @@ class ImportController extends FormController
         $object = $this->requestStack->getSession()->get('mautic.import.object');
 
         $filter['force'][] = [
-            'column' => $this->importModel->getRepository()->getTableAlias().'.object',
+            'column' => $this->importRepository->getTableAlias().'.object',
             'expr'   => 'eq',
             'value'  => $object,
         ];
@@ -130,25 +131,21 @@ class ImportController extends FormController
 
     /**
      * @param int $objectId
-     *
-     * @return array|JsonResponse|RedirectResponse|Response
      */
-    public function viewAction(Request $request, $objectId)
+    public function viewAction(Request $request, $objectId): Response
     {
         return $this->viewStandard($request, $objectId, 'import', 'lead');
     }
 
     /**
      * Cancel and unpublish the import during manual import.
-     *
-     * @return JsonResponse|RedirectResponse
      */
     public function cancelAction(Request $request, NotificationModel $notificationModel, UserRepository $userRepository): Response
     {
         $initEvent   = $this->dispatchImportOnInit();
         $object      = $initEvent->objectSingular;
         $fullPath    = $this->getFullCsvPath($object);
-        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.lead.import.id'));
+        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.'.$object.'.import.id'));
 
         if ($import && $import->getId()) {
             $import->setStatus($import::STOPPED)
@@ -177,9 +174,9 @@ class ImportController extends FormController
         $initEvent   = $this->dispatchImportOnInit();
         $object      = $initEvent->objectSingular;
         $fullPath    = $this->getFullCsvPath($object);
-        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.lead.import.id'));
+        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.'.$object.'.import.id'));
 
-        if ($import) {
+        if ($import && $import->getId()) {
             $import->setStatus($import::QUEUED);
             $this->importModel->saveEntity($import);
         }
@@ -190,17 +187,11 @@ class ImportController extends FormController
         return $this->indexAction($request);
     }
 
-    /**
-     * @param int  $objectId
-     * @param bool $ignorePost
-     */
-    public function newAction(Request $request, $objectId = 0, $ignorePost = false): Response
+    public function newAction(Request $request, bool $ignorePost = false): Response
     {
-        $dispatcher = $this->dispatcher;
-
         try {
             $initEvent = $this->dispatchImportOnInit();
-        } catch (AccessDeniedException $e) {
+        } catch (AccessDeniedException $accessDeniedException) {
             $this->throwAccessDenied();
         }
 
@@ -213,7 +204,7 @@ class ImportController extends FormController
         $this->requestStack->getSession()->set('mautic.import.object', $object);
 
         // Move the file to cache and rename it
-        $forceStop = $request->get('cancel', false);
+        $forceStop = $request->attributes->all()['cancel'] ?? $request->query->all()['cancel'] ?? $request->request->all()['cancel'] ?? false;
         $step      = ($forceStop) ? self::STEP_UPLOAD_CSV : $this->requestStack->getSession()->get('mautic.'.$object.'.import.step', self::STEP_UPLOAD_CSV);
         $fileName  = $this->getImportFileName($object);
         $importDir = $this->getImportDirName();
@@ -229,9 +220,9 @@ class ImportController extends FormController
             $this->requestStack->getSession()->set('mautic.'.$object.'.import.step', self::STEP_UPLOAD_CSV);
         }
 
-        $progress = (new Progress())->bindArray($this->requestStack->getSession()->get('mautic.'.$object.'.import.progress', [0, 0]));
+        $progress = new Progress()->bindArray($this->requestStack->getSession()->get('mautic.'.$object.'.import.progress', [0, 0]));
         $import   = $this->importModel->getEntity();
-        $action   = $this->generateUrl('mautic_import_action', ['object' => $request->get('object'), 'objectAction' => 'new']);
+        $action   = $this->generateUrl('mautic_import_action', ['object' => $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null, 'objectAction' => 'new']);
 
         switch ($step) {
             case self::STEP_UPLOAD_CSV:
@@ -244,9 +235,8 @@ class ImportController extends FormController
                 $form = $this->formFactory->create(LeadImportType::class, [], ['action' => $action]);
                 break;
             case self::STEP_MATCH_FIELDS:
-                $mappingEvent = $dispatcher->dispatch(
-                    new ImportMappingEvent($request->get('object')),
-                    LeadEvents::IMPORT_ON_FIELD_MAPPING
+                $mappingEvent = $this->dispatcher->dispatch(
+                    new ImportMappingEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null)
                 );
 
                 try {
@@ -261,12 +251,12 @@ class ImportController extends FormController
                             'line_count_limit' => $this->getLineCountLimit(),
                         ]
                     );
-                } catch (LogicException $e) {
+                } catch (LogicException $accessDeniedException) {
                     $this->resetImport($object);
                     $this->removeImportFile($fullPath);
-                    $this->logger->log(LogLevel::INFO, "Import for file {$fullPath} failed with: {$e->getMessage()}.");
+                    $this->logger->log(LogLevel::INFO, "Import for file {$fullPath} failed with: {$accessDeniedException->getMessage()}.");
 
-                    return $this->newAction($request, 0, true);
+                    return $this->newAction($request, true);
                 }
 
                 break;
@@ -321,7 +311,7 @@ class ImportController extends FormController
                 $reason = isset($form) ? 'the form is empty' : 'the form was canceled';
                 $this->logger->log(LogLevel::WARNING, "Import for file {$fullPath} was aborted because {$reason}.");
 
-                return $this->newAction($request, 0, true);
+                return $this->newAction($request, true);
             }
 
             $valid = $this->isFormValid($form);
@@ -332,6 +322,7 @@ class ImportController extends FormController
                             unlink($fullPath);
                         }
 
+                        /** @var UploadedFile|null $fileData */
                         $fileData = $form['file']->getData();
                         if (!empty($fileData)) {
                             $errorMessage    = null;
@@ -374,10 +365,10 @@ class ImportController extends FormController
                                     $this->requestStack->getSession()->set('mautic.'.$object.'.import.progress', [0, $linecount]);
                                     $this->requestStack->getSession()->set('mautic.'.$object.'.import.original.file', $fileData->getClientOriginalName());
 
-                                    return $this->newAction($request, 0, true);
+                                    return $this->newAction($request, true);
                                 }
-                            } catch (FileException $e) {
-                                if (str_contains($e->getMessage(), 'upload_max_filesize')) {
+                            } catch (FileException $accessDeniedException) {
+                                if (str_contains($accessDeniedException->getMessage(), 'upload_max_filesize')) {
                                     $errorMessage    = 'mautic.lead.import.filetoolarge';
                                     $errorParameters = [
                                         '%upload_max_filesize%' => ini_get('upload_max_filesize'),
@@ -400,9 +391,9 @@ class ImportController extends FormController
                     }
                     break;
                 case self::STEP_MATCH_FIELDS:
-                    $validateEvent = new ImportValidateEvent($request->get('object'), $form);
+                    $validateEvent = new ImportValidateEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null, $form);
 
-                    $dispatcher->dispatch($validateEvent, LeadEvents::IMPORT_ON_VALIDATE);
+                    $this->dispatcher->dispatch($validateEvent);
 
                     if ($validateEvent->hasErrors()) {
                         break;
@@ -410,12 +401,12 @@ class ImportController extends FormController
 
                     $matchedFields = $validateEvent->getMatchedFields();
 
-                    if (empty($matchedFields)) {
+                    if ([] === $matchedFields) {
                         $this->resetImport($object);
                         $this->removeImportFile($fullPath);
                         $this->logger->log(LogLevel::WARNING, "Import for file {$fullPath} was aborted as there were no matched files found.");
 
-                        return $this->newAction($request, 0, true);
+                        return $this->newAction($request, true);
                     }
 
                     /** @var Import $import */
@@ -431,6 +422,7 @@ class ImportController extends FormController
                         ->setDefault('list', $validateEvent->getList())
                         ->setDefault('tags', $validateEvent->getTags())
                         ->setDefault('skip_if_exists', $validateEvent->getSkipIfExists())
+                        ->setDefault('create_new', $validateEvent->getCreateNew())
                         ->setHeaders($this->requestStack->getSession()->get('mautic.'.$object.'.import.headers'))
                         ->setParserConfig($this->requestStack->getSession()->get('mautic.'.$object.'.import.config'));
 
@@ -455,7 +447,7 @@ class ImportController extends FormController
                         return $this->indexAction($request);
                     }
 
-                    return $this->newAction($request, 0, true);
+                    return $this->newAction($request, true);
                 default:
                     // Done or something wrong
 
@@ -665,30 +657,26 @@ class ImportController extends FormController
     /**
      * @return mixed[]
      */
-    public function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
-        switch ($action) {
-            case 'view':
-                /** @var Import $entity */
-                $entity = $args['entity'];
-
-                $args['viewParameters'] = array_merge(
-                    $args['viewParameters'],
-                    [
-                        'failedRows'        => $this->importModel->getFailedRows($entity->getId(), $entity->getObject()),
-                        'importedRowsChart' => $entity->getDateStarted() ? $this->importModel->getImportedRowsLineChartData(
-                            'i',
-                            $entity->getDateStarted(),
-                            $entity->getDateEnded() ?: $entity->getDateModified(),
-                            null,
-                            [
-                                'object_id' => $entity->getId(),
-                            ]
-                        ) : [],
-                    ]
-                );
-
-                break;
+        if ('view' === $action) {
+            /** @var Import $entity */
+            $entity = $args['entity'];
+            $args['viewParameters'] = array_merge(
+                $args['viewParameters'],
+                [
+                    'failedRows'        => $this->importModel->getFailedRows($entity->getId(), $entity->getObject()),
+                    'importedRowsChart' => $entity->getDateStarted() ? $this->importModel->getImportedRowsLineChartData(
+                        'i',
+                        $entity->getDateStarted(),
+                        $entity->getDateEnded() ?: $entity->getDateModified(),
+                        null,
+                        [
+                            'object_id' => $entity->getId(),
+                        ]
+                    ) : [],
+                ]
+            );
         }
 
         return $args;
@@ -701,7 +689,7 @@ class ImportController extends FormController
     {
         if (!isset($parameters['object'])) {
             $request              = $this->getCurrentRequest();
-            $parameters['object'] = $request->get('object', 'contacts');
+            $parameters['object'] = $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? 'contacts';
         }
 
         return parent::generateUrl($route, $parameters, $referenceType);
@@ -720,9 +708,9 @@ class ImportController extends FormController
         return $object.'.import'.(($objectId) ? '.'.$objectId : '');
     }
 
-    protected function getPermissionBase(): ?string
+    protected function getPermissionBase(): string
     {
-        return $this->getModel($this->getModelName())->getPermissionBase();
+        return $this->importModel->getPermissionBase();
     }
 
     protected function getRouteBase(): string
@@ -754,9 +742,9 @@ class ImportController extends FormController
     private function dispatchImportOnInit(): ImportInitEvent
     {
         $request = $this->getCurrentRequest();
-        $event   = new ImportInitEvent($request->get('object'));
+        $event   = new ImportInitEvent($request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null);
 
-        $this->dispatcher->dispatch($event, LeadEvents::IMPORT_ON_INITIALIZE);
+        $this->dispatcher->dispatch($event);
 
         return $event;
     }

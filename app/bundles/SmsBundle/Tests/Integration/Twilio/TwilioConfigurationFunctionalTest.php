@@ -6,9 +6,9 @@ namespace Mautic\SmsBundle\Tests\Integration\Twilio;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PluginBundle\Entity\Integration;
+use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\SmsBundle\Integration\TwilioIntegration;
 use Mautic\SmsBundle\Tests\SmsTestHelperTrait;
-use PHPUnit\Framework\Assert;
 
 final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
 {
@@ -18,14 +18,12 @@ final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
     {
         $this->configureTwilioWithArrayTransport();
 
-        /** @var TwilioIntegration $integration */
-        $integration = $this->getContainer()->get('mautic.integration.twilio');
-        $this->assertInstanceOf(TwilioIntegration::class, $integration);
+        $integration = $this->getService(TwilioIntegration::class);
 
-        $integrationRepository = $this->em->getRepository(Integration::class);
+        $integrationRepository = $this->getService(IntegrationRepository::class);
 
         $integrationConfig = $integrationRepository->findOneBy(['name' => $integration->getName()]);
         $this->assertInstanceOf(Integration::class, $integrationConfig);
-        Assert::assertSame('messaging_sid', $integrationConfig->getFeatureSettings()['messaging_service_sid']);
+        $this->assertSame('messaging_sid', $integrationConfig->getFeatureSettings()['messaging_service_sid']);
     }
 }

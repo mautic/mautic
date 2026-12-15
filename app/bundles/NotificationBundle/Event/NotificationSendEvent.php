@@ -1,19 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\NotificationBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\LeadBundle\Entity\Lead;
 
-class NotificationSendEvent extends CommonEvent
+final class NotificationSendEvent extends CommonEvent
 {
     /**
      * @param string $message
      */
     public function __construct(
-        protected $message,
-        protected $heading,
-        protected Lead $lead,
+        private $message,
+        private ?string $heading,
+        private readonly Lead $lead,
     ) {
     }
 
@@ -33,18 +35,12 @@ class NotificationSendEvent extends CommonEvent
         $this->message = $message;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getHeading()
+    public function getHeading(): ?string
     {
         return $this->heading;
     }
 
-    /**
-     * @param mixed $heading
-     */
-    public function setHeading($heading): static
+    public function setHeading(?string $heading): static
     {
         $this->heading = $heading;
 

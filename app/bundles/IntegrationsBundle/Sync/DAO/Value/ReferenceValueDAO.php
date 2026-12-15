@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Sync\DAO\Value;
 
-class ReferenceValueDAO implements \Stringable
+final class ReferenceValueDAO implements \Stringable
 {
     private ?int $value = null;
 
@@ -36,7 +36,7 @@ class ReferenceValueDAO implements \Stringable
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{value: int|null, types: string|null}
      */
     public function __serialize(): array
     {

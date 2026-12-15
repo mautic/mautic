@@ -10,9 +10,12 @@ use Mautic\LeadBundle\Segment\Decorator\Date\DateOptionParameters;
 use Mautic\LeadBundle\Segment\Decorator\Date\Day\DateDayYesterday;
 use Mautic\LeadBundle\Segment\Decorator\Date\TimezoneResolver;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(DateDayYesterday::class)]
-final class DateDayYesterdayTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(DateDayYesterday::class)]
+final class DateDayYesterdayTest extends TestCase
 {
     public function testGetOperatorBetween(): void
     {
@@ -35,7 +38,7 @@ final class DateDayYesterdayTest extends \PHPUnit\Framework\TestCase
         $dateDecorator    = $this->createMock(DateDecorator::class);
         $timezoneResolver = $this->createStub(TimezoneResolver::class);
 
-        $dateDecorator->method('getOperator')
+        $dateDecorator->expects($this->once())->method('getOperator')
             ->with()
             ->willReturn('=<');
 
@@ -57,7 +60,7 @@ final class DateDayYesterdayTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 
@@ -72,7 +75,7 @@ final class DateDayYesterdayTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals('2018-03-01%', $filterDecorator->getParameterValue($contactSegmentFilterCrate));
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataProviderForOperatorAndType')]
+    #[DataProvider('dataProviderForOperatorAndType')]
     public function testGetParameterValueSingle(string $operator, string $type, string $expectedDateValue): void
     {
         $dateDecorator    = $this->createStub(DateDecorator::class);
@@ -80,7 +83,7 @@ final class DateDayYesterdayTest extends \PHPUnit\Framework\TestCase
 
         $date = new DateTimeHelper('2018-03-02 08:00:09', null, 'local');
 
-        $timezoneResolver->method('getDefaultDate')
+        $timezoneResolver->expects($this->once())->method('getDefaultDate')
             ->with()
             ->willReturn($date);
 

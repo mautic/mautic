@@ -9,14 +9,12 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Helper\SMimeHelper;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mime\Message;
 
 final class SendEmailToContactTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private SMimeHelper $sMimeHelper;
 
     protected function setUp(): void
@@ -26,7 +24,7 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $this->sMimeHelper = self::getContainer()->get(SMimeHelper::class);
+        $this->sMimeHelper = $this->getService(SMimeHelper::class);
     }
 
     protected function beforeTearDown(): void
@@ -58,7 +56,10 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -76,18 +77,16 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $email = self::getMailerMessages()[0]->toString();
-        Assert::assertStringContainsString('Hey John...', $email);
-        Assert::assertStringContainsString('Subject: Some interesting subject for John', $email);
-        Assert::assertStringContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
-        Assert::assertStringContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
-        Assert::assertStringContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
+        $this->assertStringContainsString('Hey John...', $email);
+        $this->assertStringContainsString('Subject: Some interesting subject for John', $email);
+        $this->assertStringContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
+        $this->assertStringContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
+        $this->assertStringContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
     }
 
     public function testSMimeWithEncryptedPrivateKey(): void
     {
-        /** @var EncryptionHelper $encryptionHelper */
-        $encryptionHelper = self::getContainer()->get('mautic.helper.encryption');
-        $this->assertInstanceOf(EncryptionHelper::class, $encryptionHelper);
+        $encryptionHelper = $this->getService(EncryptionHelper::class);
 
         $certPath       = $this->sMimeHelper->getSMimeCertificatePath();
         $privateKeyPath = $certPath.'/admin@test-beta.mautibot.com.pem';
@@ -108,7 +107,11 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
+
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -126,11 +129,11 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $email = self::getMailerMessages()[0]->toString();
-        Assert::assertStringContainsString('Hey John...', $email);
-        Assert::assertStringContainsString('Subject: Some interesting subject for John', $email);
-        Assert::assertStringContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
-        Assert::assertStringContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
-        Assert::assertStringContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
+        $this->assertStringContainsString('Hey John...', $email);
+        $this->assertStringContainsString('Subject: Some interesting subject for John', $email);
+        $this->assertStringContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
+        $this->assertStringContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
+        $this->assertStringContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
     }
 
     public function testSendingEmailIfCertificateIsMissing(): void
@@ -145,7 +148,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -163,11 +168,11 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $email = self::getMailerMessages()[0]->toString();
-        Assert::assertStringContainsString('Hey John...', $email);
-        Assert::assertStringContainsString('Subject: Some interesting subject for John', $email);
-        Assert::assertStringNotContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
-        Assert::assertStringNotContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
-        Assert::assertStringNotContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
+        $this->assertStringContainsString('Hey John...', $email);
+        $this->assertStringContainsString('Subject: Some interesting subject for John', $email);
+        $this->assertStringNotContainsString('Content-Type: multipart/signed; protocol="application/x-pkcs7-signature";', $email);
+        $this->assertStringNotContainsString('Content-Type: application/x-pkcs7-signature; name="smime.p7s"', $email);
+        $this->assertStringNotContainsString('Content-Disposition: attachment; filename="smime.p7s"', $email);
     }
 
     public function testPreheaderConfigIsApplied(): void
@@ -192,7 +197,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$contact->getId());
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -211,23 +218,22 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $messages = self::getMailerMessages();
-        Assert::assertCount(1, $messages, 'Expected exactly one email message to be sent');
+        $this->assertCount(1, $messages, 'Expected exactly one email message to be sent');
         $rawMessage = $messages[0];
-        Assert::assertInstanceOf(\Symfony\Component\Mime\Message::class, $rawMessage);
-        $this->assertInstanceOf(\Symfony\Component\Mime\Message::class, $rawMessage);
+        $this->assertInstanceOf(Message::class, $rawMessage);
 
         // For signed messages, use toString() instead of getBody()
         $email   = $rawMessage->toString();
-        Assert::assertStringContainsString('Hey John...', $email);
-        Assert::assertStringContainsString('<title>Some interesting subject for John</title>', $email);
-        Assert::assertStringContainsString('Some interesting subject for John', $email);
-        Assert::assertStringContainsString('preheader text', $email);
-        Assert::assertStringContainsString('admin@test-beta.mautibot.com', $email);
-        Assert::assertStringContainsString('Admin', $email);
-        Assert::assertStringNotContainsString('This should be overwritten by the form content', $email);
+        $this->assertStringContainsString('Hey John...', $email);
+        $this->assertStringContainsString('<title>Some interesting subject for John</title>', $email);
+        $this->assertStringContainsString('Some interesting subject for John', $email);
+        $this->assertStringContainsString('preheader text', $email);
+        $this->assertStringContainsString('admin@test-beta.mautibot.com', $email);
+        $this->assertStringContainsString('Admin', $email);
+        $this->assertStringNotContainsString('This should be overwritten by the form content', $email);
 
-        Assert::assertFalse($rawMessage->getHeaders()->has('List-Unsubscribe'));
-        Assert::assertFalse($rawMessage->getHeaders()->has('List-Unsubscribe-Post'));
+        $this->assertFalse($rawMessage->getHeaders()->has('List-Unsubscribe'));
+        $this->assertFalse($rawMessage->getHeaders()->has('List-Unsubscribe-Post'));
     }
 
     public function testEmailSendWhenSubjectOrBodyIsMissing(): void
@@ -242,7 +248,9 @@ final class SendEmailToContactTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/contacts/email/'.$lead->getId());
         $this->assertResponseIsSuccessful();
 
-        $content     = json_decode($this->client->getResponse()->getContent())->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($this->client->getResponse()->getContent());
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $form        = $crawler->filter('form')->form();
 

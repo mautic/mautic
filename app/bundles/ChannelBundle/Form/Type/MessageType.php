@@ -13,10 +13,10 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Valid;
 
-class MessageType extends AbstractFormStandardType
+final class MessageType extends AbstractFormStandardType
 {
     public function __construct(
-        protected MessageModel $model,
+        private readonly MessageModel $model,
         CorePermissions $security,
     ) {
         $this->security = $security;
@@ -37,7 +37,7 @@ class MessageType extends AbstractFormStandardType
         foreach ($channels as $channelType => $channel) {
             if (!isset($messageChannels[$channelType])) {
                 $message->addChannel(
-                    (new Channel())
+                    new Channel()
                         ->setChannel($channelType)
                         ->setMessage($message)
                 );

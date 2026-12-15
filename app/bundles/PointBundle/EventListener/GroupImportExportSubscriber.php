@@ -12,34 +12,29 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\PointBundle\Entity\Group;
+use Mautic\PointBundle\Entity\GroupRepository;
 use Mautic\PointBundle\Model\PointGroupModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class GroupImportExportSubscriber implements EventSubscriberInterface
+final readonly class GroupImportExportSubscriber
 {
     use ImportExportTrait;
 
     public function __construct(
         private PointGroupModel $pointGroupModel,
         private EntityManagerInterface $entityManager,
+        private GroupRepository $groupRepository,
         private AuditLogModel $auditLogModel,
         private IpLookupHelper $ipLookupHelper,
-        private DenormalizerInterface $serializer,
+        private ImportEntityDenormalizer $serializer,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onPointGroupExport', 0],
-            EntityImportEvent::class        => ['onPointGroupImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onPointGroupExport(EntityExportEvent $event): void
     {
         if (Group::ENTITY_NAME !== $event->getEntityName()) {
@@ -48,7 +43,7 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
 
         $pointGroupId = $event->getEntityId();
         $pointGroup   = $this->pointGroupModel->getEntity($pointGroupId);
-        if (!$pointGroup) {
+        if (!$pointGroup instanceof Group) {
             return;
         }
 
@@ -64,6 +59,9 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
         $this->logAction('export', $pointGroup->getId(), $pointGroupData);
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onPointGroupImport(EntityImportEvent $event): void
     {
         if (Group::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -76,7 +74,7 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
         ];
 
         foreach ($event->getEntityData() as $element) {
-            $group = $this->entityManager->getRepository(Group::class)->findOneBy(['uuid' => $element['uuid']]);
+            $group = $this->groupRepository->findOneBy(['uuid' => $element['uuid']]);
             $isNew = !$group;
 
             $group ??= new Group();
@@ -105,6 +103,9 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (Group::ENTITY_NAME !== $event->getEntityName()) {
@@ -117,9 +118,9 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
             return;
         }
         foreach ($summary['ids'] as $id) {
-            $entity = $this->entityManager->getRepository(Group::class)->find($id);
+            $entity = $this->groupRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof Group) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => Group::class]);
             }
@@ -128,6 +129,9 @@ final class GroupImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(

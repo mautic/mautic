@@ -10,23 +10,47 @@ use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use Mautic\NotificationBundle\Entity\Notification;
 use Mautic\NotificationBundle\Model\NotificationModel;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class NotificationController extends AbstractFormController
+final class NotificationController extends AbstractFormController
 {
     use EntityContactsTrait;
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, $page = 1): Response
-    {
-        /** @var NotificationModel $model */
-        $model = $this->getModel('notification');
+    private AuditLogModel $auditLogModel;
 
+    private NotificationModel $notificationModel;
+
+    #[Required]
+    public function autowireNotificationController(
+        AuditLogModel $auditLogModel,
+        NotificationModel $notificationModel,
+    ): void {
+        $this->auditLogModel = $auditLogModel;
+        $this->notificationModel = $notificationModel;
+    }
+
+    #[Route(
+        path: '/s/notifications/{objectAction}/{objectId}',
+        name: 'mautic_notification_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/notifications/{page}',
+        name: 'mautic_notification_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, int $page = 1): Response
+    {
         // set some permissions
         $permissions = $this->security->isGranted(
             [
@@ -59,7 +83,7 @@ class NotificationController extends AbstractFormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.notification.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.notification.filter', '');
         $session->set('mautic.notification.filter', $search);
 
         $filter = [
@@ -81,7 +105,7 @@ class NotificationController extends AbstractFormController
         $orderBy    = $session->get('mautic.notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.notification.orderbydir', 'DESC');
 
-        $notifications = $model->getEntities(
+        $notifications = $this->notificationModel->getEntities(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -107,7 +131,7 @@ class NotificationController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\NotificationBundle\Controller\NotificationController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_notification_index',
                         'mauticContent' => 'notification',
@@ -125,9 +149,9 @@ class NotificationController extends AbstractFormController
                     'totalItems'  => $count,
                     'page'        => $page,
                     'limit'       => $limit,
-                    'tmpl'        => $request->get('tmpl', 'index'),
+                    'tmpl'        => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index',
                     'permissions' => $permissions,
-                    'model'       => $model,
+                    'model'       => $this->notificationModel,
                     'security'    => $this->security,
                 ],
                 'contentTemplate' => '@MauticNotification/Notification/list.html.twig',
@@ -143,14 +167,10 @@ class NotificationController extends AbstractFormController
     /**
      * Loads a specific form into the detailed panel.
      */
-    public function viewAction(Request $request, FormFactoryInterface $formFactory, $objectId): Response
+    public function viewAction(Request $request, $objectId): Response
     {
-        /** @var NotificationModel $model */
-        $model    = $this->getModel('notification');
-        $security = $this->security;
-
         /** @var Notification $notification */
-        $notification = $model->getEntity($objectId);
+        $notification = $this->notificationModel->getEntity($objectId);
         // set the page we came from
         $page = $request->getSession()->get('mautic.notification.page', 1);
 
@@ -162,7 +182,7 @@ class NotificationController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\NotificationBundle\Controller\NotificationController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_notification_index',
                         'mauticContent' => 'notification',
@@ -185,17 +205,13 @@ class NotificationController extends AbstractFormController
         ) {
             $this->throwAccessDenied();
         }
-
-        // Audit Log
-        $auditLog = $this->getModel('core.auditlog');
-        \assert($auditLog instanceof AuditLogModel);
-        $logs = $auditLog->getLogForObject('notification', $notification->getId(), $notification->getDateAdded());
+        $logs = $this->auditLogModel->getLogForObject('notification', $notification->getId(), $notification->getDateAdded());
 
         // Init the date range filter form
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_notification_action', ['objectAction' => 'view', 'objectId' => $objectId]);
-        $dateRangeForm   = $formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        $entityViews     = $model->getHitsLineChartData(
+        $dateRangeForm   = $this->createForm(DateRangeType::class, $dateRangeValues, ['action' => $action]);
+        $entityViews     = $this->notificationModel->getHitsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
@@ -204,7 +220,7 @@ class NotificationController extends AbstractFormController
         );
 
         // Get click through stats
-        $trackableLinks = $model->getNotificationClickStats($notification->getId());
+        $trackableLinks = $this->notificationModel->getNotificationClickStats($notification->getId());
 
         return $this->delegateView([
             'returnUrl'      => $this->generateUrl('mautic_notification_action', ['objectAction' => 'view', 'objectId' => $notification->getId()]),
@@ -212,7 +228,7 @@ class NotificationController extends AbstractFormController
                 'notification' => $notification,
                 'trackables'   => $trackableLinks,
                 'logs'         => $logs,
-                'permissions'  => $security->isGranted([
+                'permissions'  => $this->security->isGranted([
                     'notification:notifications:viewown',
                     'notification:notifications:viewother',
                     'notification:notifications:create',
@@ -223,10 +239,10 @@ class NotificationController extends AbstractFormController
                     'notification:notifications:publishown',
                     'notification:notifications:publishother',
                 ], 'RETURN_ARRAY'),
-                'security'    => $security,
+                'security'    => $this->security,
                 'entityViews' => $entityViews,
                 'contacts'    => $this->forward(
-                    'Mautic\NotificationBundle\Controller\NotificationController::contactsAction',
+                    self::class.'::contactsAction',
                     [
                         'objectId'   => $notification->getId(),
                         'page'       => $request->getSession()->get('mautic.notification.contact.page', 1),
@@ -247,17 +263,12 @@ class NotificationController extends AbstractFormController
      * Generates new form and processes post data.
      *
      * @param Notification $entity
-     *
-     * @return \Symfony\Component\HttpFoundation\RedirectResponse|Response
      */
-    public function newAction(Request $request, FormFactoryInterface $formFactory, $entity = null)
+    public function newAction(Request $request, ?object $entity = null): Response
     {
-        /** @var NotificationModel $model */
-        $model = $this->getModel('notification');
-
         if (!$entity instanceof Notification) {
             /** @var Notification $entity */
-            $entity = $model->getEntity();
+            $entity = $this->notificationModel->getEntity();
         }
 
         $method  = $request->getMethod();
@@ -273,14 +284,14 @@ class NotificationController extends AbstractFormController
         $notification = $request->request->all()['notification'] ?? [];
         $updateSelect = ('POST' === $method)
             ? ($notification['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             $entity->setNotificationType('template');
         }
 
         // create the form
-        $form = $model->createForm($entity, $formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->notificationModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if ('POST' === $method) {
@@ -288,7 +299,7 @@ class NotificationController extends AbstractFormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity);
+                    $this->notificationModel->saveEntity($entity);
 
                     $this->addFlashMessage(
                         'mautic.core.notice.created',
@@ -311,16 +322,16 @@ class NotificationController extends AbstractFormController
                             'objectId'     => $entity->getId(),
                         ];
                         $returnUrl = $this->generateUrl('mautic_notification_action', $viewParameters);
-                        $template  = 'Mautic\NotificationBundle\Controller\NotificationController::viewAction';
+                        $template  = self::class.'::viewAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
-                        return $this->editAction($request, $formFactory, $entity->getId(), true);
+                        return $this->editAction($request, $entity->getId(), true);
                     }
                 }
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_notification_index', $viewParameters);
-                $template       = 'Mautic\NotificationBundle\Controller\NotificationController::indexAction';
+                $template       = self::class.'::indexAction';
                 // clear any modified content
                 $session->remove('mautic.notification.'.$entity->getId().'.content');
             }
@@ -378,18 +389,10 @@ class NotificationController extends AbstractFormController
         );
     }
 
-    /**
-     * @param bool $ignorePost
-     * @param bool $forceTypeSelection
-     *
-     * @return array|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
-     */
-    public function editAction(Request $request, FormFactoryInterface $formFactory, $objectId, $ignorePost = false, $forceTypeSelection = false)
+    public function editAction(Request $request, $objectId, bool $ignorePost = false, bool $forceTypeSelection = false): Response
     {
-        /** @var NotificationModel $model */
-        $model   = $this->getModel('notification');
         $method  = $request->getMethod();
-        $entity  = $model->getEntity($objectId);
+        $entity  = $this->notificationModel->getEntity($objectId);
         $session = $request->getSession();
         $page    = $session->get('mautic.notification.page', 1);
 
@@ -399,7 +402,7 @@ class NotificationController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\NotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_notification_index',
                 'mauticContent' => 'notification',
@@ -430,7 +433,7 @@ class NotificationController extends AbstractFormController
         )
         ) {
             $this->throwAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->notificationModel->isLocked($entity)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $entity, 'notification');
         }
@@ -440,9 +443,9 @@ class NotificationController extends AbstractFormController
         $notification = $request->request->all()['notification'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($notification['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
-        $form = $model->createForm($entity, $formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->notificationModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $method) {
@@ -451,7 +454,7 @@ class NotificationController extends AbstractFormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->notificationModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage(
                         'mautic.core.notice.updated',
@@ -473,10 +476,10 @@ class NotificationController extends AbstractFormController
                 // clear any modified content
                 $session->remove('mautic.notification.'.$objectId.'.content');
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->notificationModel->unlockEntity($entity);
             }
 
-            $template    = 'Mautic\NotificationBundle\Controller\NotificationController::viewAction';
+            $template    = self::class.'::viewAction';
             $passthrough = [
                 'activeLink'    => 'mautic_notification_index',
                 'mauticContent' => 'notification',
@@ -516,7 +519,7 @@ class NotificationController extends AbstractFormController
             }
         } else {
             // lock the entity
-            $model->lockEntity($entity);
+            $this->notificationModel->lockEntity($entity);
         }
 
         return $this->delegateView(
@@ -545,13 +548,10 @@ class NotificationController extends AbstractFormController
 
     /**
      * Clone an entity.
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
      */
-    public function cloneAction(Request $request, FormFactoryInterface $formFactory, $objectId)
+    public function cloneAction(Request $request, $objectId): Response
     {
-        $model  = $this->getModel('notification');
-        $entity = $model->getEntity($objectId);
+        $entity = $this->notificationModel->getEntity($objectId);
 
         if (null != $entity) {
             if (!$this->security->isGranted('notification:notifications:create')
@@ -565,21 +565,15 @@ class NotificationController extends AbstractFormController
             }
 
             $entity      = clone $entity;
-            $session     = $request->getSession();
-            $contentName = 'mautic.notification.'.$entity->getId().'.content';
-
-            $session->set($contentName, $entity->getContent());
         }
 
-        return $this->newAction($request, $formFactory, $entity);
+        return $this->newAction($request, $entity);
     }
 
     /**
      * Deletes the entity.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         $page      = $request->getSession()->get('mautic.notification.page', 1);
         $returnUrl = $this->generateUrl('mautic_notification_index', ['page' => $page]);
@@ -588,7 +582,7 @@ class NotificationController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\NotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_notification_index',
                 'mauticContent' => 'notification',
@@ -596,9 +590,7 @@ class NotificationController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('notification');
-            \assert($model instanceof NotificationModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->notificationModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -613,11 +605,11 @@ class NotificationController extends AbstractFormController
             )
             ) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($entity)) {
+            } elseif ($this->notificationModel->isLocked($entity)) {
                 return $this->isLocked($postActionVars, $entity, 'notification');
             }
 
-            $model->deleteEntity($entity);
+            $this->notificationModel->deleteEntity($entity);
 
             $flashes[] = [
                 'type'    => 'notice',
@@ -651,7 +643,7 @@ class NotificationController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\NotificationBundle\Controller\NotificationController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_notification_index',
                 'mauticContent' => 'notification',
@@ -659,15 +651,13 @@ class NotificationController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('notification');
-            \assert($model instanceof NotificationModel);
             $ids = json_decode($request->query->get('ids', '{}'));
 
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->notificationModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -682,7 +672,7 @@ class NotificationController extends AbstractFormController
                 )
                 ) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->notificationModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'notification', true);
                 } else {
                     $deleteIds[] = $objectId;
@@ -690,8 +680,8 @@ class NotificationController extends AbstractFormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ([] !== $deleteIds) {
+                $entities = $this->notificationModel->deleteEntities($deleteIds);
 
                 $flashes[] = [
                     'type'    => 'notice',
@@ -715,9 +705,7 @@ class NotificationController extends AbstractFormController
 
     public function previewAction($objectId): Response
     {
-        /** @var NotificationModel $model */
-        $model        = $this->getModel('notification');
-        $notification = $model->getEntity($objectId);
+        $notification = $this->notificationModel->getEntity($objectId);
 
         return $this->delegateView(
             [
@@ -729,17 +717,18 @@ class NotificationController extends AbstractFormController
         );
     }
 
-    /**
-     * @param int $page
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
-     */
+    #[Route(
+        path: '/s/notifications/view/{objectId}/contact/{page}',
+        name: 'mautic_notification_contacts',
+        requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
-        $page = 1,
-    ) {
+        int|string $objectId,
+        int $page = 1,
+    ): Response {
         return $this->generateContactsGrid(
             $request,
             $pageHelperFactory,

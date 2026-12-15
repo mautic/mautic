@@ -9,6 +9,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\InstallBundle\InstallFixtures\ORM\LeadFieldData;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
@@ -18,14 +19,11 @@ use Mautic\LeadBundle\Entity\ListLead;
 
 abstract class AbstractCampaignCommand extends MauticMysqlTestCase
 {
-    public const SEND_EMAIL_SECONDS = 3;
+    public const int SEND_EMAIL_SECONDS = 3;
 
-    public const CONDITION_SECONDS  = 6;
+    public const int CONDITION_SECONDS  = 6;
 
-    /**
-     * @var array
-     */
-    protected $defaultClientServer = [];
+    protected array $defaultClientServer = [];
 
     /**
      * @var Connection
@@ -47,6 +45,10 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
      */
     protected function setUp(): void
     {
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
+
         // Everything needs to happen anonymously
         $this->defaultClientServer = $this->clientServer;
         $this->clientServer        = [];
@@ -77,7 +79,7 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
         $this->em->getConnection()->executeStatement($sql);
     }
 
-    public function beforeTearDown(): void
+    protected function beforeTearDown(): void
     {
         $this->clientServer = $this->defaultClientServer;
     }
@@ -187,5 +189,17 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
         $this->em->persist($leadEventLog);
 
         return $leadEventLog;
+    }
+
+    /**
+     * Simulate a fully completed condition/decision event log by incrementing the version to 2.
+     * A version=1 log means the event was inserted but execution never completed (stuck mid-execution).
+     * A version=2 log means the event was fully executed and its children may now be considered.
+     */
+    protected function markEventLogAsCompleted(LeadEventLog $log): void
+    {
+        $lockService = $this->getService(OptimisticLockServiceInterface::class);
+        $this->em->flush();
+        $lockService->incrementVersion($log);
     }
 }

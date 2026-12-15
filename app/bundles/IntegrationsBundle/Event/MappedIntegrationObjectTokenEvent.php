@@ -10,7 +10,7 @@ use Mautic\CoreBundle\Event\CommonEvent;
  * This event is dispatched to allow plugins to provide tokens which create links
  * to any synced integration objects they may provide.
  */
-class MappedIntegrationObjectTokenEvent extends CommonEvent
+final class MappedIntegrationObjectTokenEvent extends CommonEvent
 {
     private array $tokens = [];
 
@@ -28,9 +28,9 @@ class MappedIntegrationObjectTokenEvent extends CommonEvent
         $integrationName,
         $objectName,
         $objectLink,
-        $title = '',
-        $linkText = 'Link Text',
-        $default = 'Default Value',
+        string $title = '',
+        string $linkText = 'Link Text',
+        string $default = 'Default Value',
     ): void {
         $this->tokens[$integrationName][$objectName] = [
             'base_url'    => $objectLink,
@@ -49,10 +49,8 @@ class MappedIntegrationObjectTokenEvent extends CommonEvent
      * Get only the tokens provided by a particular integration.
      *
      * @param string $integrationName
-     *
-     * @return array
      */
-    public function getTokensByIntegration($integrationName)
+    public function getTokensByIntegration($integrationName): array
     {
         return $this->tokens[$integrationName] ?? [];
     }

@@ -2,13 +2,16 @@
 
 namespace Mautic\LeadBundle\Segment\Decorator;
 
+use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
+use Mautic\LeadBundle\Segment\Query\Filter\AnyCompanyRelationValueFilterQueryBuilder;
 use Mautic\LeadBundle\Segment\Query\Filter\ComplexRelationValueFilterQueryBuilder;
+use Mautic\LeadBundle\Segment\Query\Filter\PrimaryCompanyRelationValueFilterQueryBuilder;
 
-class DateCompanyDecorator implements FilterDecoratorInterface
+final readonly class DateCompanyDecorator implements FilterDecoratorInterface
 {
     public function __construct(
-        private readonly FilterDecoratorInterface $dateDecorator,
+        private FilterDecoratorInterface $dateDecorator,
     ) {
     }
 
@@ -56,7 +59,11 @@ class DateCompanyDecorator implements FilterDecoratorInterface
 
     public function getQueryType(ContactSegmentFilterCrate $contactSegmentFilterCrate): string
     {
-        return ComplexRelationValueFilterQueryBuilder::getServiceId();
+        return match ($contactSegmentFilterCrate->getObject()) {
+            ContactSegmentFilterCrate::COMPANY_ALL_OBJECT => AnyCompanyRelationValueFilterQueryBuilder::getServiceId(),
+            ContactSegmentFilterCrate::COMPANY_OBJECT     => PrimaryCompanyRelationValueFilterQueryBuilder::getServiceId(),
+            default                                       => ComplexRelationValueFilterQueryBuilder::getServiceId(),
+        };
     }
 
     public function getAggregateFunc(ContactSegmentFilterCrate $contactSegmentFilterCrate): string|bool
@@ -65,7 +72,7 @@ class DateCompanyDecorator implements FilterDecoratorInterface
     }
 
     /**
-     * @return \Doctrine\DBAL\Query\Expression\CompositeExpression|string|null
+     * @return CompositeExpression|string|null
      */
     public function getWhere(ContactSegmentFilterCrate $contactSegmentFilterCrate)
     {

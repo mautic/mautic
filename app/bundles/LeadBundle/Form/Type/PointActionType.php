@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Form\Type;
 
 use Mautic\PointBundle\Form\Type\GroupListType;
@@ -11,7 +13,7 @@ use Symfony\Component\Validator\Constraints\NotEqualTo;
 /**
  * @extends AbstractType<mixed>
  */
-class PointActionType extends AbstractType
+final class PointActionType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -19,25 +21,26 @@ class PointActionType extends AbstractType
             'points',
             NumberType::class,
             [
-                'label'       => 'mautic.lead.lead.event.points',
-                'attr'        => ['class' => 'form-control'],
-                'label_attr'  => ['class' => 'control-label'],
+                'label'        => 'mautic.lead.lead.event.points',
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
+                    'digits' => 5,
+                    'size'   => 'sm',
+                    'step'   => 1,
+                ],
+                'label_attr'  => ['class' => 'form-label'],
                 'scale'       => 0,
                 'data'        => $options['data']['points'] ?? 0,
                 'constraints' => [
-                    new NotEqualTo(
-                        [
-                            'value'   => '0',
-                            'message' => 'mautic.core.value.required',
-                        ]
-                    ),
+                    new NotEqualTo(value: '0', message: 'mautic.core.value.required'),
                 ],
             ]
         );
 
         $builder->add('group', GroupListType::class, [
             'label'            => 'mautic.lead.campaign.event.point_group',
-            'label_attr'       => ['class' => 'control-label'],
+            'label_attr'       => ['class' => 'form-label'],
             'attr'             => [
                 'class'    => 'form-control',
                 'tooltip'  => 'mautic.lead.campaign.event.point_group.help',

@@ -18,20 +18,30 @@ use Mautic\LeadBundle\Controller\LeadAccessTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<Event>
  */
-class EventApiController extends CommonApiController
+final class EventApiController extends CommonApiController
 {
     use LeadAccessTrait;
 
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
-        $campaignEventModel = $modelFactory->getModel('campaign.event');
-        \assert($campaignEventModel instanceof EventModel);
-
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        EventModel $campaignEventModel,
+    ) {
         $this->model                    = $campaignEventModel;
         $this->entityClass              = Event::class;
         $this->entityNameOne            = 'event';
@@ -48,7 +58,7 @@ class EventApiController extends CommonApiController
     /**
      * @param Event|FormEntity $entity
      */
-    protected function checkEntityAccess($entity, $action = 'view')
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool|Response
     {
         // Use the campaign for permission checks
         return parent::checkEntityAccess($entity->getCampaign(), $action);

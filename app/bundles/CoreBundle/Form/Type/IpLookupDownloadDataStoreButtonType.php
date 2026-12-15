@@ -15,7 +15,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class IpLookupDownloadDataStoreButtonType extends AbstractType
+final class IpLookupDownloadDataStoreButtonType extends AbstractType
 {
     public function __construct(
         private readonly DateHelper $dateHelper,
@@ -25,7 +25,9 @@ class IpLookupDownloadDataStoreButtonType extends AbstractType
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $localDataExists = file_exists($options['ip_lookup_service']->getLocalDataStoreFilepath());
+        /** @var AbstractLocalDataLookup $ipLookupService */
+        $ipLookupService = $options['ip_lookup_service'];
+        $localDataExists = file_exists($ipLookupService->getLocalDataStoreFilepath());
 
         $builder->add(
             'fetch_button',

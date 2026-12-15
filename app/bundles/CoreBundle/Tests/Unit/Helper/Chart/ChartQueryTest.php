@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\Helper\Chart;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumn;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumns;
 use Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ChartQueryTest extends TestCase
 {
     private \DateTime $dateFrom;
@@ -53,15 +55,15 @@ final class ChartQueryTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('select')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_sent, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\') AS date, COUNT(*) AS count');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_sent, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d') AS date, COUNT(*) AS count");
 
         $this->queryBuilder->expects($this->once())
             ->method('groupBy')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_sent, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\')');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_sent, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d')");
 
         $this->queryBuilder->expects($this->once())
             ->method('orderBy')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_sent, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\')');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_sent, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d')");
 
         $this->queryBuilder->expects($this->once())
             ->method('setMaxResults')
@@ -302,10 +304,7 @@ final class ChartQueryTest extends TestCase
     private function assertTimeDataWithoutSqlOrder(array $expectedResult, array $data): void
     {
         $this->createChartQuery();
-        self::assertSame(
-            $expectedResult,
-            $this->chartQuery->completeTimeData($data)
-        );
+        $this->assertSame($expectedResult, $this->chartQuery->completeTimeData($data));
     }
 
     public function testPrepareTimeDataQueryWithLeadEventLog(): void
@@ -321,7 +320,7 @@ final class ChartQueryTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('select')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_added, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\') AS date, COUNT(*) AS count');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_added, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d') AS date, COUNT(*) AS count");
 
         $this->queryBuilder->expects($this->once())
             ->method('from')
@@ -329,11 +328,11 @@ final class ChartQueryTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('groupBy')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_added, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\')');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_added, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d')");
 
         $this->queryBuilder->expects($this->once())
             ->method('orderBy')
-            ->with('DATE_FORMAT(CONVERT_TZ(t.date_added, \'+00:00\', \''.$this->dateTimeHelper->getLocalTimezoneOffset().'\'), \'%Y-%m-%d\')');
+            ->with("DATE_FORMAT(CONVERT_TZ(t.date_added, '+00:00', '".$this->dateTimeHelper->getLocalTimezoneOffset()."'), '%Y-%m-%d')");
 
         $this->queryBuilder->expects($this->once())
             ->method('setMaxResults')
@@ -341,6 +340,70 @@ final class ChartQueryTest extends TestCase
 
         $this->createChartQuery();
         $query = $this->chartQuery->prepareTimeDataQuery($table, $column, $filters);
-        $this->assertInstanceOf(QueryBuilder::class, $query);
+        $this->assertSame($this->queryBuilder, $query);
+    }
+
+    public function testApplyFiltersRejectsRawSubquery(): void
+    {
+        $this->createChartQuery();
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $filters = [
+            'x' => [
+                'subquery' => '(SELECT IF(ASCII(SUBSTRING(database(),1,1))=109,SLEEP(3),0))',
+            ],
+        ];
+        $queryBuilder = $this->createStub(QueryBuilder::class);
+        $this->chartQuery->applyFilters($queryBuilder, $filters);
+    }
+
+    public function testApplyFiltersRejectsInjectedColumnKey(): void
+    {
+        $this->createChartQuery();
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $filters = ['SLEEP(3)' => '1'];
+        $queryBuilder = $this->createStub(QueryBuilder::class);
+        $this->chartQuery->applyFilters($queryBuilder, $filters);
+    }
+
+    public function testApplyFiltersRejectsInjectedLeadListColumnName(): void
+    {
+        $this->createChartQuery();
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $filters = [
+            'leadlist_id' => [
+                'value'            => '1',
+                'list_column_name' => 't.id OR SLEEP(3)',
+            ],
+        ];
+        $queryBuilder = $this->createStub(QueryBuilder::class);
+        $this->chartQuery->applyFilters($queryBuilder, $filters);
+    }
+
+    /**
+     * Regression test using the exact extraction-oracle payload shape from the
+     * original security report (boolean-based blind exfiltration of
+     * users.password via a nested scalar subquery with a SLEEP() timing side
+     * channel). Quote-free on purpose: the payload must be rejected even when
+     * it survives input cleaning unchanged.
+     */
+    public function testApplyFiltersRejectsReportedExtractionOracle(): void
+    {
+        $this->createChartQuery();
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $filters = [
+            'x' => [
+                'subquery' => '(SELECT IF(SUBSTRING((SELECT password FROM users WHERE id=1),1,1)=CHAR(36),SLEEP(2),0))',
+            ],
+        ];
+        $queryBuilder = $this->createStub(QueryBuilder::class);
+        $this->chartQuery->applyFilters($queryBuilder, $filters);
     }
 }

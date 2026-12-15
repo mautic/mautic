@@ -9,12 +9,12 @@ use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
-class FileUploader
+final class FileUploader
 {
     /**
      * @var string[]
      */
-    protected array $imageMimes = [
+    private array $imageMimes = [
         'image/gif',
         'image/jpeg',
         'image/pjpeg',
@@ -27,7 +27,7 @@ class FileUploader
     /**
      * @var string[]
      */
-    protected array $imageExtensions = [
+    private array $imageExtensions = [
         'jpg',
         'jpeg',
         'png',
@@ -60,8 +60,8 @@ class FileUploader
             } catch (FileException) {
                 throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.upload_error'));
             }
-        } catch (FilePathException $e) {
-            throw new FileUploadException($e->getMessage(), $e->getCode(), $e);
+        } catch (FilePathException $filePathException) {
+            throw new FileUploadException($filePathException->getMessage(), $filePathException->getCode(), $filePathException);
         }
     }
 
@@ -73,13 +73,13 @@ class FileUploader
     public function validateImage(File $file): void
     {
         // Check if the file is an image
-        if (!in_array($file->getMimeType(), $this->getAllowedImageMimeTypes())) {
-            throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.unsupported_image', ['%types%' => implode(', ', $this->getAllowedImageExtensions())]));
+        if (!in_array($file->getMimeType(), $this->imageMimes)) {
+            throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.unsupported_image', ['%types%' => implode(', ', $this->imageExtensions)]));
         }
         // Also check the file extension
         $extension = strtolower(pathinfo($file instanceof UploadedFile ? $file->getClientOriginalName() : $file->getFilename(), PATHINFO_EXTENSION));
-        if (!in_array($extension, $this->getAllowedImageExtensions())) {
-            throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.unsupported_image', ['%types%' => implode(', ', $this->getAllowedImageExtensions())]));
+        if (!in_array($extension, $this->imageExtensions)) {
+            throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.unsupported_image', ['%types%' => implode(', ', $this->imageExtensions)]));
         }
     }
 

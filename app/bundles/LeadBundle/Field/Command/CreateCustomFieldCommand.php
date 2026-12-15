@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Field\Command;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\CoreBundle\Command\ModeratedCommand;
@@ -25,10 +26,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AsCommand(
     name: CreateCustomFieldCommand::COMMAND_NAME,
     description: 'Create custom field column in the background',
+    help: <<<'TXT'
+The <info>%command.name%</info> command will create columns in a lead_fields table if the process should run in background.
+
+<info>php %command.full_name%</info>
+TXT
 )]
-class CreateCustomFieldCommand extends ModeratedCommand
+final class CreateCustomFieldCommand extends ModeratedCommand
 {
-    public const COMMAND_NAME = 'mautic:custom-field:create-column';
+    public const string COMMAND_NAME = 'mautic:custom-field:create-column';
 
     public function __construct(
         private readonly BackgroundService $backgroundService,
@@ -40,20 +46,13 @@ class CreateCustomFieldCommand extends ModeratedCommand
         parent::__construct($pathsHelper, $coreParametersHelper);
     }
 
-    public function configure(): void
+    protected function configure(): void
     {
         parent::configure();
 
         $this
             ->addOption('--id', '-i', InputOption::VALUE_OPTIONAL, 'LeadField ID.')
-            ->addOption('--user', '-u', InputOption::VALUE_OPTIONAL, 'User ID - User which receives a notification.')
-            ->setHelp(
-                <<<'EOT'
-The <info>%command.name%</info> command will create columns in a lead_fields table if the process should run in background.
-
-<info>php %command.full_name%</info>
-EOT
-            );
+            ->addOption('--user', '-u', InputOption::VALUE_OPTIONAL, 'User ID - User which receives a notification.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -102,7 +101,7 @@ EOT
             $output->writeln('<error>'.$this->translator->trans('mautic.lead.field.column_creation_aborted').'</error>');
 
             return Command::SUCCESS;
-        } catch (CustomFieldLimitException|DriverException|SchemaException|\Doctrine\DBAL\Exception|\Mautic\CoreBundle\Exception\SchemaException $e) {
+        } catch (CustomFieldLimitException|DriverException|SchemaException|Exception|\Mautic\CoreBundle\Exception\SchemaException $e) {
             $output->writeln('<error>'.$this->translator->trans($e->getMessage()).'</error>');
 
             return Command::FAILURE;

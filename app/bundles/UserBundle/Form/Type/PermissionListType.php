@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\Form\Type;
 
 use Symfony\Component\Form\AbstractType;
@@ -10,7 +12,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class PermissionListType extends AbstractType
+final class PermissionListType extends AbstractType
 {
     public function configureOptions(OptionsResolver $resolver): void
     {
@@ -19,16 +21,16 @@ class PermissionListType extends AbstractType
         $resolver->setDefaults([
             'multiple'          => true,
             'expanded'          => true,
-            'label_attr'        => ['class' => 'control-label'],
+            'label_attr'        => ['class' => 'form-label'],
             'attr'              => fn (Options $options): array => [
                 'data-permission' => $options['bundle'].':'.$options['level'],
-                'onchange'        => 'Mautic.onPermissionChange(this, \''.$options['bundle'].'\')',
+                'onchange'        => "Mautic.onPermissionChange(this, '".$options['bundle']."')",
             ],
             'choices_as_values' => false,
         ]);
     }
 
-    public function getParent(): ?string
+    public function getParent(): string
     {
         return ChoiceType::class;
     }

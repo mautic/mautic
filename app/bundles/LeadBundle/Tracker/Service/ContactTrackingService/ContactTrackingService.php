@@ -23,10 +23,7 @@ final readonly class ContactTrackingService implements ContactTrackingServiceInt
     ) {
     }
 
-    /**
-     * @return Lead|null
-     */
-    public function getTrackedLead()
+    public function getTrackedLead(): ?Lead
     {
         $request = $this->requestStack->getCurrentRequest();
 
@@ -41,7 +38,7 @@ final readonly class ContactTrackingService implements ContactTrackingServiceInt
 
         $leadId = $this->cookieHelper->getCookie($trackingId);
         if (null === $leadId) {
-            $leadId = $request->get('mtc_id');
+            $leadId = $request->attributes->all()['mtc_id'] ?? $request->query->all()['mtc_id'] ?? $request->request->all()['mtc_id'] ?? null;
             if (null === $leadId) {
                 return null;
             }
@@ -69,7 +66,7 @@ final readonly class ContactTrackingService implements ContactTrackingServiceInt
     /**
      * @return string|null
      */
-    public function getTrackedIdentifier()
+    public function getTrackedIdentifier(): mixed
     {
         return $this->cookieHelper->getCookie('mautic_session_id');
     }

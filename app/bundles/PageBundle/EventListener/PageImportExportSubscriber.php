@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\EventListener;
 
+use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportAnalyzeEvent;
@@ -12,34 +13,29 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\PageBundle\Entity\Page;
+use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Model\PageModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class PageImportExportSubscriber implements EventSubscriberInterface
+final readonly class PageImportExportSubscriber
 {
     use ImportExportTrait;
 
     public function __construct(
         private PageModel $pageModel,
         private EntityManagerInterface $entityManager,
+        private PageRepository $pageRepository,
         private AuditLogModel $auditLogModel,
         private IpLookupHelper $ipLookupHelper,
-        private DenormalizerInterface $serializer,
+        private ImportEntityDenormalizer $serializer,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onPageExport', 0],
-            EntityImportEvent::class        => ['onPageImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onPageExport(EntityExportEvent $event): void
     {
         if (Page::ENTITY_NAME !== $event->getEntityName()) {
@@ -48,7 +44,7 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
 
         $pageId = $event->getEntityId();
         $page   = $this->pageModel->getEntity($pageId);
-        if (!$page) {
+        if (!$page instanceof Page) {
             return;
         }
 
@@ -60,8 +56,8 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
             'template'             => $page->getTemplate(),
             'custom_html'          => $page->getCustomHtml(),
             'content'              => $page->getContent(),
-            'publish_up'           => $page->getPublishUp() ? $page->getPublishUp()->format(DATE_ATOM) : null,
-            'publish_down'         => $page->getPublishDown() ? $page->getPublishDown()->format(DATE_ATOM) : null,
+            'publish_up'           => $page->getPublishUp() instanceof DateTimeInterface ? $page->getPublishUp()->format(DATE_ATOM) : null,
+            'publish_down'         => $page->getPublishDown() instanceof DateTimeInterface ? $page->getPublishDown()->format(DATE_ATOM) : null,
             'hits'                 => $page->getHits(),
             'unique_hits'          => $page->getUniqueHits(),
             'variant_hits'         => $page->getVariantHits(),
@@ -82,6 +78,9 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
         $this->logAction('export', $page->getId(), $pageData);
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onPageImport(EntityImportEvent $event): void
     {
         if (Page::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -94,7 +93,7 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
         ];
 
         foreach ($event->getEntityData() as $element) {
-            $object = $this->entityManager->getRepository(Page::class)->findOneBy(['uuid' => $element['uuid']]);
+            $object = $this->pageRepository->findOneBy(['uuid' => $element['uuid']]);
             $isNew  = !$object;
 
             $object ??= new Page();
@@ -123,6 +122,9 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (Page::ENTITY_NAME !== $event->getEntityName()) {
@@ -135,9 +137,9 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
             return;
         }
         foreach ($summary['ids'] as $id) {
-            $entity = $this->entityManager->getRepository(Page::class)->find($id);
+            $entity = $this->pageRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof Page) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => Page::class]);
             }
@@ -146,6 +148,9 @@ final class PageImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(

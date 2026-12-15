@@ -8,7 +8,6 @@ use Doctrine\ORM\Exception\NotSupported;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\Persistence\Mapping\MappingException;
-use GuzzleHttp\Utils;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
@@ -17,14 +16,16 @@ use Mautic\CoreBundle\Helper\ExportHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignControllerTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
@@ -85,8 +86,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
      */
     private function setupCampaignData(int $bitwise, int $export): User
     {
-        /** @var UserRepository $userRepository */
-        $userRepository = $this->em->getRepository(User::class);
+        $userRepository = $this->getService(UserRepository::class);
         $adminUser      = $userRepository->findOneBy(['username' => 'admin']);
 
         // create users
@@ -121,7 +121,9 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->campaign = $this->createCampaign('Campaign');
         $this->campaign->addList($segment);
 
-        $this->createEvent('Add 10 points', $this->campaign,
+        $this->createEvent(
+            'Add 10 points',
+            $this->campaign,
             'lead.changepoints',
             'action',
             ['points' => 10]
@@ -202,7 +204,74 @@ final class CampaignControllerTest extends MauticMysqlTestCase
             ],
         ];
 
-        Assert::assertSame($expectedEventsStatistics, $eventsStatistics, 'Events statistics doesn\'t match the actual events in the database.');
+        $this->assertSame($expectedEventsStatistics, $eventsStatistics, "Events statistics doesn't match the actual events in the database.");
+    }
+
+    public function testIndexActionFiltersCampaignsBySegmentAliasQuickFilter(): void
+    {
+        $segmentPeople = $this->createSegment('people', []);
+        $segmentOther  = $this->createSegment('other', []);
+
+        $matchingCampaign = $this->createCampaign('Campaign For People');
+        $matchingCampaign->addList($segmentPeople);
+
+        $nonMatchingCampaign = $this->createCampaign('Campaign For Other');
+        $nonMatchingCampaign->addList($segmentOther);
+
+        $this->em->flush();
+
+        $this->client->xmlHttpRequest(
+            Request::METHOD_GET,
+            '/s/campaigns',
+            [
+                'search'  => 'list:people',
+                'filters' => json_encode(['list:people']),
+                'tmpl'    => 'list',
+            ]
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful();
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertStringContainsString($matchingCampaign->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString($nonMatchingCampaign->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString('No Results Found', (string) $responseData['newContent']);
+    }
+
+    public function testIndexActionFiltersCampaignsByFormQuickFilter(): void
+    {
+        $matchingForm    = $this->createFormEntity('matching-form');
+        $nonMatchingForm = $this->createFormEntity('other-form');
+        $this->em->flush();
+
+        $matchingCampaign = $this->createCampaign('Campaign For Matching Form');
+        $matchingCampaign->addForm($matchingForm);
+
+        $nonMatchingCampaign = $this->createCampaign('Campaign For Other Form');
+        $nonMatchingCampaign->addForm($nonMatchingForm);
+
+        $this->em->flush();
+
+        $this->client->xmlHttpRequest(
+            Request::METHOD_GET,
+            '/s/campaigns',
+            [
+                'search'  => sprintf('form:%d', $matchingForm->getId()),
+                'filters' => json_encode([sprintf('form:%d', $matchingForm->getId())]),
+                'tmpl'    => 'list',
+            ]
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful();
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertStringContainsString($matchingCampaign->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString($nonMatchingCampaign->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString('No Results Found', (string) $responseData['newContent']);
     }
 
     private function getCrawler(Campaign $campaign): Crawler
@@ -211,9 +280,9 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $before = $now->modify('-1 month');
         $after  = $now->modify('+1 month');
         $url    = sprintf('s/campaigns/event/stats/%d/%s/%s', $campaign->getId(), $before->format('Y-m-d'), $after->format('Y-m-d'));
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $response = $this->client->getResponse();
-        $body     = Utils::jsonDecode($response->getContent(), true);
+        $body     = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->client->restart();
 
         return new Crawler($body['actions']);
@@ -226,7 +295,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
     {
         $crawler = $this->getCrawler($campaign);
         $events  = [];
-        for ($eventIndex = 0;; ++$eventIndex) {
+        for ($eventIndex = 0; ; ++$eventIndex) {
             $node = $crawler->filter('.campaign-event-list')->filter('span')->eq($eventIndex * 3);
             if (1 > $node->count()) {
                 break;
@@ -241,13 +310,23 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         return $events;
     }
 
+    private function createFormEntity(string $alias): Form
+    {
+        $form = new Form();
+        $form->setName($alias);
+        $form->setAlias($alias);
+        $this->em->persist($form);
+
+        return $form;
+    }
+
     public function testExportAction(): void
     {
         $nonAdminUser = $this->setupCampaignData(2, 1024);
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/export/'.$this->campaign->getId());
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/export/'.$this->campaign->getId());
 
         $response = $this->client->getResponse();
 
@@ -262,7 +341,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->loginOtherUser($nonAdminUser);
 
         $this->client->request(
-            'GET',
+            Request::METHOD_GET,
             '/s/campaigns/batchExport',
             [
                 'filetype' => 'zip',
@@ -283,7 +362,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/export/'.$this->campaign->getId());
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/export/'.$this->campaign->getId());
 
         $response = $this->client->getResponse();
 
@@ -296,7 +375,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/export/999999'); // Non-existent campaign ID
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/export/999999'); // Non-existent campaign ID
 
         $response = $this->client->getResponse();
 
@@ -312,11 +391,11 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $exportHelperMock->method('writeToZipFile')->willReturn('');
 
         // Inject the mock into the container
-        static::getContainer()->set(ExportHelper::class, $exportHelperMock);
+        self::getContainer()->set(ExportHelper::class, $exportHelperMock);
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/export/'.$this->campaign->getId());
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/export/'.$this->campaign->getId());
 
         $response        = $this->client->getResponse();
         $responseContent = $response->getContent();
@@ -339,7 +418,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/batchExport');
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/batchExport');
 
         $response = $this->client->getResponse();
 
@@ -352,7 +431,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/batchExport', [
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/batchExport', [
             'ids' => json_encode([]), // Empty IDs to trigger query
         ]);
 
@@ -370,11 +449,11 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $exportHelperMock->method('writeToZipFile')->willReturn('/invalid/path/to/file.zip');
 
         // Use the test container to replace the service with the mock
-        static::getContainer()->set(ExportHelper::class, $exportHelperMock);
+        self::getContainer()->set(ExportHelper::class, $exportHelperMock);
 
         $this->loginOtherUser($nonAdminUser);
 
-        $this->client->request('GET', '/s/campaigns/batchExport', [
+        $this->client->request(Request::METHOD_GET, '/s/campaigns/batchExport', [
             'ids' => json_encode([$this->campaign->getId()]),
         ]);
 

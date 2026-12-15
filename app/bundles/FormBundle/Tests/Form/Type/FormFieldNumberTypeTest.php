@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Form\Type;
 
 use Mautic\FormBundle\Form\Type\FormFieldNumberType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\Test\TypeTestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FormFieldNumberTypeTest extends TypeTestCase
 {
     /**
@@ -44,7 +46,7 @@ final class FormFieldNumberTypeTest extends TypeTestCase
                     $this->assertSame(TextType::class, $parameters[1]);
                     $this->assertSame([
                         'label'      => 'mautic.form.field.form.property_placeholder',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => ['class' => 'form-control'],
                         'required'   => false,
                     ], $parameters[2]);
@@ -54,7 +56,7 @@ final class FormFieldNumberTypeTest extends TypeTestCase
                     $this->assertSame(IntegerType::class, $parameters[1]);
                     $this->assertSame([
                         'label'      => 'mautic.form.field.form.number_precision',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'data'       => 0,
                         'attr'       => [
                             'class'   => 'form-control',

@@ -5,21 +5,18 @@ namespace Step\Acceptance;
 use Facebook\WebDriver\WebDriverKeys;
 use Page\Acceptance\ContactPage;
 
-class ContactStep extends \AcceptanceTester
+final class ContactStep extends \AcceptanceTester
 {
     /**
      * Fill out the contact form with the provided details.
      *
-     * @param string $firstName
-     * @param string $lastName
      * @param string $email
-     * @param string $tag
      */
-    public function fillContactForm($firstName, $lastName, $email, $tag): void
+    public function fillContactForm(string $firstName, string $lastName, $email, string $tag): void
     {
         $I = $this;
         // Wait for the first name field to be visible
-        $I->waitForElementVisible(ContactPage::$firstNameField, 10);
+        $I->waitForElementVisible(ContactPage::$firstNameField, self::TIMEOUT);
         // Fill in the form fields
         $I->fillField(ContactPage::$firstNameField, $firstName);
         $I->fillField(ContactPage::$lastNameField, $lastName);
@@ -37,10 +34,11 @@ class ContactStep extends \AcceptanceTester
      *
      * @return string the name of the contact
      */
-    public function grabContactNameFromList($place)
+    public function grabContactNameFromList(int $place)
     {
         $I           = $this;
         $xpath       = "//*[@id='leadTable']/tbody/tr[{$place}]/td[2]/a/div[1]";
+        $I->waitForElementVisible($xpath, self::TIMEOUT);
         $contactName = $I->grabTextFrom($xpath);
         $I->see($contactName, $xpath);
 
@@ -50,24 +48,24 @@ class ContactStep extends \AcceptanceTester
     /**
      * Select an option from the dropdown menu for a specific contact.
      */
-    public function selectOptionFromDropDown($place, $option): void
+    public function selectOptionFromDropDown(int $place, int $option): void
     {
         $I = $this;
         // Click the dropdown menu
         $I->click("//*[@id='leadTable']/tbody/tr[{$place}]/td[1]/div/div/button");
         // Select the desired option
-        $I->waitForElementClickable("//*[@id='leadTable']/tbody/tr[{$place}]/td[1]/div/div/ul/li[{$option}]/a", 30);
+        $I->waitForElementClickable("//*[@id='leadTable']/tbody/tr[{$place}]/td[1]/div/div/ul/li[{$option}]/a", self::TIMEOUT);
         $I->click("//*[@id='leadTable']/tbody/tr[{$place}]/td[1]/div/div/ul/li[{$option}]/a");
     }
 
     /**
      * Select a contact from the contact list.
      */
-    public function selectContactFromList($place): void
+    public function selectContactFromList(int $place): void
     {
         $I     = $this;
-        $xpath = "//*[@id='leadTable']/tbody/tr[{$place}]/td[1]/div/span/input";
-        $I->waitForElementClickable($xpath, 10);
+        $xpath = "//*[@id='leadTable']/tbody/tr[{$place}]/td[1]//input[contains(concat(' ', normalize-space(@class), ' '), ' list-checkbox ')]";
+        $I->waitForElementClickable($xpath, self::TIMEOUT);
         $I->checkOption($xpath);
         $I->seeCheckboxIsChecked($xpath);
     }
@@ -78,8 +76,8 @@ class ContactStep extends \AcceptanceTester
     public function selectContactByNameFromList(string $contactName): void
     {
         $I     = $this;
-        $xpath = "//*[@id='leadTable']/tbody/tr[td[2]/a/div[1][normalize-space()=\"{$contactName}\"]]/td[1]/div/span/input";
-        $I->waitForElementClickable($xpath, 10);
+        $xpath = "//*[@id='leadTable']/tbody/tr[td[2]/a/div[1][normalize-space()=\"{$contactName}\"]]/td[1]//input[contains(concat(' ', normalize-space(@class), ' '), ' list-checkbox ')]";
+        $I->waitForElementClickable($xpath, self::TIMEOUT);
         $I->checkOption($xpath);
         $I->seeCheckboxIsChecked($xpath);
     }
@@ -90,8 +88,8 @@ class ContactStep extends \AcceptanceTester
     public function selectContactByLeadIdFromList(int $leadId): void
     {
         $I     = $this;
-        $xpath = "//*[@id='leadTable']/tbody/tr[td[2]/a[contains(@href, '/contacts/view/{$leadId}')]]/td[1]/div/span/input";
-        $I->waitForElementClickable($xpath, 10);
+        $xpath = "//*[@id='leadTable']/tbody/tr[td[2]/a[contains(@href, '/contacts/view/{$leadId}')]]/td[1]//input[contains(concat(' ', normalize-space(@class), ' '), ' list-checkbox ')]";
+        $I->waitForElementClickable($xpath, self::TIMEOUT);
         $I->checkOption($xpath);
         $I->seeCheckboxIsChecked($xpath);
     }
@@ -99,18 +97,18 @@ class ContactStep extends \AcceptanceTester
     /**
      * Select an option from the dropdown menu for multiple selected contacts.
      */
-    public function selectOptionFromDropDownForMultipleSelections($option): void
+    public function selectOptionFromDropDownForMultipleSelections(string $option): void
     {
         $I = $this;
         // Click the dropdown button for bulk actions
         $xpathDropdownButton = '//button[@id="core-options"]';
-        $I->waitForElementClickable($xpathDropdownButton, 10);
+        $I->waitForElementClickable($xpathDropdownButton, self::TIMEOUT);
         $I->click($xpathDropdownButton);
 
         // Select the desired option from the dropdown menu by label when provided.
         if (is_string($option) && !ctype_digit($option)) {
             $xpathOption = "//ul[contains(@class, 'page-list-actions') and contains(@class, 'dropdown-menu')]/li/a[contains(normalize-space(), \"{$option}\")]";
-            $I->waitForElementClickable($xpathOption, 10);
+            $I->waitForElementClickable($xpathOption, self::TIMEOUT);
             $I->click($xpathOption);
 
             return;
@@ -118,7 +116,7 @@ class ContactStep extends \AcceptanceTester
 
         $position    = (int) $option;
         $xpathOption = "//ul[contains(@class, 'page-list-actions') and contains(@class, 'dropdown-menu')]/li[{$position}]";
-        $I->waitForElementClickable($xpathOption, 10);
+        $I->waitForElementClickable($xpathOption, self::TIMEOUT);
         $I->click($xpathOption);
     }
 
@@ -130,7 +128,9 @@ class ContactStep extends \AcceptanceTester
     public function selectOptionFromDropDownContactsPage(int|string $option): void
     {
         $I = $this;
-        $I->click("//*[@id='page-list-actions']");
+        $pageListActions = "//*[@id='page-list-actions']";
+        $I->waitForElementVisible($pageListActions, self::TIMEOUT);
+        $I->click($pageListActions);
 
         if (is_string($option) && !ctype_digit($option)) {
             $I->click("//button[@id='page-list-actions']/following-sibling::ul/li/a[contains(normalize-space(), \"{$option}\")]");
@@ -174,18 +174,20 @@ class ContactStep extends \AcceptanceTester
      *
      * @param int $place the position of the contact in the list (starting from 1)
      */
-    public function checkOwner($place): void
+    public function checkOwner(int $place): void
     {
         $I = $this;
         // Navigate to the contacts page
         $I->amOnPage(ContactPage::$URL);
         // Grab the contact's name and navigate to their details page
-        $contactName = $I->grabTextFrom("//*[@id='leadTable']/tbody/tr[{$place}]/td[2]/a/div[1]");
+        $contactNameSelector = "//*[@id='leadTable']/tbody/tr[{$place}]/td[2]/a/div[1]";
+        $I->waitForElementVisible($contactNameSelector, self::TIMEOUT);
+        $contactName = $I->grabTextFrom($contactNameSelector);
         $I->click(['link' => $contactName]);
         // Wait for the contact's name to appear on the details page
-        $I->waitForText($contactName, 10, '#app-content');
+        $I->waitForText($contactName, self::TIMEOUT, '#app-content');
         // Verify the owner is "Sales User"
-        $I->waitForElement('//*[@id="app-content"]/div/div[2]/div[2]/div[1]/div[4]/p[1]', 15);
+        $I->waitForElement('//*[@id="app-content"]/div/div[2]/div[2]/div[1]/div[4]/p[1]', self::TIMEOUT);
         $I->see('Sales User', '//*[@id="app-content"]/div/div[2]/div[2]/div[1]/div[4]/p[1]');
     }
 
@@ -194,18 +196,20 @@ class ContactStep extends \AcceptanceTester
      *
      * @param int $place the position of the contact in the list (starting from 1)
      */
-    public function verifyOwner($place): void
+    public function verifyOwner(int $place): void
     {
         $I = $this;
         // Navigate to the contacts page
         $I->amOnPage('/s/contacts');
         // Grab the contact's name and navigate to their details page
-        $contactName = $I->grabTextFrom("//*[@id='leadTable']/tbody/tr[{$place}]/td[2]/a/div[1]");
+        $contactNameSelector = "//*[@id='leadTable']/tbody/tr[{$place}]/td[2]/a/div[1]";
+        $I->waitForElementVisible($contactNameSelector, self::TIMEOUT);
+        $contactName = $I->grabTextFrom($contactNameSelector);
         $I->click(['link' => $contactName]);
         // Wait for the contact's name to appear on the details page
-        $I->waitForText($contactName, 10, '#app-content');
+        $I->waitForText($contactName, self::TIMEOUT, '#app-content');
         // Verify the owner is "Admin User"
-        $I->waitForElement('//*[@id="app-content"]/div[1]/div[2]/div[2]/div[1]/div[4]/p[1]', 15);
+        $I->waitForElement('//*[@id="app-content"]/div[1]/div[2]/div[2]/div[1]/div[4]/p[1]', self::TIMEOUT);
         $I->see('Admin User', '//*[@id="app-content"]/div[1]/div[2]/div[2]/div[1]/div[4]/p[1]');
     }
 }

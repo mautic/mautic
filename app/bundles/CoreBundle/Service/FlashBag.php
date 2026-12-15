@@ -10,20 +10,20 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * Provides translated flash messages.
  */
-class FlashBag
+final readonly class FlashBag
 {
-    public const LEVEL_ERROR     = 'error';
+    public const string LEVEL_ERROR     = 'error';
 
-    public const LEVEL_WARNING   = 'warning';
+    public const string LEVEL_WARNING   = 'warning';
 
-    public const LEVEL_NOTICE    = 'notice';
+    public const string LEVEL_NOTICE    = 'notice';
 
-    public const LEVEL_SUCCESS   = 'success';
+    public const string LEVEL_SUCCESS   = 'success';
 
     public function __construct(
-        private readonly TranslatorInterface $translator,
-        private readonly RequestStack $requestStack,
-        private readonly NotificationModel $notificationModel,
+        private TranslatorInterface $translator,
+        private RequestStack $requestStack,
+        private NotificationModel $notificationModel,
     ) {
     }
 
@@ -32,9 +32,8 @@ class FlashBag
      * @param array<string, mixed> $messageVars
      * @param string               $level
      * @param string               $domain
-     * @param bool                 $addNotification
      */
-    public function add($message, array $messageVars = [], $level = self::LEVEL_NOTICE, $domain = 'flashes', $addNotification = false): void
+    public function add($message, array $messageVars = [], $level = self::LEVEL_NOTICE, $domain = 'flashes', bool $addNotification = false): void
     {
         if (false === $domain) {
             // message is already translated
@@ -61,7 +60,11 @@ class FlashBag
             };
 
             // If the user has not interacted with the browser for the last 30 seconds, consider the message unread
-            $lastActive = $this->requestStack->getCurrentRequest()->get('mauticUserLastActive', 0);
+            $request    = $this->requestStack->getCurrentRequest();
+            $lastActive = $request->attributes->all()['mauticUserLastActive']
+                ?? $request->query->all()['mauticUserLastActive']
+                ?? $request->request->all()['mauticUserLastActive']
+                ?? 0;
             $isRead     = $lastActive > 30 ? 0 : 1;
 
             $this->notificationModel->addNotification($message, $level, $isRead, null, $iconClass);

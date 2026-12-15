@@ -5,30 +5,24 @@ namespace MauticPlugin\MauticCrmBundle\EventListener;
 use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
 use Mautic\LeadBundle\Event\ListPreProcessListEvent;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class LeadListSubscriber implements EventSubscriberInterface
+final readonly class LeadListSubscriber
 {
     public function __construct(
-        private readonly IntegrationHelper $helper,
-        private readonly ListModel $listModel,
-        private readonly TranslatorInterface $translator,
+        private IntegrationHelper $helper,
+        private ListModel $listModel,
+        private TranslatorInterface $translator,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE => ['onFilterChoiceFieldsGenerate', 0],
-            LeadEvents::LIST_PRE_PROCESS_LIST            => ['onLeadListProcessList', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onFilterChoiceFieldsGenerate(LeadListFiltersChoicesEvent $event): void
     {
         $services = $this->helper->getIntegrationObjects();
@@ -63,7 +57,7 @@ class LeadListSubscriber implements EventSubscriberInterface
             }
         }
 
-        if (!empty($choices)) {
+        if ([] !== $choices) {
             $config = [
                 'label'      => $this->translator->trans('mautic.plugin.integration.campaign_members'),
                 'properties' => ['type' => 'select', 'list' => $choices],
@@ -83,6 +77,9 @@ class LeadListSubscriber implements EventSubscriberInterface
     /**
      * Add/remove contacts to a segment based on contacts found in Integration Campaigns.
      */
+    #[AsEventListener(
+        event: ListPreProcessListEvent::class,
+    )]
     public function onLeadListProcessList(ListPreProcessListEvent $event): void
     {
         // get Integration Campaign members

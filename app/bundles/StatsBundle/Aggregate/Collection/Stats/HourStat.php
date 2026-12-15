@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\StatsBundle\Aggregate\Collection\Stats;
 
-class HourStat
+final class HourStat
 {
     private int $count = 0;
 
@@ -10,14 +12,11 @@ class HourStat
      * @param string $hour "2018-12-07 12" format
      */
     public function __construct(
-        private $hour,
+        private readonly string $hour,
     ) {
     }
 
-    /**
-     * @return string
-     */
-    public function getHour()
+    public function getHour(): string
     {
         return $this->hour;
     }

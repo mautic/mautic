@@ -14,22 +14,19 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\UserBundle\Model\UserModel;
-use PHPUnit\Framework\Assert;
 
 final class CompanyObjectHelperTest extends MauticMysqlTestCase
 {
     public function testUpdateEmpty(): void
     {
-        /** @var CompanyObjectHelper $companyObjectHelper */
-        $companyObjectHelper  = static::getContainer()->get('mautic.integrations.helper.company_object');
+        $companyObjectHelper  = $this->getService(CompanyObjectHelper::class);
         $updatedMappedObjects = $companyObjectHelper->update([], []);
-        Assert::assertSame([], $updatedMappedObjects);
+        $this->assertSame([], $updatedMappedObjects);
     }
 
     public function testUpdate(): void
     {
-        /** @var UserModel $userModel */
-        $userModel = static::getContainer()->get('mautic.user.model.user');
+        $userModel = $this->getService(UserModel::class);
         $users     = $userModel->getRepository()->findAll();
         $user      = reset($users);
         $now       = new \DateTime();
@@ -42,16 +39,14 @@ final class CompanyObjectHelperTest extends MauticMysqlTestCase
         $company2->setDateAdded($now);
         $company2->setOwner($user);
 
-        /** @var CompanyModel $companyModel */
-        $companyModel = static::getContainer()->get('mautic.lead.model.company');
+        $companyModel = $this->getService(CompanyModel::class);
         $companyModel->saveEntity($company1);
         $companyModel->saveEntity($company2);
 
         $phone = '123456789';
         $city  = 'Boston';
 
-        /** @var CompanyObjectHelper $companyObjectHelper */
-        $companyObjectHelper = static::getContainer()->get('mautic.integrations.helper.company_object');
+        $companyObjectHelper = $this->getService(CompanyObjectHelper::class);
         $companyObjectHelper->update([
             $company1->getId(),
             $company2->getId(),
@@ -60,8 +55,8 @@ final class CompanyObjectHelperTest extends MauticMysqlTestCase
             $company2->getId() => $this->buildObjectChangeDAO($company2, 'companycity', $city),
         ]);
 
-        Assert::assertSame($phone, $company1->getPhone());
-        Assert::assertSame($city, $company2->getCity());
+        $this->assertSame($phone, $company1->getPhone());
+        $this->assertSame($city, $company2->getCity());
     }
 
     private function buildObjectChangeDAO(Company $company, string $name, string $value): ObjectChangeDAO

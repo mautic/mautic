@@ -3,10 +3,10 @@
 namespace Mautic\LeadBundle\Services;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\LeadBundle\Field\FieldList;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ContactColumnsDictionary
+final class ContactColumnsDictionary
 {
     /**
      * @var mixed[]
@@ -14,7 +14,7 @@ class ContactColumnsDictionary
     private array $fieldList = [];
 
     public function __construct(
-        protected FieldModel $fieldModel,
+        private readonly FieldList $fieldListProvider,
         private readonly TranslatorInterface $translator,
         private readonly CoreParametersHelper $coreParametersHelper,
     ) {
@@ -47,7 +47,7 @@ class ContactColumnsDictionary
             $this->fieldList['points']      = $this->translator->trans('mautic.lead.points');
             $this->fieldList['last_active'] = $this->translator->trans('mautic.lead.lastactive');
             $this->fieldList['id']          = $this->translator->trans('mautic.core.id');
-            $this->fieldList += $this->fieldModel->getFieldList(false);
+            $this->fieldList += $this->fieldListProvider->getFieldList(false);
         }
 
         return $this->fieldList;

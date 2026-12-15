@@ -8,10 +8,11 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignMember;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\Tag;
-use PHPUnit\Framework\Assert;
 
 final class JumpToActionTest extends MauticMysqlTestCase
 {
@@ -146,12 +147,18 @@ final class JumpToActionTest extends MauticMysqlTestCase
         $this->em->persist($jumpTo);
         $this->em->flush();
 
-        $this->testSymfonyCommand('mautic:campaigns:trigger', ['-i' => $campaign->getId()]);
+        $contactId  = $contact->getId();
+        $campaignId = $campaign->getId();
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['-i' => $campaignId]);
+
+        $this->em->clear();
+        $contact = $this->getService(LeadRepository::class)->find($contactId);
 
         $eventLogs = $this->getEventLogsForContact($contact);
 
-        Assert::assertCount(3, $eventLogs, '3 event logs should be scheduled to be executed in 1 minute');
-        Assert::assertSame(['URL is hit', 'Jump to', 'Add tag'], $this->getEventNames($eventLogs));
+        $this->assertCount(3, $eventLogs, '3 event logs should be scheduled to be executed in 1 minute');
+        $this->assertSame(['URL is hit', 'Jump to', 'Add tag'], $this->getEventNames($eventLogs));
 
         // Time travel 2 minutes into the future:
         foreach ($eventLogs as $eventLog) {
@@ -161,21 +168,17 @@ final class JumpToActionTest extends MauticMysqlTestCase
         }
 
         $this->em->flush();
-        $this->em->detach($eventLog);
-        $this->em->detach($jumpTo);
-        $this->em->detach($eventLog);
-        $this->em->detach($decision);
-        $this->em->detach($addTag);
-        $this->em->detach($campaignMember);
-        $this->em->detach($tag);
+        $this->em->clear();
 
         // Executing the command for the second time should not schedule any new events:
-        $this->testSymfonyCommand('mautic:campaigns:trigger', ['-i' => $campaign->getId()]);
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['-i' => $campaignId]);
 
+        // Refresh contact after command
+        $contact   = $this->getService(LeadRepository::class)->find($contactId);
         $eventLogs = $this->getEventLogsForContact($contact);
 
-        Assert::assertCount(3, $eventLogs); // This was 6 before the fix.
-        Assert::assertSame(['URL is hit', 'Jump to', 'Add tag'], $this->getEventNames($eventLogs));
+        $this->assertCount(3, $eventLogs); // This was 6 before the fix.
+        $this->assertSame(['URL is hit', 'Jump to', 'Add tag'], $this->getEventNames($eventLogs));
     }
 
     /**
@@ -183,7 +186,7 @@ final class JumpToActionTest extends MauticMysqlTestCase
      */
     private function getEventLogsForContact(Lead $contact): array
     {
-        $eventLogRepository = $this->em->getRepository(LeadEventLog::class);
+        $eventLogRepository = $this->getService(LeadEventLogRepository::class);
 
         return $eventLogRepository->findBy(['lead' => $contact->getId()]);
     }

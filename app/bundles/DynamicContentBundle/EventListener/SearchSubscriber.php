@@ -4,28 +4,23 @@ declare(strict_types=1);
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\DTO\GlobalSearchFilterDTO;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
 use Mautic\CoreBundle\Service\GlobalSearch;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class SearchSubscriber implements EventSubscriberInterface
+final readonly class SearchSubscriber
 {
     public function __construct(
-        private readonly DynamicContentModel $dynamicContentModel,
-        private readonly GlobalSearch $globalSearch,
+        private DynamicContentModel $dynamicContentModel,
+        private GlobalSearch $globalSearch,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::GLOBAL_SEARCH  => ['onGlobalSearch', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: GlobalSearchEvent::class,
+    )]
     public function onGlobalSearch(GlobalSearchEvent $event): void
     {
         $filterDTO = new GlobalSearchFilterDTO($event->getSearchString());
@@ -35,7 +30,7 @@ class SearchSubscriber implements EventSubscriberInterface
             '@MauticDynamicContent/SubscribedEvents/Search/global.html.twig'
         );
 
-        if (!empty($results)) {
+        if ([] !== $results) {
             $event->addResults('mautic.dynamicContent.dynamicContent', $results);
         }
     }

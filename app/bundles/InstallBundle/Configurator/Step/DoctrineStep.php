@@ -9,7 +9,7 @@ use Mautic\InstallBundle\Configurator\Form\DoctrineStepType;
 /**
  * @author Fabien Potencier <fabien@symfony.com>
  */
-class DoctrineStep implements StepInterface
+final class DoctrineStep implements StepInterface
 {
     /**
      * Database driver.
@@ -92,6 +92,9 @@ class DoctrineStep implements StepInterface
         return DoctrineStepType::class;
     }
 
+    /**
+     * @return string[]
+     */
     public function checkRequirements(): array
     {
         $messages = [];
@@ -139,7 +142,7 @@ class DoctrineStep implements StepInterface
      */
     public static function getDriverKeys(): array
     {
-        return array_keys(static::getDrivers());
+        return array_keys(self::getDrivers());
     }
 
     /**

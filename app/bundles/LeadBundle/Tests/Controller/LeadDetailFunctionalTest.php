@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
-use PHPUnit\Framework\Assert;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\LeadBundle\Model\LeadModel;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class LeadDetailFunctionalTest extends MauticMysqlTestCase
 {
@@ -20,7 +26,7 @@ final class LeadDetailFunctionalTest extends MauticMysqlTestCase
         $lead->setEmail('john@his-site.com');
         $this->em->persist($lead);
 
-        $fieldRepository = $this->em->getRepository(LeadField::class);
+        $fieldRepository = $this->getService(LeadFieldRepository::class);
 
         /** @var LeadField[] $fields */
         $fields = $fieldRepository->findBy(['object' => 'lead', 'group' => 'core'], [
@@ -79,16 +85,16 @@ final class LeadDetailFunctionalTest extends MauticMysqlTestCase
 
         $expectedLabels = array_merge(['Created on', 'ID'], $expectedLabels);
 
-        $crawler = $this->client->request('GET', sprintf('/s/contacts/view/%d', $lead->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/contacts/view/%d', $lead->getId()));
 
         // get actual core labels
         $actualLabels = $crawler->filter('#lead-details table')
             ->first()
             ->filter('td:first-child')
             ->extract(['_text']);
-        $actualLabels = array_map('trim', $actualLabels);
+        $actualLabels = array_map(trim(...), $actualLabels);
 
-        Assert::assertSame($expectedLabels, $actualLabels);
+        $this->assertSame($expectedLabels, $actualLabels);
     }
 
     public function testLeadViewPreventsXSS(): void
@@ -100,17 +106,58 @@ final class LeadDetailFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', sprintf('/s/contacts/view/%d', $lead->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/contacts/view/%d', $lead->getId()));
 
-        $anchorTag  = $crawler->filter('#toolbar ul.dropdown-menu-right li')->first()->filter('a');
+        $anchorTag  = $crawler->filter('#toolbar ul.dropdown-menu-end li')->first()->filter('a');
         $mouseOver  = $anchorTag->attr('onmouseover');
         $dataHeader = $anchorTag->attr('data-header');
 
-        Assert::assertNull($mouseOver);
-        Assert::assertSame(sprintf('Campaigns for %s', $firstName), $dataHeader);
+        $this->assertNull($mouseOver);
+        $this->assertSame(sprintf('Campaigns for %s', $firstName), $dataHeader);
         $response = $this->client->getResponse();
         // Make sure the data-target-url is not an absolute URL
-        Assert::assertStringContainsString(sprintf('data-target-url="/s/contacts/view/%s/stats"', $lead->getId()), (string) $response->getContent());
+        $this->assertStringContainsString(sprintf('data-target-url="/s/contacts/view/%s/stats"', $lead->getId()), (string) $response->getContent());
+    }
+
+    #[ResetDatabase]
+    public function testHtmlContactFieldIsPurifiedOnLeadDetailPage(): void
+    {
+        $htmlField = new LeadField();
+        $htmlField->setName('HTML Bio')
+            ->setAlias('html_bio')
+            ->setType('html')
+            ->setObject('lead')
+            ->setIsPublished(true)
+            ->setIsVisible(true);
+        $htmlField->setGroup('core');
+
+        $fieldModel = $this->getService(FieldModel::class);
+        $fieldModel->saveEntity($htmlField);
+
+        $payload = '<p>Safe Bio</p><script>alert("xss")</script><img src=x onerror=alert(1)><a href="javascript:alert(2)">bad</a><a href="https://example.com">good</a>';
+
+        $lead = new Lead();
+        $lead->setEmail('html-field-xss@example.com');
+        $lead->addUpdatedField('html_bio', $payload);
+
+        $leadModel = $this->getService(LeadModel::class);
+        $leadModel->saveEntity($lead);
+
+        $this->em->clear();
+
+        $crawler = $this->client->request('GET', sprintf('/s/contacts/view/%d', $lead->getId()));
+
+        // The rendered custom-field value cell (the audit-trail table echoes the raw payload escaped, so scope to the field).
+        $labelCell    = $crawler->filter('td span.fw-bold')->reduce(fn (Crawler $node): bool => 'HTML Bio' === trim($node->text()));
+        $fieldContent = $labelCell->count()
+            ? $labelCell->closest('td')->nextAll()->first()->html()
+            : '';
+
+        // The sanitized output proves the field is no longer rendered with |raw.
+        $sanitized = '<p>Safe Bio</p><img src="x" alt="x"><a>bad</a><a href="https://example.com">good</a>';
+
+        $this->assertStringContainsString($sanitized, $fieldContent);
+        $this->assertStringNotContainsString('<script>', $fieldContent);
     }
 
     public function testLeadDetailPageForSocialTabInDetailsCollapsibleForNoData(): void
@@ -121,17 +168,17 @@ final class LeadDetailFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', 's/contacts/view/'.$contact->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, 's/contacts/view/'.$contact->getId());
         $data    = $crawler->filterXPath('//div[@id="social"]//td');
         $this->assertCount(1, $data);
 
-        $translator = static::getContainer()->get('translator');
+        $translator = $this->getService(TranslatorInterface::class);
         $this->assertStringContainsString($translator->trans('mautic.lead.field.group.no_data'), $data->text());
     }
 
     public function testLeadDetailPageForSocialTabInDetailsCollapsible(): void
     {
-        $crawler = $this->client->request('GET', 's/contacts/new/');
+        $crawler = $this->client->request(Request::METHOD_GET, 's/contacts/new/');
 
         $fbLink  = 'https://fb.com/john_doe_test';
         $form    = $crawler->selectButton('Save & Close')->form();

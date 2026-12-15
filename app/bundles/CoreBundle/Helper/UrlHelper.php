@@ -4,7 +4,7 @@ namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Psr7\Query;
 
-class UrlHelper
+final class UrlHelper
 {
     /**
      * Append query string to URL.
@@ -27,7 +27,7 @@ class UrlHelper
 
         // anchor
         if (isset($anchorParts[1])) {
-            $url = sprintf('%s#%s', $url, $anchorParts[1]);
+            return sprintf('%s#%s', $url, $anchorParts[1]);
         }
 
         return $url;
@@ -38,7 +38,9 @@ class UrlHelper
      */
     public static function rel2abs($rel)
     {
-        $path = $host = $scheme = '';
+        $path = '';
+        $host = '';
+        $scheme = '';
 
         $ssl    = !empty($_SERVER['HTTPS']) && 'on' == $_SERVER['HTTPS'];
         $scheme = strtolower($_SERVER['SERVER_PROTOCOL']);
@@ -100,9 +102,9 @@ class UrlHelper
      * Takes a plaintext, finds all URLs in it and return the array of those URLs.
      * With exception of URLs used as a token default values.
      *
-     * @param string $text
+     * @return string[]
      */
-    public static function getUrlsFromPlaintext($text, array $contactUrlFields = []): array
+    public static function getUrlsFromPlaintext(string $text, array $contactUrlFields = []): array
     {
         $urls = [];
         // Check if there are any tokens that URL based fields
@@ -140,12 +142,8 @@ class UrlHelper
 
     /**
      * Sanitize parts of the URL to make sure the URL query values are HTTP encoded.
-     *
-     * @param string $url
-     *
-     * @return string
      */
-    public static function sanitizeAbsoluteUrl($url)
+    public static function sanitizeAbsoluteUrl(string $url): string
     {
         if (!$url) {
             return $url;
@@ -159,12 +157,8 @@ class UrlHelper
 
     /**
      * Make sure the URL has a scheme. Defaults to HTTP if not provided.
-     *
-     * @param string $url
-     *
-     * @return string
      */
-    private static function sanitizeUrlScheme($url)
+    private static function sanitizeUrlScheme(string $url): string
     {
         $isRelative = str_starts_with($url, '//');
 
@@ -188,18 +182,13 @@ class UrlHelper
 
         // Set default scheme to http if missing
         if (empty($scheme)) {
-            $url = sprintf('http%s', $url);
+            return sprintf('http%s', $url);
         }
 
         return $url;
     }
 
-    /**
-     * @param string $url
-     *
-     * @return string
-     */
-    private static function sanitizeUrlPath($url)
+    private static function sanitizeUrlPath(string $url): string
     {
         $path = parse_url($url, PHP_URL_PATH);
 
@@ -211,12 +200,7 @@ class UrlHelper
         return $url;
     }
 
-    /**
-     * @param string $url
-     *
-     * @return string
-     */
-    private static function sanitizeUrlQuery($url)
+    private static function sanitizeUrlQuery(string $url): string
     {
         $query = parse_url($url, PHP_URL_QUERY);
 
@@ -243,12 +227,7 @@ class UrlHelper
         return $url;
     }
 
-    /**
-     * @param string $string
-     *
-     * @return string
-     */
-    private static function removeTrailingNonAlphaNumeric($string)
+    private static function removeTrailingNonAlphaNumeric(string $string): string
     {
         // Special handling of closing bracket
         if (str_ends_with($string, '}') && preg_match('/^[^{\r\n]*\}.*?$/', $string)) {
@@ -270,10 +249,8 @@ class UrlHelper
     /**
      *  This method return true with special characters in URL, for example https://domain.tld/é.pdf
      * filter_var($url, FILTER_VALIDATE_URL) allow only alphanumerics [0-9a-zA-Z], the special characters "$-_.+!*'()," [not including the quotes - ed].
-     *
-     * @param string $url
      */
-    public static function isValidUrl($url): bool
+    public static function isValidUrl(string $url): bool
     {
         $path = parse_url($url, PHP_URL_PATH);
         if (null !== $path) {

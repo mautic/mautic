@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class AjaxController extends CommonAjaxController
+final class AjaxController extends CommonAjaxController
 {
     public function sendHookTestAction(Request $request, Client $client, PathsHelper $pathsHelper): JsonResponse
     {
@@ -82,7 +82,7 @@ class AjaxController extends CommonAjaxController
         int $status = Response::HTTP_OK,
     ): JsonResponse {
         $html = sprintf(
-            '<div class="%s"><span class="help-block">%s</span></div>',
+            '<div class="%s"><span class="form-text">%s</span></div>',
             $cssClass,
             $this->translator->trans($message)
         );
@@ -100,7 +100,7 @@ class AjaxController extends CommonAjaxController
      *
      * @return non-falsy-string[]
      */
-    public function getPayloadPaths($types, PathsHelper $pathsHelper): array
+    private function getPayloadPaths(array $types, PathsHelper $pathsHelper): array
     {
         $payloadPaths = [];
 
@@ -146,7 +146,7 @@ class AjaxController extends CommonAjaxController
      *
      * @return mixed[]
      */
-    public function loadPayloads($paths): array
+    private function loadPayloads(array $paths): array
     {
         $payloads = [];
 

@@ -9,6 +9,7 @@ use DeviceDetector\Parser\OperatingSystem;
 use Doctrine\ORM\EntityManager;
 use Mautic\DynamicContentBundle\DynamicContent\TypeList;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
+use Mautic\DynamicContentBundle\Form\Type\DwcEntryFiltersType;
 use Mautic\DynamicContentBundle\Form\Type\DynamicContentListType;
 use Mautic\DynamicContentBundle\Form\Type\DynamicContentType;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -16,6 +17,7 @@ use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\RelativeDate;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -39,10 +41,6 @@ final class DynamicContentTypeTest extends TestCase
 
         $leadRepositoryMock = $this->createMock(LeadRepository::class);
 
-        $leadModelMock->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($leadRepositoryMock);
-
         $leadRepositoryMock->expects($this->once())
             ->method('getCustomFieldList')
             ->with('lead')
@@ -60,26 +58,27 @@ final class DynamicContentTypeTest extends TestCase
             $leadModelMock,
             new TypeList(),
             $relativeDateMock,
+            $leadRepositoryMock,
         );
 
         $formBuilderInterfaceMock = $this->createMock(FormBuilderInterface::class);
-        $options['data']          = new DynamicContent();
+        $options                  = ['data' => new DynamicContent()];
 
         $tagChoices = [];
 
         foreach ($tags as $tag) {
-            $tagChoices[$tag['value']] = $tag['label'];
+            $tagChoices[$tag['label']] = $tag['value'];
         }
         $matcher = $this->exactly(2);
 
         $formBuilderInterfaceMock->expects($matcher)
-            ->method('create')->willReturnCallback(function (...$parameters) use ($matcher, $tagChoices, $formBuilderInterfaceMock): \PHPUnit\Framework\MockObject\MockObject {
+            ->method('create')->willReturnCallback(function (...$parameters) use ($matcher, $tagChoices, $formBuilderInterfaceMock): MockObject {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame('translationParent', $parameters[0]);
                     $this->assertSame(DynamicContentListType::class, $parameters[1]);
                     $this->assertSame([
                         'label'       => 'mautic.core.form.translation_parent',
-                        'label_attr'  => ['class' => 'control-label'],
+                        'label_attr'  => ['class' => 'form-label'],
                         'attr'        => [
                             'class'   => 'form-control',
                             'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -95,7 +94,7 @@ final class DynamicContentTypeTest extends TestCase
                     $this->assertSame('filters', $parameters[0]);
                     $this->assertSame(CollectionType::class, $parameters[1]);
                     $this->assertSame([
-                        'entry_type'     => \Mautic\DynamicContentBundle\Form\Type\DwcEntryFiltersType::class,
+                        'entry_type'     => DwcEntryFiltersType::class,
                         'entry_options'  => [
                             'countries'    => FormFieldHelper::getCountryChoices(),
                             'regions'      => FormFieldHelper::getRegionChoices(),
@@ -125,7 +124,7 @@ final class DynamicContentTypeTest extends TestCase
         $matcher = $this->exactly(3);
 
         $formBuilderInterfaceMock->expects($matcher)
-            ->method('addEventListener')->willReturnCallback(function (...$parameters) use ($matcher, $formBuilderInterfaceMock): \PHPUnit\Framework\MockObject\MockObject {
+            ->method('addEventListener')->willReturnCallback(function (...$parameters) use ($matcher, $formBuilderInterfaceMock): MockObject {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame(FormEvents::PRE_SUBMIT, $parameters[0]);
                     $callback = function ($listener): bool {

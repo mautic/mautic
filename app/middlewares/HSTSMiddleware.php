@@ -8,25 +8,24 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-class HSTSMiddleware implements HttpKernelInterface, PrioritizedMiddlewareInterface
+final class HSTSMiddleware implements HttpKernelInterface, PrioritizedMiddlewareInterface
 {
     use ConfigAwareTrait;
 
-    public const PRIORITY = 900;
+    public const int PRIORITY = 900;
 
-    protected bool $enableHSTS;
+    private bool $enableHSTS;
 
-    protected bool $includeDubDomains;
+    private bool $includeDubDomains;
 
-    protected bool $preload;
+    private bool $preload;
 
-    protected int $expireTime;
+    private int $expireTime;
 
-    protected HttpKernelInterface $app;
-
-    public function __construct(HttpKernelInterface $app)
+    public function __construct(
+        private readonly HttpKernelInterface $app
+    )
     {
-        $this->app               = $app;
         $this->config            = $this->getConfig();
         $this->enableHSTS        = array_key_exists('headers_sts', $this->config) && (bool) $this->config['headers_sts'];
         $this->includeDubDomains = array_key_exists('headers_sts_subdomains', $this->config) && (bool) $this->config['headers_sts_subdomains'];

@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     public function testNewEmailFieldFormIsPreMapped(): void
     {
         $this->client->xmlHttpRequest(
@@ -24,9 +23,10 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $payload        = json_decode($clientResponse->getContent(), true);
         self::assertResponseIsSuccessful();
-        Assert::assertStringContainsString('<option value="email" selected="selected">', (string) $payload['newContent']);
+        $this->assertStringContainsString('<option value="email" selected="selected">', (string) $payload['newContent']);
     }
 
+    #[ResetDatabase]
     public function testNewCaptchaFieldFormCanBeSaved(): void
     {
         $payload = [
@@ -36,10 +36,11 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Email',
-                    'type'      => 'email',
-                    'alias'     => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label' => 'Submit',
@@ -59,10 +60,14 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         $crawler     = $this->client->xmlHttpRequest(Request::METHOD_GET, "/s/forms/field/new?type=captcha&tmpl=field&formId={$formId}&inBuilder=1");
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
+
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form[name=formfield]');
-        Assert::assertCount(1, $formCrawler, $this->client->getResponse()->getContent());
+        $this->assertCount(1, $formCrawler, $this->client->getResponse()->getContent());
         $form = $formCrawler->form();
         $form->setValues(
             [
@@ -78,8 +83,8 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode($this->client->getResponse()->getContent(), true);
 
-        Assert::assertSame(1, $response['success'] ?? null, $this->client->getResponse()->getContent());
-        Assert::assertSame(1, $response['closeModal'] ?? null, $this->client->getResponse()->getContent());
+        $this->assertSame(1, $response['success'] ?? null, (string) $this->client->getResponse()->getContent());
+        $this->assertSame(1, $response['closeModal'] ?? null, (string) $this->client->getResponse()->getContent());
     }
 
     public function testNewCompanyLookupFieldForm(): void
@@ -98,7 +103,9 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 
         self::assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
 
         $this->assertSame('Contact', $crawler->filter('select[id="formfield_mappedObject"]')->filter('option[selected]')->text());
@@ -108,7 +115,7 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, mixed>|null $additionalValues
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideFieldTypesData')]
+    #[DataProvider('provideFieldTypesData')]
     public function testFieldWithLinkInLabel(
         string $fieldType,
         string $label,
@@ -122,10 +129,12 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form[name=formfield]');
-        Assert::assertCount(1, $formCrawler, $this->client->getResponse()->getContent());
+        $this->assertCount(1, $formCrawler, $this->client->getResponse()->getContent());
         $form = $formCrawler->form();
         $form->setValues(
             [
@@ -149,124 +158,117 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return array<string, array{
-     *     fieldType: string,
-     *     label: string,
-     *     expectedHtmlFragment: string,
-     *     additionalValues: array<string, mixed>|null
-     * }>
+     * @return \Iterator<string, array{fieldType: string, label: string, expectedHtmlFragment: string, additionalValues: (array<string, mixed>|null)}>
      */
-    public static function provideFieldTypesData(): array
+    public static function provideFieldTypesData(): \Iterator
     {
-        return [
-            'email field with link in label' => [
-                'fieldType'            => 'email',
-                'label'                => 'Email <a href="https://example.com" target="_blank">link</a>',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => '',
-                'additionalValues'     => null,
-            ],
-            'email field with link in helpMessage' => [
-                'fieldType'            => 'email',
-                'label'                => 'Email',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => 'Find more info at <a href="https://example.com" target="_blank">link</a>',
-                'additionalValues'     => null,
-            ],
-            'checkbox group field with link in label' => [
-                'fieldType'            => 'checkboxgrp',
-                'label'                => 'Checkbox Group <a href="https://example.com" target="_blank">link</a>',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => '',
-                'additionalValues'     => [
-                    'formfield' => [
-                        'properties' => [
-                            'optionlist' => [
-                                'list' => [
-                                    [
-                                        'label' => 'option1',
-                                        'value' => 'option1',
-                                    ],
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-            'checkbox group field with link in helpMessage' => [
-                'fieldType'            => 'checkboxgrp',
-                'label'                => 'Checkbox Group',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => 'Find <a href="https://example.com" target="_blank">link</a>',
-                'additionalValues'     => [
-                    'formfield' => [
-                        'properties' => [
-                            'optionlist' => [
-                                'list' => [
-                                    [
-                                        'label' => 'option1',
-                                        'value' => 'option1',
-                                    ],
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-            'checkbox group field with link in option label' => [
-                'fieldType'            => 'checkboxgrp',
-                'label'                => 'Checkbox Group',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">terms and conditions</a>',
-                'helpMessage'          => '',
-                'additionalValues'     => [
-                    'formfield' => [
-                        'properties' => [
-                            'optionlist' => [
-                                'list' => [
-                                    [
-                                        'label' => 'I agree with the <a href="https://example.com" target="_blank">terms and conditions</a>.',
-                                        'value' => '1',
-                                    ],
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-            'select field with link in label' => [
-                'fieldType'            => 'select',
-                'label'                => 'Select',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => 'Get <a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'additionalValues'     => [
-                    'formfield' => [
-                        'properties' => [
+        yield 'email field with link in label' => [
+            'fieldType'            => 'email',
+            'label'                => 'Email <a href="https://example.com" target="_blank">link</a>',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => '',
+            'additionalValues'     => null,
+        ];
+        yield 'email field with link in helpMessage' => [
+            'fieldType'            => 'email',
+            'label'                => 'Email',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => 'Find more info at <a href="https://example.com" target="_blank">link</a>',
+            'additionalValues'     => null,
+        ];
+        yield 'checkbox group field with link in label' => [
+            'fieldType'            => 'checkboxgrp',
+            'label'                => 'Checkbox Group <a href="https://example.com" target="_blank">link</a>',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => '',
+            'additionalValues'     => [
+                'formfield' => [
+                    'properties' => [
+                        'optionlist' => [
                             'list' => [
-                                'list' => [
-                                    [
-                                        'label' => 'abc',
-                                        'value' => 'abc',
-                                    ],
+                                [
+                                    'label' => 'option1',
+                                    'value' => 'option1',
                                 ],
                             ],
                         ],
                     ],
                 ],
             ],
-            'select field with link in helpMessage' => [
-                'fieldType'            => 'select',
-                'label'                => 'Select <a href="https://example.com" target="_blank">link</a>',
-                'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
-                'helpMessage'          => '',
-                'additionalValues'     => [
-                    'formfield' => [
-                        'properties' => [
+        ];
+        yield 'checkbox group field with link in helpMessage' => [
+            'fieldType'            => 'checkboxgrp',
+            'label'                => 'Checkbox Group',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => 'Find <a href="https://example.com" target="_blank">link</a>',
+            'additionalValues'     => [
+                'formfield' => [
+                    'properties' => [
+                        'optionlist' => [
                             'list' => [
-                                'list' => [
-                                    [
-                                        'label' => 'abc',
-                                        'value' => 'abc',
-                                    ],
+                                [
+                                    'label' => 'option1',
+                                    'value' => 'option1',
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        yield 'checkbox group field with link in option label' => [
+            'fieldType'            => 'checkboxgrp',
+            'label'                => 'Checkbox Group',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">terms and conditions</a>',
+            'helpMessage'          => '',
+            'additionalValues'     => [
+                'formfield' => [
+                    'properties' => [
+                        'optionlist' => [
+                            'list' => [
+                                [
+                                    'label' => 'I agree with the <a href="https://example.com" target="_blank">terms and conditions</a>.',
+                                    'value' => '1',
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        yield 'select field with link in label' => [
+            'fieldType'            => 'select',
+            'label'                => 'Select',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => 'Get <a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'additionalValues'     => [
+                'formfield' => [
+                    'properties' => [
+                        'list' => [
+                            'list' => [
+                                [
+                                    'label' => 'abc',
+                                    'value' => 'abc',
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        yield 'select field with link in helpMessage' => [
+            'fieldType'            => 'select',
+            'label'                => 'Select <a href="https://example.com" target="_blank">link</a>',
+            'expectedHtmlFragment' => '<a href="https://example.com" target="_blank" rel="noreferrer noopener">link</a>',
+            'helpMessage'          => '',
+            'additionalValues'     => [
+                'formfield' => [
+                    'properties' => [
+                        'list' => [
+                            'list' => [
+                                [
+                                    'label' => 'abc',
+                                    'value' => 'abc',
                                 ],
                             ],
                         ],

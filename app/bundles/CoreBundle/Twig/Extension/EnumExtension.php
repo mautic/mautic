@@ -8,8 +8,11 @@ use Mautic\FormBundle\Enum\ConditionalFieldEnum;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
-class EnumExtension extends AbstractExtension
+final class EnumExtension extends AbstractExtension
 {
+    /**
+     * @return TwigFunction[]
+     */
     public function getFunctions(): array
     {
         return [

@@ -15,9 +15,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
     name: CleanupCommand::NAME,
     description: 'Delete records from field changes which are invalid'
 )]
-class CleanupCommand extends Command
+final class CleanupCommand extends Command
 {
-    public const NAME = 'mautic:integrations:cleanup';
+    public const string NAME = 'mautic:integrations:cleanup';
 
     public function __construct(
         private readonly FieldChangeRepository $fieldChangeRepository,

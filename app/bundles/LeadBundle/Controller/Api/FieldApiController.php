@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Field\Exception\AbortColumnCreateException;
 use Mautic\LeadBundle\Field\Exception\AbortColumnUpdateException;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -25,27 +26,40 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * @extends CommonApiController<LeadField>
  */
-class FieldApiController extends CommonApiController
+final class FieldApiController extends CommonApiController
 {
     /**
      * Can have value of 'contact' or 'company'.
      *
      * @var string
      */
-    protected $fieldObject;
+    private $fieldObject;
 
     /**
      * @var FieldModel|null
      */
     protected $model;
 
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper, FieldModel $fieldModel)
-    {
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        FieldModel $fieldModel,
+        private readonly LeadFieldRepository $leadFieldRepository,
+    ) {
         $request = $requestStack->getCurrentRequest();
         \assert(null !== $request);
 
         $this->model           = $fieldModel;
-        $this->fieldObject     = $request->get('object');
+        $this->fieldObject     = $request->attributes->all()['object'] ?? $request->query->all()['object'] ?? $request->request->all()['object'] ?? null;
         $this->entityClass     = LeadField::class;
         $this->entityNameOne   = 'field';
         $this->entityNameMulti = 'fields';
@@ -55,8 +69,7 @@ class FieldApiController extends CommonApiController
             $this->fieldObject = 'lead';
         }
 
-        $repo                = $this->model->getRepository();
-        $tableAlias          = $repo->getTableAlias();
+        $tableAlias          = $this->leadFieldRepository->getTableAlias();
         $this->listFilters[] = [
             'column' => $tableAlias.'.object',
             'expr'   => 'eq',
@@ -66,7 +79,7 @@ class FieldApiController extends CommonApiController
         parent::__construct($security, $translator, $entityResultHelper, $router, $formFactory, $appVersion, $requestStack, $doctrine, $modelFactory, $dispatcher, $coreParametersHelper);
     }
 
-    protected function saveEntity($entity, int $statusCode): int
+    protected function saveEntity(object $entity, int $statusCode): int
     {
         try {
             return parent::saveEntity($entity, $statusCode);
@@ -81,10 +94,8 @@ class FieldApiController extends CommonApiController
 
     /**
      * Sanitizes and returns an array of where statements from the request.
-     *
-     * @return array
      */
-    protected function getWhereFromRequest(Request $request)
+    protected function getWhereFromRequest(Request $request): array
     {
         $where = parent::getWhereFromRequest($request);
 
@@ -98,9 +109,9 @@ class FieldApiController extends CommonApiController
     }
 
     /**
-     * @return mixed|void
+     * @return mixed[]
      */
-    protected function prepareParametersForBinding(Request $request, $parameters, $entity, $action)
+    protected function prepareParametersForBinding(Request $request, array $parameters, object $entity, string $action): array
     {
         $parameters['object'] = $this->fieldObject;
         // Workaround for mispelled isUniqueIdentifer.
@@ -115,9 +126,8 @@ class FieldApiController extends CommonApiController
      * @param LeadField            $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         if (isset($parameters['properties'])) {
             $result = $this->model->setFieldProperties($entity, $parameters['properties']);
@@ -126,5 +136,7 @@ class FieldApiController extends CommonApiController
                 return $this->returnError($this->translator->trans($result, [], 'validators'), Response::HTTP_BAD_REQUEST);
             }
         }
+
+        return null;
     }
 }

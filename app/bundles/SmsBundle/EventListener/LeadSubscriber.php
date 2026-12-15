@@ -2,39 +2,34 @@
 
 namespace Mautic\SmsBundle\EventListener;
 
-use Doctrine\ORM\EntityManager;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\SmsBundle\Entity\StatRepository;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class LeadSubscriber implements EventSubscriberInterface
+final readonly class LeadSubscriber
 {
     public function __construct(
-        private readonly TranslatorInterface $translator,
-        private readonly RouterInterface $router,
-        private readonly EntityManager $em,
+        private TranslatorInterface $translator,
+        private RouterInterface $router,
+        private StatRepository $statRepository,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::TIMELINE_ON_GENERATE => ['onTimelineGenerate', 0],
-        ];
     }
 
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         $this->addSmsEvents($event, 'sent');
         $this->addSmsEvents($event, 'failed');
     }
 
-    protected function addSmsEvents(LeadTimelineEvent $event, $state)
+    private function addSmsEvents(LeadTimelineEvent $event, string $state): void
     {
         // Set available event types
         $eventTypeKey  = 'sms.'.$state;
@@ -47,11 +42,9 @@ class LeadSubscriber implements EventSubscriberInterface
             return;
         }
 
-        /** @var \Mautic\SmsBundle\Entity\StatRepository $statRepository */
-        $statRepository        = $this->em->getRepository(\Mautic\SmsBundle\Entity\Stat::class);
         $queryOptions          = $event->getQueryOptions();
         $queryOptions['state'] = $state;
-        $stats                 = $statRepository->getLeadStats($event->getLeadId(), $queryOptions);
+        $stats                 = $this->statRepository->getLeadStats($event->getLeadId(), $queryOptions);
 
         // Add total to counter
         $event->addToCounter($eventTypeKey, $stats);
@@ -69,7 +62,7 @@ class LeadSubscriber implements EventSubscriberInterface
                     'label'      => $label,
                     'href'       => $this->router->generate('mautic_sms_action', ['objectAction'=>'view', 'objectId' => $stat['sms_id']]),
                 ];
-                if ('failed' == $state or 'sent' == $state) { // this is to get the correct column for date dateSent
+                if ('failed' === $state || 'sent' === $state) { // this is to get the correct column for date dateSent
                     $dateSent = 'sent';
                 }
 
@@ -87,7 +80,7 @@ class LeadSubscriber implements EventSubscriberInterface
                             'type'   => $state,
                         ],
                         'contentTemplate' => '@MauticSms/SubscribedEvents/Timeline/index.html.twig',
-                        'icon'            => ('read' == $state) ? 'ri-chat-1-fill' : 'ri-message-2-fill',
+                        'icon'            => ('read' === $state) ? 'ri-chat-1-fill' : 'ri-message-2-fill',
                         'contactId'       => $contactId,
                     ]
                 );

@@ -2,117 +2,102 @@
 
 namespace Mautic\PageBundle\Model;
 
-use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\Uri;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UrlHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
+use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Event\UntrackableUrlsEvent;
-use Mautic\PageBundle\PageEvents;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends AbstractCommonModel<Trackable>
  */
-class TrackableModel extends AbstractCommonModel
+final class TrackableModel extends AbstractCommonModel
 {
+    public static function getName(): string
+    {
+        return 'page.trackable';
+    }
+
     /**
      * Array of URLs and/or tokens that should not be converted to trackables.
-     *
-     * @var array
      */
-    protected $doNotTrack = [];
+    private array $doNotTrack = [];
+
+    /**
+     * Literal URLs collected from disable-tracking attributes.
+     *
+     * @var array<string, string>
+     */
+    private array $literalDoNotTrackUrls = [];
 
     /**
      * Tokens with values that could be used as URLs.
-     *
-     * @var array
      */
-    protected $contentTokens = [];
+    private array $contentTokens = [];
 
     /**
      * Stores content that needs to be replaced when URLs are parsed out of content.
-     *
-     * @var array
      */
-    protected $contentReplacements = [];
+    private array $contentReplacements = [];
 
     /**
      * Indicates whether first-pass replacements were collected while parsing content.
      */
-    protected bool $hasFirstPassReplacements = false;
-
-    /**
-     * Used to rebuild correct URLs when the tokenized URL contains query parameters.
-     *
-     * @var bool
-     */
-    protected $usingClickthrough = true;
+    private bool $hasFirstPassReplacements = false;
 
     private ?array $contactFieldUrlTokens = null;
 
-    public function __construct(
-        protected RedirectModel $redirectModel,
-        private readonly LeadFieldRepository $leadFieldRepository,
-        EntityManagerInterface $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        CoreParametersHelper $coreParametersHelper,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    private RedirectModel $redirectModel;
+
+    private LeadFieldRepository $leadFieldRepository;
+
+    private TrackableRepository $trackableRepository;
+
+    #[Required]
+    public function autowireTrackableModel(
+        RedirectModel $redirectModel,
+        LeadFieldRepository $leadFieldRepository,
+        TrackableRepository $trackableRepository,
+    ): void {
+        $this->redirectModel        = $redirectModel;
+        $this->leadFieldRepository  = $leadFieldRepository;
+        $this->trackableRepository  = $trackableRepository;
     }
 
-    public function getRepository(): \Mautic\PageBundle\Entity\TrackableRepository
+    public function getRepository(): TrackableRepository
     {
-        return $this->em->getRepository(Trackable::class);
-    }
-
-    protected function getRedirectModel(): RedirectModel
-    {
-        return $this->redirectModel;
+        return $this->trackableRepository;
     }
 
     /**
-     * @param bool|false $shortenUrl If true, use the configured shortener service to shorten the URLs
-     * @param array      $utmTags
+     * @param bool|false           $shortenUrl   If true, use the configured shortener service to shorten the URLs
+     * @param array<string, mixed> $clickthrough
      *
      * @return string
      */
     public function generateTrackableUrl(
         Trackable $trackable,
         array $clickthrough = [],
-        $shortenUrl = false,
-        $utmTags = [],
+        bool $shortenUrl = false,
+        array $utmTags = [],
     ) {
-        if (!isset($clickthrough['channel'])) {
-            $clickthrough['channel'] = [$trackable->getChannel() => $trackable->getChannelId()];
-        }
+        $clickthrough['channel'] ??= [$trackable->getChannel() => $trackable->getChannelId()];
 
         $redirect = $trackable->getRedirect();
 
-        $redirectModel = $this->getRedirectModel();
-
-        $trackedUrl = $redirectModel->generateRedirectUrl($redirect, $clickthrough);
+        $trackedUrl = $this->redirectModel->generateRedirectUrl($redirect, $clickthrough);
 
         if ([] !== $utmTags) {
-            $trackedUrl = $redirectModel->applyUtmTags($trackedUrl, $utmTags);
+            $trackedUrl = $this->redirectModel->applyUtmTags($trackedUrl, $utmTags);
         }
 
         if ($shortenUrl) {
-            $trackedUrl = $redirectModel->shortenUrl($trackedUrl);
+            return $this->redirectModel->shortenUrl($trackedUrl);
         }
 
         return $trackedUrl;
@@ -120,10 +105,8 @@ class TrackableModel extends AbstractCommonModel
 
     /**
      * Return a channel Trackable entity by URL.
-     *
-     * @return Trackable|null
      */
-    public function getTrackableByUrl($url, $channel, $channelId)
+    public function getTrackableByUrl($url, string $channel, $channelId): ?Trackable
     {
         if (empty($url)) {
             return null;
@@ -132,11 +115,11 @@ class TrackableModel extends AbstractCommonModel
         // Ensure the URL saved to the database does not have encoded ampersands
         $url = UrlHelper::decodeAmpersands($url);
 
-        $trackable = $this->getRepository()->findByUrl($url, $channel, $channelId);
+        $trackable = $this->trackableRepository->findByUrl($url, $channel, $channelId);
         if (null == $trackable) {
             $trackable = $this->createTrackableEntity($url, $channel, $channelId);
-            $this->getRepository()->saveEntity($trackable->getRedirect());
-            $this->getRepository()->saveEntity($trackable);
+            $this->trackableRepository->saveEntity($trackable->getRedirect());
+            $this->trackableRepository->saveEntity($trackable);
         }
 
         return $trackable;
@@ -147,13 +130,13 @@ class TrackableModel extends AbstractCommonModel
      *
      * @return array<Trackable>
      */
-    public function getTrackablesByUrls($urls, $channel, $channelId)
+    public function getTrackablesByUrls($urls, $channel, $channelId): array
     {
         $uniqueUrls = array_unique(
             array_values($urls)
         );
 
-        $trackables = $this->getRepository()->findByUrls(
+        $trackables = $this->trackableRepository->findByUrls(
             $uniqueUrls,
             $channel,
             $channelId
@@ -194,10 +177,10 @@ class TrackableModel extends AbstractCommonModel
 
         // Save new entities
         if (count($newRedirects)) {
-            $this->getRepository()->saveEntities($newRedirects);
+            $this->trackableRepository->saveEntities($newRedirects);
         }
         if (count($newTrackables)) {
-            $this->getRepository()->saveEntities($newTrackables);
+            $this->trackableRepository->saveEntities($newTrackables);
         }
 
         unset($trackables, $newRedirects, $newTrackables, $byUrl);
@@ -210,9 +193,9 @@ class TrackableModel extends AbstractCommonModel
      *
      * @return mixed[]
      */
-    public function getTrackableList($channel, $channelId): array
+    public function getTrackableList(string $channel, $channelId): array
     {
-        return $this->getRepository()->findByChannel($channel, $channelId);
+        return $this->trackableRepository->findByChannel($channel, $channelId);
     }
 
     /**
@@ -220,12 +203,11 @@ class TrackableModel extends AbstractCommonModel
      *
      * @param string|string[]|null $content
      */
-    public function getDoNotTrackList($content): array
+    public function getDoNotTrackList(string|array|null $content): array
     {
         /** @var UntrackableUrlsEvent $event */
         $event = $this->dispatcher->dispatch(
-            new UntrackableUrlsEvent($content),
-            PageEvents::REDIRECT_DO_NOT_TRACK
+            new UntrackableUrlsEvent($content)
         );
 
         return $event->getDoNotTrackList();
@@ -236,20 +218,17 @@ class TrackableModel extends AbstractCommonModel
      *
      * @param string|string[] $content
      * @param string[]        $contentTokens
-     * @param ?string         $channel
-     * @param ?int            $channelId
      * @param bool            $usingClickthrough Set to false if not using a clickthrough parameter.
      *                                           This is to ensure that URLs are built correctly with ? or & for
      *                                           URLs tracked that include query parameters
      *
-     * @return array{string|string[],Redirect[]|Trackable[]}
+     * @return array{0: string|string[],1: array<string, Redirect>|array<string, Trackable>}
      */
-    public function parseContentForTrackables($content, array $contentTokens = [], $channel = null, $channelId = null, $usingClickthrough = true): array
+    public function parseContentForTrackables($content, array $contentTokens = [], ?string $channel = null, int|string|null $channelId = null, bool $usingClickthrough = true): array
     {
-        $this->usingClickthrough = $usingClickthrough;
-
         // Set do not track list for validateUrlIsTrackable()
         $this->doNotTrack = $this->getDoNotTrackList($content);
+        $this->literalDoNotTrackUrls = [];
 
         // Set content tokens used by validateUrlIsTrackable()
         $this->contentTokens = $contentTokens;
@@ -277,6 +256,7 @@ class TrackableModel extends AbstractCommonModel
      * @param array<string, Trackable|Redirect> $entities
      *
      * @return array<string, Redirect|Trackable>
+     * @api protected to allow mocking
      */
     protected function createTrackingTokens(array $entities): array
     {
@@ -296,10 +276,9 @@ class TrackableModel extends AbstractCommonModel
     /**
      * Prepares content for tokenized trackable URLs by replacing them with {trackable=ID} tokens.
      *
-     * @param string $content
      * @param string $type    html|text
      */
-    protected function prepareContentWithTrackableTokens($content, $type): string
+    private function prepareContentWithTrackableTokens(string $content, string $type): string
     {
         if (empty($content)) {
             return '';
@@ -308,6 +287,12 @@ class TrackableModel extends AbstractCommonModel
         // Simple search and replace to remove attributes, schema for tokens, and updating URL parameter order
         $firstPassSearch  = array_keys($this->contentReplacements['first_pass']);
         $firstPassReplace = $this->contentReplacements['first_pass'];
+
+        foreach ($this->literalDoNotTrackUrls as $url) {
+            $expandedUrl       = trim(str_ireplace($firstPassSearch, $firstPassReplace, $url));
+            $this->doNotTrack[] = '^'.preg_quote($expandedUrl, '~').'$';
+        }
+
         $content          = str_ireplace($firstPassSearch, $firstPassReplace, $content);
 
         // Sort longer to shorter strings to ensure that URLs that share the same base are appropriately replaced
@@ -318,12 +303,21 @@ class TrackableModel extends AbstractCommonModel
             // by the \DomDocument::save will encode those on all doc, but here we need to replace only `href`.
             foreach ($this->contentReplacements['second_pass'] as $search => $replace) {
                 // Make the search regular expression match both "&" and "&amp;".
-                $search  = preg_quote($search, '/');
-                $search  = str_replace('&amp;', '&', $search);
-                $search  = str_replace('&', '(?:&|&amp;)', $search);
-                $content = preg_replace(
-                    '/<(.*?) href=(["\'])(?:\R|)(?:\s*)'.$search.'(.*?)(?:\s*)(?:\R|)\\2(.*?)>/i',
-                    '<$1 href=$2'.$replace.'$3$2$4>',
+                $searchPattern = preg_quote($search, '/');
+                $searchPattern = str_replace('&amp;', '&', $searchPattern);
+                $searchPattern = str_replace('&', '(?:&|&amp;)', $searchPattern);
+                $content       = preg_replace_callback(
+                    '/<(.*?) href=(["\'])(?:\R|)(?:\s*)('.$searchPattern.')(.*?)(?:\s*)(?:\R|)\\2(.*?)>/i',
+                    function (array $m) use ($replace): string {
+                        // Decode HTML entities so raw href suffixes (&amp;) match normalized URLs
+                        // in the do-not-track list (which are stored with plain &).
+                        $fullHref = trim(html_entity_decode($m[3].$m[4], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                        if ($this->isInDoNotTrack($fullHref)) {
+                            return $m[0];
+                        }
+
+                        return '<'.$m[1].' href='.$m[2].$replace.$m[4].$m[2].$m[5].'>';
+                    },
                     $content
                 );
             }
@@ -339,28 +333,25 @@ class TrackableModel extends AbstractCommonModel
 
     /**
      * @phpstan-impure
-     *
-     * @return array
      */
-    protected function extractTrackablesFromContent($content)
+    private function extractTrackablesFromContent(string $content): array
     {
         if (0 !== preg_match('/<[^<]+>/', $content)) {
             // Parse as HTML
-            $trackableUrls = $this->extractTrackablesFromHtml($content);
-        } else {
-            // Parse as plain text
-            $trackableUrls = $this->extractTrackablesFromText($content);
+            return $this->extractTrackablesFromHtml($content);
         }
 
-        return $trackableUrls;
+        // Parse as plain text
+        return $this->extractTrackablesFromText($content);
     }
 
     /**
      * Find URLs in HTML and parse into trackables.
+     * @api stays protected to allow mocking
      *
      * @param string $html HTML content
      */
-    protected function extractTrackablesFromHtml($html): array
+    protected function extractTrackablesFromHtml(string $html): array
     {
         // Find links using DOM to only find <a> tags
         $libxmlPreviousState = libxml_use_internal_errors(true);
@@ -381,8 +372,9 @@ class TrackableModel extends AbstractCommonModel
      * Find URLs in plain text and parse into trackables.
      *
      * @param string $text Plain text content
+     * @api stays protected to allow mocking
      */
-    protected function extractTrackablesFromText($text): array
+    protected function extractTrackablesFromText(string $text): array
     {
         // Remove any HTML tags (such as img) that could contain href or src attributes prior to parsing for links
         $text = strip_tags($text);
@@ -401,12 +393,9 @@ class TrackableModel extends AbstractCommonModel
         return $trackableUrls;
     }
 
-    /**
-     * Create a Trackable entity.
-     */
-    protected function createTrackableEntity($url, $channel, $channelId): Trackable
+    private function createTrackableEntity(string $url, $channel, $channelId): Trackable
     {
-        $redirect = $this->getRedirectModel()->createRedirectEntity($url);
+        $redirect = $this->redirectModel->createRedirectEntity($url);
 
         $trackable = new Trackable();
         $trackable->setChannel($channel)
@@ -421,7 +410,7 @@ class TrackableModel extends AbstractCommonModel
      *
      * @return false|array{0: string, 1: string}
      */
-    protected function prepareUrlForTracking(string $url): false|array
+    private function prepareUrlForTracking(string $url): false|array
     {
         // Ensure it's clean
         $url = trim($url);
@@ -495,22 +484,15 @@ class TrackableModel extends AbstractCommonModel
     /**
      * Determines if a URL/token is in the do not track list.
      */
-    protected function isInDoNotTrack($url): bool
+    private function isInDoNotTrack($url): bool
     {
-        // Ensure it's not in the do not track list
-        foreach ($this->doNotTrack as $notTrackable) {
-            if (preg_match('~'.$notTrackable.'~', $url)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($this->doNotTrack, fn($notTrackable): int|false => preg_match('~'.$notTrackable.'~', $url));
     }
 
     /**
      * Validates that a token is trackable as a URL.
      */
-    protected function validateTokenIsTrackable($token, $tokenizedHost = null): bool
+    private function validateTokenIsTrackable(string $token, $tokenizedHost = null): bool
     {
         // Validate if this token is listed as not to be tracked
         if ($this->isInDoNotTrack($token)) {
@@ -538,10 +520,7 @@ class TrackableModel extends AbstractCommonModel
         return $this->isValidUrl($tokenValue);
     }
 
-    /**
-     * @param bool $forceScheme
-     */
-    protected function isValidUrl($url, $forceScheme = true): bool
+    private function isValidUrl($url, bool $forceScheme = true): bool
     {
         $urlParts = (!is_array($url)) ? parse_url($url) : $url;
 
@@ -558,72 +537,9 @@ class TrackableModel extends AbstractCommonModel
     }
 
     /**
-     * Find and extract tokens from the URL as this have to be processed outside of tracking tokens.
-     *
-     * @param array<string, mixed> $urlParts from parse_url
-     *
-     * @return array|false
-     */
-    protected function extractTokensFromQuery(array &$urlParts)
-    {
-        $tokenizedParams = false;
-
-        // Check for a token with a query appended such as {pagelink=1}&key=value
-        if (isset($urlParts['path']) && preg_match('/([https?|ftps?]?\{.*?\})&(.*?)$/', $urlParts['path'], $match)) {
-            $urlParts['path'] = $match[1];
-            if (isset($urlParts['query'])) {
-                // Likely won't happen but append if this exists
-                $urlParts['query'] .= '&'.$match[2];
-            } else {
-                $urlParts['query'] = $match[2];
-            }
-        }
-
-        // Check for tokens in the query
-        if (!empty($urlParts['query'])) {
-            [$tokenizedParams, $untokenizedParams] = $this->parseTokenizedQuery($urlParts['query']);
-            if ($tokenizedParams) {
-                // Rebuild the query without the tokenized query params for now
-                $urlParts['query'] = $this->httpBuildQuery($untokenizedParams);
-            }
-        }
-
-        return $tokenizedParams;
-    }
-
-    /**
-     * Group query parameters into those that have tokens and those that do not.
-     *
-     * @return array<array<string, mixed>> [$tokenizedParams[], $untokenizedParams[]]
-     */
-    protected function parseTokenizedQuery($query): array
-    {
-        $tokenizedParams   =
-        $untokenizedParams = [];
-
-        // Test to see if there are tokens in the query and if so, extract and append them to the end of the tracked link
-        if (preg_match('/(\{\S+?\})/', $query)) {
-            // Equal signs in tokens will confuse parse_str so they need to be encoded
-            $query = preg_replace('/\{(\S+?)=(\S+?)\}/', '{$1%3D$2}', $query);
-
-            parse_str($query, $queryParts);
-
-            foreach ($queryParts as $key => $value) {
-                if (preg_match('/(\{\S+?\})/', $key) || preg_match('/(\{\S+?\})/', $value)) {
-                    $tokenizedParams[$key] = $value;
-                } else {
-                    $untokenizedParams[$key] = $value;
-                }
-            }
-        }
-
-        return [$tokenizedParams, $untokenizedParams];
-    }
-
-    /**
      * @return array<string, Trackable|Redirect>
      */
-    protected function getEntitiesFromUrls($trackableUrls, $channel, $channelId)
+    protected function getEntitiesFromUrls(array $trackableUrls, ?string $channel, ?int $channelId): array
     {
         if (!empty($channel) && !empty($channelId)) {
             // Track as channel aware
@@ -631,7 +547,7 @@ class TrackableModel extends AbstractCommonModel
         }
 
         // Simple redirects
-        return $this->getRedirectModel()->getRedirectsByUrls($trackableUrls);
+        return $this->redirectModel->getRedirectsByUrls($trackableUrls);
     }
 
     /**
@@ -640,7 +556,7 @@ class TrackableModel extends AbstractCommonModel
      *
      * @param array<string, mixed> $parts
      */
-    protected function httpBuildUrl(array $parts): string
+    private function httpBuildUrl(array $parts): string
     {
         $uri = (string) Uri::fromParts($parts);
 
@@ -648,49 +564,20 @@ class TrackableModel extends AbstractCommonModel
         return str_replace(['%7B', '%7D'], ['{', '}'], $uri);
     }
 
-    /**
-     * Build query string while accounting for tokens that include an equal sign.
-     */
-    protected function httpBuildQuery(array $queryParts): ?string
+    private function isContactFieldToken(string $token): bool
     {
-        $query = http_build_query($queryParts);
-
-        // http_build_query likely encoded tokens so that has to be fixed so they get replaced
-        $query = preg_replace_callback(
-            '/%7B(\S+?)%7D/i',
-            fn ($matches): string => urldecode($matches[0]),
-            $query
-        );
-
-        return $query;
-    }
-
-    private function isContactFieldToken($token): bool
-    {
-        return str_contains($token, '{contactfield') || str_contains($token, '{leadfield');
+        return str_contains($token, '{contactfield') || str_contains($token, '{leadfield') || str_contains($token, '{ownerfield');
     }
 
     /**
      * @param array<int|string, Redirect|Trackable> $trackableTokens
-     *
-     * @return string
      */
-    private function parseContent($content, $channel, $channelId, array &$trackableTokens)
+    private function parseContent(string $content, ?string $channel, ?int $channelId, array &$trackableTokens): string
     {
         $this->hasFirstPassReplacements = false;
 
         // Reset content replacement arrays
         $this->contentReplacements = [
-            // PHPSTAN reported duplicate keys in this array. I can't determine which is the right one.
-            // I'm leaving the second one to keep current behaviour but leaving the first one commented
-            // out as it may be the one we want.
-            // 'first_pass'  => [
-            //     // Remove internal attributes
-            //     // Editor may convert to HTML4
-            //     'mautic:disable-tracking=""' => '',
-            //     // HTML5
-            //     'mautic:disable-tracking'    => '',
-            // ],
             'first_pass'  => [],
             'second_pass' => [],
         ];
@@ -721,6 +608,9 @@ class TrackableModel extends AbstractCommonModel
         return $content;
     }
 
+    /**
+     * @api must be protected to stay mocked
+     */
     protected function getContactFieldUrlTokens(): array
     {
         if (null !== $this->contactFieldUrlTokens) {
@@ -751,16 +641,9 @@ class TrackableModel extends AbstractCommonModel
         foreach ($this->extractHrefs($links) as $link) {
             $url = $link->getAttribute('href');
 
-            // Check for a do not track
-            // @deprecated since 7.x — Will be removed in 8.0. Use data-mautic-disable-tracking.
-            if ($link->hasAttribute('mautic:disable-tracking')) {
-                $this->doNotTrack[$url] = $url;
-                continue;
-            }
-
             // Check for a do not track in proper HTML format
             if ($link->hasAttribute('data-mautic-disable-tracking') && 'true' === $link->getAttribute('data-mautic-disable-tracking')) {
-                $this->doNotTrack[$url] = $url;
+                $this->addDoNotTrackUrl($url);
                 continue;
             }
 
@@ -771,6 +654,13 @@ class TrackableModel extends AbstractCommonModel
         }
 
         return $trackableUrls;
+    }
+
+    private function addDoNotTrackUrl(string $url): void
+    {
+        $normalizedUrl                             = trim($url);
+        $this->literalDoNotTrackUrls[$normalizedUrl] = $normalizedUrl;
+        $this->doNotTrack[]                          = '^'.preg_quote($normalizedUrl, '~').'$';
     }
 
     /**

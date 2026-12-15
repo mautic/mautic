@@ -1,26 +1,27 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PageBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\PageBundle\Entity\VideoHit;
+use Symfony\Component\HttpFoundation\Request;
 
-class VideoHitEvent extends CommonEvent
+final class VideoHitEvent extends CommonEvent
 {
     public function __construct(
         VideoHit $hit,
-        protected $request,
-        protected $code,
+        private readonly Request $request,
+        private $code,
     ) {
         $this->entity  = $hit;
     }
 
     /**
      * Get page request.
-     *
-     * @return string
      */
-    public function getRequest()
+    public function getRequest(): Request
     {
         return $this->request;
     }

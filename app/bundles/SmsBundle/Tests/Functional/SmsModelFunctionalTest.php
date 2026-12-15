@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\SmsBundle\Collection\RecipientCollection;
 use Mautic\SmsBundle\Entity\Sms;
+use Mautic\SmsBundle\Entity\StatRepository;
 use Mautic\SmsBundle\Model\SmsModel;
 use Mautic\SmsBundle\Sms\TransportChain;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,18 +50,13 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
             ->method('sendBatchSms')
             ->with(
                 $this->anything(),
-                $this->callback(function (string $template) use ($expectedMessage): true {
-                    $this->assertSame($expectedMessage, $template);
-
-                    return true;
-                })
+                $expectedMessage
             )
             ->willReturn(new RecipientCollection($sms));
 
-        $this->getContainer()->set('mautic.sms.transport_chain', $transportMock);
+        $this->getContainer()->set(TransportChain::class, $transportMock);
 
-        /** @var SmsModel $smsModel */
-        $smsModel = $this->getContainer()->get('mautic.sms.model.sms');
+        $smsModel = $this->getService(SmsModel::class);
         $this->assertInstanceOf(Sms::class, $sms);
 
         // 4. Send SMS
@@ -114,15 +110,15 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                 'message'    => 'Hello',
                 'count'      => 1,
                 'recipients' => [
-                    '123456789' => 'Hello',
+                    ['123456789', 'Hello'],
                 ],
             ],
             [
                 'message'    => 'Bonjour',
                 'count'      => 2,
                 'recipients' => [
-                    '234567891' => 'Bonjour',
-                    '345678912' => 'Bonjour',
+                    ['234567891', 'Bonjour'],
+                    ['345678912', 'Bonjour'],
                 ],
             ],
         ];
@@ -136,7 +132,7 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                     $recipientMessages = [];
 
                     foreach ($collection as $recipient) {
-                        $recipientMessages[$recipient->getLead()->getMobile()] = $recipient->getFinalMessage();
+                        $recipientMessages[] = [$recipient->getLead()->getMobile(), $recipient->getFinalMessage()];
                     }
 
                     $this->assertCount($expectedBatches[$callIndex]['count'], $collection);
@@ -159,10 +155,9 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                 return $collection;
             });
 
-        $this->getContainer()->set('mautic.sms.transport_chain', $transportMock);
+        $this->getContainer()->set(TransportChain::class, $transportMock);
 
-        /** @var SmsModel $smsModel */
-        $smsModel = $this->getContainer()->get('mautic.sms.model.sms');
+        $smsModel = $this->getService(SmsModel::class);
         $this->assertInstanceOf(Sms::class, $sms);
 
         // 6. Send SMS
@@ -170,11 +165,10 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(3, $results, 'Total results count should be 3.');
 
         // 7. Validate SMS stats per contact
-        $statRepo = $smsModel->getStatRepository();
+        $statRepo = $this->getService(StatRepository::class);
         $this->assertInstanceOf(Lead::class, $contact1);
 
         $stat1 = $statRepo->getLeadStats($contact1->getId());
-        $this->assertInstanceOf(Sms::class, $sms);
         $this->assertSame((string) $sms->getId(), $stat1[0]['sms_id'], 'English contact should map to base SMS.');
 
         $stat2 = $statRepo->getLeadStats($contact2->getId());
@@ -183,9 +177,7 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
 
         // 8. Validate SMS stats for translation and parent
         $this->em->clear();
-        $this->assertInstanceOf(Sms::class, $sms);
         $sms      = $this->em->find(Sms::class, $sms->getId());
-        $this->assertInstanceOf(Sms::class, $smsFr);
         $smsFr    = $this->em->find(Sms::class, $smsFr->getId());
         $this->assertInstanceOf(Sms::class, $sms);
 

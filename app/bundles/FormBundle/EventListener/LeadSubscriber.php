@@ -2,38 +2,35 @@
 
 namespace Mautic\FormBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPreDelete;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Model\FormModel;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\PageBundle\Model\PageModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class LeadSubscriber implements EventSubscriberInterface
+final readonly class LeadSubscriber
 {
     public function __construct(
-        private readonly FormModel $formModel,
-        private readonly PageModel $pageModel,
-        private readonly SubmissionRepository $submissionRepository,
-        private readonly TranslatorInterface $translator,
-        private readonly RouterInterface $router,
+        private FormModel $formModel,
+        private PageModel $pageModel,
+        private SubmissionRepository $submissionRepository,
+        private TranslatorInterface $translator,
+        private RouterInterface $router,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::TIMELINE_ON_GENERATE => ['onTimelineGenerate', 0],
-            LeadEvents::LEAD_POST_MERGE      => ['onLeadMerge', 0],
-        ];
     }
 
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         // Set available event types
@@ -82,8 +79,26 @@ class LeadSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadPostMergeEvent::class,
+    )]
     public function onLeadMerge(LeadMergeEvent $event): void
     {
         $this->submissionRepository->updateLead($event->getLoser()->getId(), $event->getVictor()->getId());
+    }
+
+    /**
+     * Records the contact in its submissions before the foreign key sets lead_id to NULL,
+     * so that mautic:forms:delete-submissions-of-deleted-contacts can find them.
+     */
+    #[AsEventListener]
+    public function onLeadPreDelete(EntityPreDelete $event): void
+    {
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $this->submissionRepository->recordDeletedContact($lead->getId());
     }
 }

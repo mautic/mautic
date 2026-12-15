@@ -19,7 +19,7 @@ namespace Mautic\CoreBundle\Helper\Tree;
  *  ]
  *];
  */
-class JsPlumbFormatter implements NodeFormatterInterface
+final class JsPlumbFormatter implements NodeFormatterInterface
 {
     /**
      * @return mixed[]
@@ -37,7 +37,7 @@ class JsPlumbFormatter implements NodeFormatterInterface
     }
 
     /**
-     * @param mixed[] $data
+     * @param array<string, mixed[]> $data
      *
      * @return mixed[]
      */

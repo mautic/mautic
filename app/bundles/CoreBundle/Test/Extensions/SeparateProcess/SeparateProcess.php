@@ -15,7 +15,7 @@ use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
 
-class SeparateProcess implements Extension
+final class SeparateProcess implements Extension
 {
     private bool $prepared          = false;
 
@@ -26,7 +26,7 @@ class SeparateProcess implements Extension
      */
     private array $problematicTests = [];
 
-    private const PROBLEMATIC_CONSTANTS = [
+    private const array PROBLEMATIC_CONSTANTS = [
         'MAUTIC_INTEGRATION_SYNC_IN_PROGRESS',
     ];
 
@@ -59,8 +59,6 @@ class SeparateProcess implements Extension
         if (!$test->isTestMethod()) {
             return;
         }
-
-        assert($test instanceof TestMethod);
 
         if ($test->metadata()->isRunInSeparateProcess()->isNotEmpty()) {
             return;

@@ -4,17 +4,33 @@ namespace Mautic\FormBundle\Model;
 
 use Mautic\CoreBundle\Model\FormModel as CommonFormModel;
 use Mautic\FormBundle\Entity\Action;
+use Mautic\FormBundle\Entity\ActionRepository;
 use Mautic\FormBundle\Form\Type\ActionType;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends CommonFormModel<Action>
  */
-class ActionModel extends CommonFormModel
+final class ActionModel extends CommonFormModel
 {
-    public function getRepository(): \Mautic\FormBundle\Entity\ActionRepository
+    public static function getName(): string
     {
-        return $this->em->getRepository(Action::class);
+        return 'form.action';
+    }
+
+    private ActionRepository $actionRepository;
+
+    #[Required]
+    public function autowireActionModel(
+        ActionRepository $actionRepository,
+    ): void {
+        $this->actionRepository = $actionRepository;
+    }
+
+    public function getRepository(): ActionRepository
+    {
+        return $this->actionRepository;
     }
 
     public function getPermissionBase(): string
@@ -32,10 +48,9 @@ class ActionModel extends CommonFormModel
     }
 
     /**
-     * @param object $entity
-     * @param array  $options
+     * @param Action|array<string, mixed> $entity
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Action) {
             throw new \InvalidArgumentException('Entity must be of class Action');
@@ -49,15 +64,13 @@ class ActionModel extends CommonFormModel
             $options['formId'] = $entity->getForm()->getId();
         }
 
-        return $formFactory->create(ActionType::class, $entity->convertToArray(), $options);
+        return $this->formFactory->create(ActionType::class, $entity->convertToArray(), $options);
     }
 
     /**
      * Get segments which are dependent on given segment.
-     *
-     * @param int $segmentId
      */
-    public function getFormsIdsWithDependenciesOnSegment($segmentId): array
+    public function getFormsIdsWithDependenciesOnSegment(int $segmentId): array
     {
         $filter = [
             'force'  => [
@@ -70,6 +83,7 @@ class ActionModel extends CommonFormModel
             ]
         );
         $dependents = [];
+
         foreach ($entities as $entity) {
             $properties = $entity->getProperties();
             foreach ($properties as $property) {

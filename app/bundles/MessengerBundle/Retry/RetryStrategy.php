@@ -9,7 +9,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Retry\MultiplierRetryStrategy;
 use Symfony\Component\Messenger\Retry\RetryStrategyInterface;
 
-class RetryStrategy implements RetryStrategyInterface
+final class RetryStrategy implements RetryStrategyInterface
 {
     private RetryStrategyInterface $retryStrategy;
 
@@ -30,14 +30,12 @@ class RetryStrategy implements RetryStrategyInterface
 
     private function getRetryStrategy(): RetryStrategyInterface
     {
-        if (!isset($this->retryStrategy)) {
-            $this->retryStrategy = new MultiplierRetryStrategy(
-                (int) $this->parametersHelper->get('messenger_retry_strategy_max_retries'),
-                (int) $this->parametersHelper->get('messenger_retry_strategy_delay'),
-                (float) $this->parametersHelper->get('messenger_retry_strategy_multiplier'),
-                (int) $this->parametersHelper->get('messenger_retry_strategy_max_delay'),
-            );
-        }
+        $this->retryStrategy ??= new MultiplierRetryStrategy(
+            (int) $this->parametersHelper->get('messenger_retry_strategy_max_retries'),
+            (int) $this->parametersHelper->get('messenger_retry_strategy_delay'),
+            (float) $this->parametersHelper->get('messenger_retry_strategy_multiplier'),
+            (int) $this->parametersHelper->get('messenger_retry_strategy_max_delay'),
+        );
 
         return $this->retryStrategy;
     }

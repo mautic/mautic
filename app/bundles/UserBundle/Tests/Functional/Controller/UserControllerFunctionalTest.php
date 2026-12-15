@@ -8,9 +8,18 @@ use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\Tests\Traits\CreateEntityTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class UserControllerFunctionalTest extends MauticMysqlTestCase
 {
+    use CreateEntityTrait;
+
+    private const string HISTORICAL_ACTOR = 'Historical actor';
+
     protected function setUp(): void
     {
         $this->configParams += [
@@ -21,13 +30,92 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditGetPage(): void
     {
-        $this->client->request('GET', '/s/users/edit/1');
+        $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
         $this->assertResponseIsSuccessful();
+    }
+
+    public function testEditPageWithCreatedRoleActivity(): void
+    {
+        $role = new Role();
+        $role->setName('Created activity role');
+        $role->setDescription('Created activity role description');
+        $this->em->persist($role);
+
+        $actor = $this->userSetter($role);
+        $this->em->persist($actor);
+        $this->em->flush();
+
+        $log = $this->auditLogSetter(
+            $actor->getId(),
+            self::HISTORICAL_ACTOR,
+            'user',
+            'role',
+            $role->getId(),
+            'create',
+            ['name' => ['', $role->getName()]],
+        );
+        $this->em->persist($log);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/s/users/edit/'.$actor->getId());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($role->getName(), $crawler->filter('.media-list-feed')->text());
+    }
+
+    #[DataProvider('unmatchedActivityProvider')]
+    public function testEditPageWithUnmatchedActivity(string $object, string $action): void
+    {
+        // Non-empty profile values prevent unrelated users matching empty audit details.
+        foreach ($this->getService(UserRepository::class)->findAll() as $user) {
+            $user->setFirstName('Existing');
+            $user->setLastName('User');
+            $user->setPosition('Existing position');
+            $user->setSignature('Existing signature');
+        }
+        $role = new Role();
+        $role->setName('Activity test role');
+        $role->setDescription('Activity test role description');
+        $this->em->persist($role);
+
+        $actor = $this->userSetter($role);
+        $actor->setPosition('Activity test position');
+        $actor->setSignature('Activity test signature');
+        $this->em->persist($actor);
+        $this->em->flush();
+
+        $log = $this->auditLogSetter($actor->getId(), self::HISTORICAL_ACTOR, 'user', $object, 999999, $action, [
+            'email'    => ['', 'deleted@example.com'],
+            // Older records may lack a usable username as well as a current target.
+            'username' => ['', ''],
+            'name'     => ['', 'Deleted role'],
+        ]);
+        $this->em->persist($log);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/s/users/edit/'.$actor->getId());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('form[name="user"]'));
+        $activity = $crawler->filter('.media-list-feed li.media');
+        $this->assertCount(1, $activity);
+        $this->assertCount(1, $activity->filter('a'));
+        $this->assertSame(self::HISTORICAL_ACTOR, $activity->filter('a')->text());
+        $this->assertSame('/s/users/edit/'.$actor->getId(), $activity->filter('a')->attr('href'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unmatchedActivityProvider(): iterable
+    {
+        yield 'user created' => ['user', 'create'];
+        yield 'user updated' => ['user', 'update'];
     }
 
     public function testRedirectNonExistingUser(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/00000');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/00000');
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Users', $crawler->filter('h1')->text());
         $this->assertStringContainsString('User not found with', $crawler->filter('#flashes')->text());
@@ -35,7 +123,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditActionFormSubmissionValid(): void
     {
-        $crawler                 = $this->client->request('GET', '/s/users/edit/1');
+        $crawler                 = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
         $buttonCrawlerNode       = $crawler->selectButton('Save & Close');
         $form                    = $buttonCrawlerNode->form();
         $form['user[firstName]'] = 'test';
@@ -48,7 +136,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditActionFormSubmissionInvalid(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/1');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
 
         $form = $crawler->selectButton('Save')->form([
             'user[firstName]'               => '',
@@ -63,17 +151,89 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('The email entered is invalid.', (string) $this->client->getResponse()->getContent());
     }
 
-    public function testIndexIncludesInviteForm(): void
+    public function testIndexUsesLocalAvatars(): void
     {
         $crawler = $this->client->request('GET', '/s/users');
+
+        $this->assertResponseIsSuccessful();
+        $images = $crawler->filter('#userTable tbody img');
+        $this->assertGreaterThan(0, $images->count());
+
+        foreach ($images as $image) {
+            $this->assertInstanceOf(\DOMElement::class, $image);
+            $this->assertLocalAvatarUrl($image->getAttribute('src'));
+            $this->assertSame('', $image->getAttribute('alt'));
+        }
+    }
+
+    public function testAccountPageUsesLocalAvatar(): void
+    {
+        $crawler = $this->client->request('GET', '/s/account');
+
+        $this->assertResponseIsSuccessful();
+        $image = $crawler->filter('img.media-object');
+        $this->assertGreaterThan(0, $image->count());
+        $this->assertLocalAvatarUrl((string) $image->attr('src'));
+    }
+
+    private function assertLocalAvatarUrl(string $avatarUrl): void
+    {
+        $this->assertStringStartsWith('data:image/svg+xml;', $avatarUrl);
+    }
+
+    public function testIndexIncludesInviteForm(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users');
 
         $this->assertResponseIsSuccessful();
         $this->assertGreaterThan(0, $crawler->filter('#invite-user-form')->count());
     }
 
+    #[DataProvider('neverLoggedInSearchProvider')]
+    public function testNeverLoggedInQuickFilterShowsUsersWithoutLastLogin(string $query): void
+    {
+        $admin = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $admin);
+        $adminRole = $admin->getRole();
+        $this->assertInstanceOf(Role::class, $adminRole);
+        $loggedInUser = $this->createUser($adminRole, 'alreadyloggedin@example.com');
+        $loggedInUser->setLastLogin(new \DateTime('2024-02-22 10:30:00'));
+        $neverLoggedInUser = $this->createUser($adminRole, 'neverloggedinfilter@example.com');
+        $this->em->flush();
+        $this->em->refresh($loggedInUser);
+        $this->assertInstanceOf(\DateTimeInterface::class, $loggedInUser->getLastLogin());
+
+        $crawler = $this->client->request('GET', '/s/users?'.$query);
+
+        $this->assertResponseIsSuccessful();
+        $usernames = $crawler->filter('#userTable tbody tr td:nth-child(4)')->each(
+            static fn (Crawler $cell): string => $cell->text()
+        );
+
+        $this->assertContains($neverLoggedInUser->getUsername(), $usernames);
+        $this->assertNotContains($loggedInUser->getUsername(), $usernames);
+
+        $crawler = $this->client->request('GET', '/s/users?search=');
+        $this->assertResponseIsSuccessful();
+        $usernames = $crawler->filter('#userTable tbody tr td:nth-child(4)')->each(
+            static fn (Crawler $cell): string => $cell->text()
+        );
+        $this->assertContains($neverLoggedInUser->getUsername(), $usernames);
+        $this->assertContains($loggedInUser->getUsername(), $usernames);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function neverLoggedInSearchProvider(): iterable
+    {
+        yield 'full page' => ['search=is%3Anever_logged_in'];
+        yield 'list fragment' => ['search=is%3Anever_logged_in&tmpl=list'];
+    }
+
     public function testInviteActionShowsForm(): void
     {
-        $crawler = $this->client->request('GET', '/s/users/invite');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/invite');
 
         $this->assertResponseIsSuccessful();
         $this->assertGreaterThan(0, $crawler->filter('#invite-user-form')->count());
@@ -81,7 +241,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testInviteActionReturnsInvalidForm(): void
     {
-        $this->client->request('POST', '/s/users/invite');
+        $this->client->request(Request::METHOD_POST, '/s/users/invite');
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('name="user_invite"', (string) $this->client->getResponse()->getContent());
@@ -90,10 +250,10 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, string> $data
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataNewUserForPasswordField')]
+    #[DataProvider('dataNewUserForPasswordField')]
     public function testNewUserForPasswordField(array $data, string $message): void
     {
-        $crawler = $this->client->request('GET', '/s/users/new');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/new');
 
         $formData = [
             'user[firstName]' => 'John',
@@ -149,10 +309,10 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<string, string> $data
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataForEditUserForPasswordField')]
+    #[DataProvider('dataForEditUserForPasswordField')]
     public function testEditUserForPasswordField(array $data, string $message): void
     {
-        $crawler = $this->client->request('GET', '/s/users/edit/1');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/users/edit/1');
 
         $form = $crawler->selectButton('Save')->form($data);
 
@@ -226,7 +386,7 @@ final class UserControllerFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('User');
         $user->setPassword('password');
         $user->setRole($role);
-        $user->setLastLogin('2024-02-22 10:30:00');
+        $user->setLastLogin(new \DateTime('2024-02-22 10:30:00'));
 
         return $user;
     }

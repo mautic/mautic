@@ -7,9 +7,12 @@ namespace Mautic\LeadBundle\Tests\Event;
 use Mautic\LeadBundle\Event\SegmentOperatorQueryBuilderEvent;
 use Mautic\LeadBundle\Segment\ContactSegmentFilter;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class SegmentOperatorQueryBuilderEventTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class SegmentOperatorQueryBuilderEventTest extends TestCase
 {
     /**
      * @var MockObject&QueryBuilder
@@ -28,7 +31,7 @@ final class SegmentOperatorQueryBuilderEventTest extends \PHPUnit\Framework\Test
         $this->queryBuilder = $this->createMock(QueryBuilder::class);
         $this->filter       = $this->createMock(ContactSegmentFilter::class);
 
-        $this->queryBuilder->method('getTableAlias')
+        $this->queryBuilder->expects($this->once())->method('getTableAlias')
             ->with(MAUTIC_TABLE_PREFIX.'leads')
             ->willReturn('leads');
     }
@@ -40,7 +43,7 @@ final class SegmentOperatorQueryBuilderEventTest extends \PHPUnit\Framework\Test
 
         $event = new SegmentOperatorQueryBuilderEvent($this->queryBuilder, $this->filter, 'parameterHolder1');
 
-        $this->assertSame($this->queryBuilder, $event->getQueryBuilder());
+        $this->assertSame($this->queryBuilder, $event->getQueryBuilder()); // @phpstan-ignore method.impossibleType (mock of final class resolves to plain MockObject)
         $this->assertSame($this->filter, $event->getFilter());
         $this->assertSame('parameterHolder1', $event->getParameterHolder());
         $this->assertFalse($event->operatorIsOneOf('like'));

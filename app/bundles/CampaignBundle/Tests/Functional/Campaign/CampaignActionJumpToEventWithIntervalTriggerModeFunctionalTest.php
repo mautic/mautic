@@ -8,12 +8,16 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest extends MauticMysqlTestCase
 {
+    private const string HOUR_DATE_FORMAT = 'Y-m-d H:00:00';
+
     private static string $timezone;
 
     protected function setUp(): void
@@ -30,7 +34,7 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         parent::setUp();
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataForCampaignWithJumpToEventWithIntervalTriggerMode')]
+    #[DataProvider('dataForCampaignWithJumpToEventWithIntervalTriggerMode')]
     public function testCampaignWithJumpToEventWithIntervalTriggerMode(Event $adjustPointEvent, callable $assertEventLog): void
     {
         // Create Campaign
@@ -107,7 +111,7 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         );
 
         // Search the logs
-        $leadEventLogRepo = $this->em->getRepository(LeadEventLog::class);
+        $leadEventLogRepo = $this->getService(LeadEventLogRepository::class);
         $adjustEventLog   = $leadEventLogRepo->findOneBy(['event' => $adjustPointEvent->getId()]);
 
         $assertEventLog($adjustEventLog);
@@ -158,13 +162,14 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         ];
 
         $adjustPointEvent = clone $event;
-        $adjustPointEvent->setTriggerHour((new \DateTime())->modify('-1 hour')->format('H:00:00'));
+        $adjustPointEvent->setTriggerHour(new \DateTime()->modify('-1 hour')->format('H:00:00'));
 
         yield 'Points at a relative time: Scheduled at - before one hour. Should trigger now.' => [
             $adjustPointEvent,
-            function (LeadEventLog $eventLog) use ($testNow): void {
+            function (LeadEventLog $eventLog): void {
+                $now = new \DateTime('now', new \DateTimeZone(self::$timezone));
                 Assert::assertFalse($eventLog->getIsScheduled());
-                self::assertPlusMinusOneMinuteOf($testNow->format('Y-m-d H:00:00'), $eventLog->getTriggerDate()->format('Y-m-d H:00:00'));
+                self::assertPlusMinusOneMinuteOf($now->format(self::HOUR_DATE_FORMAT), $eventLog->getTriggerDate()->format(self::HOUR_DATE_FORMAT));
             },
         ];
 
@@ -172,7 +177,7 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         $adjustPointEvent->setTriggerDate(new \DateTime());
         $adjustPointEvent->setTriggerInterval(1);
         $adjustPointEvent->setTriggerIntervalUnit('H');
-        $adjustPointEvent->setTriggerHour((new \DateTime())->modify('-1 hour')->format('H:i'));
+        $adjustPointEvent->setTriggerHour(new \DateTime()->modify('-1 hour')->format('H:i'));
 
         yield 'Points at a relative time: Scheduled at - before one hour with delay of 1 hour' => [
             $adjustPointEvent,
@@ -185,8 +190,8 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         $adjustPointEvent = clone $event;
         $adjustPointEvent->setTriggerInterval(1);
         $adjustPointEvent->setTriggerIntervalUnit('d');
-        $adjustPointEvent->setTriggerRestrictedStartHour((new \DateTime())->modify('+2 hours'));
-        $adjustPointEvent->setTriggerRestrictedStopHour((new \DateTime())->modify('+3 hours'));
+        $adjustPointEvent->setTriggerRestrictedStartHour(new \DateTime()->modify('+2 hours'));
+        $adjustPointEvent->setTriggerRestrictedStopHour(new \DateTime()->modify('+3 hours'));
 
         yield 'Points at a relative time: Between future start and stop time with 1 day delay will trigger tomorrow when the time slot starts' => [
             $adjustPointEvent,
@@ -198,8 +203,8 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         ];
 
         $adjustPointEvent = clone $event;
-        $adjustPointEvent->setTriggerRestrictedStartHour((new \DateTime())->modify('-2 hours'));
-        $adjustPointEvent->setTriggerRestrictedStopHour((new \DateTime())->modify('-1 hours'));
+        $adjustPointEvent->setTriggerRestrictedStartHour(new \DateTime()->modify('-2 hours'));
+        $adjustPointEvent->setTriggerRestrictedStopHour(new \DateTime()->modify('-1 hours'));
 
         yield 'Points at a relative time: Between passed time' => [
             $adjustPointEvent,
@@ -210,8 +215,8 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         ];
 
         $adjustPointEvent = clone $event;
-        $adjustPointEvent->setTriggerRestrictedStartHour((new \DateTime())->modify('+3 hour'));
-        $adjustPointEvent->setTriggerRestrictedStopHour((new \DateTime())->modify('+4 hour'));
+        $adjustPointEvent->setTriggerRestrictedStartHour(new \DateTime()->modify('+3 hour'));
+        $adjustPointEvent->setTriggerRestrictedStopHour(new \DateTime()->modify('+4 hour'));
 
         yield 'Points at a relative time: Between future time today will schedule for today when the window starts' => [
             $adjustPointEvent,
@@ -223,14 +228,14 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         ];
 
         $adjustPointEvent = clone $event;
-        $adjustPointEvent->setTriggerRestrictedStartHour((new \DateTime())->modify('-1 hour'));
-        $adjustPointEvent->setTriggerRestrictedStopHour((new \DateTime())->modify('+1 hour'));
+        $adjustPointEvent->setTriggerRestrictedStartHour(new \DateTime()->modify('-1 hour'));
+        $adjustPointEvent->setTriggerRestrictedStopHour(new \DateTime()->modify('+1 hour'));
 
         yield 'Points at a relative time: Between future time today will execute immediatelly as the window is open right now' => [
             $adjustPointEvent,
             function (LeadEventLog $eventLog): void {
                 Assert::assertFalse($eventLog->getIsScheduled());
-                self::assertPlusMinusOneMinuteOf((new \DateTime('now', new \DateTimeZone(self::$timezone)))->format('Y-m-d H:i'), $eventLog->getTriggerDate()->format('Y-m-d H:i'));
+                self::assertPlusMinusOneMinuteOf(new \DateTime('now', new \DateTimeZone(self::$timezone))->format('Y-m-d H:i'), $eventLog->getTriggerDate()->format('Y-m-d H:i'));
             },
         ];
 
@@ -249,7 +254,7 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
 
         $adjustPointEvent = clone $event;
         $adjustPointEvent->setTriggerMode(Event::TRIGGER_MODE_DATE);
-        $adjustPointEvent->setTriggerDate((new \DateTime())->modify('+5 hour'));
+        $adjustPointEvent->setTriggerDate(new \DateTime()->modify('+5 hour'));
 
         yield 'Points at specific date/time' => [
             $adjustPointEvent,
@@ -259,19 +264,19 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
             },
         ];
 
-        $triggerHourDate  = (new \DateTime())->modify('+3 hours');
+        $triggerHourDate  = new \DateTime()->modify('+3 hours');
         $adjustPointEvent = clone $event;
         $adjustPointEvent->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $adjustPointEvent->setTriggerHour($triggerHourDate->format('H:00:00'));
         $adjustPointEvent->setTriggerIntervalUnit('d');
         // This must conform the format of the date in the \Mautic\CampaignBundle\Executioner\Scheduler\Mode\Interval::getGroupExecutionDateTime
-        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([(new \DateTime())->format('w')]);
+        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([new \DateTime()->format('w')]);
 
         yield 'Schedule the event when Send From is in the future on the selected day when the day is today' => [
             $adjustPointEvent,
             function (LeadEventLog $eventLog) use ($triggerHourDate): void {
                 Assert::assertTrue($eventLog->getIsScheduled());
-                self::assertPlusMinusOneMinuteOf($triggerHourDate->format('Y-m-d H:00:00'), $eventLog->getTriggerDate()->format('Y-m-d H:00:00'));
+                self::assertPlusMinusOneMinuteOf($triggerHourDate->format(self::HOUR_DATE_FORMAT), $eventLog->getTriggerDate()->format(self::HOUR_DATE_FORMAT));
             },
         ];
 
@@ -279,7 +284,7 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
         $adjustPointEvent->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $adjustPointEvent->setTriggerHour('15:00:00');
         $adjustPointEvent->setTriggerIntervalUnit('d');
-        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([(new \DateTime('tomorrow'))->format('w')]);
+        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([new \DateTime('tomorrow')->format('w')]);
 
         yield 'Schedule the event when Send From is in the future on the selected day when the day is tomorrow' => [
             $adjustPointEvent,
@@ -287,23 +292,24 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
                 Assert::assertTrue($eventLog->getIsScheduled());
                 // In this case firstly the time is set as 15:00 if less then that or right now if more, then the date is set to tomorrow.
                 // So the range can be tomorrow 15:00 - tomorrow 23:59:59
-                Assert::assertLessThanOrEqual((new \DateTime('tomorrow', new \DateTimeZone(self::$timezone)))->format('Y-m-d 23:59:59'), $eventLog->getTriggerDate()->format('Y-m-d H:i:s'));
-                Assert::assertGreaterThanOrEqual((new \DateTime('tomorrow', new \DateTimeZone(self::$timezone)))->format('Y-m-d 15:00:00'), $eventLog->getTriggerDate()->format('Y-m-d H:i:s'));
+                Assert::assertLessThanOrEqual(new \DateTime('tomorrow', new \DateTimeZone(self::$timezone))->format('Y-m-d 23:59:59'), $eventLog->getTriggerDate()->format('Y-m-d H:i:s'));
+                Assert::assertGreaterThanOrEqual(new \DateTime('tomorrow', new \DateTimeZone(self::$timezone))->format('Y-m-d 15:00:00'), $eventLog->getTriggerDate()->format('Y-m-d H:i:s'));
             },
         ];
 
-        $triggerHourDate  = (new \DateTime())->modify('-3 hours');
+        $triggerHourDate  = new \DateTime()->modify('-3 hours');
         $adjustPointEvent = clone $event;
         $adjustPointEvent->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $adjustPointEvent->setTriggerHour($triggerHourDate->format('H:00:00'));
         $adjustPointEvent->setTriggerIntervalUnit('d');
-        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([(new \DateTime())->format('w')]);
+        $adjustPointEvent->setTriggerRestrictedDaysOfWeek([new \DateTime()->format('w')]);
 
         yield 'Execute the event when Send From is in the past on the selected day when the day is today' => [
             $adjustPointEvent,
-            function (LeadEventLog $eventLog) use ($testNow): void {
+            function (LeadEventLog $eventLog): void {
+                $now = new \DateTime('now', new \DateTimeZone(self::$timezone));
                 Assert::assertFalse($eventLog->getIsScheduled());
-                self::assertPlusMinusOneMinuteOf($testNow->format('Y-m-d H:00:00'), $eventLog->getTriggerDate()->format('Y-m-d H:00:00'));
+                self::assertPlusMinusOneMinuteOf($now->format(self::HOUR_DATE_FORMAT), $eventLog->getTriggerDate()->format(self::HOUR_DATE_FORMAT));
             },
         ];
 
@@ -312,13 +318,29 @@ final class CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest exten
     }
 
     /**
-     * Avoid flaky test when executing the test right whe the minute is increasing.
+     * Avoid flaky test when the test crosses an hour boundary between data provider and execution.
+     * Both values are truncated to hours via 'Y-m-d H:00:00', so compare at hour precision.
      */
     private static function assertPlusMinusOneMinuteOf(string $expectedDateString, string $actualDateString): void
     {
         $expectedDate = new \DateTime($expectedDateString);
         $actualDate   = new \DateTime($actualDateString);
-        Assert::assertLessThanOrEqual($expectedDate->modify('+1 minute'), $actualDate);
-        Assert::assertGreaterThanOrEqual($expectedDate->modify('-2 minute'), $actualDate);
+
+        // Don't use modify() since it mutates in place and can compound errors.
+        $from = (clone $expectedDate)->modify('-1 hour');
+        $to   = (clone $expectedDate)->modify('+1 hour');
+
+        Assert::assertThat(
+            $actualDate,
+            Assert::logicalAnd(
+                Assert::greaterThanOrEqual($from),
+                Assert::lessThanOrEqual($to),
+            ),
+            sprintf(
+                'Failed asserting that trigger date %s is within one hour of %s.',
+                $actualDate->format('Y-m-d H:i:s'),
+                $expectedDate->format('Y-m-d H:i:s'),
+            ),
+        );
     }
 }

@@ -2,24 +2,21 @@
 
 namespace Mautic\LeadBundle\Deduplicate;
 
+use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
-use Mautic\LeadBundle\Model\FieldModel;
 
 trait DeduperTrait
 {
     private $object = 'lead';
 
-    /**
-     * @var FieldModel
-     */
-    private $fieldModel;
+    private FieldList $fieldList;
 
     private FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier;
 
     /**
-     * @var array
+     * @var array<mixed>|null
      */
-    private $availableFields;
+    private ?array $availableFields = null;
 
     public function getUniqueData(array $queryFields): array
     {
@@ -40,21 +37,16 @@ trait DeduperTrait
         return $uniqueLeadFieldData;
     }
 
-    /**
-     * @return array
-     */
-    private function getAvailableFields()
+    private function getAvailableFields(): array
     {
-        if (null === $this->availableFields) {
-            $this->availableFields = $this->fieldModel->getFieldList(
-                false,
-                false,
-                [
-                    'isPublished' => true,
-                    'object'      => $this->object,
-                ]
-            );
-        }
+        $this->availableFields ??= $this->fieldList->getFieldList(
+            false,
+            false,
+            [
+                'isPublished' => true,
+                'object'      => $this->object,
+            ]
+        );
 
         return $this->availableFields;
     }

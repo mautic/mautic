@@ -6,21 +6,21 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
 use Symfony\Component\Security\Core\User\UserInterface;
 
-class PluginToken extends AbstractToken
+final class PluginToken extends AbstractToken
 {
     private ?string $providerKey;
 
     /**
-     * @param UserInterface|string|null $user
-     * @param array<string>             $roles
+     * @param array<string> $roles
      */
     public function __construct(
         ?string $providerKey,
         private ?string $authenticatingService = null,
-        $user = null,
+        UserInterface|string|null $user = null,
         private string $credentials = '',
         array $roles = [],
         private readonly ?Response $response = null,
+        private bool $isSupportUser = false,
     ) {
         parent::__construct($roles);
 
@@ -49,6 +49,11 @@ class PluginToken extends AbstractToken
         return $this->providerKey;
     }
 
+    public function isSupportUser(): bool
+    {
+        return $this->isSupportUser;
+    }
+
     public function getAuthenticatingService(): ?string
     {
         return $this->authenticatingService;
@@ -64,7 +69,7 @@ class PluginToken extends AbstractToken
      */
     public function __serialize(): array
     {
-        return array_merge([$this->authenticatingService, $this->credentials, $this->providerKey, parent::__serialize()]);
+        return [$this->authenticatingService, $this->credentials, $this->providerKey, $this->isSupportUser, parent::__serialize()];
     }
 
     /**
@@ -72,7 +77,13 @@ class PluginToken extends AbstractToken
      */
     public function __unserialize(array $data): void
     {
-        [$this->authenticatingService, $this->credentials, $this->providerKey, $parentArray] = $data;
+        if (4 === count($data)) {
+            [$this->authenticatingService, $this->credentials, $this->providerKey, $parentArray] = $data;
+            $this->isSupportUser = false;
+        } else {
+            [$this->authenticatingService, $this->credentials, $this->providerKey, $this->isSupportUser, $parentArray] = $data;
+        }
+
         parent::__unserialize($parentArray);
     }
 }

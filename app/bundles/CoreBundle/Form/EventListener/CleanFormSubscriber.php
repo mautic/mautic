@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Form\EventListener;
 
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -10,13 +12,13 @@ use Symfony\Component\Form\FormEvents;
 /**
  * Clean data before persisting to DB.
  */
-class CleanFormSubscriber implements EventSubscriberInterface
+final readonly class CleanFormSubscriber implements EventSubscriberInterface
 {
     /**
      * @param string|mixed[] $masks
      */
     public function __construct(
-        private $masks = 'clean',
+        private string|array $masks = 'clean',
     ) {
     }
 

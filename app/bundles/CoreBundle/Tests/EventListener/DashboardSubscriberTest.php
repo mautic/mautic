@@ -12,11 +12,13 @@ use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\DashboardBundle\Entity\Widget;
 use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\Route;
@@ -25,6 +27,7 @@ use Symfony\Component\Routing\Router;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DashboardSubscriberTest extends TestCase
 {
     /**
@@ -74,19 +77,18 @@ final class DashboardSubscriberTest extends TestCase
         $this->event->expects($this->once())
             ->method('getType')
             ->willReturn('random');
-        $this->event->expects(self::never())
+        $this->event->expects($this->never())
             ->method('isCached');
-        $this->event->expects(self::never())
+        $this->event->expects($this->never())
             ->method('setTemplate');
 
-        $this->auditLogModel->expects(self::never())
+        $this->auditLogModel->expects($this->never())
             ->method('getLogForObject');
 
         $subscriber = new DashboardSubscriber(
             $this->auditLogModel,
             $this->translator,
             $this->router,
-            $this->createStub(CorePermissions::class),
             $this->dispatcher,
             $this->modelFactory
         );
@@ -106,14 +108,13 @@ final class DashboardSubscriberTest extends TestCase
         $this->event->expects($this->once())
             ->method('stopPropagation');
 
-        $this->auditLogModel->expects(self::never())
+        $this->auditLogModel->expects($this->never())
             ->method('getLogForObject');
 
         $subscriber = new DashboardSubscriber(
             $this->auditLogModel,
             $this->translator,
             $this->router,
-            $this->createStub(CorePermissions::class),
             $this->dispatcher,
             $this->modelFactory
         );
@@ -122,10 +123,8 @@ final class DashboardSubscriberTest extends TestCase
 
     public function testSubscriberGatherLogs(): void
     {
-        $widget = $this->createMock(Widget::class);
-        $widget->expects($this->once())
-            ->method('getHeight')
-            ->willReturn(1500);
+        $widget = new Widget();
+        $widget->setHeight(1500);
         $this->event->expects($this->once())
             ->method('getType')
             ->willReturn(DashboardSubscriber::TYPE_RECENT_ACTIVITY);
@@ -145,7 +144,8 @@ final class DashboardSubscriberTest extends TestCase
             ->with('mautic.lead.lead.anonymous')
             ->willReturn('whatever');
 
-        $logs   = $expectedLogs   = [];
+        $logs   = [];
+        $expectedLogs   = [];
         $logs[] = $expectedLogs[] = ['something', 'else']; // corrupt database data
         $logs[] = $expectedLogs[] = ['bundle' => 'null', 'object' => 'object', 'objectId' => 123];
         $logs[] = $expectedLogs[] = ['bundle' => 'model', 'object' => 'not_form_model', 'objectId' => 234];
@@ -174,10 +174,14 @@ final class DashboardSubscriberTest extends TestCase
         $nonEntityHasNoGetter->expects($this->once())
             ->method('getEntity')
             ->with(345)
-            ->willReturn($this->createStub(FormEntity::class));
+            ->willReturn(new FormEntity());
         $notLead       = $this->createMock(FormModel::class);
-        $anonymousUser = $this->createMock(User::class);
-        $anonymousUser->method('getName')->willReturn('mautic.lead.lead.anonymous');
+        $anonymousUser = new class() extends User {
+            public function getName(bool $lastFirst = false): string
+            {
+                return 'mautic.lead.lead.anonymous';
+            }
+        };
         $notLead->expects($this->once())
             ->method('getEntity')
             ->with(456)
@@ -185,8 +189,12 @@ final class DashboardSubscriberTest extends TestCase
         $notLead->method('getNameGetter')
             ->willReturn('getName');
         $notAnonymous = $this->createMock(FormModel::class);
-        $adminUser    = $this->createMock(User::class);
-        $adminUser->method('getName')->willReturn('admin');
+        $adminUser = new class() extends User {
+            public function getName(bool $lastFirst = false): string
+            {
+                return 'admin';
+            }
+        };
         $notAnonymous->expects($this->once())
             ->method('getEntity')
             ->with(567)
@@ -206,7 +214,7 @@ final class DashboardSubscriberTest extends TestCase
             ->with(789)
             ->willThrowException($this->createStub(\Exception::class));
 
-        $this->modelFactory->expects(self::exactly(7))
+        $this->modelFactory->expects($this->exactly(7))
             ->method('getModel')
             ->willReturnMap([
                 ['null.object', $nullObjectModel],
@@ -220,9 +228,9 @@ final class DashboardSubscriberTest extends TestCase
 
         $route           = $this->createStub(Route::class);
         $routeCollection = $this->createMock(RouteCollection::class);
-        $matcher         = self::exactly(5);
+        $matcher         = $this->exactly(5);
         $routeCollection->expects($matcher) // no null object and  exception object
-            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher, $route): ?\PHPUnit\Framework\MockObject\Stub {
+            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher, $route): ?Stub {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame('mautic_model_action', $parameters[0]);
 
@@ -249,13 +257,13 @@ final class DashboardSubscriberTest extends TestCase
                     return null;
                 }
 
-                throw new \PHPUnit\Framework\Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
+                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
             });
 
-        $this->router->expects(self::exactly(5))
+        $this->router->expects($this->exactly(5))
             ->method('getRouteCollection')
             ->willReturn($routeCollection);
-        $this->router->expects(self::exactly(3))
+        $this->router->expects($this->exactly(3))
             ->method('generate')
             ->willReturnMap([
                 ['mautic_model_action', ['objectAction' => 'view', 'objectId' => 345], UrlGeneratorInterface::ABSOLUTE_PATH, '/not-getter'],
@@ -263,7 +271,7 @@ final class DashboardSubscriberTest extends TestCase
                 ['mautic_lead_action', ['objectAction' => 'view', 'objectId' => 567], UrlGeneratorInterface::ABSOLUTE_PATH, '/not-anonymous'],
             ]);
 
-        $iconEvent = new IconEvent($this->createStub(CorePermissions::class));
+        $iconEvent = new IconEvent();
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
             ->with($iconEvent);
@@ -289,7 +297,6 @@ final class DashboardSubscriberTest extends TestCase
             $this->auditLogModel,
             $this->translator,
             $this->router,
-            $this->createStub(CorePermissions::class),
             $this->dispatcher,
             $this->modelFactory
         );

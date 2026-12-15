@@ -7,7 +7,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-class MenuHelper
+final class MenuHelper
 {
     /**
      * Stores items that are assigned to another parent outside it's bundle.
@@ -15,24 +15,20 @@ class MenuHelper
     private array $orphans = [];
 
     public function __construct(
-        protected CorePermissions $security,
-        protected RequestStack $requestStack,
+        private readonly CorePermissions $security,
+        private readonly RequestStack $requestStack,
         private readonly CoreParametersHelper $coreParametersHelper,
-        protected IntegrationHelper $integrationHelper,
+        private readonly IntegrationHelper $integrationHelper,
     ) {
     }
 
     /**
      * Converts menu config into something KNP menus expects.
-     *
-     * @param int    $depth
-     * @param int    $defaultPriority
-     * @param string $type
      */
-    public function createMenuStructure(array &$items, $depth = 0, $defaultPriority = 9999, $type = 'main'): void
+    public function createMenuStructure(array &$items, int $depth = 0, int $defaultPriority = 9999, string $type = 'main'): void
     {
         foreach ($items as $k => &$i) {
-            if (!is_array($i) || empty($i)) {
+            if (!is_array($i) || [] === $i) {
                 continue;
             }
 
@@ -94,13 +90,9 @@ class MenuHelper
 
             // Determine if this item needs to be listed in a bundle outside it's own
             if (isset($i['parent'])) {
-                if (!isset($this->orphans[$type])) {
-                    $this->orphans[$type] = [];
-                }
+                $this->orphans[$type] ??= [];
 
-                if (!isset($this->orphans[$type][$i['parent']])) {
-                    $this->orphans[$type][$i['parent']] = [];
-                }
+                $this->orphans[$type][$i['parent']] ??= [];
 
                 $this->orphans[$type][$i['parent']][$k] = $i;
 
@@ -117,11 +109,9 @@ class MenuHelper
     /**
      * Get and reset orphaned menu items.
      *
-     * @param string $type
-     *
      * @return mixed
      */
-    public function resetOrphans($type = 'main')
+    public function resetOrphans(string $type = 'main')
     {
         $orphans              = $this->orphans[$type] ?? [];
         $this->orphans[$type] = [];
@@ -131,23 +121,16 @@ class MenuHelper
 
     /**
      * Give orphaned menu items a home.
-     *
-     * @param bool $appendOrphans
-     * @param int  $depth
      */
-    public function placeOrphans(array &$menuItems, $appendOrphans = false, $depth = 1, $type = 'main'): void
+    public function placeOrphans(array &$menuItems, bool $appendOrphans = false, int $depth = 1, string $type = 'main'): void
     {
         foreach ($menuItems as $key => &$items) {
             if (isset($this->orphans[$type]) && isset($this->orphans[$type][$key])) {
                 $priority = $items['priority'] ?? 9999;
                 foreach ($this->orphans[$type][$key] as &$orphan) {
-                    if (!isset($orphan['extras'])) {
-                        $orphan['extras'] = [];
-                    }
+                    $orphan['extras'] ??= [];
                     $orphan['extras']['depth'] = $depth;
-                    if (!isset($orphan['priority'])) {
-                        $orphan['priority'] = $priority;
-                    }
+                    $orphan['priority'] ??= $priority;
                 }
 
                 $items['children'] =
@@ -174,7 +157,7 @@ class MenuHelper
     /**
      * Sort menu items by priority.
      */
-    public function sortByPriority(&$menuItems, $defaultPriority = 9999): void
+    public function sortByPriority(&$menuItems, int $defaultPriority = 9999): void
     {
         foreach ($menuItems as &$items) {
             $parentPriority = $items['priority'] ?? $defaultPriority;
@@ -197,15 +180,12 @@ class MenuHelper
     /**
      * @return mixed
      */
-    protected function getParameter($name)
+    private function getParameter(string $name)
     {
         return $this->coreParametersHelper->get($name, false);
     }
 
-    /**
-     * @param string $integrationName
-     */
-    protected function handleIntegrationChecks($integrationName, array $config): bool
+    private function handleIntegrationChecks(string $integrationName, array $config): bool
     {
         $integration = $this->integrationHelper->getIntegrationObject($integrationName);
 
@@ -238,28 +218,20 @@ class MenuHelper
         return $passChecks;
     }
 
-    /**
-     * @param string $name
-     * @param mixed  $value
-     */
-    protected function handleParametersChecks($name, $value): bool
+    private function handleParametersChecks(string $name, mixed $value): bool
     {
         return $this->getParameter($name) == $value;
     }
 
-    /**
-     * @param string $name
-     * @param mixed  $value
-     */
-    protected function handleRequestChecks($name, $value): bool
+    private function handleRequestChecks(string $name, mixed $value): bool
     {
-        return $this->requestStack->getCurrentRequest()->get($name) == $value;
+        return ($this->requestStack->getCurrentRequest()->attributes->all()[$name] ?? $this->requestStack->getCurrentRequest()->query->all()[$name] ?? $this->requestStack->getCurrentRequest()->request->all()[$name] ?? null) == $value;
     }
 
     /**
-     * @return bool
+     * @param string|string[] $accessLevel
      */
-    protected function handleAccessCheck($accessLevel)
+    private function handleAccessCheck(string|array $accessLevel): bool
     {
         return match ($accessLevel) {
             'admin' => $this->security->isAdmin(),
@@ -270,9 +242,11 @@ class MenuHelper
     /**
      * Handle access check and other checks for menu items.
      *
+     * @param array<string, mixed> $menuItem
+     *
      * @return bool Returns false if the item fails the access check or any other checks
      */
-    protected function handleChecks(array $menuItem): bool
+    private function handleChecks(array $menuItem): bool
     {
         if (isset($menuItem['access']) && false === $this->handleAccessCheck($menuItem['access'])) {
             return false;

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Segment\Decorator;
 
 use Mautic\LeadBundle\Event\LeadListFiltersDecoratorDelegateEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\Decorator\BaseDecorator;
 use Mautic\LeadBundle\Segment\Decorator\CompanyDecorator;
@@ -14,20 +13,19 @@ use Mautic\LeadBundle\Segment\Decorator\Date\DateOptionFactory;
 use Mautic\LeadBundle\Segment\Decorator\DecoratorFactory;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Services\ContactSegmentFilterDictionary;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final class DecoratorFactoryTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DecoratorFactoryTest extends TestCase
 {
-    /**
-     * @var MockObject&EventDispatcherInterface
-     */
-    private MockObject $eventDispatcherMock;
+    private EventDispatcherInterface&MockObject $eventDispatcherMock;
 
-    /**
-     * @var MockObject&DateOptionFactory
-     */
-    private MockObject $dateOptionFactory;
+    private CompanyDecorator $companyDecorator;
+
+    private DateOptionFactory&MockObject $dateOptionFactory;
 
     private DecoratorFactory $decoratorFactory;
 
@@ -37,14 +35,16 @@ final class DecoratorFactoryTest extends \PHPUnit\Framework\TestCase
 
         $this->eventDispatcherMock            = $this->createMock(EventDispatcherInterface::class);
         $contactSegmentFilterDictionary       = new ContactSegmentFilterDictionary($this->eventDispatcherMock);
+        $this->companyDecorator               = $this->createStub(CompanyDecorator::class);
         $this->dateOptionFactory              = $this->createMock(DateOptionFactory::class);
         $this->decoratorFactory               = new DecoratorFactory(
             $contactSegmentFilterDictionary,
             $this->createStub(BaseDecorator::class),
             $this->createStub(CustomMappedDecorator::class),
             $this->dateOptionFactory,
-            $this->createStub(CompanyDecorator::class),
-            $this->eventDispatcherMock);
+            $this->companyDecorator,
+            $this->eventDispatcherMock
+        );
     }
 
     public function testBaseDecorator(): void
@@ -73,6 +73,34 @@ final class DecoratorFactoryTest extends \PHPUnit\Framework\TestCase
         );
     }
 
+    public function testPrimaryCompanyDecorator(): void
+    {
+        $contactSegmentFilterCrate = new ContactSegmentFilterCrate([
+            'object' => ContactSegmentFilterCrate::COMPANY_OBJECT,
+            'field'  => 'companycity',
+            'type'   => 'text',
+        ]);
+
+        $this->assertSame(
+            $this->companyDecorator,
+            $this->decoratorFactory->getDecoratorForFilter($contactSegmentFilterCrate)
+        );
+    }
+
+    public function testCompanyAllDecorator(): void
+    {
+        $contactSegmentFilterCrate = new ContactSegmentFilterCrate([
+            'object' => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+            'field'  => 'companycity',
+            'type'   => 'text',
+        ]);
+
+        $this->assertSame(
+            $this->companyDecorator,
+            $this->decoratorFactory->getDecoratorForFilter($contactSegmentFilterCrate)
+        );
+    }
+
     public function testDateDecoratorWhenNoSubscriberProvidesDecorator(): void
     {
         $filterDecoratorInterface  = $this->createStub(FilterDecoratorInterface::class);
@@ -93,8 +121,7 @@ final class DecoratorFactoryTest extends \PHPUnit\Framework\TestCase
 
                         return true;
                     }
-                ),
-                LeadEvents::SEGMENT_ON_DECORATOR_DELEGATE
+                )
             );
 
         $this->assertSame(
@@ -123,8 +150,7 @@ final class DecoratorFactoryTest extends \PHPUnit\Framework\TestCase
 
                         return true;
                     }
-                ),
-                LeadEvents::SEGMENT_ON_DECORATOR_DELEGATE
+                )
             );
 
         $this->assertSame(

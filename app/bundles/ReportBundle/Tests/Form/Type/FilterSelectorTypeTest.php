@@ -6,6 +6,7 @@ namespace Mautic\ReportBundle\Tests\Form\Type;
 
 use Mautic\ReportBundle\Form\Type\FilterSelectorType;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -14,7 +15,7 @@ use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 
-final class FilterSelectorTypeTest extends \PHPUnit\Framework\TestCase
+final class FilterSelectorTypeTest extends TestCase
 {
     /**
      * @var MockObject&FormBuilderInterface
@@ -75,7 +76,7 @@ final class FilterSelectorTypeTest extends \PHPUnit\Framework\TestCase
                                             'expanded'          => false,
                                             'multiple'          => false,
                                             'label'             => 'mautic.report.report.label.filtercondition',
-                                            'label_attr'        => ['class' => 'control-label filter-condition'],
+                                            'label_attr'        => ['class' => 'form-label filter-condition'],
                                             'placeholder'       => false,
                                             'required'          => false,
                                             'attr'              => [
@@ -91,7 +92,7 @@ final class FilterSelectorTypeTest extends \PHPUnit\Framework\TestCase
                                             'allow_add'     => true,
                                             'allow_delete'  => true,
                                             'label'         => 'mautic.report.report.label.filtervalue',
-                                            'label_attr'    => ['class' => 'control-label'],
+                                            'label_attr'    => ['class' => 'form-label'],
                                             'attr'          => ['class' => 'form-control filter-value'],
                                             'required'      => false,
                                         ], $parameters[2]);

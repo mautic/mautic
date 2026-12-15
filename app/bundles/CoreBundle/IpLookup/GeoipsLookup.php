@@ -2,7 +2,7 @@
 
 namespace Mautic\CoreBundle\IpLookup;
 
-class GeoipsLookup extends AbstractRemoteDataLookup
+final class GeoipsLookup extends AbstractRemoteDataLookup
 {
     public string $continent_name = '';
 
@@ -24,12 +24,12 @@ class GeoipsLookup extends AbstractRemoteDataLookup
         return "http://api.geoips.com/ip/{$this->ip}/key/{$this->auth}/output/json";
     }
 
-    protected function parseResponse($response)
+    protected function parseResponse($response): void
     {
-        $data = json_decode($response);
+        $data = json_decode($response, true);
 
-        if ($data && !empty($data->response->location)) {
-            foreach ($data->response->location as $key => $value) {
+        if (is_array($data) && !empty($data['response']['location'])) {
+            foreach ($data['response']['location'] as $key => $value) {
                 switch ($key) {
                     case 'city_name':
                         $key = 'city';

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
@@ -9,27 +11,18 @@ use Mautic\EmailBundle\Entity\Stat;
 /**
  * @extends CommonRepository<FrequencyRule>
  */
-class FrequencyRuleRepository extends CommonRepository
+final class FrequencyRuleRepository extends CommonRepository
 {
-    /**
-     * @param string      $channel
-     * @param array       $leadIds
-     * @param string|null $defaultFrequencyNumber
-     * @param string|null $defaultFrequencyTime
-     * @param string      $statTable
-     * @param string      $statSentColumn
-     * @param string      $statContactColumn
-     */
     public function getAppliedFrequencyRules(
-        $channel,
-        $leadIds,
-        $defaultFrequencyNumber,
-        $defaultFrequencyTime,
-        $statTable = 'email_stats',
-        $statContactColumn = 'lead_id',
-        $statSentColumn = 'date_sent',
+        string $channel,
+        array $leadIds,
+        ?string $defaultFrequencyNumber,
+        ?string $defaultFrequencyTime,
+        string $statTable = 'email_stats',
+        string $statContactColumn = 'lead_id',
+        string $statSentColumn = 'date_sent',
     ): array {
-        if (empty($leadIds)) {
+        if ($leadIds === []) {
             return [];
         }
 
@@ -53,7 +46,7 @@ class FrequencyRuleRepository extends CommonRepository
 
     public function getFrequencyRules($channel = null, $leadIds = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select(
             'fr.id, fr.frequency_time, fr.frequency_number, fr.channel, fr.preferred_channel, fr.pause_from_date, fr.pause_to_date, fr.lead_id'
@@ -84,9 +77,7 @@ class FrequencyRuleRepository extends CommonRepository
 
         foreach ($results as $result) {
             if ($groupByLeads) {
-                if (!isset($frequencyRules[$result['lead_id']])) {
-                    $frequencyRules[$result['lead_id']] = [];
-                }
+                $frequencyRules[$result['lead_id']] ??= [];
 
                 $frequencyRules[$result['lead_id']][$result['channel']] = $result;
             } else {
@@ -97,9 +88,9 @@ class FrequencyRuleRepository extends CommonRepository
         return $frequencyRules;
     }
 
-    public function getPreferredChannel($leadId): array
+    public function getPreferredChannel(int $leadId): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('fr.id, fr.frequency_time, fr.frequency_number, fr.channel, fr.pause_from_date, fr.pause_to_date')
             ->from(MAUTIC_TABLE_PREFIX.'lead_frequencyrules', 'fr');
@@ -113,13 +104,7 @@ class FrequencyRuleRepository extends CommonRepository
         return $q->executeQuery()->fetchAllAssociative();
     }
 
-    /**
-     * @param string $channel
-     * @param string $statTable
-     * @param string $statContactColumn
-     * @param string $statSentColumn
-     */
-    private function getCustomFrequencyRuleViolations($channel, array $leadIds, $statTable, $statContactColumn, $statSentColumn): array
+    private function getCustomFrequencyRuleViolations(string $channel, array $leadIds, string $statTable, string $statContactColumn, string $statSentColumn): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -161,20 +146,13 @@ class FrequencyRuleRepository extends CommonRepository
         return $q->executeQuery()->fetchAllAssociative();
     }
 
-    /**
-     * @param string $defaultFrequencyNumber
-     * @param string $defaultFrequencyTime
-     * @param string $statTable
-     * @param string $statContactColumn
-     * @param string $statSentColumn
-     */
     private function getDefaultFrequencyRuleViolations(
         array $leadIds,
-        $defaultFrequencyNumber,
-        $defaultFrequencyTime,
-        $statTable,
-        $statContactColumn,
-        $statSentColumn,
+        ?string $defaultFrequencyNumber,
+        ?string $defaultFrequencyTime,
+        string $statTable,
+        string $statContactColumn,
+        string $statSentColumn,
     ): array {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -186,18 +164,15 @@ class FrequencyRuleRepository extends CommonRepository
                 ->andWhere('e.send_to_dnc = 0');
         }
 
-        switch ($defaultFrequencyTime) {
-            case 'MONTH':
-                $since = new \DateTime('-1 month', new \DateTimeZone('UTC'));
-                break;
-            case 'WEEK':
-                $since = new \DateTime('-1 week', new \DateTimeZone('UTC'));
-                break;
-            case 'DAY':
-                $since = new \DateTime('-1 day', new \DateTimeZone('UTC'));
-                break;
-            default:
-                return [];
+        $since = match ($defaultFrequencyTime) {
+            'MONTH' => new \DateTime('-1 month', new \DateTimeZone('UTC')),
+            'WEEK' => new \DateTime('-1 week', new \DateTimeZone('UTC')),
+            'DAY' => new \DateTime('-1 day', new \DateTimeZone('UTC')),
+            default => null,
+        };
+
+        if (! $since instanceof \DateTime) {
+            return [];
         }
 
         $query->andWhere('ch.'.$statSentColumn.' >= :frequencyTime')

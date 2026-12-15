@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ReportBundle\Scheduler\Date;
 
 use Mautic\ReportBundle\Scheduler\Builder\SchedulerBuilder;
@@ -9,20 +11,14 @@ use Mautic\ReportBundle\Scheduler\Exception\NoScheduleException;
 use Mautic\ReportBundle\Scheduler\Exception\NotSupportedScheduleTypeException;
 use Mautic\ReportBundle\Scheduler\SchedulerInterface;
 
-class DateBuilder
+final readonly class DateBuilder
 {
     public function __construct(
-        private readonly SchedulerBuilder $schedulerBuilder,
+        private SchedulerBuilder $schedulerBuilder,
     ) {
     }
 
-    /**
-     * @param bool   $isScheduled
-     * @param string $scheduleUnit
-     * @param string $scheduleDay
-     * @param string $scheduleMonthFrequency
-     */
-    public function getPreviewDays($isScheduled, $scheduleUnit, $scheduleDay, $scheduleMonthFrequency): array
+    public function getPreviewDays(bool $isScheduled, string $scheduleUnit, string $scheduleDay, string $scheduleMonthFrequency): array
     {
         $entity = new SchedulerEntity($isScheduled, $scheduleUnit, $scheduleDay, $scheduleMonthFrequency);
         $count  = $entity->isScheduledNow() ? 1 : 10;
@@ -58,6 +54,9 @@ class DateBuilder
             throw new NoScheduleException();
         }
 
-        return $recurrences[0]->getStart();
+        /** @var \Recurr\Recurrence $recurrence */
+        $recurrence = $recurrences[0];
+
+        return $recurrence->getStart();
     }
 }

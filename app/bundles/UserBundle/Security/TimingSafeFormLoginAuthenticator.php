@@ -27,12 +27,12 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
-class TimingSafeFormLoginAuthenticator implements AuthenticatorInterface, AuthenticationEntryPointInterface, InteractiveAuthenticatorInterface
+final class TimingSafeFormLoginAuthenticator implements AuthenticatorInterface, AuthenticationEntryPointInterface, InteractiveAuthenticatorInterface
 {
     /**
      * @var array<mixed>
      */
-    private array $options;
+    private readonly array $options;
 
     /**
      * @param array<mixed> $options
@@ -58,29 +58,28 @@ class TimingSafeFormLoginAuthenticator implements AuthenticatorInterface, Authen
         ], $options);
     }
 
-    public function supports(Request $request): ?bool
+    public function supports(Request $request): bool
     {
         return $this->authenticator->supports($request);
     }
 
     public function authenticate(Request $request): Passport
     {
-        $credentials           = $this->getCredentials($request);
-        $passwordHasherFactory = $this->passwordHasherFactory;
-        $userLoader            = function (string $identifier) use ($passwordHasherFactory, $credentials): UserInterface {
+        $credentials = $this->getCredentials($request);
+        $userLoader  = function (string $identifier) use ($credentials): UserInterface {
             try {
                 // Attempt to load the real user.
                 return $this->userProvider->loadUserByIdentifier($identifier);
-            } catch (UserNotFoundException $e) {
+            } catch (UserNotFoundException $userNotFoundException) {
                 // If real user is not found, provide a dummy user and still 'check' the credentials to prevent
                 // user enumeration via response timing comparison.
                 // We check it against a pre-calculated hash so the verify functions take roughly
                 // the same amount of time, and we pass the actual entered password so the response
                 // timing varies with the given password the same way it does for existing users.
                 $user = new User();
-                $passwordHasherFactory->getPasswordHasher($user)->verify('$2y$13$aAwXNyqA87lcXQQuk8Cp6eo2amRywLct29oG2uWZ8lYBeamFZ8UhK', $credentials['password']);
+                $this->passwordHasherFactory->getPasswordHasher($user)->verify('$2y$13$aAwXNyqA87lcXQQuk8Cp6eo2amRywLct29oG2uWZ8lYBeamFZ8UhK', $credentials['password']);
                 // Rethrow exception
-                throw $e;
+                throw $userNotFoundException;
             }
         };
 
@@ -108,7 +107,7 @@ class TimingSafeFormLoginAuthenticator implements AuthenticatorInterface, Authen
         return $this->authenticator->onAuthenticationSuccess($request, $token, $firewallName);
     }
 
-    public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
+    public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
         return $this->authenticator->onAuthenticationFailure($request, $exception);
     }
@@ -129,14 +128,14 @@ class TimingSafeFormLoginAuthenticator implements AuthenticatorInterface, Authen
     private function getCredentials(Request $request): array
     {
         $credentials               = [];
-        $credentials['csrf_token'] = $request->get($this->options['csrf_parameter']);
+        $credentials['csrf_token'] = $request->attributes->all()[$this->options['csrf_parameter']] ?? $request->query->all()[$this->options['csrf_parameter']] ?? $request->request->all()[$this->options['csrf_parameter']] ?? null;
 
         if ($this->options['post_only']) {
             $credentials['username'] = $request->request->get($this->options['username_parameter']);
             $credentials['password'] = $request->request->get($this->options['password_parameter'], '');
         } else {
-            $credentials['username'] = $request->get($this->options['username_parameter']);
-            $credentials['password'] = $request->get($this->options['password_parameter'], '');
+            $credentials['username'] = $request->attributes->all()[$this->options['username_parameter']] ?? $request->query->all()[$this->options['username_parameter']] ?? $request->request->all()[$this->options['username_parameter']] ?? null;
+            $credentials['password'] = $request->attributes->all()[$this->options['password_parameter']] ?? $request->query->all()[$this->options['password_parameter']] ?? $request->request->all()[$this->options['password_parameter']] ?? '';
         }
 
         if (!\is_string($credentials['username']) && !$credentials['username'] instanceof \Stringable) {

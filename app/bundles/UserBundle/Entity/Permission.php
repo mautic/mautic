@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\Entity;
 
 use ApiPlatform\Metadata\ApiResource;
@@ -10,12 +12,16 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Entity\Attribute\OwnershipParent;
 use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Symfony\Component\Serializer\Attribute\Groups;
 
+#[ORM\Entity(repositoryClass: PermissionRepository::class)]
+#[ORM\Table(name: 'permissions')]
+#[ORM\UniqueConstraint(name: 'unique_perm', columns: ['bundle', 'name', 'role_id'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('user:roles:viewown')"),
@@ -34,70 +40,50 @@ use Symfony\Component\Serializer\Attribute\Groups;
         'swagger_definition_name' => 'Write',
     ]
 )]
+#[OwnershipParent(association: 'role')]
 class Permission implements CacheInvalidateInterface, UuidInterface
 {
     use UuidTrait;
 
-    public const CACHE_NAMESPACE = 'Permission';
+    public const string CACHE_NAMESPACE = 'Permission';
 
     /**
      * @var int
      */
     #[Groups(['permission:read', 'role:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     protected $id;
 
     /**
      * @var string
      */
     #[Groups(['permission:read', 'permission:write', 'role:read'])]
+    #[ORM\Column(type: 'string', length: 50)]
     protected $bundle;
 
     /**
      * @var string
      */
     #[Groups(['permission:read', 'permission:write', 'role:read'])]
+    #[ORM\Column(type: 'string', length: 50)]
     protected $name;
 
     /**
      * @var Role
      */
     #[Groups(['permission:read', 'permission:write', 'role:read'])]
+    #[ORM\ManyToOne(targetEntity: Role::class, inversedBy: 'permissions')]
+    #[ORM\JoinColumn(name: 'role_id', nullable: false, onDelete: 'CASCADE')]
     protected $role;
 
     /**
      * @var int
      */
     #[Groups(['permission:read', 'permission:write', 'role:read'])]
+    #[ORM\Column(type: 'integer')]
     protected $bitwise;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('permissions')
-            ->setCustomRepositoryClass(PermissionRepository::class)
-            ->addUniqueConstraint(['bundle', 'name', 'role_id'], 'unique_perm');
-
-        $builder->addId();
-
-        $builder->createField('bundle', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createField('name', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createManyToOne('role', 'Role')
-            ->inversedBy('permissions')
-            ->addJoinColumn('role_id', 'id', false, false, 'CASCADE')
-            ->isOwnershipParent()
-            ->build();
-
-        $builder->addField('bitwise', 'integer');
-
-        static::addUuidField($builder);
-    }
 
     /**
      * @return int|null
@@ -107,10 +93,7 @@ class Permission implements CacheInvalidateInterface, UuidInterface
         return $this->id;
     }
 
-    /**
-     * @param string $bundle
-     */
-    public function setBundle($bundle): static
+    public function setBundle(string $bundle): static
     {
         $this->bundle = $bundle;
 
@@ -125,10 +108,7 @@ class Permission implements CacheInvalidateInterface, UuidInterface
         return $this->bundle;
     }
 
-    /**
-     * @param int $bitwise
-     */
-    public function setBitwise($bitwise): static
+    public function setBitwise(int $bitwise): static
     {
         $this->bitwise = $bitwise;
 
@@ -158,10 +138,7 @@ class Permission implements CacheInvalidateInterface, UuidInterface
         return $this->role;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(string $name): static
     {
         $this->name = $name;
 
@@ -183,6 +160,6 @@ class Permission implements CacheInvalidateInterface, UuidInterface
 
     public function getPermissionUser(): mixed
     {
-        return $this->getRole()->getCreatedBy();
+        return $this->role->getCreatedBy();
     }
 }

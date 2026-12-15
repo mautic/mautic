@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ReportBundle\Scheduler\Command;
 
 use Mautic\ReportBundle\Exception\FileIOException;
@@ -17,7 +19,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
     name: 'mautic:reports:scheduler',
     description: "Processes scheduler for report's export"
 )]
-class ExportSchedulerCommand extends Command
+final class ExportSchedulerCommand extends Command
 {
     public function __construct(
         private readonly ReportExporter $reportExporter,
@@ -46,7 +48,7 @@ class ExportSchedulerCommand extends Command
 
         try {
             $exportOption = new ExportOption((int) $report);
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException $invalidArgumentException) {
             $output->writeln('<error>'.$this->translator->trans('mautic.report.schedule.command.invalid_parameter').'</error>');
 
             return Command::FAILURE;
@@ -66,8 +68,8 @@ class ExportSchedulerCommand extends Command
             $this->reportExporter->processExport($exportOption);
 
             $output->writeln('<info>'.$this->translator->trans('mautic.report.schedule.command.finished').'</info>');
-        } catch (FileIOException $e) {
-            $output->writeln('<error>'.$e->getMessage().'</error>');
+        } catch (FileIOException $invalidArgumentException) {
+            $output->writeln('<error>'.$invalidArgumentException->getMessage().'</error>');
 
             return Command::FAILURE;
         }

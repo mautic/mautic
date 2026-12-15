@@ -7,8 +7,12 @@ namespace Mautic\CampaignBundle\Tests;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CoreBundle\Entity\AuditLog;
-use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
+/**
+ * @method ContainerInterface getContainer()
+ */
 trait CampaignAuditLogTrait
 {
     /**
@@ -18,7 +22,9 @@ trait CampaignAuditLogTrait
      */
     private function saveAuditLogs(EntityManagerInterface $em, array $auditLogs, Campaign $campaign): void
     {
-        $user = $em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $userRepository = $this->getContainer()->get(UserRepository::class);
+
+        $user = $userRepository->findOneBy(['username' => 'admin']);
         foreach ($auditLogs as $auditLog) {
             $log = new AuditLog();
             $log->setDateAdded(new \DateTime($auditLog['dateAdded']));
@@ -28,7 +34,7 @@ trait CampaignAuditLogTrait
             $log->setAction('edit');
             $log->setObjectId($campaign->getId());
             $log->setUserId($user->getId());
-            $log->setUserName($user->getUsername());
+            $log->setUserName($user->getUserIdentifier());
             $log->setIpAddress('127.0.0.1');
             $em->persist($log);
         }

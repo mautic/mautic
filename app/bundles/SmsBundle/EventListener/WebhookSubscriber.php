@@ -8,27 +8,19 @@ use Mautic\SmsBundle\Event\SmsSendEvent;
 use Mautic\SmsBundle\SmsEvents;
 use Mautic\WebhookBundle\Event\WebhookBuilderEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
-use Mautic\WebhookBundle\WebhookEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class WebhookSubscriber implements EventSubscriberInterface
+final readonly class WebhookSubscriber
 {
     public function __construct(
         private WebhookModel $webhookModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            SmsEvents::SMS_ON_SEND          => 'onSend',
-            WebhookEvents::WEBHOOK_ON_BUILD => 'onWebhookBuild',
-        ];
-    }
-
     /**
      * Add event triggers and actions.
      */
+    #[AsEventListener(event: WebhookBuilderEvent::class)]
     public function onWebhookBuild(WebhookBuilderEvent $event): void
     {
         $event->addEvent(
@@ -40,6 +32,7 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(event: SmsSendEvent::class)]
     public function onSend(SmsSendEvent $event): void
     {
         $this->webhookModel->queueWebhooksByType(

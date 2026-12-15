@@ -1,49 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ApiBundle\Controller\oAuth2;
 
 use FOS\OAuthServerBundle\Form\Handler\AuthorizeFormHandler;
-use FOS\OAuthServerBundle\Model\ClientManagerInterface;
-use OAuth2\OAuth2;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\Form;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\Service\Attribute\Required;
 use Twig\Environment;
 use Twig\Error\LoaderError;
 use Twig\Error\RuntimeError;
 use Twig\Error\SyntaxError;
 
-class AuthorizeController extends \FOS\OAuthServerBundle\Controller\AuthorizeController
+final class AuthorizeController extends \FOS\OAuthServerBundle\Controller\AuthorizeController
 {
     private readonly TokenStorageInterface $tokenStorage;
 
-    /**
-     * This constructor must be duplicated from the extended class so our custom code could access the properties.
-     */
-    public function __construct(
-        RequestStack $requestStack,
-        Form $authorizeForm,
-        OAuth2 $oAuth2Server,
+    #[Required]
+    public function autowireAuthorizeController(
         TokenStorageInterface $tokenStorage,
-        UrlGeneratorInterface $router,
-        ClientManagerInterface $clientManager,
-        EventDispatcherInterface $eventDispatcher,
-    ) {
-        parent::__construct(
-            $requestStack,
-            $authorizeForm,
-            $oAuth2Server,
-            $tokenStorage,
-            $router,
-            $clientManager,
-            $eventDispatcher
-        );
-
+    ): void {
         $this->tokenStorage = $tokenStorage;
     }
 
@@ -64,6 +44,11 @@ class AuthorizeController extends \FOS\OAuthServerBundle\Controller\AuthorizeCon
         return new Response($response);
     }
 
+    #[Route(
+        path: '/oauth/v2/authorize',
+        name: 'fos_oauth_server_authorize',
+        methods: ['GET', 'POST'],
+    )]
     public function authorizeAction(Request $request, AuthorizeFormHandler $formHandler, Environment $twig): Response
     {
         // The parent bundle does not care about token being empty.

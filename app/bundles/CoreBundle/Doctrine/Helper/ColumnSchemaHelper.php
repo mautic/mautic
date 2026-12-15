@@ -3,44 +3,34 @@
 namespace Mautic\CoreBundle\Doctrine\Helper;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Comparator;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\DBAL\Schema\Table;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Mautic\CoreBundle\Exception\SchemaException;
 use Mautic\LeadBundle\Entity\LeadField;
 
 /**
  * Used to manipulate the schema of an existing table.
  */
-class ColumnSchemaHelper
+final class ColumnSchemaHelper
 {
     /**
-     * @var \Doctrine\DBAL\Schema\AbstractSchemaManager<\Doctrine\DBAL\Platforms\AbstractMySQLPlatform>
+     * @var AbstractSchemaManager<AbstractMySQLPlatform>
      */
-    protected \Doctrine\DBAL\Schema\AbstractSchemaManager $sm;
+    private readonly AbstractSchemaManager $sm;
 
-    /**
-     * @var string
-     */
-    protected $tableName;
+    private ?string $tableName = null;
 
-    /**
-     * @var Table
-     */
-    protected $fromTable;
+    private ?Table $fromTable = null;
 
-    /**
-     * @var Table
-     */
-    protected $toTable;
+    private ?Table $toTable = null;
 
     private $columns;
 
-    /**
-     * @param string $prefix
-     */
     public function __construct(
-        protected Connection $db,
-        protected $prefix,
+        Connection $db,
+        private readonly ?string $prefix,
     ) {
         $this->sm = $db->createSchemaManager();
     }
@@ -48,11 +38,9 @@ class ColumnSchemaHelper
     /**
      * Set the table to be manipulated.
      *
-     * @param bool $addPrefix
-     *
      * @throws SchemaException
      */
-    public function setName($table, $addPrefix = true): static
+    public function setName(string $table, bool $addPrefix = true): static
     {
         $this->tableName = ($addPrefix) ? $this->prefix.$table : $table;
 
@@ -60,41 +48,38 @@ class ColumnSchemaHelper
         $this->checkTableExists($this->tableName, true);
 
         // use the to schema to get table details so that changes will be calculated
-        $this->fromTable = $this->sm->introspectTable($this->tableName);
+        $this->fromTable = $this->sm->introspectTableByUnquotedName($this->tableName);
         $this->toTable   = clone $this->fromTable;
 
         return $this;
     }
 
     /**
-     * Get the SchemaManager.
-     *
-     * @return \Doctrine\DBAL\Schema\AbstractSchemaManager<\Doctrine\DBAL\Platforms\AbstractMySQLPlatform>
+     * @return AbstractSchemaManager<AbstractMySQLPlatform>
      */
-    public function getSchemaManager(): \Doctrine\DBAL\Schema\AbstractSchemaManager
+    public function getSchemaManager(): AbstractSchemaManager
     {
         return $this->sm;
     }
 
     /**
      * Get table details.
-     *
-     * @return Table
      */
-    public function getTable()
+    public function getTable(): ?Table
     {
         return $this->toTable;
     }
 
     /**
      * Get array of Doctrine\DBAL\Schema\Column instances for the table.
-     *
-     * @return array
      */
-    public function getColumns()
+    public function getColumns(): array
     {
         if (empty($this->columns)) {
-            $this->columns = $this->toTable->getColumns();
+            // DBAL 4 hands the columns back as a list, and they are looked up by name here
+            foreach ($this->toTable->getColumns() as $column) {
+                $this->columns[AssetName::of($column)] = $column;
+            }
         }
 
         return $this->columns;
@@ -129,11 +114,12 @@ class ColumnSchemaHelper
      *                           ['type']    string (optional) Doctrine type for column; defaults to text
      *                           ['options'] array  (optional) Defining options for column
      *
-     * @param bool $checkExists Check if table exists; pass false if this has already been done
+     * @param bool                 $checkExists Check if table exists; pass false if this has already been done
+     * @param array<string, mixed> $column
      *
      * @throws SchemaException
      */
-    public function addColumn(array $column, $checkExists = true): static
+    public function addColumn(array $column, bool $checkExists = true): static
     {
         if (empty($column['name'])) {
             throw new SchemaException('Column is missing required name key.');
@@ -155,7 +141,7 @@ class ColumnSchemaHelper
      * @throws SchemaException
      * @throws \OutOfRangeException
      */
-    public function updateColumnLength(string $column, ?int $length): ColumnSchemaHelper
+    public function updateColumnLength(string $column, ?int $length): self
     {
         if (empty($column)) {
             throw new SchemaException('The column name is should not be empty/missing.');
@@ -188,7 +174,9 @@ class ColumnSchemaHelper
     public function executeChanges(): void
     {
         // create a table diff
-        $comparator = new Comparator();
+        // DBAL 4's Comparator needs the platform, so it is obtained from the schema
+        // manager rather than constructed directly.
+        $comparator = $this->sm->createComparator();
         $diff       = $comparator->compareTables($this->fromTable, $this->toTable);
 
         if (!$diff->isEmpty()) {
@@ -200,11 +188,10 @@ class ColumnSchemaHelper
      * Determine if a column already exists.
      *
      * @param string $column
-     * @param bool   $throwException
      *
      * @throws SchemaException
      */
-    public function checkColumnExists($column, $throwException = false): bool
+    public function checkColumnExists($column, bool $throwException = false): bool
     {
         // check to ensure column doesn't exist
         if ($this->toTable->hasColumn($column)) {
@@ -221,11 +208,9 @@ class ColumnSchemaHelper
     /**
      * Determine if a table exists.
      *
-     * @param bool|false $throwException
-     *
      * @throws SchemaException
      */
-    public function checkTableExists($table, $throwException = false): bool
+    public function checkTableExists($table, bool $throwException = false): bool
     {
         if (!$this->sm->tablesExist([$table])) {
             if ($throwException) {

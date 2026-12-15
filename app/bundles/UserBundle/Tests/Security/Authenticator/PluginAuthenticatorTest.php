@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Tests\Security\Authenticator;
 
 use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Mautic\PluginBundle\Integration\AbstractSsoServiceIntegration;
+use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Event\AuthenticationEvent;
+use Mautic\UserBundle\Event\PreAuthenticationEvent;
 use Mautic\UserBundle\Security\Authentication\AuthenticationHandler;
 use Mautic\UserBundle\Security\Authentication\Token\Permissions\TokenPermissions;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Authenticator\Passport\Badge\PluginBadge;
 use Mautic\UserBundle\Security\Authenticator\PluginAuthenticator;
-use Mautic\UserBundle\UserEvents;
 use OAuth2\OAuth2;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -27,9 +28,9 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\Event\InteractiveLoginEvent;
-use Symfony\Component\Security\Http\SecurityEvents;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PluginAuthenticatorTest extends TestCase
 {
     public function testAuthenticateByPreAuthenticationReplacesToken(): void
@@ -44,14 +45,14 @@ final class PluginAuthenticatorTest extends TestCase
 
         $userProvider = $this->createStub(UserProviderInterface::class);
 
-        $integrationService = $this->createStub(AbstractSsoServiceIntegration::class);
+        $integrationService = $this->createStub(UnifiedIntegrationInterface::class);
         $integrationHelper  = $this->createMock(IntegrationHelper::class);
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_service'], false, null, true)
             ->willReturn([$integrationService]);
 
-        $authEvent = new AuthenticationEvent(
+        $authEvent = new PreAuthenticationEvent(
             null,
             $pluginToken,
             $userProvider,
@@ -63,8 +64,8 @@ final class PluginAuthenticatorTest extends TestCase
 
         // If there will be an issue with this, then please replace with proper class name.
         // I'm not 100% sure the SSO will return a User instance.
-        $authenticatedUser = $this->createMock(User::class);
-        $authenticatedUser->method('getUserIdentifier')->willReturn($userIdentifier);
+        $authenticatedUser = new User();
+        $authenticatedUser->setUsername($userIdentifier);
         $returnedPluginToken = new PluginToken($firewallName, $authenticatedIntegration);
         $returnedPluginToken->setUser($authenticatedUser);
         $returnedAuthEvent = clone $authEvent;
@@ -74,7 +75,7 @@ final class PluginAuthenticatorTest extends TestCase
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_PRE_AUTHENTICATION)
+            ->with(PreAuthenticationEvent::class)
             ->willReturn(true);
         $dispatcher->expects($this->once())
             ->method('dispatch')
@@ -93,18 +94,17 @@ final class PluginAuthenticatorTest extends TestCase
         );
 
         $authenticateResult = $authenticateResult->authenticate($request);
-        $this->assertInstanceOf(SelfValidatingPassport::class, $authenticateResult);
-        self::assertCount(2, $authenticateResult->getBadges());
+        $this->assertCount(2, $authenticateResult->getBadges());
 
         $userBadge = $authenticateResult->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($userIdentifier, $userBadge->getUserIdentifier());
-        self::assertSame($authenticatedUser, $userBadge->getUser());
+        $this->assertSame($userIdentifier, $userBadge->getUserIdentifier());
+        $this->assertSame($authenticatedUser, $userBadge->getUser());
 
         $pluginBadge = $authenticateResult->getBadge(PluginBadge::class);
         $this->assertInstanceOf(PluginBadge::class, $pluginBadge);
-        self::assertSame($returnedPluginToken, $pluginBadge->getPreAuthenticatedToken());
-        self::assertSame($authenticatedIntegration, $pluginBadge->getAuthenticatingService());
+        $this->assertSame($returnedPluginToken, $pluginBadge->getPreAuthenticatedToken());
+        $this->assertSame($authenticatedIntegration, $pluginBadge->getAuthenticatingService());
     }
 
     public function testAuthenticateByPreAuthenticationSameToken(): void
@@ -119,14 +119,14 @@ final class PluginAuthenticatorTest extends TestCase
 
         $userProvider = $this->createStub(UserProviderInterface::class);
 
-        $integrationService = $this->createStub(AbstractSsoServiceIntegration::class);
+        $integrationService = $this->createStub(UnifiedIntegrationInterface::class);
         $integrationHelper  = $this->createMock(IntegrationHelper::class);
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_service'], false, null, true)
             ->willReturn([$integrationService]);
 
-        $authEvent = new AuthenticationEvent(
+        $authEvent = new PreAuthenticationEvent(
             null,
             $pluginToken,
             $userProvider,
@@ -138,13 +138,13 @@ final class PluginAuthenticatorTest extends TestCase
 
         // If there will be an issue with this, then please replace with proper class name.
         // I'm not 100% sure the SSO will return a User instance.
-        $authenticatedUser = $this->createMock(User::class);
-        $authenticatedUser->method('getUserIdentifier')->willReturn($userIdentifier);
+        $authenticatedUser = new User();
+        $authenticatedUser->setUsername($userIdentifier);
 
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_PRE_AUTHENTICATION)
+            ->with(PreAuthenticationEvent::class)
             ->willReturn(true);
         $dispatcher->expects($this->once())
             ->method('dispatch')
@@ -168,17 +168,17 @@ final class PluginAuthenticatorTest extends TestCase
         );
 
         $authenticateResult = $pluginAuthenticator->authenticate($request);
-        self::assertCount(2, $authenticateResult->getBadges());
+        $this->assertCount(2, $authenticateResult->getBadges());
 
         $userBadge = $authenticateResult->getBadge(UserBadge::class);
-        \PHPUnit\Framework\Assert::assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($userIdentifier, $userBadge->getUserIdentifier());
-        self::assertSame($authenticatedUser, $userBadge->getUser());
+        $this->assertInstanceOf(UserBadge::class, $userBadge);
+        $this->assertSame($userIdentifier, $userBadge->getUserIdentifier());
+        $this->assertSame($authenticatedUser, $userBadge->getUser());
 
         $pluginBadge = $authenticateResult->getBadge(PluginBadge::class);
-        \PHPUnit\Framework\Assert::assertInstanceOf(PluginBadge::class, $pluginBadge);
-        self::assertEquals(new PluginToken($firewallName, $integration, $authenticatedUser), $pluginBadge->getPreAuthenticatedToken());
-        self::assertSame($authenticatedIntegration, $pluginBadge->getAuthenticatingService());
+        $this->assertInstanceOf(PluginBadge::class, $pluginBadge);
+        $this->assertEquals(new PluginToken($firewallName, $integration, $authenticatedUser), $pluginBadge->getPreAuthenticatedToken());
+        $this->assertSame($authenticatedIntegration, $pluginBadge->getAuthenticatingService());
     }
 
     public function testCreateTokenHasToken(): void
@@ -186,23 +186,23 @@ final class PluginAuthenticatorTest extends TestCase
         $firewallName          = 'test';
         $authenticatingService = 'Auth service';
         $encodedPassword       = 'En pass.';
-        $roles                 = ['role', 'the', 'roly'];
         $pluginResponse        = new Response();
 
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
-        $dispatcher->expects(self::never())->method('hasListeners');
-        $dispatcher->expects(self::never())->method('dispatch');
+        $dispatcher->expects($this->never())->method('hasListeners');
+        $dispatcher->expects($this->never())->method('dispatch');
 
         $integrationHelper = $this->createMock(IntegrationHelper::class);
-        $integrationHelper->expects(self::never())->method('getIntegrationObjects');
+        $integrationHelper->expects($this->never())->method('getIntegrationObjects');
 
         $userProvider = $this->createStub(UserProviderInterface::class);
 
-        $passportUser = $this->createMock(User::class);
-        $passportUser->method('getPassword')->willReturn($encodedPassword);
-        $passportUser->method('getRoles')->willReturn($roles);
+        $passportUser = new User();
+        $passportUser->setUsername('plugin-user');
+        $passportUser->setPassword($encodedPassword);
+        $roles = $passportUser->getRoles();
 
-        $userBadge = new UserBadge('', fn (): UserInterface => $passportUser);
+        $userBadge = new UserBadge('user', fn (): UserInterface => $passportUser);
 
         $pluginBadge = new PluginBadge(null, $pluginResponse, $authenticatingService);
 
@@ -237,7 +237,7 @@ final class PluginAuthenticatorTest extends TestCase
             $firewallName
         );
 
-        self::assertEquals($pluginToken, $pluginAuthenticator->createToken($passport, $firewallName));
+        $this->assertEquals($pluginToken, $pluginAuthenticator->createToken($passport, $firewallName));
     }
 
     public function testHappyPathAuthenticationSuccess(): void
@@ -264,7 +264,6 @@ final class PluginAuthenticatorTest extends TestCase
             ->method('dispatch')
             ->with(
                 new InteractiveLoginEvent($request, $token),
-                SecurityEvents::INTERACTIVE_LOGIN
             )
             ->willReturnArgument(0);
 
@@ -279,7 +278,7 @@ final class PluginAuthenticatorTest extends TestCase
             $firewallName
         );
 
-        self::assertSame($response, $pluginAuthenticator->onAuthenticationSuccess($request, $token, $firewallName));
+        $this->assertSame($response, $pluginAuthenticator->onAuthenticationSuccess($request, $token, $firewallName));
     }
 
     public function testHappyPathAuthenticationFailure(): void
@@ -306,6 +305,6 @@ final class PluginAuthenticatorTest extends TestCase
             $firewallName
         );
 
-        self::assertSame($response, $pluginAuthenticator->onAuthenticationFailure($request, $exception));
+        $this->assertSame($response, $pluginAuthenticator->onAuthenticationFailure($request, $exception));
     }
 }

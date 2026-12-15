@@ -1,23 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\SmsBundle\Event;
 
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadEventLog;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\EventDispatcher\Event;
 
-class ReplyEvent extends \Symfony\Contracts\EventDispatcher\Event
+final class ReplyEvent extends Event
 {
     private ?Response $response = null;
 
     private ?LeadEventLog $eventLog = null;
 
-    /**
-     * @param string $message
-     */
     public function __construct(
         private readonly Lead $contact,
-        private $message,
+        private readonly string $message,
     ) {
     }
 
@@ -26,10 +26,7 @@ class ReplyEvent extends \Symfony\Contracts\EventDispatcher\Event
         return $this->contact;
     }
 
-    /**
-     * @return string
-     */
-    public function getMessage()
+    public function getMessage(): string
     {
         return $this->message;
     }

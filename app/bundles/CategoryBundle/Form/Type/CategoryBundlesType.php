@@ -2,7 +2,6 @@
 
 namespace Mautic\CategoryBundle\Form\Type;
 
-use Mautic\CategoryBundle\CategoryEvents;
 use Mautic\CategoryBundle\Event\CategoryTypesEvent;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\AbstractType;
@@ -13,7 +12,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<mixed>
  */
-class CategoryBundlesType extends AbstractType
+final class CategoryBundlesType extends AbstractType
 {
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
@@ -24,8 +23,8 @@ class CategoryBundlesType extends AbstractType
     {
         $resolver->setDefaults([
             'choices' => function (Options $options): array {
-                if ($this->dispatcher->hasListeners(CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD)) {
-                    $event = $this->dispatcher->dispatch(new CategoryTypesEvent(), CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD);
+                if ($this->dispatcher->hasListeners(CategoryTypesEvent::class)) {
+                    $event = $this->dispatcher->dispatch(new CategoryTypesEvent());
                     $types = $event->getCategoryTypes();
                 } else {
                     $types = [];
@@ -44,7 +43,7 @@ class CategoryBundlesType extends AbstractType
         return 'category_bundles_form';
     }
 
-    public function getParent(): ?string
+    public function getParent(): string
     {
         return ChoiceType::class;
     }

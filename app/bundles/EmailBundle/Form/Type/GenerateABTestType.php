@@ -31,17 +31,17 @@ final class GenerateABTestType extends AbstractType
 
         $attr = [
             'class'    => 'form-control',
-            'onchange' => 'Mautic.getAbTestWinnerForm(\'email\', \'emailform\', this);',
+            'onchange' => "Mautic.getAbTestWinnerForm('email', 'emailform', this);",
         ];
 
-        if (!empty($abTestWinnerCriteria)) {
+        if ($abTestWinnerCriteria !== []) {
             $criteria    = $abTestWinnerCriteria['criteria'];
             $choices     = $abTestWinnerCriteria['choices'];
             $constraints = [];
 
             if ($options['is_parent']) {
                 $constraints[] = new NotBlank(
-                    ['message' => 'mautic.core.ab_test.winner_criteria.not_blank']
+                    message: 'mautic.core.ab_test.winner_criteria.not_blank'
                 );
             }
 
@@ -50,7 +50,7 @@ final class GenerateABTestType extends AbstractType
                 ChoiceType::class,
                 [
                     'label'       => 'mautic.core.ab_test.form.winner',
-                    'label_attr'  => ['class' => 'control-label'],
+                    'label_attr'  => ['class' => 'form-label'],
                     'attr'        => $attr,
                     'expanded'    => false,
                     'multiple'    => false,
@@ -82,23 +82,17 @@ final class GenerateABTestType extends AbstractType
 
         $builder->add('sendWinnerDelay', IntegerType::class, [
             'label'       => 'mautic.core.ab_test.form.send_winner_delay',
-            'label_attr'  => ['class' => 'control-label'],
+            'label_attr'  => ['class' => 'form-label'],
             'attr'        => $attr + ['postaddon_text' => $this->translator->trans('mautic.core.time.hours')],
-            'constraints' => new Range([
-                'min' => 1,
-                'max' => 24,
-            ]),
+            'constraints' => new Range(min: 1, max: 24),
             'data'        => $options['data']['sendWinnerDelay'] ?? VariantType::DEFAULT_WINNER_DELAY,
         ]);
 
         $builder->add('totalWeight', IntegerType::class, [
             'label'       => 'mautic.core.ab_test.form.traffic_total_weight',
-            'label_attr'  => ['class' => 'control-label'],
+            'label_attr'  => ['class' => 'form-label'],
             'attr'        => $attr + ['postaddon_text' => '%'],
-            'constraints' => new Range([
-                'min' => 1,
-                'max' => 50,
-            ]),
+            'constraints' => new Range(min: 1, max: 50),
             'data'        => $options['data']['totalWeight'] ?? VariantType::DEFAULT_WEIGHT,
         ]);
 

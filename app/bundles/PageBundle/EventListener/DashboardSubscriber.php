@@ -8,7 +8,7 @@ use Mautic\PageBundle\Form\Type\DashboardHitsInTimeWidgetType;
 use Mautic\PageBundle\Model\PageModel;
 use Symfony\Component\Routing\RouterInterface;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -22,7 +22,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'page.hits.in.time' => [
             'formAlias' => DashboardHitsInTimeWidgetType::class,
         ],
@@ -35,17 +35,15 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'page:pages:viewown',
         'page:pages:viewother',
     ];
 
     public function __construct(
-        protected PageModel $pageModel,
-        protected RouterInterface $router,
+        private readonly PageModel $pageModel,
+        private readonly RouterInterface $router,
     ) {
     }
 
@@ -127,7 +125,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($pages as &$page) {
+                foreach ($pages as $page) {
                     $pageUrl = $this->router->generate('mautic_page_action', ['objectAction' => 'view', 'objectId' => $page['id']]);
                     $row     = [
                         [
@@ -171,7 +169,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($pages as &$page) {
+                foreach ($pages as $page) {
                     $pageUrl = $this->router->generate('mautic_page_action', ['objectAction' => 'view', 'objectId' => $page['id']]);
                     $row     = [
                         [

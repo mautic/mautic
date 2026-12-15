@@ -11,6 +11,7 @@ use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
 use MauticPlugin\GrapesJsBuilderBundle\EventSubscriber\InjectCustomContentSubscriber;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,17 +19,13 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InjectCustomContentSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&Config
      */
     private MockObject $config;
-
-    /**
-     * @var MockObject&GrapesJsBuilderModel
-     */
-    private MockObject $model;
 
     /**
      * @var MockObject&Environment
@@ -40,28 +37,32 @@ final class InjectCustomContentSubscriberTest extends TestCase
      */
     private MockObject $router;
 
+    /**
+     * @var MockObject&GrapesJsBuilderRepository
+     */
+    private MockObject $grapesJsBuilderRepository;
+
     protected function setUp(): void
     {
-        $this->config = $this->createMock(Config::class);
-        $this->model  = $this->createMock(GrapesJsBuilderModel::class);
-        $this->twig   = $this->createMock(Environment::class);
-        $this->router = $this->createMock(RouterInterface::class);
+        $this->config                    = $this->createMock(Config::class);
+        $this->twig                      = $this->createMock(Environment::class);
+        $this->router                    = $this->createMock(RouterInterface::class);
+        $this->grapesJsBuilderRepository = $this->createMock(GrapesJsBuilderRepository::class);
     }
 
     public function testInjectViewCustomContentExitsWhenPluginNotPublished(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request());
-        $this->config->method('isPublished')->willReturn(false);
+        $requestStack = new RequestStack([new Request()]);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(false);
 
-        $subscriber = new InjectCustomContentSubscriber($this->config, $this->model, $this->twig, $requestStack, $this->router);
+        $subscriber = new InjectCustomContentSubscriber($this->config, $this->createStub(GrapesJsBuilderModel::class), $this->twig, $requestStack, $this->router, $this->grapesJsBuilderRepository);
         $event      = new CustomContentEvent('view', 'email.settings.advanced', ['email' => new Email()]);
 
-        $this->twig->expects(self::never())->method('render');
+        $this->twig->expects($this->never())->method('render');
 
         $subscriber->injectViewCustomContent($event);
 
-        self::assertSame([], $event->getContent());
+        $this->assertSame([], $event->getContent());
     }
 
     public function testInjectViewCustomContentUsesRequestCustomMjmlOnPost(): void
@@ -71,66 +72,58 @@ final class InjectCustomContentSubscriberTest extends TestCase
         ]);
         $request->setMethod('POST');
 
-        $requestStack = new RequestStack();
-        $requestStack->push($request);
+        $requestStack = new RequestStack([$request]);
 
-        $repository = $this->createMock(GrapesJsBuilderRepository::class);
-        $this->model->method('getRepository')->willReturn($repository);
-        $repository->method('findOneBy')->willReturn(null);
+        $this->grapesJsBuilderRepository->expects($this->once())->method('findOneBy')->willReturn(null);
 
-        $this->config->method('isPublished')->willReturn(true);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(true);
 
         $this->twig->expects($this->once())
             ->method('render')
             ->with('@GrapesJsBuilder/Setting/fields.html.twig', ['customMjml' => '<mjml>request</mjml>'])
             ->willReturn('<div>ok</div>');
 
-        $subscriber = new InjectCustomContentSubscriber($this->config, $this->model, $this->twig, $requestStack, $this->router);
+        $subscriber = new InjectCustomContentSubscriber($this->config, $this->createStub(GrapesJsBuilderModel::class), $this->twig, $requestStack, $this->router, $this->grapesJsBuilderRepository);
         $event      = new CustomContentEvent('view', 'email.settings.advanced', ['email' => new Email()]);
 
         $subscriber->injectViewCustomContent($event);
 
-        self::assertSame(['<div>ok</div>'], $event->getContent());
+        $this->assertSame(['<div>ok</div>'], $event->getContent());
     }
 
     public function testInjectViewCustomContentUsesStoredMjmlOnGet(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request([], [], [], [], [], ['REQUEST_METHOD' => 'GET']));
+        $requestStack = new RequestStack([new Request([], [], [], [], [], ['REQUEST_METHOD' => 'GET'])]);
 
-        $grapesJsBuilder = $this->createMock(GrapesJsBuilder::class);
-        $grapesJsBuilder->method('getCustomMjml')->willReturn('<mjml>stored</mjml>');
+        $grapesJsBuilder = new GrapesJsBuilder();
+        $grapesJsBuilder->setCustomMjml('<mjml>stored</mjml>');
 
-        $repository = $this->createMock(GrapesJsBuilderRepository::class);
-        $repository->method('findOneBy')->willReturn($grapesJsBuilder);
+        $this->grapesJsBuilderRepository->expects($this->once())->method('findOneBy')->willReturn($grapesJsBuilder);
 
-        $this->model->method('getRepository')->willReturn($repository);
-        $this->config->method('isPublished')->willReturn(true);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(true);
 
         $this->twig->expects($this->once())
             ->method('render')
             ->with('@GrapesJsBuilder/Setting/fields.html.twig', ['customMjml' => '<mjml>stored</mjml>'])
             ->willReturn('<div>stored</div>');
 
-        $subscriber = new InjectCustomContentSubscriber($this->config, $this->model, $this->twig, $requestStack, $this->router);
+        $subscriber = new InjectCustomContentSubscriber($this->config, $this->createStub(GrapesJsBuilderModel::class), $this->twig, $requestStack, $this->router, $this->grapesJsBuilderRepository);
         $event      = new CustomContentEvent('view', 'email.settings.advanced', ['email' => new Email()]);
 
         $subscriber->injectViewCustomContent($event);
 
-        self::assertSame(['<div>stored</div>'], $event->getContent());
+        $this->assertSame(['<div>stored</div>'], $event->getContent());
     }
 
     public function testInjectViewCustomContentInjectsPageHeaderVars(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request());
+        $requestStack = new RequestStack([new Request()]);
 
-        $this->config->method('isPublished')->willReturn(true);
+        $this->config->expects($this->once())->method('isPublished')->willReturn(true);
 
-        $this->router->expects(self::exactly(3))
+        $this->router->expects($this->exactly(2))
             ->method('generate')
             ->willReturnMap([
-                ['grapesjsbuilder_assets', [], 0, 'https://example.test/assets'],
                 ['grapesjsbuilder_upload', [], 0, 'https://example.test/upload'],
                 ['grapesjsbuilder_delete', [], 0, 'https://example.test/delete'],
             ]);
@@ -140,18 +133,17 @@ final class InjectCustomContentSubscriberTest extends TestCase
             ->with(
                 '@GrapesJsBuilder/Setting/vars.html.twig',
                 [
-                    'dataAssets' => 'https://example.test/assets',
                     'dataUpload' => 'https://example.test/upload',
                     'dataDelete' => 'https://example.test/delete',
                 ]
             )
             ->willReturn('<script>vars</script>');
 
-        $subscriber = new InjectCustomContentSubscriber($this->config, $this->model, $this->twig, $requestStack, $this->router);
+        $subscriber = new InjectCustomContentSubscriber($this->config, $this->createStub(GrapesJsBuilderModel::class), $this->twig, $requestStack, $this->router, $this->grapesJsBuilderRepository);
         $event      = new CustomContentEvent('view', 'page.header.left');
 
         $subscriber->injectViewCustomContent($event);
 
-        self::assertSame(['<script>vars</script>'], $event->getContent());
+        $this->assertSame(['<script>vars</script>'], $event->getContent());
     }
 }

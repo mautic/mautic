@@ -11,9 +11,10 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\WebhookBundle\Entity\Event;
-use Mautic\WebhookBundle\Entity\Log;
+use Mautic\WebhookBundle\Entity\EventRepository;
 use Mautic\WebhookBundle\Entity\LogRepository;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
@@ -23,11 +24,13 @@ use Mautic\WebhookBundle\Http\Client;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use Mautic\WebhookBundle\Service\WebhookService;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 
+#[AllowMockObjectsWithoutExpectations]
 final class WebhookModelTest extends TestCase
 {
     /**
@@ -75,11 +78,6 @@ final class WebhookModelTest extends TestCase
         // The secret hash is null at first.
         $this->assertNull($entity->getSecret());
 
-        $this->entityManagerMock->expects($this->once())
-            ->method('getRepository')
-            ->with(Webhook::class)
-            ->willReturn($this->webhookRepository);
-
         $this->webhookRepository->expects($this->once())
             ->method('saveEntity')
             ->willReturnCallback(function (Webhook $entity): void {
@@ -92,19 +90,19 @@ final class WebhookModelTest extends TestCase
 
     public function testGetEventsOrderbyDirWhenSetInWebhook(): void
     {
-        $webhook = (new Webhook())->setEventsOrderbyDir('DESC');
+        $webhook = new Webhook()->setEventsOrderbyDir('DESC');
         $this->assertEquals('DESC', $this->model->getEventsOrderbyDir($webhook));
     }
 
     public function testGetEventsOrderbyDirWhenNotSetInWebhook(): void
     {
-        $this->parametersHelperMock->method('get')->willReturn('DESC');
+        $this->parametersHelperMock->expects($this->exactly(8))->method('get')->willReturn('DESC');
         $this->assertEquals('DESC', $this->initModel()->getEventsOrderbyDir());
     }
 
     public function testGetEventsOrderbyDirWhenWebhookNotProvided(): void
     {
-        $this->parametersHelperMock->method('get')->willReturn('DESC');
+        $this->parametersHelperMock->expects($this->exactly(8))->method('get')->willReturn('DESC');
         $this->assertEquals('DESC', $this->initModel()->getEventsOrderbyDir());
     }
 
@@ -119,19 +117,17 @@ final class WebhookModelTest extends TestCase
 
     public function testGetWebhookPayloadForQueueLoadedFromDatabase(): void
     {
-        $queueMock = $this->createMock(WebhookQueue::class);
-        $webhook   = new Webhook();
-        $event     = new Event();
+        $queue   = new WebhookQueue();
+        $webhook = new Webhook();
+        $event   = new Event();
         $event->setEventType('leads');
-        $queueMock->method('getPayload')->willReturn('{"the": "payload"}');
-        $queueMock->method('getEvent')->willReturn($event);
-        $queueMock->method('getDateAdded')->willReturn(new \DateTime('2018-04-10T15:04:57+00:00'));
-        $queueMock->method('getId')->willReturn('12');
+        $queue->setPayload('{"the": "payload"}');
+        $queue->setEvent($event);
+        $queue->setDateAdded(new \DateTime('2018-04-10T15:04:57+00:00'));
+        ReflectionHelper::setEntityId($queue, '12');
 
-        $queueRepositoryMock = $this->createMock(WebhookQueueRepository::class);
-
-        $this->parametersHelperMock->method('get')
-            ->willReturnCallback(function ($param): string|int|null {
+        $this->parametersHelperMock->expects($this->exactly(8))->method('get')
+            ->willReturnCallback(function (string $param): string|int|null {
                 if ('queue_mode' === $param) {
                     return WebhookModel::COMMAND_PROCESS;
                 }
@@ -143,17 +139,12 @@ final class WebhookModelTest extends TestCase
             });
 
         $this->entityManagerMock->expects($this->once())
-            ->method('getRepository')
-            ->with(WebhookQueue::class)
-            ->willReturn($queueRepositoryMock);
-
-        $this->entityManagerMock->expects($this->once())
             ->method('detach')
-            ->with($queueMock);
+            ->with($queue);
 
-        $queueRepositoryMock->expects($this->once())
+        $this->webhookQueueRepository->expects($this->once())
             ->method('getEntities')
-            ->willReturn([$queueMock]);
+            ->willReturn([$queue]);
 
         $expectedPayload = [
             'leads' => [
@@ -177,8 +168,8 @@ final class WebhookModelTest extends TestCase
         $queue->setEvent($event);
         $queue->setDateAdded(new \DateTime('2018-04-10T15:04:57+00:00'));
 
-        $this->parametersHelperMock->method('get')
-            ->willReturnCallback(function ($param): ?string {
+        $this->parametersHelperMock->expects($this->exactly(8))->method('get')
+            ->willReturnCallback(function (string $param): ?string {
                 if ('queue_mode' === $param) {
                     return WebhookModel::IMMEDIATE_PROCESS;
                 }
@@ -221,18 +212,7 @@ final class WebhookModelTest extends TestCase
         $queue->setEvent($event);
         $queue->setDateAdded(new \DateTime('2021-04-01T16:00:00+00:00'));
 
-        $webhookQueueRepoMock = $this->createMock(WebhookQueueRepository::class);
-        $webhookLogRepoMock   = $this->createStub(LogRepository::class);
-        $webhookRepoMock      = $this->createStub(WebhookRepository::class);
-
-        $this->entityManagerMock->expects($this->exactly(3))->method('getRepository')
-            ->willReturnMap([
-                [WebhookQueue::class, $webhookQueueRepoMock],
-                [Log::class, $webhookLogRepoMock],
-                [Webhook::class, $webhookRepoMock],
-            ]);
-
-        $webhookQueueRepoMock
+        $this->webhookQueueRepository->expects($this->exactly(2))
             ->method('deleteQueuesById')
             ->with([1]);
 
@@ -244,12 +224,12 @@ final class WebhookModelTest extends TestCase
                 ],
             ],
         ];
-        $this->httpClientMock
+        $this->httpClientMock->expects($this->once())
             ->method('post')
             ->with('test-webhook.com', $responsePayload)
             ->willReturn(new Response(200, [], 'Success'));
 
-        self::assertTrue($this->model->processWebhook($webhook, $queue));
+        $this->assertTrue($this->model->processWebhook($webhook, $queue));
     }
 
     public function testMinAndMaxQueueIdWhenNoneIsSet(): void
@@ -263,14 +243,9 @@ final class WebhookModelTest extends TestCase
 
         $webhook->setEventsOrderbyDir('ASC');
 
-        $this->entityManagerMock->expects($this->once())
-            ->method('getRepository')
-            ->with(WebhookQueue::class)
-            ->willReturn($this->webhookQueueRepository);
+        $this->webhookQueueRepository->expects($this->exactly(6))->method('getTableAlias')->willReturn('w');
 
-        $this->webhookQueueRepository->method('getTableAlias')->willReturn('w');
-
-        $webhookRetryTime = (new \DateTimeImmutable())
+        $webhookRetryTime = new \DateTimeImmutable()
             ->format(DateTimeHelper::FORMAT_DB);
         $this->webhookQueueRepository->expects($this->once())
             ->method('getEntities')
@@ -338,13 +313,8 @@ final class WebhookModelTest extends TestCase
 
         $webhook->setEventsOrderbyDir('ASC');
 
-        $this->entityManagerMock->expects($this->once())
-            ->method('getRepository')
-            ->with(WebhookQueue::class)
-            ->willReturn($this->webhookQueueRepository);
-
-        $this->webhookQueueRepository->method('getTableAlias')->willReturn('w');
-        $webhookRetryTime = (new \DateTimeImmutable())
+        $this->webhookQueueRepository->expects($this->exactly(8))->method('getTableAlias')->willReturn('w');
+        $webhookRetryTime = new \DateTimeImmutable()
             ->format(DateTimeHelper::FORMAT_DB);
         $expected = [
             'iterable_mode' => true,
@@ -426,7 +396,11 @@ final class WebhookModelTest extends TestCase
             $this->createStub(Translator::class),
             $this->createStub(UserHelper::class),
             $this->createStub(Logger::class),
-            $this->createStub(WebhookService::class)
+            $this->createStub(WebhookService::class),
+            $this->webhookRepository, // $webhookRepository
+            $this->webhookQueueRepository, // $webhookQueueRepository
+            $this->createStub(EventRepository::class), // $eventRepository
+            $this->createStub(LogRepository::class), // $logRepository
         );
 
         return $model;

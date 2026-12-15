@@ -2,7 +2,7 @@
 
 namespace Mautic\CampaignBundle\Helper;
 
-class RemovedContactTracker
+final class RemovedContactTracker
 {
     private array $removedContacts = [];
 
@@ -12,9 +12,7 @@ class RemovedContactTracker
      */
     public function addRemovedContact($campaignId, $contactId): void
     {
-        if (!isset($this->removedContacts[$campaignId])) {
-            $this->removedContacts[$campaignId] = [];
-        }
+        $this->removedContacts[$campaignId] ??= [];
 
         $this->removedContacts[$campaignId][$contactId] = $contactId;
     }

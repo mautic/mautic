@@ -2,10 +2,12 @@
 
 namespace MauticPlugin\MauticCrmBundle\Integration;
 
+use DateTime;
+use Exception;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Entity\IntegrationEntity;
-use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Exception\ApiErrorException;
 use Mautic\PluginBundle\Integration\IntegrationObject;
 use MauticPlugin\MauticCrmBundle\Api\ConnectwiseApi;
@@ -17,9 +19,9 @@ use Symfony\Component\Form\FormBuilder;
 /**
  * @extends CrmAbstractIntegration<ConnectwiseApi>
  */
-class ConnectwiseIntegration extends CrmAbstractIntegration
+final class ConnectwiseIntegration extends CrmAbstractIntegration
 {
-    public const PAGESIZE = 200;
+    public const int PAGESIZE = 200;
 
     public function getName(): string
     {
@@ -101,7 +103,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         return $this->router->generate('mautic_integration_auth_callback', ['integration' => $this->getName()]);
     }
 
-    public function authCallback($settings = [], $parameters = []): string|false
+    public function authCallback(array $settings = [], array $parameters = []): string|false
     {
         $url   = $this->getApiUrl();
         $error = false;
@@ -123,8 +125,8 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                 $data = ['username' => $this->keys['username'], 'password' => $this->keys['password']];
                 $this->extractAuthKeys($data, 'username');
             }
-        } catch (\Exception $e) {
-            return $e->getMessage();
+        } catch (Exception $exception) {
+            return $exception->getMessage();
         }
 
         return $error;
@@ -133,15 +135,13 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     /**
      * Append ClientID into header to enable authentication.
      *
-     * @param string       $url
      * @param array<mixed> $parameters
-     * @param string       $method
      * @param array<mixed> $settings
      * @param string       $authType
      *
      * @return array<mixed>
      */
-    public function prepareRequest($url, $parameters, $method, $settings, $authType): array
+    public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
     {
         [$parameters,$headers] = parent::prepareRequest($url, $parameters, $method, $settings, $authType);
 
@@ -162,22 +162,16 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * Get available company fields for choices in the config UI.
-     *
-     * @param array $settings
-     *
-     * @return array
      */
-    public function getFormCompanyFields($settings = [])
+    public function getFormCompanyFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('company', $settings);
     }
 
     /**
-     * @param array $settings
-     *
-     * @return array|mixed
+     * @param array<string, mixed> $settings
      */
-    public function getFormLeadFields($settings = [])
+    public function getFormLeadFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('Contact', $settings);
     }
@@ -185,13 +179,13 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     /**
      * @return mixed[]
      */
-    public function getAvailableLeadFields($settings = []): array
+    public function getAvailableLeadFields(array $settings = []): array
     {
         $cwFields = [];
         if (isset($settings['feature_settings']['objects'])) {
             $cwObjects = $settings['feature_settings']['objects'];
         } else {
-            $cwObjects['Contact'] = 'Contact';
+            $cwObjects            = ['Contact' => 'Contact'];
         }
         if (!$this->isAuthorized()) {
             return [];
@@ -211,7 +205,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         return $cwFields;
     }
 
-    public function setFields($fields): array
+    /**
+     * @param array<string, array<string, mixed>> $fields
+     */
+    public function setFields(array $fields): array
     {
         $cwFields = [];
 
@@ -230,10 +227,9 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * @param Form|FormBuilder $builder
-     * @param array            $data
      * @param string           $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('features' == $formArea) {
             $builder->add(
@@ -246,7 +242,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                     'expanded'          => true,
                     'multiple'          => true,
                     'label'             => 'mautic.integrations.form.blanks',
-                    'label_attr'        => ['class' => 'control-label'],
+                    'label_attr'        => ['class' => 'form-label'],
                     'placeholder'       => false,
                     'required'          => false,
                 ]
@@ -276,7 +272,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                     YesNoButtonGroupType::class,
                     [
                         'label'      => 'mautic.plugin.config.push.activities',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => [
                             'class' => 'form-control',
                         ],
@@ -294,13 +290,14 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                             'data-hide-on' => '{"campaignevent_properties_config_push_activities_0":"checked"}',
                         ],
                         'data' => $data['campaign_task'] ?? [],
-                    ]);
+                    ]
+                );
             }
         }
     }
 
     /**
-     * @return array of company fields for connectwise
+     * @return array<string, array<string, bool|string>> of company fields for connectwise
      */
     public function getCompanyFields(): array
     {
@@ -347,7 +344,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @return array of contact fields for connectwise
+     * @return array<string, array<array<string, mixed>, mixed>> of contact fields for connectwise
      */
     public function getContactFields(): array
     {
@@ -414,9 +411,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     /**
      * Get Contacts from connectwise.
      *
-     * @param array $params
+     * @param array<string, mixed>|string|null $query
+     * @param array<int, int>|null             $executed
      */
-    public function getLeads($params = [], $query = null, &$executed = null, $result = [], $object = 'Contact'): int
+    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'Contact'): int
     {
         return $this->getRecords($params, $object);
     }
@@ -429,7 +427,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         return $this->getRecords($params, 'company');
     }
 
-    public function getRecords($params, $object): int
+    /**
+     * @param array<string, mixed> $params
+     */
+    public function getRecords(array $params, string $object): int
     {
         if (!$this->isAuthorized()) {
             return 0;
@@ -439,15 +440,15 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         $executed            = 0;
         $integrationEntities = [];
         try {
-            while ($records = ('Contact' == $object)
+            while ($records = ('Contact' === $object)
                 ? $this->getApiHelper()->getContacts($params, $page)
                 : $this->getApiHelper()->getCompanies($params, $page)) {
-                $mauticReferenceObject = ('Contact' == $object) ? 'lead' : 'company';
+                $mauticReferenceObject = ('Contact' === $object) ? 'lead' : 'company';
                 foreach ($records as $record) {
                     if (is_array($record)) {
                         $id            = $record['id'];
                         $formattedData = $this->amendLeadDataBeforeMauticPopulate($record, $object);
-                        $entity        = ('Contact' == $object)
+                        $entity        = ('Contact' === $object)
                             ? $this->getMauticLead($formattedData)
                             : $this->getMauticCompany(
                                 $formattedData,
@@ -463,7 +464,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                 }
 
                 if ([] !== $integrationEntities) {
-                    $this->em->getRepository(IntegrationEntity::class)->saveEntities($integrationEntities);
+                    $this->integrationEntityRepository->saveEntities($integrationEntities);
                     $this->integrationEntityModel->getRepository()->detachEntities($integrationEntities);
                 }
 
@@ -477,9 +478,9 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
             }
 
             return $executed;
-        } catch (\Exception $e) {
-            if (404 !== $e->getCode()) {
-                $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            if (404 !== $exception->getCode()) {
+                $this->logIntegrationError($exception);
             }
         }
 
@@ -488,6 +489,9 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * Ammend mapped lead data before creating to Mautic.
+     *
+     * @param array<string, mixed> $data
+     * @param string               $object
      *
      * @return mixed[]
      */
@@ -533,23 +537,24 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         return $fieldsValues;
     }
 
-    public function saveSyncedData($entity, $object, $mauticObjectReference, $integrationEntityId): IntegrationEntity
+    /**
+     * @param Lead|Company $entity
+     */
+    public function saveSyncedData(object $entity, string $object, string $mauticObjectReference, int|string $integrationEntityId): IntegrationEntity
     {
-        /** @var IntegrationEntityRepository $integrationEntityRepo */
-        $integrationEntityRepo = $this->em->getRepository(IntegrationEntity::class);
-        $integrationEntities   = $integrationEntityRepo->getIntegrationEntities(
+        $integrationEntities = $this->integrationEntityRepository->getIntegrationEntities(
             $this->getName(),
             $object,
             $mauticObjectReference,
             [$entity->getId()]
         );
 
-        if ($integrationEntities) {
+        if ($integrationEntities !== []) {
             $integrationEntity = reset($integrationEntities);
-            $integrationEntity->setLastSyncDate(new \DateTime());
+            $integrationEntity->setLastSyncDate(new DateTime());
         } else {
             $integrationEntity = new IntegrationEntity();
-            $integrationEntity->setDateAdded(new \DateTime());
+            $integrationEntity->setDateAdded(new DateTime());
             $integrationEntity->setIntegration($this->getName());
             $integrationEntity->setIntegrationEntity($object);
             $integrationEntity->setIntegrationEntityId($integrationEntityId);
@@ -562,11 +567,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * @param array|Lead $lead
-     * @param array      $config
      *
      * @throws ApiErrorException
      */
-    public function pushLead($lead, $config = []): bool
+    public function pushLead($lead, array $config = []): bool
     {
         $config      = $this->mergeConfigToFeatureSettings($config);
         $personFound = false;
@@ -584,14 +588,15 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
             $personFound = true;
         }
 
-        $personData = [];
+        $personData          = [];
+        $integrationEntities = [];
 
         try {
             if ($personFound) {
                 foreach ($cwContactExists as $cwContact) { // go through array of contacts found since Connectwise lets you duplicate records with same email address
                     $mappedData = $this->getMappedFields($object, $lead, $personFound, $config, $cwContact);
 
-                    if (!empty($mappedData)) {
+                    if ([] !== $mappedData) {
                         $personData = $this->getApiHelper()->updateContact($mappedData, $cwContact['id']);
                     } else {
                         $personData['id'] = $cwContact['id'];
@@ -606,23 +611,23 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                 $id                    = $personData['id'];
                 $integrationEntities[] = $this->saveSyncedData($lead, $object, 'lead', $id);
 
-                if (isset($config['push_activities']) and true == $config['push_activities']) {
+                if (isset($config['push_activities']) && true == $config['push_activities']) {
                     $savedEntity = $this->createActivity($config['campaign_task'], $id, $lead->getId());
                     if ($savedEntity instanceof IntegrationEntity) {
                         $integrationEntities[] = $savedEntity;
                     }
                 }
 
-                $this->em->getRepository(IntegrationEntity::class)->saveEntities($integrationEntities);
+                $this->integrationEntityRepository->saveEntities($integrationEntities);
                 $this->integrationEntityModel->getRepository()->detachEntities($integrationEntities);
 
                 $leadPushed = true;
             }
-        } catch (\Exception $e) {
-            if ($e instanceof ApiErrorException) {
-                $e->setContact($lead);
+        } catch (Exception $exception) {
+            if ($exception instanceof ApiErrorException) {
+                $exception->setContact($lead);
             }
-            $this->logIntegrationError($e);
+            $this->logIntegrationError($exception);
         }
 
         return $leadPushed;
@@ -630,8 +635,9 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * @param array<string, mixed> $config
+     * @param array<string, mixed> $cwContactData
      */
-    public function getMappedFields(string $object, $lead, bool $personFound, array $config, array $cwContactData = []): array
+    public function getMappedFields(string $object, Lead $lead, bool $personFound, array $config, array $cwContactData = []): array
     {
         $fieldsToUpdateInCW = isset($config['update_mautic']) && $personFound ? array_keys($config['update_mautic'], 1) : [];
         $objectFields       = $this->prepareFieldsForPush($this->getContactFields());
@@ -661,7 +667,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     /**
      * Match lead data with integration fields.
      */
-    public function populateLeadData($lead, $config = []): array
+    public function populateLeadData($lead, array $config = []): array
     {
         if ($lead instanceof Lead) {
             $fields = $lead->getFields(true);
@@ -715,7 +721,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
                 if ($config['update']) {
                     $communicationItems = array_merge($config['communicationItems'], $communicationItems);
                 }
-                if (!empty($communicationItems)) {
+                if ([] !== $communicationItems) {
                     $matched[$integrationKey] = $communicationItems;
                 }
             }
@@ -765,14 +771,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
     /**
      * @param array $objects
-     *
-     * @return array
      */
-    protected function cleanPriorityFields($fieldsToUpdate, $objects = null)
+    protected function cleanPriorityFields(array $fieldsToUpdate, $objects = null): array
     {
-        if (null === $objects) {
-            $objects = ['Leads', 'Contacts'];
-        }
+        $objects ??= ['Leads', 'Contacts'];
         if (isset($fieldsToUpdate['leadFields']) && is_array($objects)) {
             // Pass in the whole config
             $fields = $fieldsToUpdate['leadFields'];
@@ -784,11 +786,10 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $priorityObject
-     *
-     * @return mixed
+     * @param string|null $object
+     * @param string      $priorityObject
      */
-    protected function getPriorityFieldsForMautic($config, $object = null, $priorityObject = 'mautic')
+    protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
     {
         if ('company' == $object) {
             $priority = parent::getPriorityFieldsForMautic($config, $object, 'mautic_company');
@@ -801,24 +802,22 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @return array
-     *
-     * @throws \Exception
+     * @throws Exception
      */
-    public function getCampaigns()
+    public function getCampaigns(): array
     {
         $campaigns = [];
         try {
             $campaigns = $this->getApiHelper()->getCampaigns();
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $campaigns;
     }
 
     /**
-     * @throws \Exception
+     * @throws Exception
      */
     public function getCampaignChoices(): array
     {
@@ -837,7 +836,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         return $choices;
     }
 
-    public function getCampaignMembers($campaignId): bool
+    public function getCampaignMembers(int|string $campaignId): bool
     {
         if (!$this->isAuthorized()) {
             return false;
@@ -848,7 +847,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
             while ($campaignsMembersResults = $this->getApiHelper()->getCampaignMembers($campaignId, $page)) {
                 $campaignMemberObject = new IntegrationObject('CampaignMember', 'lead');
                 $recordList           = $this->getRecordList($campaignsMembersResults, 'id');
-                $contacts             = (array) $this->integrationEntityModel->getSyncedRecords(new IntegrationObject('Contact', 'lead'), $this->getName(), $recordList);
+                $contacts             = $this->integrationEntityModel->getSyncedRecords(new IntegrationObject('Contact', 'lead'), $this->getName(), $recordList);
 
                 $existingContactsIds = array_column(array_filter(
                     $contacts,
@@ -857,7 +856,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
 
                 $contactsToFetch = array_diff_key($recordList, array_flip($existingContactsIds));
 
-                if (!empty($contactsToFetch)) {
+                if ([] !== $contactsToFetch) {
                     $listOfContactsToFetch = implode(',', array_keys($contactsToFetch));
                     $params['Ids']         = $listOfContactsToFetch;
 
@@ -877,18 +876,21 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
             }
 
             return true;
-        } catch (\Exception $e) {
-            if (404 !== $e->getCode()) {
-                $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            if (404 !== $exception->getCode()) {
+                $this->logIntegrationError($exception);
             }
         }
 
         return false;
     }
 
-    public function saveCampaignMembers($allCampaignMembers, IntegrationObject $campaignMemberObject, $campaignId): void
+    /**
+     * @param array<int|string> $allCampaignMembers
+     */
+    public function saveCampaignMembers(array $allCampaignMembers, IntegrationObject $campaignMemberObject, int|string $campaignId): void
     {
-        if (empty($allCampaignMembers)) {
+        if ($allCampaignMembers === []) {
             return;
         }
         $persistEntities = [];
@@ -899,7 +901,7 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         // first find existing campaign members.
         foreach ($contacts as $contact) {
             $existingCampaignMember = $this->integrationEntityModel->getSyncedRecords($campaignMemberObject, $this->getName(), $campaignId, $contact['internal_entity_id']);
-            if (empty($existingCampaignMember)) {
+            if ([] === $existingCampaignMember) {
                 $persistEntities[] = $this->createIntegrationEntity(
                     $campaignMemberObject->getType(),
                     $campaignId,
@@ -912,13 +914,16 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
         }
 
         if ([] !== $persistEntities) {
-            $this->em->getRepository(IntegrationEntity::class)->saveEntities($persistEntities);
+            $this->integrationEntityRepository->saveEntities($persistEntities);
             $this->integrationEntityModel->getRepository()->detachEntities($persistEntities);
             unset($persistEntities);
         }
     }
 
-    public function getRecordList($records, $index = null): array
+    /**
+     * @param array<mixed> $records
+     */
+    public function getRecordList(array $records, ?string $index = null): array
     {
         $recordList = [];
 
@@ -969,11 +974,13 @@ class ConnectwiseIntegration extends CrmAbstractIntegration
     }
 
     /**
+     * @param array<string, mixed> $config
+     *
      * @throws ApiErrorException
      */
-    public function createActivity(array $config, $cwContactId, $leadId): ?IntegrationEntity
+    public function createActivity(array $config, int|string $cwContactId, int $leadId): ?IntegrationEntity
     {
-        if ($cwContactId and !empty($config['activity_name'])) {
+        if ($cwContactId && !empty($config['activity_name'])) {
             $activity = [
                 'name'     => $config['activity_name'],
                 'type'     => ['id' => $config['campaign_activity_type']],

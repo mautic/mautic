@@ -2,20 +2,20 @@
 
 namespace Mautic\EmailBundle\MonitoredEmail\Organizer;
 
-use Mautic\EmailBundle\Event\ParseEmailEvent;
+use Mautic\EmailBundle\Event\PreFetchEmailEvent;
 use Mautic\EmailBundle\MonitoredEmail\Accessor\ConfigAccessor;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 
-class MailboxOrganizer
+final class MailboxOrganizer
 {
     /**
      * @var MailboxContainer[]
      */
-    protected $containers = [];
+    private array $containers = [];
 
     public function __construct(
-        protected ParseEmailEvent $event,
-        protected array $mailboxes,
+        private readonly PreFetchEmailEvent $event,
+        private readonly array $mailboxes,
     ) {
     }
 
@@ -54,20 +54,15 @@ class MailboxOrganizer
     /**
      * @return MailboxContainer[]
      */
-    public function getContainers()
+    public function getContainers(): array
     {
         return $this->containers;
     }
 
-    /**
-     * @return MailboxContainer
-     */
-    protected function getContainer(ConfigAccessor $config)
+    private function getContainer(ConfigAccessor $config): MailboxContainer
     {
         $key = $config->getKey();
-        if (!isset($this->containers[$key])) {
-            $this->containers[$key] = new MailboxContainer($config);
-        }
+        $this->containers[$key] ??= new MailboxContainer($config);
 
         return $this->containers[$key];
     }

@@ -20,11 +20,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class VariantType extends AbstractType
+final class VariantType extends AbstractType
 {
-    public const DEFAULT_WINNER_DELAY = 24;
+    public const int DEFAULT_WINNER_DELAY = 24;
 
-    public const DEFAULT_WEIGHT       = 10;
+    public const int DEFAULT_WEIGHT       = 10;
 
     public function __construct(
         private readonly EmailModel $emailModel,
@@ -46,13 +46,17 @@ class VariantType extends AbstractType
         );
 
         $builder->add('weight', IntegerType::class, [
-            'label'      => 'mautic.core.ab_test.form.traffic_weight',
-            'label_attr' => ['class' => 'control-label'],
-            'attr'       => [
-                'class'           => 'form-control',
-                'tooltip'         => 'mautic.core.ab_test.form.traffic_weight.help',
-                'postaddon_text'  => '%',
+            'label'        => 'mautic.core.ab_test.form.traffic_weight',
+            'label_attr'   => ['class' => 'form-label'],
+            'block_prefix' => 'field_slider',
+            'attr'         => [
+                'tooltip'        => 'mautic.core.ab_test.form.traffic_weight.help',
+                'postaddon_text' => '%',
+                'min'            => 0,
+                'max'            => 100,
             ],
+            'data'        => $options['data']['weight'] ?? $options['default_weight'],
+            'constraints' => [new Assert\Range(min: 0, max: 100)],
         ]);
 
         $attr = [
@@ -66,12 +70,9 @@ class VariantType extends AbstractType
 
         $builder->add('totalWeight', IntegerType::class, [
             'label'       => 'mautic.core.ab_test.form.traffic_total_weight',
-            'label_attr'  => ['class' => 'control-label'],
+            'label_attr'  => ['class' => 'form-label'],
             'attr'        => $attr + ['postaddon_text'  => '%'],
-            'constraints' => new Assert\Range([
-                'min' => 0,
-                'max' => 100,
-            ]),
+            'constraints' => new Assert\Range(min: 0, max: 100),
         ]);
 
         $attr = [
@@ -85,31 +86,28 @@ class VariantType extends AbstractType
 
         $builder->add('sendWinnerDelay', IntegerType::class, [
             'label'       => 'mautic.core.ab_test.form.send_winner_delay',
-            'label_attr'  => ['class' => 'control-label'],
+            'label_attr'  => ['class' => 'form-label'],
             'attr'        => $attr + ['postaddon_text'  => $this->translator->trans('mautic.core.time.hours')],
-            'constraints' => new Assert\Range([
-                'min' => 1,
-                'max' => 480,
-            ]),
+            'constraints' => new Assert\Range(min: 1, max: 480),
             'data' => $options['data']['sendWinnerDelay'] ?? self::DEFAULT_WINNER_DELAY,
         ]);
 
         $abTestWinnerCriteria = $this->emailModel->getBuilderComponents(null, 'abTestWinnerCriteria');
 
-        if (!empty($abTestWinnerCriteria)) {
+        if ($abTestWinnerCriteria !== []) {
             $criteria    = $abTestWinnerCriteria['criteria'];
             $choices     = $abTestWinnerCriteria['choices'];
             $constraints = [];
 
             if ($options['is_parent']) {
                 $constraints[] = new NotBlank(
-                    ['message' => 'mautic.core.ab_test.winner_criteria.not_blank']
+                    message: 'mautic.core.ab_test.winner_criteria.not_blank'
                 );
             }
 
             $attr = [
                 'class'    => 'form-control',
-                'onchange' => 'Mautic.getAbTestWinnerForm(\'email\', \'emailform\', this);',
+                'onchange' => "Mautic.getAbTestWinnerForm('email', 'emailform', this);",
             ];
             if (true === $options['is_parent'] && false === $options['is_existing']) {
                 $attr['data-show-on'] = '{"emailform_variantSettings_enableAbTest_1":"checked"}';
@@ -120,7 +118,7 @@ class VariantType extends AbstractType
                 ChoiceType::class,
                 [
                     'label'       => 'mautic.core.ab_test.form.winner',
-                    'label_attr'  => ['class' => 'control-label'],
+                    'label_attr'  => ['class' => 'form-label'],
                     'attr'        => $attr,
                     'expanded'    => false,
                     'multiple'    => false,
@@ -172,6 +170,7 @@ class VariantType extends AbstractType
             'is_parent'         => true,
             'is_existing'       => false,
             'add_buttons'       => false,
+            'default_weight'    => self::DEFAULT_WEIGHT,
             'validation_groups' => function (Form $form): array {
                 $data = $form->getData();
 

@@ -3,7 +3,15 @@
 declare(strict_types=1);
 
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
+use Mautic\IntegrationsBundle\Auth\Provider\Oauth2ThreeLegged\HttpFactory;
+use Mautic\IntegrationsBundle\Auth\Support\Oauth2\Token\TokenPersistenceFactory;
+use Mautic\IntegrationsBundle\EventListener\ControllerSubscriber;
+use Mautic\IntegrationsBundle\Sync\Logger\DebugLogger;
+use Mautic\IntegrationsBundle\Sync\Notification\Handler\CompanyNotificationHandler;
+use Mautic\IntegrationsBundle\Sync\Notification\Handler\ContactNotificationHandler;
+use Mautic\IntegrationsBundle\Sync\SyncService\SyncService;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return function (ContainerConfigurator $configurator): void {
     $services = $configurator->services()
@@ -23,17 +31,20 @@ return function (ContainerConfigurator $configurator): void {
         'Integration/IntegrationObject.php',
     ];
 
+    $services->set(SyncService::class)
+        ->call('initiateDebugLogger', [service('mautic.sync.logger')]);
+
     $services->load('Mautic\\IntegrationsBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
 
-    $services->load('Mautic\\IntegrationsBundle\\Entity\\', '../Entity/*Repository.php')
-        ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
+    $services->load('Mautic\\IntegrationsBundle\\Entity\\', '../Entity/*Repository.php');
 
-    $services->alias('mautic.integrations.repository.field_change', Mautic\IntegrationsBundle\Entity\FieldChangeRepository::class);
-    $services->alias('mautic.integrations.repository.object_mapping', Mautic\IntegrationsBundle\Entity\ObjectMappingRepository::class);
-    $services->alias('mautic.plugin.integrations.repository.integration', Mautic\PluginBundle\Entity\IntegrationRepository::class);
-    $services->alias('mautic.integrations.helper.contact_object', Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\ContactObjectHelper::class);
-    $services->alias('mautic.integrations.helper.company_object', Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\CompanyObjectHelper::class);
-    $services->alias('mautic.integrations.sync.data_exchange.mautic.field_helper', Mautic\IntegrationsBundle\Sync\SyncDataExchange\Helper\FieldHelper::class);
-    $services->alias('mautic.integrations.helper.sync_mapping', Mautic\IntegrationsBundle\Sync\Helper\MappingHelper::class);
+    $services->set(ControllerSubscriber::class)
+        ->arg('$resolver', service('controller_resolver'));
+
+    $services->set('mautic.integrations.auth_provider.oauth2threelegged', HttpFactory::class);
+    $services->set(TokenPersistenceFactory::class);
+    $services->set('mautic.sync.logger', DebugLogger::class);
+    $services->set(CompanyNotificationHandler::class)->tag('mautic.sync.notification_handler');
+    $services->set(ContactNotificationHandler::class)->tag('mautic.sync.notification_handler');
 };

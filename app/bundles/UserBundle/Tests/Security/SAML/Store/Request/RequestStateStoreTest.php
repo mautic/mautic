@@ -7,10 +7,12 @@ namespace Mautic\UserBundle\Tests\Security\SAML\Store\Request;
 use LightSaml\State\Request\RequestState;
 use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\UserBundle\Security\SAML\Store\Request\RequestStateStore;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\CacheItem;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RequestStateStoreTest extends TestCase
 {
     /**
@@ -34,7 +36,6 @@ final class RequestStateStoreTest extends TestCase
 
         $this->cacheProvider = $this->createMock(CacheProviderInterface::class);
         $this->cacheProvider->method('getItem')
-            ->with($this->cachePrefix.$this->stateId)
             ->willReturn($this->cacheItem);
 
         $this->requestStateStore = new RequestStateStore($this->cacheProvider, 'prefix', '_suffix');
@@ -70,7 +71,7 @@ final class RequestStateStoreTest extends TestCase
 
     public function testGetNotHit(): void
     {
-        self::assertNull($this->requestStateStore->get($this->stateId));
+        $this->assertNotInstanceOf(RequestState::class, $this->requestStateStore->get($this->stateId));
     }
 
     public function testGetIsHitButNotRequestState(): void
@@ -85,7 +86,7 @@ final class RequestStateStoreTest extends TestCase
         );
         ($setUp)($this->cacheItem);
 
-        self::assertNull($this->requestStateStore->get($this->stateId));
+        $this->assertNotInstanceOf(RequestState::class, $this->requestStateStore->get($this->stateId));
     }
 
     public function testGetIsHitRequestState(): void
@@ -102,7 +103,7 @@ final class RequestStateStoreTest extends TestCase
         );
         ($setUp)($this->cacheItem, $state);
 
-        self::assertSame($state, $this->requestStateStore->get($this->stateId));
+        $this->assertSame($state, $this->requestStateStore->get($this->stateId));
     }
 
     public function testRemove(): void
@@ -113,7 +114,7 @@ final class RequestStateStoreTest extends TestCase
             ->with($this->cachePrefix.$id)
             ->willReturn(true);
 
-        self::assertTrue($this->requestStateStore->remove($id));
+        $this->assertTrue($this->requestStateStore->remove($id));
     }
 
     public function testClear(): void

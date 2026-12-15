@@ -8,15 +8,14 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper;
-use Mautic\CoreBundle\Test\IsolatedTestTrait;
 use Mautic\CoreBundle\Test\ReflectionHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EventRedirectionHelperTest extends TestCase
 {
-    use IsolatedTestTrait;
-
     /**
      * Test that handleEventRedirection correctly processes a single-level redirection.
      */
@@ -75,8 +74,7 @@ final class EventRedirectionHelperTest extends TestCase
         $campaign = new Campaign();
 
         $deletedEvent     = $this->createEventWithId(1);
-        $nonExistentEvent = $this->createMock(Event::class);
-        $nonExistentEvent->method('getId')->willReturn(null);
+        $nonExistentEvent = new Event();
         $deletedEvent->setRedirectEvent($nonExistentEvent);
         $deletedEvent->setCampaign($campaign);
         $deletedEvent->setDeleted(new \DateTime());
@@ -92,6 +90,7 @@ final class EventRedirectionHelperTest extends TestCase
         $events = new ArrayCollection([$deletedEvent]);
         ReflectionHelper::setValue($campaign, 'events', $events);
 
+        /** @var ArrayCollection<int, Event> $logs */
         $logs = new ArrayCollection([0 => $deletedEvent]);
 
         $logger = $this->createStub(LoggerInterface::class);

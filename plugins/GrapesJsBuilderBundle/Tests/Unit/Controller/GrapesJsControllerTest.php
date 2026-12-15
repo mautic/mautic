@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MauticPlugin\GrapesJsBuilderBundle\Tests\Unit\Controller;
 
 use Mautic\CoreBundle\Model\AbstractCommonModel;
-use Mautic\CoreBundle\Model\MauticModelInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\EmailBundle\Entity\Email;
 use MauticPlugin\GrapesJsBuilderBundle\Controller\GrapesJsController;
@@ -31,18 +30,18 @@ final class GrapesJsControllerTest extends TestCase
         $controller = $this->getControllerForEditorState($this->createStub(CorePermissions::class), null);
         $response   = $controller->editorStateAction('email', 'new123');
 
-        self::assertInstanceOf(JsonResponse::class, $response);
-        self::assertSame('{"editorState":null}', $response->getContent());
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('{"editorState":null}', $response->getContent());
     }
 
     public function testEditorStateActionReturnsEditorStateFromJsonContent(): void
     {
         $security = $this->createMock(CorePermissions::class);
-        $security->method('hasEntityAccess')->willReturn(true);
+        $security->expects($this->once())->method('hasEntityAccess')->willReturn(true);
 
-        $entity = $this->createMock(Email::class);
-        $entity->method('getCreatedBy')->willReturn(1);
-        $entity->method('getContent')->willReturn(json_encode([
+        $entity = new Email();
+        $entity->setCreatedBy(1);
+        $entity->setContent(json_encode([
             'grapesjsbuilder' => [
                 'editorState' => json_encode(['components' => [['type' => 'text']]]),
             ],
@@ -51,32 +50,32 @@ final class GrapesJsControllerTest extends TestCase
         $controller = $this->getControllerForEditorState($security, $entity);
         $response   = $controller->editorStateAction('email', '15');
 
-        self::assertSame('{"editorState":{"components":[{"type":"text"}]}}', $response->getContent());
+        $this->assertSame('{"editorState":{"components":[{"type":"text"}]}}', $response->getContent());
     }
 
     public function testEditorStateActionReturnsEditorStateFromSerializedContent(): void
     {
         $security = $this->createMock(CorePermissions::class);
-        $security->method('hasEntityAccess')->willReturn(true);
+        $security->expects($this->once())->method('hasEntityAccess')->willReturn(true);
 
-        $entity = $this->createMock(Email::class);
-        $entity->method('getCreatedBy')->willReturn(1);
-        $entity->method('getContent')->willReturn('a:1:{s:15:"grapesjsbuilder";a:1:{s:11:"editorState";a:1:{s:5:"pages";a:0:{}}}}');
+        $entity = new Email();
+        $entity->setCreatedBy(1);
+        $entity->setContent('a:1:{s:15:"grapesjsbuilder";a:1:{s:11:"editorState";a:1:{s:5:"pages";a:0:{}}}}');
 
         $controller = $this->getControllerForEditorState($security, $entity);
         $response   = $controller->editorStateAction('email', '33');
 
-        self::assertSame('{"editorState":{"pages":[]}}', $response->getContent());
+        $this->assertSame('{"editorState":{"pages":[]}}', $response->getContent());
     }
 
     public function testEditorStateActionReturnsNullWhenEditorStateCannotBeDecoded(): void
     {
         $security = $this->createMock(CorePermissions::class);
-        $security->method('hasEntityAccess')->willReturn(true);
+        $security->expects($this->once())->method('hasEntityAccess')->willReturn(true);
 
-        $entity = $this->createMock(Email::class);
-        $entity->method('getCreatedBy')->willReturn(1);
-        $entity->method('getContent')->willReturn([
+        $entity = new Email();
+        $entity->setCreatedBy(1);
+        $entity->setContent([
             'grapesjsbuilder' => [
                 'editorState' => 'not-a-json',
             ],
@@ -85,7 +84,7 @@ final class GrapesJsControllerTest extends TestCase
         $controller = $this->getControllerForEditorState($security, $entity);
         $response   = $controller->editorStateAction('email', '20');
 
-        self::assertSame('{"editorState":null}', $response->getContent());
+        $this->assertSame('{"editorState":null}', $response->getContent());
     }
 
     private function getControllerForEditorState(CorePermissions $security, ?Email $entity): GrapesJsController
@@ -102,7 +101,7 @@ final class GrapesJsControllerTest extends TestCase
             /**
              * @return AbstractCommonModel<object>
              */
-            protected function getModel($modelNameKey): MauticModelInterface
+            protected function getModel(string $modelNameKey): AbstractCommonModel
             {
                 return new class($this->testEntity) extends AbstractCommonModel {
                     public function __construct(

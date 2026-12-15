@@ -11,24 +11,26 @@ use Mautic\IntegrationsBundle\Helper\ConfigIntegrationsHelper;
 use Mautic\IntegrationsBundle\Helper\FieldFilterHelper;
 use Mautic\IntegrationsBundle\Helper\FieldMergerHelper;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class FieldPaginationController extends CommonController
+final class FieldPaginationController extends CommonController
 {
-    /**
-     * @return Response
-     */
+    #[Route(
+        path: '/s/integration/{integration}/config/{object}/{page}',
+        name: 'mautic_integration_config_field_pagination',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 1],
+    )]
     public function paginateAction(
         Request $request,
-        FormFactoryInterface $formFactory,
         ConfigIntegrationsHelper $integrationsHelper,
         string $integration,
         string $object,
         int $page,
-    ) {
+    ): Response|JsonResponse {
         // Check ACL
         if (!$this->security->isGranted('plugin:plugins:manage')) {
             $this->throwAccessDenied();
@@ -36,14 +38,18 @@ class FieldPaginationController extends CommonController
 
         // Find the integration
         try {
-            /** @var ConfigFormSyncInterface $integrationObject */
-            $integrationObject        = $integrationsHelper->getIntegration($integration);
-            $integrationConfiguration = $integrationObject->getIntegrationConfiguration();
+            $integrationObject = $integrationsHelper->getIntegration($integration);
         } catch (IntegrationNotFoundException) {
             return $this->notFound();
         }
 
-        $keyword         = $request->get('keyword');
+        if (!$integrationObject instanceof ConfigFormSyncInterface) {
+            return $this->notFound();
+        }
+
+        $integrationConfiguration = $integrationObject->getIntegrationConfiguration();
+
+        $keyword         = $request->attributes->all()['keyword'] ?? $request->query->all()['keyword'] ?? $request->request->all()['keyword'] ?? null;
         $featureSettings = $integrationConfiguration->getFeatureSettings();
         $currentFields   = $this->getFields($request, $integrationObject, $featureSettings, $object);
 
@@ -55,7 +61,7 @@ class FieldPaginationController extends CommonController
         }
 
         // Create the form
-        $form = $formFactory->create(
+        $form = $this->createForm(
             IntegrationSyncSettingsObjectFieldMappingType::class,
             $currentFields,
             [
@@ -97,13 +103,14 @@ class FieldPaginationController extends CommonController
         );
     }
 
+    /**
+     * @param array<string, mixed> $featureSettings
+     */
     private function getFields(Request $request, ConfigFormSyncInterface $integrationObject, array $featureSettings, string $object): array
     {
         $fields = $featureSettings['sync']['fieldMappings'] ?? [];
 
-        if (!isset($fields[$object])) {
-            $fields[$object] = [];
-        }
+        $fields[$object] ??= [];
 
         // Pull those changed from session
         $session       = $request->getSession();

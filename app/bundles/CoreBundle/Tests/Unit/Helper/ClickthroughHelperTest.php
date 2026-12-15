@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
+use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\CoreBundle\Tests\Unit\Helper\TestResources\WakeupCall;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\CoreBundle\Helper\Serializer::class)]
-final class ClickthroughHelperTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(Serializer::class)]
+final class ClickthroughHelperTest extends TestCase
 {
     public function testEncodingCanBeDecoded(): void
     {

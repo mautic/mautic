@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Entity;
 
 use ApiPlatform\Metadata\ApiResource;
@@ -10,14 +12,18 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
-use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Symfony\Component\Serializer\Attribute\Groups;
 
+#[ORM\Entity(repositoryClass: TagRepository::class)]
+#[ORM\Table(name: 'lead_tags')]
+#[ORM\Index(name: 'lead_tag_search', columns: ['tag'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('tagManager:tagManager:view')"),
@@ -36,7 +42,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Tag implements UuidInterface
+class Tag implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
@@ -44,18 +50,20 @@ class Tag implements UuidInterface
      * @var int
      */
     #[Groups(['leadfield:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
-    /**
-     * @var string
-     */
     #[Groups(['leadfield:read', 'leadfield:write'])]
-    private $tag;
+    #[ORM\Column(type: Types::STRING, length: 191)]
+    private ?string $tag;
 
     /**
      * @var string|null
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     private $description;
 
     public ?int $deletedId = null;
@@ -63,19 +71,6 @@ class Tag implements UuidInterface
     public function __construct(?string $tag = null, bool $clean = true)
     {
         $this->tag = $clean && $tag ? $this->validateTag($tag) : $tag;
-    }
-
-    public static function loadMetadata(ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-        $builder->setTable('lead_tags')
-            ->setCustomRepositoryClass(TagRepository::class)
-            ->addIndex(['tag'], 'lead_tag_search');
-
-        $builder->addId();
-        $builder->addField('tag', Types::STRING);
-        $builder->addNamedField('description', Types::TEXT, 'description', true);
-        static::addUuidField($builder);
     }
 
     public static function loadApiMetadata(ApiMetadataDriver $metadata): void
@@ -99,10 +94,7 @@ class Tag implements UuidInterface
         return $this->id;
     }
 
-    /**
-     * @return string
-     */
-    public function getTag()
+    public function getTag(): ?string
     {
         return $this->tag;
     }
@@ -134,6 +126,6 @@ class Tag implements UuidInterface
 
     private function validateTag(string $tag): string
     {
-        return InputHelper::string(trim((string) $tag));
+        return InputHelper::string(trim($tag));
     }
 }

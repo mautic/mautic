@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomButtonEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Twig\Helper\ButtonHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ButtonSubscriber implements EventSubscriberInterface
+final readonly class ButtonSubscriber
 {
     public function __construct(
         private TranslatorInterface $translator,
@@ -21,23 +20,26 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::VIEW_INJECT_CUSTOM_BUTTONS => ['injectViewButtons', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CustomButtonEvent::class,
+    )]
     public function injectViewButtons(CustomButtonEvent $event): void
     {
-        if (!str_contains($event->getRoute(), 'mautic_campaign_index')) {
-            return;
-        }
-
         if (!$this->security->isGranted('campaign:export:enable', 'MATCH_ONE')) {
             return;
         }
 
+        if (str_contains($event->getRoute(), 'mautic_campaign_index')) {
+            $this->addListPageButtons($event);
+        }
+
+        if (str_contains($event->getRoute(), 'mautic_campaign_action')) {
+            $this->addListRowExportButton($event);
+        }
+    }
+
+    private function addListPageButtons(CustomButtonEvent $event): void
+    {
         $exportRoute = $this->router->generate('mautic_campaign_action', ['objectAction' => 'batchExport']);
 
         $event->addButton(
@@ -70,6 +72,32 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
                 'iconClass' => 'ri-file-zip-line',
             ],
             ButtonHelper::LOCATION_PAGE_ACTIONS
+        );
+    }
+
+    private function addListRowExportButton(CustomButtonEvent $event): void
+    {
+        $item = $event->getItem();
+        if (null === $item || !method_exists($item, 'getId')) {
+            return;
+        }
+
+        $shareRoute = $this->router->generate('mautic_campaign_action', [
+            'objectAction' => 'share',
+            'objectId'     => $item->getId(),
+        ]);
+
+        $event->addButton(
+            [
+                'attr'      => [
+                    'href'  => $shareRoute,
+                    'class' => 'btn btn-ghost btn-sm btn-nospin',
+                ],
+                'btnText'   => $this->translator->trans('mautic.core.export'),
+                'iconClass' => 'ri-export-line',
+                'priority'  => 150,
+            ],
+            ButtonHelper::LOCATION_LIST_ACTIONS
         );
     }
 }

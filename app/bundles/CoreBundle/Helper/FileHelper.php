@@ -2,9 +2,9 @@
 
 namespace Mautic\CoreBundle\Helper;
 
-class FileHelper
+final class FileHelper
 {
-    public const BYTES_TO_MEGABYTES_RATIO = 1_048_576;
+    public const int BYTES_TO_MEGABYTES_RATIO = 1_048_576;
 
     public static function convertBytesToMegabytes($b): float
     {
@@ -32,10 +32,7 @@ class FileHelper
         return self::convertBytesToMegabytes($maxUploadSizeInBytes);
     }
 
-    /**
-     * @param string $sSize
-     */
-    public static function convertPHPSizeToBytes($sSize): int
+    public static function convertPHPSizeToBytes(string $sSize): int
     {
         $sSize = trim($sSize);
 

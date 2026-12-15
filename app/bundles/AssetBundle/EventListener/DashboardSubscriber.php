@@ -7,7 +7,7 @@ use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSubscriber;
 use Symfony\Component\Routing\RouterInterface;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -18,10 +18,8 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define the widget(s).
-     *
-     * @var array
      */
-    protected $types = [
+    protected array $types = [
         'asset.downloads.in.time'        => [],
         'unique.vs.repetitive.downloads' => [],
         'popular.assets'                 => [],
@@ -30,17 +28,15 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'asset:assets:viewown',
         'asset:assets:viewother',
     ];
 
     public function __construct(
-        protected AssetModel $assetModel,
-        protected RouterInterface $router,
+        private readonly AssetModel $assetModel,
+        private readonly RouterInterface $router,
     ) {
     }
 
@@ -104,7 +100,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items  = [];
 
                 // Build table rows with links
-                foreach ($assets as &$asset) {
+                foreach ($assets as $asset) {
                     $assetUrl = $this->router->generate('mautic_asset_action', ['objectAction' => 'view', 'objectId' => $asset['id']]);
                     $row      = [
                         [
@@ -148,7 +144,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items  = [];
 
                 // Build table rows with links
-                foreach ($assets as &$asset) {
+                foreach ($assets as $asset) {
                     $assetUrl = $this->router->generate('mautic_asset_action', ['objectAction' => 'view', 'objectId' => $asset['id']]);
                     $row      = [
                         [

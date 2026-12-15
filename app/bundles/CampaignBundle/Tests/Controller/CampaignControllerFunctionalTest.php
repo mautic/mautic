@@ -8,18 +8,19 @@ use Mautic\CampaignBundle\Command\SummarizeCommand;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CampaignBundle\Tests\Campaign\AbstractCampaignTestCase;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
 {
-    private const CAMPAIGN_SUMMARY_PARAM = 'campaign_use_summary';
+    private const string CAMPAIGN_SUMMARY_PARAM = 'campaign_use_summary';
 
-    private const CAMPAIGN_RANGE_PARAM   = 'campaign_by_range';
+    private const string CAMPAIGN_RANGE_PARAM   = 'campaign_by_range';
 
     private CampaignModel $campaignModel;
 
@@ -40,10 +41,10 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $this->configParams[self::CAMPAIGN_RANGE_PARAM]   = in_array($this->name(), $functionForUseRange);
         parent::setUp();
 
-        $model = static::getContainer()->get(CampaignModel::class);
+        $model = $this->getService(CampaignModel::class);
 
         $this->campaignModel                                           = $model;
-        $this->campaignLeadsLabel                                      = static::getContainer()->get('translator')->trans('mautic.campaign.campaign.leads');
+        $this->campaignLeadsLabel                                      = $this->getService(TranslatorInterface::class)->trans('mautic.campaign.campaign.leads');
         $this->configParams['delete_campaign_event_log_in_background'] = false;
     }
 
@@ -178,7 +179,7 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
     {
         $from = date('Y-m-d', strtotime('-2 months'));
         $to   = date('Y-m-d', strtotime('-1 month'));
-        $this->client->request('GET', sprintf('s/campaigns/graph/%d/%s/%s', $campaignId, $from, $to));
+        $this->client->request(Request::METHOD_GET, sprintf('s/campaigns/graph/%d/%s/%s', $campaignId, $from, $to));
         $response      = $this->client->getResponse();
         $body          = json_decode($response->getContent(), true);
         $crawler       = new Crawler($body['newContent']);
@@ -213,7 +214,7 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $from = date('Y-m-d', strtotime('-2 months'));
         $to   = date('Y-m-d', strtotime('-1 month'));
         $url  = sprintf('s/campaigns/event/stats/%d/%s/%s', $campaignId, $from, $to);
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $response = $this->client->getResponse();
         $body     = json_decode($response->getContent(), true);
         $this->client->restart();
@@ -222,7 +223,7 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
     }
 
     /**
-     * @return array<string, array<int, string>>
+     * @return array{successPercent: list<string>, completed: list<string>, pending: list<string>}
      */
     private function getActionCounts(int $campaignId): array
     {
@@ -255,7 +256,7 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $campaignId = $campaign->getId();
 
         $totalContacts = $this->getStatTotalContacts($campaignId);
-        Assert::assertSame(2, $totalContacts);
+        $this->assertSame(2, $totalContacts);
     }
 
     private function campaignContactCountOnCanvas(): void
@@ -263,7 +264,7 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $campaign      = $this->saveSomeCampaignLeadEventLogs();
         $campaignId    = $campaign->getId();
         $totalContacts = $this->getCanvasTotalContacts($campaignId);
-        Assert::assertSame(2, $totalContacts);
+        $this->assertSame(2, $totalContacts);
     }
 
     /**
@@ -287,9 +288,9 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         }
 
         $actionCounts = $this->getActionCounts($campaignId);
-        Assert::assertSame($expectedSuccessPercent, $actionCounts['successPercent']);
-        Assert::assertSame($expectedCompleted, $actionCounts['completed']);
-        Assert::assertSame($expectedPending, $actionCounts['pending']);
+        $this->assertSame($expectedSuccessPercent, $actionCounts['successPercent']);
+        $this->assertSame($expectedCompleted, $actionCounts['completed']);
+        $this->assertSame($expectedPending, $actionCounts['pending']);
     }
 
     public function testDeleteCampaign(): void
@@ -304,8 +305,8 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful($response->getContent());
 
-        $eventLogs = $this->em->getRepository(LeadEventLog::class)->findAll();
-        Assert::assertCount(0, $eventLogs);
+        $eventLogs = $this->getService(LeadEventLogRepository::class)->findAll();
+        $this->assertCount(0, $eventLogs);
     }
 
     private function createLead(): Lead
@@ -356,14 +357,14 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
     public function testCampaignView(): void
     {
         $campaign = $this->saveSomeCampaignLeadEventLogs();
-        $crawler  = $this->client->request('GET', sprintf('/s/campaigns/view/%d', $campaign->getId()));
+        $crawler  = $this->client->request(Request::METHOD_GET, sprintf('/s/campaigns/view/%d', $campaign->getId()));
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Campaign ABC', (string) $response->getContent());
-        self::assertSame('', trim($crawler->filter('#decisions-container')->text()));
-        self::assertSame('', trim($crawler->filter('#actions-container')->text()));
-        self::assertSame('', trim($crawler->filter('#conditions-container')->text()));
-        self::assertSame('', trim($crawler->filter('#campaign-graph-div')->text()));
+        $this->assertStringContainsString('Campaign ABC', (string) $response->getContent());
+        $this->assertSame('', trim($crawler->filter('#decisions-container')->text()));
+        $this->assertSame('', trim($crawler->filter('#actions-container')->text()));
+        $this->assertSame('', trim($crawler->filter('#conditions-container')->text()));
+        $this->assertSame('', trim($crawler->filter('#campaign-graph-div')->text()));
     }
 
     public function testCampaignViewEvents(): void
@@ -371,12 +372,12 @@ final class CampaignControllerFunctionalTest extends AbstractCampaignTestCase
         $from     = date('Y-m-d', strtotime('-2 months'));
         $to       = date('Y-m-d', strtotime('-1 month'));
         $campaign = $this->saveSomeCampaignLeadEventLogs();
-        $this->client->request('GET', sprintf('s/campaigns/event/stats/%d/%s/%s', $campaign->getId(), $from, $to));
+        $this->client->request(Request::METHOD_GET, sprintf('s/campaigns/event/stats/%d/%s/%s', $campaign->getId(), $from, $to));
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
         $body     = json_decode($response->getContent(), true);
-        self::assertCount(2, $body);
+        $this->assertCount(2, $body);
         self::arrayHasKey('actions');
-        self::assertStringContainsString('100% 2 0 Event A mautic.campaign.type.a 100% 2 0 Event B mautic.campaign.type.b', (string) preg_replace('/\s+/', ' ', strip_tags($body['actions'])));
+        $this->assertStringContainsString('100% 2 0 Event A mautic.campaign.type.a 100% 2 0 Event B mautic.campaign.type.b', (string) preg_replace('/\s+/', ' ', strip_tags($body['actions'])));
     }
 }

@@ -6,11 +6,13 @@ namespace Mautic\LeadBundle\Services;
 
 use Mautic\CoreBundle\Helper\Tree\IntNode;
 use Mautic\CoreBundle\Helper\Tree\NodeInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\LeadList;
-use Mautic\LeadBundle\Model\ListModel;
+use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Security\Permissions\LeadPermissions;
 use Symfony\Component\Routing\RouterInterface;
 
-class SegmentDependencyTreeFactory
+final class SegmentDependencyTreeFactory
 {
     /**
      * @var int[]
@@ -18,8 +20,9 @@ class SegmentDependencyTreeFactory
     private array $usedSegmentIds = [];
 
     public function __construct(
-        private readonly ListModel $segmentModel,
         private readonly RouterInterface $router,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly CorePermissions $corePermissions,
     ) {
     }
 
@@ -75,7 +78,14 @@ class SegmentDependencyTreeFactory
             }
         }
 
-        return $this->segmentModel->getRepository()->findBy(['id' => $childSegmentIds]);
+        return array_values(array_filter(
+            $this->leadListRepository->findBy(['id' => $childSegmentIds]),
+            fn (LeadList $childSegment): bool => $this->corePermissions->hasEntityAccess(
+                LeadPermissions::LISTS_VIEW_OWN,
+                LeadPermissions::LISTS_VIEW_OTHER,
+                $childSegment->getCreatedBy()
+            )
+        ));
     }
 
     private function generateSegmentDetailRoute(LeadList $segment): string

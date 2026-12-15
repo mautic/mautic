@@ -3,20 +3,34 @@
 namespace Mautic\PluginBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
+use Mautic\IntegrationsBundle\Integration\Interfaces\PushContactInterface;
 use Mautic\PluginBundle\Form\Type\CompanyFieldsType;
 use Mautic\PluginBundle\Form\Type\FieldsType;
 use Mautic\PluginBundle\Form\Type\IntegrationCampaignsType;
 use Mautic\PluginBundle\Form\Type\IntegrationConfigType;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\PluginBundle\Model\PluginModel;
+use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class AjaxController extends CommonAjaxController
+final class AjaxController extends CommonAjaxController
 {
-    public function setIntegrationFilterAction(Request $request): \Symfony\Component\HttpFoundation\JsonResponse
+    private PluginModel $pluginModel;
+
+    #[Required]
+    public function autowirePluginAjaxController(
+        PluginModel $pluginModel,
+    ): void {
+        $this->pluginModel = $pluginModel;
+    }
+
+    public function setIntegrationFilterAction(Request $request): JsonResponse
     {
         $session      = $request->getSession();
-        $pluginFilter = (int) $request->get('plugin');
+        $pluginFilter = (int) ($request->attributes->all()['plugin'] ?? $request->query->all()['plugin'] ?? $request->request->all()['plugin'] ?? null);
         $session->set('mautic.integrations.filter', $pluginFilter);
 
         return $this->sendJsonResponse(['success' => 1]);
@@ -25,16 +39,20 @@ class AjaxController extends CommonAjaxController
     /**
      * Get the HTML for list of fields.
      */
-    public function getIntegrationFieldsAction(Request $request, IntegrationHelper $helper): \Symfony\Component\HttpFoundation\JsonResponse
+    public function getIntegrationFieldsAction(Request $request, IntegrationHelper $helper): JsonResponse
     {
-        $integration = $request->query->get('integration');
-        $settings    = $request->query->all()['settings'] ?? [];
-        $page        = $request->query->get('page');
+        $querySettings   = $request->query->all()['settings'] ?? [];
+        $requestSettings = $request->request->all()['settings'] ?? [];
+        $querySettings   = is_array($querySettings) ? $querySettings : [];
+        $requestSettings = is_array($requestSettings) ? $requestSettings : [];
+        $integration     = $request->request->get('integration') ?? $request->query->get('integration');
+        $settings        = array_replace_recursive($querySettings, $requestSettings);
+        $page            = $request->request->get('page') ?? $request->query->get('page');
 
         $dataArray = ['success' => 0];
 
-        if (!empty($integration) && !empty($settings)) {
-            /** @var \Mautic\PluginBundle\Integration\AbstractIntegration $integrationObject */
+        if (!empty($integration) && [] !== $settings) {
+            /** @var AbstractIntegration $integrationObject */
             $integrationObject = $helper->getIntegrationObject($integration);
 
             if ($integrationObject) {
@@ -53,11 +71,8 @@ class AjaxController extends CommonAjaxController
                     $session = $request->getSession();
                     $session->set('mautic.plugin.'.$integration.'.'.$object.'.page', $page);
 
-                    /** @var PluginModel $pluginModel */
-                    $pluginModel = $this->getModel('plugin');
-
                     // Get a list of custom form fields
-                    $mauticFields       = ($isLead) ? $pluginModel->getLeadFields() : $pluginModel->getCompanyFields();
+                    $mauticFields       = ($isLead) ? $this->pluginModel->getLeadFields() : $this->pluginModel->getCompanyFields();
                     $featureSettings    = $integrationObject->getIntegrationSettings()->getFeatureSettings();
                     $enableDataPriority = $integrationObject->getDataPriority();
                     $formType           = $isLead ? 'integration_fields' : 'integration_company_fields';
@@ -77,7 +92,9 @@ class AjaxController extends CommonAjaxController
                         ]
                     );
 
-                    $html = $this->render('@MauticCore/Helper/blank_form.html.twig', [
+                    $html = $this->render(
+                        '@MauticCore/Helper/blank_form.html.twig',
+                        [
                         'form'      => $form->createView(),
                         'formTheme' => '@MauticPlugin/FormTheme/Integration/layout.html.twig',
                         'function'  => 'row',
@@ -108,18 +125,31 @@ class AjaxController extends CommonAjaxController
     /**
      * Get the HTML for integration properties.
      */
-    public function getIntegrationConfigAction(Request $request, IntegrationHelper $integrationHelper): \Symfony\Component\HttpFoundation\JsonResponse
+    public function getIntegrationConfigAction(Request $request, IntegrationHelper $integrationHelper, FormFactoryInterface $formFactory): JsonResponse
     {
         $integration = $request->query->get('integration');
         $settings    = $request->query->all()['settings'] ?? [];
         $dataArray   = ['success' => 0];
 
         if (!empty($integration) && !empty($settings)) {
-            /** @var \Mautic\PluginBundle\Integration\AbstractIntegration $object */
             $object = $integrationHelper->getIntegrationObject($integration);
 
-            if ($object) {
-                $data           = $statusData           = [];
+            if (!$object) {
+                return $this->sendJsonResponse($dataArray);
+            }
+
+            if ($object instanceof PushContactInterface) {
+                // Rebuilds the integration's push settings, e.g. after a choice that changes which fields are shown
+                $config = $settings['config'] ?? [];
+                $form   = $formFactory->createNamed(
+                    'integration_config',
+                    $object->getPushContactConfigFormName(),
+                    is_array($config) ? $config : [],
+                    ['csrf_protection' => false]
+                );
+            } else {
+                $data           = [];
+                $statusData           = [];
                 $objectSettings = $object->getIntegrationSettings();
                 $defaults       = $objectSettings->getFeatureSettings();
                 if (method_exists($object, 'getCampaigns')) {
@@ -135,34 +165,34 @@ class AjaxController extends CommonAjaxController
                     'csrf_protection' => false,
                     'campaigns'       => $data,
                 ]);
-
-                $html = $this->render('@MauticCore/Helper/blank_form.html.twig', [
-                    'form'      => $form->createView(),
-                    'function'  => 'widget',
-                    'formTheme' => '@MauticPlugin/FormTheme/Integration/layout.html.twig',
-                    'variables' => [
-                        'integration' => $object,
-                    ],
-                ])->getContent();
-
-                $prefix   = str_replace('[integration]', '[config]', $settings['name']);
-                $idPrefix = str_replace(['][', '[', ']'], '_', $prefix);
-                if (str_ends_with($idPrefix, '_')) {
-                    $idPrefix = substr($idPrefix, 0, -1);
-                }
-
-                $html = preg_replace('/integration_config\[(.*?)\]/', $prefix.'[$1]', $html);
-                $html = str_replace('integration_config', $idPrefix, $html);
-
-                $dataArray['success'] = 1;
-                $dataArray['html']    = $html;
             }
+
+            $html = $this->render('@MauticCore/Helper/blank_form.html.twig', [
+                'form'      => $form->createView(),
+                'function'  => 'widget',
+                'formTheme' => '@MauticPlugin/FormTheme/Integration/layout.html.twig',
+                'variables' => [
+                    'integration' => $object,
+                ],
+            ])->getContent();
+
+            $prefix   = str_replace('[integration]', '[config]', $settings['name']);
+            $idPrefix = str_replace(['][', '[', ']'], '_', $prefix);
+            if (str_ends_with($idPrefix, '_')) {
+                $idPrefix = substr($idPrefix, 0, -1);
+            }
+
+            $html = preg_replace('/integration_config\[(.*?)\]/', $prefix.'[$1]', $html);
+            $html = str_replace('integration_config', $idPrefix, $html);
+
+            $dataArray['success'] = 1;
+            $dataArray['html']    = $html;
         }
 
         return $this->sendJsonResponse($dataArray);
     }
 
-    public function getIntegrationCampaignStatusAction(Request $request, IntegrationHelper $integrationHelper): \Symfony\Component\HttpFoundation\JsonResponse
+    public function getIntegrationCampaignStatusAction(Request $request, IntegrationHelper $integrationHelper): JsonResponse
     {
         $integration = $request->query->get('integration');
         $campaign    = $request->query->get('campaign');
@@ -170,7 +200,7 @@ class AjaxController extends CommonAjaxController
         $dataArray   = ['success' => 0];
         $statusData  = [];
         if (!empty($integration) && !empty($campaign)) {
-            /** @var \Mautic\PluginBundle\Integration\AbstractIntegration $object */
+            /** @var AbstractIntegration $object */
             $object = $integrationHelper->getIntegrationObject($integration);
 
             if ($object) {
@@ -216,7 +246,7 @@ class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($dataArray);
     }
 
-    public function matchFieldsAction(Request $request, IntegrationHelper $integrationHelper): \Symfony\Component\HttpFoundation\JsonResponse
+    public function matchFieldsAction(Request $request, IntegrationHelper $integrationHelper): JsonResponse
     {
         $integration       = $request->request->get('integration');
         $integration_field = $request->request->get('integrationField');
@@ -261,10 +291,7 @@ class AjaxController extends CommonAjaxController
             $dataArray = ['success' => 1];
         }
         $entity->setFeatureSettings($featureSettings);
-
-        $pluginModel = $this->getModel('plugin');
-        \assert($pluginModel instanceof PluginModel);
-        $pluginModel->saveFeatureSettings($entity);
+        $this->pluginModel->saveFeatureSettings($entity);
 
         return $this->sendJsonResponse($dataArray);
     }

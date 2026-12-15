@@ -19,13 +19,22 @@ use Mautic\EmailBundle\Entity\Stat as StatEmail;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
+use Mautic\LeadBundle\Entity\LeadNote;
+use Mautic\LeadBundle\Entity\StagesChangeLogRepository;
+use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\StageBundle\Entity\Stage;
+use Mautic\UserBundle\Entity\Permission;
+use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
 final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
 {
+    use ApiTestUserTrait;
     use CreateTestEntitiesTrait;
 
     protected function setUp(): void
@@ -33,7 +42,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         // Disable API just for specific test.
         $this->configParams['api_enabled'] = 'testDisabledApi' !== $this->name();
 
-        static::getContainer()->set(
+        self::getContainer()->set(
             'session',
             new Session(
                 new class() extends FixedMockFileSessionStorage {
@@ -50,7 +59,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testDisabledApi(): void
     {
-        $this->client->request('POST', '/api/contacts/new', ['email' => 'apiemail1@email.com']);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/new', ['email' => 'apiemail1@email.com']);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_FORBIDDEN, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $this->assertEquals(
@@ -61,16 +70,16 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testActivityApi(): void
     {
-        $this->client->request('GET', '/api/contacts/activity');
+        $this->client->request(Request::METHOD_GET, '/api/contacts/activity');
         self::assertResponseIsSuccessful();
-        Assert::assertArrayHasKey('events', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('filters', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('order', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('types', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('total', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('page', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('limit', json_decode($this->client->getResponse()->getContent(), true));
-        Assert::assertArrayHasKey('maxPages', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('events', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('filters', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('order', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('types', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('total', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('page', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('limit', json_decode($this->client->getResponse()->getContent(), true));
+        $this->assertArrayHasKey('maxPages', json_decode($this->client->getResponse()->getContent(), true));
     }
 
     public function testSingleEndpointCanHandleMergedContactsPost(): void
@@ -148,6 +157,56 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         );
     }
 
+    public function testUnrelatedPatchDoesNotCreateStageChangeAfterMerge(): void
+    {
+        $stage = new Stage();
+        $stage->setName('Inherited stage');
+
+        $winner = new Lead();
+        $winner->setEmail('stage-merge-winner@example.com');
+
+        $loser = new Lead();
+        $loser->setEmail('stage-merge-loser@example.com');
+
+        /** @var LeadModel $leadModel */
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel->addToStage($loser, $stage, 'Test setup');
+
+        $this->em->persist($stage);
+        $this->em->persist($winner);
+        $this->em->persist($loser);
+        $this->em->flush();
+
+        $winnerId = $winner->getId();
+        $stageId  = (int) $stage->getId();
+
+        /** @var ContactMerger $contactMerger */
+        $contactMerger = self::getContainer()->get(ContactMerger::class);
+        $contactMerger->merge($winner, $loser);
+
+        /** @var StagesChangeLogRepository $stagesChangeLogRepository */
+        $stagesChangeLogRepository = self::getContainer()->get(StagesChangeLogRepository::class);
+        $countStageChanges         = fn (): int => (int) $this->em->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM '.MAUTIC_TABLE_PREFIX.'lead_stages_change_log WHERE lead_id = ?',
+            [$winnerId]
+        );
+
+        $this->assertSame($stageId, $stagesChangeLogRepository->getCurrentLeadStage($winnerId));
+        $this->assertSame(1, $countStageChanges());
+
+        $this->client->request(
+            Request::METHOD_PATCH,
+            "/api/contacts/{$winnerId}/edit",
+            ['firstname' => 'Updated firstname']
+        );
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame('Updated firstname', $response['contact']['fields']['all']['firstname']);
+        $this->assertSame($stageId, $stagesChangeLogRepository->getCurrentLeadStage($winnerId));
+        $this->assertSame(1, $countStageChanges());
+    }
+
     private function doTestSingleEndpointCanHandleMergedContacts(string $method, string $email, int $expectedStatusCode, callable $assertResponse): void
     {
         $contact1 = new Lead();
@@ -162,8 +221,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($contact2);
         $this->em->flush();
 
-        /** @var ContactMerger $contactMerger */
-        $contactMerger = static::getContainer()->get('mautic.lead.merger');
+        $contactMerger = $this->getService(ContactMerger::class);
 
         $contactMerger->merge($contact1, $contact2);
 
@@ -208,7 +266,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/contacts/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
 
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -224,8 +282,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_CREATED, $response['statusCodes'][3]);
         $contactId4Created = $response['contacts'][3]['id'];
 
-        /** @var ContactMerger $contactMerger */
-        $contactMerger = static::getContainer()->get('mautic.lead.merger');
+        $contactMerger = $this->getService(ContactMerger::class);
 
         // Merge contact 102 into 101.
         $contactMerger->merge(
@@ -261,7 +318,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('PUT', '/api/contacts/batch/edit', $payload);
+        $this->client->request(Request::METHOD_PUT, '/api/contacts/batch/edit', $payload);
         $clientResponse = $this->client->getResponse();
 
         $this->assertResponseIsSuccessful();
@@ -503,10 +560,99 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testEmptyResponseReturnsJsonObject(): void
     {
-        $this->client->request('GET', '/api/contacts?where[0][val]=unicorn&where[0][col]=email&where[0][expr]=eq');
+        $this->client->request(Request::METHOD_GET, '/api/contacts?where[0][val]=unicorn&where[0][col]=email&where[0][expr]=eq');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $this->assertEquals('{"total":"0","contacts":{}}', $clientResponse->getContent());
+    }
+
+    public function testGetEntitiesReturnsContactsForViewOwnUserBasedOnPermissionUser(): void
+    {
+        /** @var User $adminUser */
+        $adminUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
+
+        $role = new Role();
+        $role->setName('View own contacts');
+        $role->setIsAdmin(false);
+        $this->em->persist($role);
+
+        $permission = new Permission();
+        $permission->setBundle('lead');
+        $permission->setName('leads');
+        $permission->setRole($role);
+        $permission->setBitwise(2);
+        $this->em->persist($permission);
+
+        $user = $this->createApiUser(
+            $role,
+            'api-owner',
+            'api-owner@test.com',
+            'API',
+            'Owner'
+        );
+
+        $otherOwner = $this->createApiUser(
+            $role,
+            'api-other-owner',
+            'api-other-owner@test.com',
+            'Other',
+            'Owner'
+        );
+
+        $this->em->flush();
+
+        $ownedLead = new Lead();
+        $ownedLead->setEmail('api-view-own-scope-owned@test.com');
+        $ownedLead->setFirstname('Owned');
+        $ownedLead->setOwner($user);
+        $ownedLead->setCreatedBy($adminUser);
+        $this->em->persist($ownedLead);
+
+        $createdByLead = new Lead();
+        $createdByLead->setEmail('api-view-own-scope-created@test.com');
+        $createdByLead->setFirstname('Created');
+        $createdByLead->setCreatedBy($user);
+        $this->em->persist($createdByLead);
+
+        $ownedByOtherLead = new Lead();
+        $ownedByOtherLead->setEmail('api-view-own-scope-owned-by-other@test.com');
+        $ownedByOtherLead->setFirstname('Owned by other');
+        $ownedByOtherLead->setOwner($otherOwner);
+        $ownedByOtherLead->setCreatedBy($user);
+        $this->em->persist($ownedByOtherLead);
+
+        $unrelatedLead = new Lead();
+        $unrelatedLead->setEmail('api-view-own-scope-unrelated@test.com');
+        $unrelatedLead->setFirstname('Unrelated');
+        $unrelatedLead->setCreatedBy($adminUser);
+        $this->em->persist($unrelatedLead);
+
+        $this->em->flush();
+        $this->em->clear();
+
+        /** @var User $apiUser */
+        $apiUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'api-owner']);
+
+        $this->loginUser($apiUser);
+        $this->client->setServerParameter('PHP_AUTH_USER', $apiUser->getUserIdentifier());
+        $this->client->setServerParameter('PHP_AUTH_PW', $this->getUserPlainPassword());
+
+        $this->client->request('GET', '/api/contacts?search=api-view-own-scope-');
+        $clientResponse = $this->client->getResponse();
+        self::assertResponseIsSuccessful($clientResponse->getContent());
+
+        $response = json_decode($clientResponse->getContent(), true);
+        $this->assertSame('2', $response['total']);
+
+        $emails = array_map(
+            static fn (array $contact): string => $contact['fields']['all']['email'],
+            array_values($response['contacts'])
+        );
+
+        $this->assertContains('api-view-own-scope-owned@test.com', $emails);
+        $this->assertContains('api-view-own-scope-created@test.com', $emails);
+        $this->assertNotContains('api-view-own-scope-owned-by-other@test.com', $emails);
+        $this->assertNotContains('api-view-own-scope-unrelated@test.com', $emails);
     }
 
     public function testBatchEditEndpoint(): void
@@ -522,7 +668,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ['email' => 'batcheditcontact1-updated@gmail.com', 'id' => $contact->getId()],
         ];
 
-        $this->client->request('PUT', '/api/contacts/batch/edit', $payload);
+        $this->client->request(Request::METHOD_PUT, '/api/contacts/batch/edit', $payload);
         $clientResponse = $this->client->getResponse();
 
         self::assertResponseIsSuccessful($clientResponse->getContent());
@@ -540,7 +686,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ['email' => 'batchemail1@email.com', 'id' => 'rubbish'],
         ];
 
-        $this->client->request('PUT', '/api/contacts/batch/edit', $payload);
+        $this->client->request(Request::METHOD_PUT, '/api/contacts/batch/edit', $payload);
         $clientResponse = $this->client->getResponse();
 
         self::assertResponseIsSuccessful($clientResponse->getContent());
@@ -555,19 +701,19 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testSearchContactsWithSpecialCharacters(): void
     {
         $contact = new Lead();
-        $contact->setFirstname('O\'neal');
+        $contact->setFirstname("O'neal");
 
         $this->em->persist($contact);
         $this->em->flush();
 
         // Test with an apostropy with URL encoding.
         $this->client->request(
-            'GET',
+            Request::METHOD_GET,
             '/api/contacts',
             [
                 'where' => [
                     [
-                        'val'  => 'O\'neal',
+                        'val'  => "O'neal",
                         'col'  => 'firstname',
                         'expr' => 'eq',
                     ],
@@ -577,10 +723,10 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         self::assertResponseIsSuccessful();
         $payload = json_decode($clientResponse->getContent(), true);
-        Assert::assertEquals(1, $payload['total']);
+        $this->assertEquals(1, $payload['total']);
         $contactFromApi = $payload['contacts'][$contact->getId()];
-        Assert::assertEquals($contact->getId(), $contactFromApi['id']);
-        Assert::assertEquals($contact->getFirstname(), $contactFromApi['fields']['all']['firstname']);
+        $this->assertEquals($contact->getId(), $contactFromApi['id']);
+        $this->assertEquals($contact->getFirstname(), $contactFromApi['fields']['all']['firstname']);
     }
 
     public function testSingleNewEndpointCreateAndUpdate(): void
@@ -687,7 +833,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         // test: create the same contact, merge it based on unique identifier (email) - without loosing the owner and stage
         unset($updatedValues['owner']);
 
-        $this->client->request('POST', '/api/contacts/new', $updatedValues);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/new', $updatedValues);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -750,7 +896,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'PATCH',
+            Request::METHOD_PATCH,
             sprintf('/api/contacts/%d/edit', $contactId),
             $updatedValues
         );
@@ -833,7 +979,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/contacts/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $contactId      = $response['contacts'][0]['id'];
@@ -855,7 +1001,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $payload[0]['lastname'] = '';
 
         // Lets try to create the same contact to see that the values are not re-setted
-        $this->client->request('POST', '/api/contacts/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -878,7 +1024,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $payload[0]['lastname']           = '';
 
         // Lets try to create the same contact to see that the values are not re-setted
-        $this->client->request('POST', '/api/contacts/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -895,7 +1041,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $payload[0]['lastname']           = '';
 
         // Lets try to create the same contact to see that the values are not re-setted
-        $this->client->request('POST', '/api/contacts/batch/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -924,7 +1070,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/contacts/batch/new', $updatedValues);
+        $this->client->request(Request::METHOD_POST, '/api/contacts/batch/new', $updatedValues);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -943,7 +1089,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($updatedValues[0]['owner'], $response['contacts'][0]['owner']['id']);
 
         // Test getting a contact
-        $this->client->request('GET', '/api/contacts/'.$contactId);
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contactId);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -962,7 +1108,9 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
 
         // Test fetching the batch of contacts
         $this->client->request(
-            'GET', '/api/contacts');
+            Request::METHOD_GET,
+            '/api/contacts'
+        );
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -994,7 +1142,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('PATCH', '/api/contacts/batch/edit', $updatedValues);
+        $this->client->request(Request::METHOD_PATCH, '/api/contacts/batch/edit', $updatedValues);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -1020,7 +1168,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('PATCH', '/api/contacts/batch/edit', $updatedValues);
+        $this->client->request(Request::METHOD_PATCH, '/api/contacts/batch/edit', $updatedValues);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -1119,7 +1267,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode($clientResponse->getContent(), true);
 
-        self::assertCount(3, $response['contacts']);
+        $this->assertCount(3, $response['contacts']);
 
         $this->assertEquals(Response::HTTP_OK, $response['statusCodes'][0]);
         $this->assertSame($contact1->getId(), $response['contacts'][0]['id']);
@@ -1168,15 +1316,15 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($dncChannel, $dncResponse['contact']['doNotContact'][0]['channel']);
 
         // Check DNC is recorded in the contact activity.
-        $this->client->request('GET', "/api/contacts/{$contactId}/activity");
+        $this->client->request(Request::METHOD_GET, "/api/contacts/{$contactId}/activity");
         $clientResponse = $this->client->getResponse();
         self::assertResponseIsSuccessful($clientResponse->getContent());
         $activityResponse = json_decode($clientResponse->getContent(), true);
-        Assert::assertCount(2, $activityResponse['events']); // identified and dnc added events
+        $this->assertCount(2, $activityResponse['events']); // identified and dnc added events
         $dncEvents = array_values(array_filter($activityResponse['events'], fn (array $event): bool => 'lead.donotcontact' === $event['event']));
-        Assert::assertCount(1, $dncEvents);
-        Assert::assertSame('Email', $dncEvents[0]['eventLabel']);
-        Assert::assertSame('Contact was manually set as do not contact for this channel.', $dncEvents[0]['details']['dnc']['reason']);
+        $this->assertCount(1, $dncEvents);
+        $this->assertSame('Email', $dncEvents[0]['eventLabel']);
+        $this->assertSame('Contact was manually set as do not contact for this channel.', $dncEvents[0]['details']['dnc']['reason']);
 
         // Remove DNC from the contact.
         $this->client->request(Request::METHOD_POST, "/api/contacts/{$contactId}/dnc/{$dncChannel}/remove");
@@ -1269,9 +1417,11 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         // Call endpoint
-        $this->client->request('GET', '/api/contacts/activity');
+        $this->client->request(Request::METHOD_GET, '/api/contacts/activity');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
+
+        /** @var \stdClass $responseJson */
         $responseJson = json_decode($clientResponse->getContent());
         $this->assertSame($expectedActivites, $responseJson->total);
     }
@@ -1297,11 +1447,13 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $expectedDatesOrder = ['2013-03-25', '2013-03-20', '2013-03-15', '2013-03-10', '2013-03-05'];
 
         // Call endpoint
-        $this->client->request('GET', '/api/contacts/'.$contact->getId().'/activity');
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contact->getId().'/activity');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
+        /** @var \stdClass $responseJson */
         $responseJson = json_decode($clientResponse->getContent());
         $resultOrder  = [];
+        /** @var \stdClass $event */
         foreach ($responseJson->events as $event) {
             $resultOrder[] = substr($event->timestamp, 0, 10);
         }
@@ -1349,7 +1501,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         // Test API endpoint for campaign 1
-        $this->client->request('GET', '/api/contacts', ['search' => 'campaign:'.$campaign1->getId()]);
+        $this->client->request(Request::METHOD_GET, '/api/contacts', ['search' => 'campaign:'.$campaign1->getId()]);
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $response = json_decode($clientResponse->getContent(), true);
@@ -1361,7 +1513,7 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertArrayNotHasKey($contact4->getId(), $response['contacts']);
 
         // Test API endpoint for campaign 2
-        $this->client->request('GET', '/api/contacts', ['search' => 'campaign:'.$campaign2->getId()]);
+        $this->client->request(Request::METHOD_GET, '/api/contacts', ['search' => 'campaign:'.$campaign2->getId()]);
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $response = json_decode($clientResponse->getContent(), true);
@@ -1372,6 +1524,65 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertArrayNotHasKey($contact1->getId(), $response['contacts']);
     }
 
+    public function testGetContactNotesActionReturnsOkForUserWithNoteViewPermissions(): void
+    {
+        $owner = $this->createApiUserWithPermissions([
+            'lead:leads' => ['viewown', 'viewother'],
+            'lead:notes' => ['viewown', 'viewother'],
+        ], 'Lead API Notes Role');
+
+        $contact = $this->createContactWithNote($owner, 'contact-notes-ok@test.com');
+
+        $this->authenticateApiUser($owner);
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contact->getId().'/notes');
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful($response->getContent());
+
+        $payload = json_decode($response->getContent(), true);
+        $note    = reset($payload['notes']);
+
+        $this->assertSame($owner->getId(), $note['createdBy']);
+        $this->assertSame($owner->getName(), $note['createdByUser']);
+        $this->assertSame($owner->getId(), $note['modifiedBy']);
+        $this->assertSame($owner->getName(), $note['modifiedByUser']);
+        $this->assertSame('2026-08-29T00:00:00+00:00', $note['dateModified']);
+    }
+
+    public function testGetContactNotesActionReturnsForbiddenWithoutNoteViewPermissions(): void
+    {
+        $owner = $this->createApiUserWithPermissions([
+            'lead:leads' => ['viewown', 'viewother'],
+        ], 'Lead API Notes Role');
+
+        $contact = $this->createContactWithNote($owner, 'contact-notes-denied@test.com');
+
+        $this->authenticateApiUser($owner);
+        $this->client->request(Request::METHOD_GET, '/api/contacts/'.$contact->getId().'/notes');
+
+        $response = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, $response->getContent());
+    }
+
+    private function createContactWithNote(User $owner, string $email, string $text = 'Contact note'): Lead
+    {
+        $contact = new Lead();
+        $contact->setEmail($email);
+        $contact->setOwner($owner);
+        $this->em->persist($contact);
+
+        $note = new LeadNote();
+        $note->setLead($contact);
+        $note->setText($text);
+        $note->setCreatedBy($owner);
+        $note->setModifiedBy($owner);
+        $note->setDateModified(new \DateTime('2026-08-29 00:00:00', new \DateTimeZone('UTC')));
+        $this->em->persist($note);
+        $this->em->flush();
+
+        return $contact;
+    }
+
     private function addContactToCampaign(Lead $contact, Campaign $campaign, bool $manuallyRemoved = false): void
     {
         $campaignLead = new CampaignLead();
@@ -1380,5 +1591,26 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $campaignLead->setDateAdded(new \DateTime());
         $campaignLead->setManuallyRemoved($manuallyRemoved);
         $this->em->persist($campaignLead);
+    }
+
+    private function createApiUser(Role $role, string $username, string $email, string $firstName, string $lastName): User
+    {
+        $user = new User();
+        $user->setFirstName($firstName);
+        $user->setLastName($lastName);
+        $user->setEmail($email);
+        $user->setUsername($username);
+        $user->setRole($role);
+
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
+        $user->setPassword($hasher->hash($this->getUserPlainPassword()));
+        $this->em->persist($user);
+
+        return $user;
+    }
+
+    private function getUserPlainPassword(): string
+    {
+        return 'Maut1cR0cks!';
     }
 }

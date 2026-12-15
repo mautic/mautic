@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\Form\Type;
 
-use Mautic\UserBundle\Model\RoleModel;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -10,10 +12,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class RoleListType extends AbstractType
+final class RoleListType extends AbstractType
 {
     public function __construct(
-        private readonly RoleModel $roleModel,
+        private readonly RoleRepository $roleRepository,
     ) {
     }
 
@@ -30,7 +32,7 @@ class RoleListType extends AbstractType
         );
     }
 
-    public function getParent(): ?string
+    public function getParent(): string
     {
         return ChoiceType::class;
     }
@@ -38,7 +40,7 @@ class RoleListType extends AbstractType
     private function getRoleChoices(): array
     {
         $choices = [];
-        $roles   = $this->roleModel->getRepository()->getEntities(
+        $roles   = $this->roleRepository->getEntities(
             [
                 'filter' => [
                     'force' => [
@@ -54,7 +56,7 @@ class RoleListType extends AbstractType
 
         foreach ($roles as $result) {
             $role                          = is_array($result) ? $result[0] : $result;
-            $choices[$role->getName(true)] = $role->getId();
+            $choices[$role->getName()] = $role->getId();
         }
 
         // sort by name

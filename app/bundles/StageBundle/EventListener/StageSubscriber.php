@@ -1,35 +1,35 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\StageBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\StageBundle\Event as Events;
-use Mautic\StageBundle\StageEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\StageBundle\Entity\Stage;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class StageSubscriber implements EventSubscriberInterface
+final readonly class StageSubscriber
 {
     public function __construct(
-        private readonly IpLookupHelper $ipLookupHelper,
-        private readonly AuditLogModel $auditLogModel,
+        private IpLookupHelper $ipLookupHelper,
+        private AuditLogModel $auditLogModel,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            StageEvents::STAGE_POST_SAVE   => ['onStagePostSave', 0],
-            StageEvents::STAGE_POST_DELETE => ['onStageDelete', 0],
-        ];
     }
 
     /**
      * Add an entry to the audit log.
      */
-    public function onStagePostSave(Events\StageEvent $event): void
+    #[AsEventListener]
+    public function onStagePostSave(EntityPostSave $event): void
     {
-        $stage = $event->getStage();
+        $stage = $event->getEntity();
+        if (!$stage instanceof Stage) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'stage',
@@ -46,10 +46,15 @@ class StageSubscriber implements EventSubscriberInterface
     /**
      * Add a delete entry to the audit log.
      */
-    public function onStageDelete(Events\StageEvent $event): void
+    #[AsEventListener]
+    public function onStageDelete(EntityPostDelete $event): void
     {
-        $stage = $event->getStage();
-        $log   = [
+        $stage = $event->getEntity();
+        if (!$stage instanceof Stage) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'stage',
             'object'    => 'stage',
             'objectId'  => $stage->deletedId,

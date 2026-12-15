@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Helper\ListParser;
 
 use Mautic\CoreBundle\Helper\ListParser\Exception\FormatNotSupportedException;
 
-class ValueListParser implements ListParserInterface
+final class ValueListParser implements ListParserInterface
 {
-    public function parse($list): array
+    public function parse(array|string|int|float|bool|null $list): array
     {
         if (is_array($list)) {
             throw new FormatNotSupportedException();

@@ -2,19 +2,55 @@
 
 namespace Mautic\PointBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
+use Mautic\CoreBundle\Helper\PageHelperInterface;
 use Mautic\PointBundle\Entity\Trigger;
+use Mautic\PointBundle\Helper\TriggerSearchScopeProvider;
 use Mautic\PointBundle\Model\TriggerEventModel;
 use Mautic\PointBundle\Model\TriggerModel;
 use Symfony\Component\Form\FormError;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class TriggerController extends FormController
+final class TriggerController extends AbstractFormController
 {
-    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, int $page = 1): Response
+    use CategoryListFiltersTrait;
+
+    private TriggerEventModel $triggerEventModel;
+
+    private TriggerModel $triggerModel;
+
+    #[Required]
+    public function autowireTriggerController(
+        TriggerEventModel $triggerEventModel,
+        TriggerModel $triggerModel,
+    ): void {
+        $this->triggerEventModel = $triggerEventModel;
+        $this->triggerModel      = $triggerModel;
+    }
+
+    #[Route(
+        path: '/s/points/triggers/{objectAction}/{objectId}',
+        name: 'mautic_pointtrigger_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/points/triggers/{page}',
+        name: 'mautic_pointtrigger_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, TriggerSearchScopeProvider $triggerSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted([
@@ -33,13 +69,13 @@ class TriggerController extends FormController
 
         $pageHelper = $pageHelperFactory->make('mautic.point.trigger', $page);
 
-        $limit      = $pageHelper->getLimit();
-        $start      = $pageHelper->getStart();
-        $search     = $request->get('search', $request->getSession()->get('mautic.point.trigger.filter', ''));
-        $filter     = ['string' => $search, 'force' => []];
+        [$limit, $start, $search, $filter] = $this->initializeIndexFilters($pageHelper, $request, 'mautic.point.trigger.filter');
+
+        $categoryFilters = $this->applyCategoryListFilter($request, 'mautic.point.trigger.list_filters', 'point', 'cat.id', $filter);
+
         $orderBy    = $request->getSession()->get('mautic.point.trigger.orderby', 't.name');
         $orderByDir = $request->getSession()->get('mautic.point.trigger.orderbydir', 'ASC');
-        $triggers   = $this->getModel('point.trigger')->getEntities(
+        $triggers   = $this->triggerModel->getEntities(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -60,7 +96,7 @@ class TriggerController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_pointtrigger_index',
                     'mauticContent' => 'pointTrigger',
@@ -72,12 +108,14 @@ class TriggerController extends FormController
 
         return $this->delegateView([
             'viewParameters' => [
-                'searchValue' => $search,
-                'items'       => $triggers,
+                'searchValue'  => $search,
+                'searchScopes' => $triggerSearchScopeProvider->getScopes(),
+                'filters'      => $categoryFilters['filters'],
+                'items'        => $triggers,
                 'page'        => $page,
                 'limit'       => $limit,
                 'permissions' => $permissions,
-                'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
             ],
             'contentTemplate' => '@MauticPoint/Trigger/list.html.twig',
             'passthroughVars' => [
@@ -95,7 +133,7 @@ class TriggerController extends FormController
      */
     public function viewAction(Request $request, $objectId): Response
     {
-        $entity = $this->getModel('point.trigger')->getEntity($objectId);
+        $entity = $this->triggerModel->getEntity($objectId);
 
         // set the page we came from
         $page = $request->getSession()->get('mautic.point.trigger.page', 1);
@@ -115,7 +153,7 @@ class TriggerController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_pointtrigger_index',
                     'mauticContent' => 'pointTrigger',
@@ -143,7 +181,9 @@ class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => 'view',
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -158,16 +198,13 @@ class TriggerController extends FormController
      */
     public function newAction(Request $request, ?Trigger $entity = null, array $triggerEvents = []): Response
     {
-        /** @var TriggerModel $model */
-        $model = $this->getModel('point.trigger');
-
         if (!$entity instanceof Trigger) {
             /** @var Trigger $entity */
-            $entity = $model->getEntity();
+            $entity = $this->triggerModel->getEntity();
         }
 
         $session   = $request->getSession();
-        $sessionId = $this->getSessionBase();
+        $sessionId = '';
 
         if (!$this->security->isGranted('point:triggers:create')) {
             $this->throwAccessDenied();
@@ -178,14 +215,14 @@ class TriggerController extends FormController
 
         // set added/updated events
         $addEvents     = $session->get('mautic.point.'.$sessionId.'.triggerevents.modified', []);
-        if (!empty($triggerEvents)) {
+        if ([] !== $triggerEvents) {
             $addEvents += $triggerEvents;
             $session->set('mautic.point.'.$sessionId.'.triggerevents.modified', $triggerEvents);
         }
         $deletedEvents = $session->get('mautic.point.'.$sessionId.'.triggerevents.deleted', []);
 
         $action = $this->generateUrl('mautic_pointtrigger_action', ['objectAction' => 'new']);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $this->triggerModel->createForm($entity, $action);
         $form->get('sessionId')->setData($sessionId);
 
         // Check for a submitted form and process it
@@ -197,16 +234,16 @@ class TriggerController extends FormController
                     $events = array_diff_key($addEvents, array_flip($deletedEvents));
 
                     // make sure that at least one action is selected
-                    if (empty($events)) {
+                    if ([] === $events) {
                         // set the error
                         $form->addError(new FormError(
                             $this->translator->trans('mautic.core.value.required', [], 'validators')
                         ));
                         $valid = false;
                     } else {
-                        $model->setEvents($entity, $events);
+                        $this->triggerModel->setEvents($entity, $events);
 
-                        $model->saveEntity($entity);
+                        $this->triggerModel->saveEntity($entity);
 
                         $this->addFlashMessage('mautic.core.notice.created', [
                             '%name%'      => $entity->getName(),
@@ -231,7 +268,7 @@ class TriggerController extends FormController
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_pointtrigger_index', $viewParameters);
-                $template       = 'Mautic\PointBundle\Controller\TriggerController::indexAction';
+                $template       = self::class.'::indexAction';
 
                 // clear temporary fields
                 $this->clearSessionComponents($request, $sessionId);
@@ -246,7 +283,7 @@ class TriggerController extends FormController
                     ],
                 ]);
             }
-        } elseif (!empty($triggerEvents)) {
+        } elseif ([] !== $triggerEvents) {
             // The clone part, no need to clear session here.
             $addEvents     = $triggerEvents;
             $deletedEvents = [];
@@ -257,10 +294,10 @@ class TriggerController extends FormController
 
         return $this->delegateView([
             'viewParameters' => [
-                'events'        => $model->getEventGroups(),
+                'events'        => $this->triggerModel->getEventGroups(),
                 'triggerEvents' => $addEvents,
                 'deletedEvents' => $deletedEvents,
-                'tmpl'          => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'          => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'        => $entity,
                 'form'          => $form->createView(),
                 'sessionId'     => $sessionId,
@@ -269,7 +306,9 @@ class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => (!empty($valid) ? 'edit' : 'new'), // valid means a new form was applied
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -280,16 +319,11 @@ class TriggerController extends FormController
     /**
      * Generates edit form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
-     *
-     * @return JsonResponse|Response
+     * @param int $objectId
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false)
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
-        /** @var TriggerModel $model */
-        $model      = $this->getModel('point.trigger');
-        $entity     = $model->getEntity($objectId);
+        $entity     = $this->triggerModel->getEntity($objectId);
         $session    = $request->getSession();
         $cleanSlate = true;
 
@@ -302,7 +336,7 @@ class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -325,13 +359,13 @@ class TriggerController extends FormController
         }
         if (!$this->security->isGranted('point:triggers:edit')) {
             $this->throwAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->triggerModel->isLocked($entity)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $entity, 'point.trigger');
         }
 
         $action = $this->generateUrl('mautic_pointtrigger_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $this->triggerModel->createForm($entity, $action);
         $form->get('sessionId')->setData($objectId);
 
         // /Check for a submitted form and process it
@@ -345,23 +379,21 @@ class TriggerController extends FormController
 
                 if ($valid = $this->isFormValid($form)) {
                     // make sure that at least one field is selected
-                    if (empty($events)) {
+                    if ([] === $events) {
                         // set the error
                         $form->addError(new FormError(
                             $this->translator->trans('mautic.core.value.required', [], 'validators')
                         ));
                         $valid = false;
                     } else {
-                        $model->setEvents($entity, $events);
+                        $this->triggerModel->setEvents($entity, $events);
 
                         // form is valid so process the data
-                        $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                        $this->triggerModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                         // delete entities
                         if (count($deletedEvents)) {
-                            $triggerEventModel = $this->getModel('point.triggerevent');
-                            \assert($triggerEventModel instanceof TriggerEventModel);
-                            $triggerEventModel->deleteEntities($deletedEvents);
+                            $this->triggerEventModel->deleteEntities($deletedEvents);
                         }
 
                         $session->set('mautic.point.'.$objectId.'.triggerevents.modified', $events);
@@ -379,13 +411,13 @@ class TriggerController extends FormController
                 }
             } else {
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->triggerModel->unlockEntity($entity);
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_pointtrigger_index', $viewParameters);
-                $template       = 'Mautic\PointBundle\Controller\TriggerController::indexAction';
+                $template       = self::class.'::indexAction';
 
                 // remove fields from session
                 $this->clearSessionComponents($request, $objectId);
@@ -398,7 +430,8 @@ class TriggerController extends FormController
                     ])
                 );
             }
-            if ($form->get('buttons')->get('apply')->isClicked()) {
+
+            if ($this->isButtonClicked($form, 'apply')) {
                 // do not clear session, just reload view with updated session
                 $cleanSlate = false;
             }
@@ -406,7 +439,7 @@ class TriggerController extends FormController
             $cleanSlate = true;
 
             // lock the entity
-            $model->lockEntity($entity);
+            $this->triggerModel->lockEntity($entity);
         }
 
         $triggerEvents   = [];
@@ -429,10 +462,10 @@ class TriggerController extends FormController
 
         return $this->delegateView([
             'viewParameters' => [
-                'events'        => $model->getEventGroups(),
+                'events'        => $this->triggerModel->getEventGroups(),
                 'triggerEvents' => $triggerEvents,
                 'deletedEvents' => $deletedEvents,
-                'tmpl'          => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'          => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'        => $entity,
                 'form'          => $form->createView(),
                 'sessionId'     => $objectId,
@@ -441,7 +474,9 @@ class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => 'edit',
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -456,10 +491,8 @@ class TriggerController extends FormController
      */
     public function cloneAction(Request $request, $objectId): Response
     {
-        /** @var TriggerModel $model */
-        $model  = $this->getModel('point.trigger');
         /** @var Trigger $entity */
-        $entity = $model->getEntity($objectId);
+        $entity = $this->triggerModel->getEntity($objectId);
 
         $triggerEvents = [];
 
@@ -487,10 +520,8 @@ class TriggerController extends FormController
 
     /**
      * Deletes the entity.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         $page      = $request->getSession()->get('mautic.point.trigger.page', 1);
         $returnUrl = $this->generateUrl('mautic_pointtrigger_index', ['page' => $page]);
@@ -499,7 +530,7 @@ class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -507,9 +538,7 @@ class TriggerController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('point.trigger');
-            \assert($model instanceof TriggerModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->triggerModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -519,11 +548,11 @@ class TriggerController extends FormController
                 ];
             } elseif (!$this->security->isGranted('point:triggers:delete')) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($entity)) {
+            } elseif ($this->triggerModel->isLocked($entity)) {
                 return $this->isLocked($postActionVars, $entity, 'point.trigger');
             }
 
-            $model->deleteEntity($entity);
+            $this->triggerModel->deleteEntity($entity);
 
             $identifier = $this->translator->trans($entity->getName());
             $flashes[]  = [
@@ -555,7 +584,7 @@ class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -563,14 +592,12 @@ class TriggerController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('point.trigger');
-            \assert($model instanceof TriggerModel);
             $ids       = json_decode($request->query->get('ids', '{}'));
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->triggerModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -580,7 +607,7 @@ class TriggerController extends FormController
                     ];
                 } elseif (!$this->security->isGranted('point:triggers:delete')) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->triggerModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'point.trigger', true);
                 } else {
                     $deleteIds[] = $objectId;
@@ -588,8 +615,8 @@ class TriggerController extends FormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ([] !== $deleteIds) {
+                $entities = $this->triggerModel->deleteEntities($deleteIds);
 
                 $flashes[] = [
                     'type'    => 'notice',
@@ -616,5 +643,18 @@ class TriggerController extends FormController
         $session = $request->getSession();
         $session->remove('mautic.point.'.$sessionId.'.triggerevents.modified');
         $session->remove('mautic.point.'.$sessionId.'.triggerevents.deleted');
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: string, 3: array<string, array<int, array<string, mixed>>>}
+     */
+    private function initializeIndexFilters(PageHelperInterface $pageHelper, Request $request, string $sessionFilterKey): array
+    {
+        $limit  = $pageHelper->getLimit();
+        $start  = $pageHelper->getStart();
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get($sessionFilterKey, '');
+        $filter = ['string' => $search, 'force' => []];
+
+        return [$limit, $start, $search, $filter];
     }
 }

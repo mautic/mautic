@@ -13,6 +13,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Csv;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,23 +24,26 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Provides several functions for export-related tasks,
  * like exporting to CSV or Excel.
  */
-class ExportHelper
+final readonly class ExportHelper
 {
-    public const EXPORT_TYPE_EXCEL = 'xlsx';
+    public const string EXPORT_TYPE_EXCEL = 'xlsx';
 
-    public const EXPORT_TYPE_CSV   = 'csv';
+    public const string EXPORT_TYPE_CSV   = 'csv';
 
     public function __construct(
-        private readonly TranslatorInterface $translator,
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly FilePathResolver $filePathResolver,
-        private readonly ProcessSignalService $processSignalService,
-        private readonly EventDispatcherInterface $eventDispatcher,
+        private TranslatorInterface $translator,
+        private CoreParametersHelper $coreParametersHelper,
+        private FilePathResolver $filePathResolver,
+        private ProcessSignalService $processSignalService,
+        private EventDispatcherInterface $eventDispatcher,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
     /**
      * Returns supported export types as an array.
+     *
+     * @return array<int, string>
      */
     public function getSupportedExportTypes(): array
     {
@@ -51,10 +55,8 @@ class ExportHelper
 
     /**
      * Exports data as the given export type. You can get available export types with getSupportedExportTypes().
-     *
-     * @param array|\Iterator $data
      */
-    public function exportDataAs($data, string $type, string $filename): StreamedResponse
+    public function exportDataAs(array|\Iterator $data, string $type, string $filename): StreamedResponse
     {
         if (is_array($data)) {
             $data = new \ArrayIterator($data);
@@ -172,11 +174,9 @@ class ExportHelper
     }
 
     /**
-     * @param \Iterator<mixed> $data
-     *
      * @throws SignalCaughtException
      */
-    private function exportAsCsvIntoFile(\Iterator $data, string $fileName): string
+    private function exportAsCsvIntoFile(IteratorExportDataModel $data, string $fileName): string
     {
         $filePath  = $this->getValidContactExportFileName($fileName);
         $handler   = @fopen($filePath, 'ab+');
@@ -205,8 +205,8 @@ class ExportHelper
         $contactExportDir = $this->coreParametersHelper->get('contact_export_dir');
         $this->filePathResolver->createDirectory($contactExportDir);
         $filePath     = $contactExportDir.'/'.$fileName;
-        $fileName     = (string) pathinfo($filePath, PATHINFO_FILENAME);
-        $extension    = (string) pathinfo($filePath, PATHINFO_EXTENSION);
+        $fileName     = pathinfo($filePath, PATHINFO_FILENAME);
+        $extension    = pathinfo($filePath, PATHINFO_EXTENSION);
         $originalName = $fileName;
         $i            = 1;
 
@@ -277,6 +277,13 @@ class ExportHelper
             foreach ($assetList as $assetPath) {
                 if (file_exists($assetPath)) {
                     $zip->addFile($assetPath, 'assets/'.basename($assetPath));
+                } else {
+                    // Surface the gap instead of silently shipping an archive without the
+                    // file — a missing asset here means the export/share ZIP is incomplete.
+                    $this->logger?->warning('Export asset file not found; skipping it in the ZIP archive.', [
+                        'assetPath' => $assetPath,
+                        'zipFilePath' => $zipFilePath,
+                    ]);
                 }
             }
 

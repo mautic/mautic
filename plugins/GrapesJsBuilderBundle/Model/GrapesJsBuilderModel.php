@@ -4,51 +4,46 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\Model;
 
-use Doctrine\ORM\EntityManager;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\PageBundle\Entity\Page;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends AbstractCommonModel<GrapesJsBuilder>
  */
-class GrapesJsBuilderModel extends AbstractCommonModel
+final class GrapesJsBuilderModel extends AbstractCommonModel
 {
-    public function __construct(
-        private readonly RequestStack $requestStack,
-        private readonly EmailModel $emailModel,
-        EntityManager $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        CoreParametersHelper $coreParametersHelper,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    private RequestStack $requestStack;
+
+    private EmailModel $emailModel;
+
+    private GrapesJsBuilderRepository $grapesJsBuilderRepository;
+
+    private EmailRepository $emailRepository;
+
+    #[Required]
+    public function autowireGrapesJsBuilderModel(
+        RequestStack $requestStack,
+        EmailModel $emailModel,
+        GrapesJsBuilderRepository $grapesJsBuilderRepository,
+        EmailRepository $emailRepository,
+    ): void {
+        $this->requestStack              = $requestStack;
+        $this->emailModel                = $emailModel;
+        $this->grapesJsBuilderRepository = $grapesJsBuilderRepository;
+        $this->emailRepository           = $emailRepository;
     }
 
     public function getRepository(): GrapesJsBuilderRepository
     {
-        /** @var GrapesJsBuilderRepository $repository */
-        $repository = $this->em->getRepository(GrapesJsBuilder::class);
-
-        $repository->setTranslator($this->translator);
-
-        return $repository;
+        return $this->grapesJsBuilderRepository;
     }
 
     /**
@@ -85,7 +80,7 @@ class GrapesJsBuilderModel extends AbstractCommonModel
             return;
         }
 
-        $grapesJsBuilder = $this->getRepository()->findOneBy(['email' => $entity]);
+        $grapesJsBuilder = $this->grapesJsBuilderRepository->findOneBy(['email' => $entity]);
 
         if (!$grapesJsBuilder) {
             $grapesJsBuilder = new GrapesJsBuilder();
@@ -97,16 +92,14 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         }
 
         $this->updateEntityEditorState($entity, $data);
-        $this->getRepository()->saveEntity($grapesJsBuilder);
+        $this->grapesJsBuilderRepository->saveEntity($grapesJsBuilder);
 
         $emailForm  = $request->request->all('emailform');
         $customHtml = is_array($emailForm) ? ($emailForm['customHtml'] ?? null) : null;
-        if (null === $customHtml) {
-            $customHtml = $request->request->get('customHtml') ?? null;
-        }
+        $customHtml ??= $request->request->get('customHtml') ?? null;
 
         $entity->setCustomHtml($customHtml);
-        $this->emailModel->getRepository()->saveEntity($entity);
+        $this->emailRepository->saveEntity($entity);
     }
 
     /**
@@ -183,7 +176,7 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         }
 
         $content['grapesjsbuilder']['editorState'] = $editorState;
-        $content['grapesjsbuilder']['updatedAt']   = (new \DateTime())->format('c');
+        $content['grapesjsbuilder']['updatedAt']   = new \DateTime()->format('c');
 
         return $content;
     }
@@ -205,10 +198,11 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         return true;
     }
 
-    public function getGrapesJsFromEmailId(?int $emailId)
+    public function getGrapesJsFromEmailId(?int $emailId): ?object
     {
         if ($email = $this->emailModel->getEntity($emailId)) {
-            return $this->getRepository()->findOneBy(['email' => $email]);
+            return $this->grapesJsBuilderRepository->findOneBy(['email' => $email]);
         }
+        return null;
     }
 }

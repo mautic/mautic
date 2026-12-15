@@ -4,31 +4,25 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\DTO\GlobalSearchFilterDTO;
 use Mautic\CoreBundle\Event as MauticEvents;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\GlobalSearch;
 use Mautic\FormBundle\Model\FormModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class SearchSubscriber implements EventSubscriberInterface
+final readonly class SearchSubscriber
 {
     public function __construct(
-        private readonly FormModel $formModel,
-        private readonly CorePermissions $security,
-        private readonly GlobalSearch $globalSearch,
+        private FormModel $formModel,
+        private CorePermissions $security,
+        private GlobalSearch $globalSearch,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::GLOBAL_SEARCH      => ['onGlobalSearch', 0],
-            CoreEvents::BUILD_COMMAND_LIST => ['onBuildCommandList', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: MauticEvents\GlobalSearchEvent::class,
+    )]
     public function onGlobalSearch(MauticEvents\GlobalSearchEvent $event): void
     {
         $filterDTO = new GlobalSearchFilterDTO($event->getSearchString());
@@ -38,11 +32,14 @@ class SearchSubscriber implements EventSubscriberInterface
             '@MauticForm/SubscribedEvents/Search/global.html.twig'
         );
 
-        if (!empty($results)) {
+        if ([] !== $results) {
             $event->addResults('mautic.campaign.campaigns', $results);
         }
     }
 
+    #[AsEventListener(
+        event: MauticEvents\CommandListEvent::class,
+    )]
     public function onBuildCommandList(MauticEvents\CommandListEvent $event): void
     {
         if ($this->security->isGranted(['form:forms:viewown', 'form:forms:viewother'], 'MATCH_ONE')) {

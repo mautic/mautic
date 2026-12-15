@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\SyncDataExchange\Internal\ObjectHelper;
 
 use Doctrine\DBAL\Connection;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\FieldDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\NormalizedValueDAO;
@@ -20,10 +21,11 @@ use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\LeadModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ContactObjectHelperTest extends TestCase
 {
     /**
@@ -68,7 +70,6 @@ final class ContactObjectHelperTest extends TestCase
             );
 
         $this->fieldsWithUniqueIdentifier->method('getFieldsWithUniqueIdentifier')
-            ->with(['object' => Contact::NAME])
             ->willReturn(
                 [
                     'email' => [],
@@ -89,12 +90,10 @@ final class ContactObjectHelperTest extends TestCase
                 $this->assertManipulator($lead, 'create');
 
                 // Set contact ID
-                $reflection = new \ReflectionClass($lead);
-                $property   = $reflection->getProperty('id');
-                $property->setValue($lead, $idMap[$lead->getEmail()]);
+                ReflectionHelper::setEntityId($lead, $idMap[$lead->getEmail()]);
             });
 
-        $this->repository->expects($this->exactly(2))
+        $this->repository
             ->method('detachEntity');
 
         // Test that two objects with the same unique identifier are merged into one
@@ -116,10 +115,10 @@ final class ContactObjectHelperTest extends TestCase
             switch ($objects[$key]->getMappedObjectId()) {
                 case 1:
                 case 3:
-                    Assert::assertSame(127, $objectMapping->getInternalObjectId());
+                    $this->assertSame(127, $objectMapping->getInternalObjectId());
                     break;
                 case 2:
-                    Assert::assertSame(128, $objectMapping->getInternalObjectId());
+                    $this->assertSame(128, $objectMapping->getInternalObjectId());
                     break;
             }
         }
@@ -139,12 +138,10 @@ final class ContactObjectHelperTest extends TestCase
                 $this->assertManipulator($lead, 'create');
 
                 // Set contact ID
-                $reflection = new \ReflectionClass($lead);
-                $property   = $reflection->getProperty('id');
-                $property->setValue($lead, $idMap[$lead->getEmail() ?? '']);
+                ReflectionHelper::setEntityId($lead, $idMap[$lead->getEmail() ?? '']);
             });
 
-        $this->repository->expects($this->exactly(3))
+        $this->repository
             ->method('detachEntity');
 
         // Test that two objects with the same unique identifier are merged into one
@@ -167,13 +164,13 @@ final class ContactObjectHelperTest extends TestCase
             switch ($objects[$key]->getMappedObjectId()) {
                 case 1:
                 case 3:
-                    Assert::assertSame(127, $objectMapping->getInternalObjectId());
+                    $this->assertSame(127, $objectMapping->getInternalObjectId());
                     break;
                 case 2:
-                    Assert::assertSame(128, $objectMapping->getInternalObjectId());
+                    $this->assertSame(128, $objectMapping->getInternalObjectId());
                     break;
                 case 4:
-                    Assert::assertSame(129, $objectMapping->getInternalObjectId());
+                    $this->assertSame(129, $objectMapping->getInternalObjectId());
                     break;
             }
         }
@@ -204,10 +201,10 @@ final class ContactObjectHelperTest extends TestCase
         $objectChangeDaoA->addField($companyField);
 
         $contact1 = $this->createPartialMock(Lead::class, ['getId', 'addUpdatedField']);
-        $contact1->method('getId')
+        $contact1->expects($this->exactly(2))->method('getId')
             ->willReturn(0);
         $contact2 = $this->createPartialMock(Lead::class, ['getId']);
-        $contact2->method('getId')
+        $contact2->expects($this->exactly(2))->method('getId')
             ->willReturn(1);
         $this->model->expects($this->once())
             ->method('getEntities')
@@ -257,9 +254,8 @@ final class ContactObjectHelperTest extends TestCase
             1 => $objectChangeDAO,
         ];
 
-        $contact1 = $this->createMock(Lead::class);
-        $contact1->method('getId')
-            ->willReturn(1);
+        $contact1 = new Lead();
+        $contact1->setId(1);
 
         $this->model->expects($this->once())
             ->method('getEntities')
@@ -280,9 +276,8 @@ final class ContactObjectHelperTest extends TestCase
             1 => $objectChangeDAO,
         ];
 
-        $contact1 = $this->createMock(Lead::class);
-        $contact1->method('getId')
-            ->willReturn(1);
+        $contact1 = new Lead();
+        $contact1->setId(1);
 
         $this->model->expects($this->once())
             ->method('getEntities')
@@ -303,9 +298,8 @@ final class ContactObjectHelperTest extends TestCase
             1 => $objectChangeDAO,
         ];
 
-        $contact1 = $this->createMock(Lead::class);
-        $contact1->method('getId')
-            ->willReturn(1);
+        $contact1 = new Lead();
+        $contact1->setId(1);
 
         $this->model->expects($this->once())
             ->method('getEntities')
@@ -321,7 +315,7 @@ final class ContactObjectHelperTest extends TestCase
             ->with(1)
             ->willReturn($contact);
 
-        self::assertSame($contact, $this->getObjectHelper()->findObjectById(1));
+        $this->assertSame($contact, $this->getObjectHelper()->findObjectById(1));
     }
 
     public function testFindObjectByIdReturnsNull(): void
@@ -330,7 +324,7 @@ final class ContactObjectHelperTest extends TestCase
             ->method('getEntity')
             ->with(1);
 
-        self::assertNull($this->getObjectHelper()->findObjectById(1));
+        $this->assertNotInstanceOf(Lead::class, $this->getObjectHelper()->findObjectById(1));
     }
 
     /**

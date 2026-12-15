@@ -15,11 +15,14 @@ use Mautic\CampaignBundle\Executioner\ContactFinder\InactiveContactFinder;
 use Mautic\CampaignBundle\Executioner\Helper\DecisionHelper;
 use Mautic\CampaignBundle\Executioner\Helper\InactiveHelper;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InactiveHelperTest extends TestCase
 {
     /**
@@ -88,13 +91,10 @@ final class InactiveHelperTest extends TestCase
         $log = $this->createMock(LeadEventLog::class);
         $log->expects($this->exactly(3))
             ->method('getNonActionPathTaken')
-            ->willReturnOnConsecutiveCalls(1, 0, 1);
+            ->willReturnOnConsecutiveCalls(true, false, true);
 
-        /** @var Campaign&MockObject $campaign */
-        $campaign = $this->createMock(Campaign::class);
-        $campaign
-            ->method('getId')
-            ->willReturn(2);
+        $campaign   = new Campaign();
+        ReflectionHelper::setEntityId($campaign, 2);
 
         /** @var Event&MockObject $parentEvent */
         $parentEvent = $this->createMock(Event::class);

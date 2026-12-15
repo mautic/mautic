@@ -2,50 +2,71 @@
 
 namespace Mautic\EmailBundle\MonitoredEmail;
 
-class Message
+/**
+ * @phpstan-import-type ImapAddress from Mailbox
+ */
+final class Message
 {
-    public $id;
+    public ?int $id = null;
 
-    public $date;
+    public ?string $date = null;
 
-    public $subject;
+    public ?string $subject = null;
 
-    public $fromName;
+    public ?string $fromName = null;
 
-    public $fromAddress;
+    public ?string $fromAddress = null;
 
-    public $to = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $to = [];
 
-    public $toString;
+    public ?string $toString = null;
 
-    public $cc         = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $cc = [];
 
-    public $replyTo    = [];
+    /**
+     * @var array<string, string|null>
+     */
+    public array $replyTo = [];
 
-    public $inReplyTo  = false;
+    public string|false $inReplyTo = false;
 
-    public $returnPath = false;
+    /**
+     * @var list<ImapAddress>|false
+     */
+    public array|false $returnPath = false;
 
-    public $references = [];
+    /**
+     * @var list<string>
+     */
+    public array $references = [];
 
     public string $textPlain = '';
 
-    public $textHtml;
+    public ?string $textHtml = null;
 
     public string $dsnReport  = '';
 
     public string $dsnMessage = '';
 
-    public $fblReport;
+    public ?string $fblReport = null;
 
-    public $fblMessage;
+    public ?string $fblMessage = null;
 
-    public $xHeaders = [];
+    /**
+     * @var array<string, string>
+     */
+    public array $xHeaders = [];
 
     /**
      * @var Attachment[]
      */
-    protected $attachments = [];
+    private array $attachments = [];
 
     public function addAttachment(Attachment $attachment): void
     {
@@ -55,7 +76,7 @@ class Message
     /**
      * @return Attachment[]
      */
-    public function getAttachments()
+    public function getAttachments(): array
     {
         return $this->attachments;
     }
@@ -70,10 +91,7 @@ class Message
         return preg_match_all('/=["\'](ci?d:([\w\.%*@-]+))["\']/i', $this->textHtml, $matches) ? array_combine($matches[2], $matches[1]) : [];
     }
 
-    /**
-     * @return mixed
-     */
-    public function replaceInternalLinks($baseUri)
+    public function replaceInternalLinks($baseUri): ?string
     {
         $baseUri     = rtrim($baseUri, '\\/').'/';
         $fetchedHtml = $this->textHtml;

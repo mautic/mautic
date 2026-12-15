@@ -2,18 +2,22 @@
 
 namespace Mautic\CoreBundle\Event;
 
-use MatthiasMullie\Minify;
+use MatthiasMullie\Minify\JS;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class BuildJsEvent extends Event
+final class BuildJsEvent extends Event
 {
     /**
-     * @param bool   $debugMode
-     * @param string $js
+     * @param BuildJsScope[] $acceptedScopes
      */
     public function __construct(
-        protected $js,
-        protected $debugMode = false,
+        private string $js,
+        private readonly bool $debugMode = false,
+        private readonly array $acceptedScopes = [
+            BuildJsScope::RUNTIME,
+            BuildJsScope::ESSENTIAL,
+            BuildJsScope::TRACKING,
+        ],
     ) {
     }
 
@@ -22,15 +26,26 @@ class BuildJsEvent extends Event
      */
     public function getJs()
     {
-        return $this->debugMode ? $this->js : (new Minify\JS($this->js))->minify();
+        return $this->debugMode ? $this->js : new JS($this->js)->minify();
     }
 
     /**
-     * @param string $js
      * @param string $section The section name. Shows when in debug mode
      */
-    public function appendJs($js, $section = ''): static
+    public function appendJs(string $js, string $section = ''): static
     {
+        return $this->appendJsForScope($js, BuildJsScope::TRACKING, $section);
+    }
+
+    /**
+     * @param string $section The section name. Shows when in debug mode
+     */
+    public function appendJsForScope(string $js, BuildJsScope $scope, string $section = ''): static
+    {
+        if (!$this->acceptsScope($scope)) {
+            return $this;
+        }
+
         if ($section && $this->debugMode) {
             $slashes = str_repeat('/', strlen($section) + 10);
             $this->js .= <<<JS
@@ -54,5 +69,10 @@ JS;
         }
 
         return $this;
+    }
+
+    public function acceptsScope(BuildJsScope $scope): bool
+    {
+        return in_array($scope, $this->acceptedScopes, true);
     }
 }

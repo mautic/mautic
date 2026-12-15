@@ -12,12 +12,15 @@ use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StageBundle\Entity\Stage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ExportHelperTest extends TestCase
 {
     private MockObject&TranslatorInterface $translatorInterfaceMock;
@@ -89,8 +92,7 @@ final class ExportHelperTest extends TestCase
 
         $response = $this->exportHelper->downloadAsZip($zipFilePath, 'exported.zip');
 
-        $this->assertInstanceOf(\Symfony\Component\HttpFoundation\BinaryFileResponse::class, $response);
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertSame('attachment; filename="exported.zip"', $response->headers->get('Content-Disposition'));
     }
@@ -130,7 +132,7 @@ final class ExportHelperTest extends TestCase
 
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
     {
-        $filesystem = new \Symfony\Component\Filesystem\Filesystem();
+        $filesystem = new Filesystem();
         $tempDir    = sys_get_temp_dir();
         $customDir  = $tempDir.'/export_test_'.uniqid();
         $filesystem->mkdir($customDir);
@@ -178,7 +180,7 @@ final class ExportHelperTest extends TestCase
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_CSV, 'demo-file.csv');
 
-        $this->assertSame(200, $stream->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
         $this->assertFalse($stream->isEmpty());
 
         ob_start();
@@ -200,7 +202,7 @@ final class ExportHelperTest extends TestCase
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_EXCEL, 'demo-file.xlsx');
 
-        $this->assertSame(200, $stream->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
         $this->assertFalse($stream->isEmpty());
 
         ob_start();
@@ -246,7 +248,7 @@ final class ExportHelperTest extends TestCase
             ExportHelper::EXPORT_TYPE_CSV,
             ExportHelper::EXPORT_TYPE_EXCEL,
         ];
-        Assert::assertSame($fileTypes, $this->exportHelper->getSupportedExportTypes());
+        $this->assertSame($fileTypes, $this->exportHelper->getSupportedExportTypes());
     }
 
     public function testExportDataAsInvalidData(): void
@@ -261,7 +263,8 @@ final class ExportHelperTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->translatorInterfaceMock->expects($this->once())->method('trans')
             ->with(
-                'mautic.error.invalid.specific.export.type', [
+                'mautic.error.invalid.specific.export.type',
+                [
                     '%type%'          => 'xls',
                     '%expected_type%' => ExportHelper::EXPORT_TYPE_EXCEL,
                 ]
@@ -275,8 +278,8 @@ final class ExportHelperTest extends TestCase
     public function testExportDataAsExcel(): void
     {
         $stream = $this->exportHelper->exportDataAs($this->dummyData, ExportHelper::EXPORT_TYPE_EXCEL, 'demo.xlsx');
-        Assert::assertSame(200, $stream->getStatusCode());
-        Assert::assertFalse($stream->isEmpty());
+        $this->assertSame(Response::HTTP_OK, $stream->getStatusCode(), (string) $stream->getContent());
+        $this->assertFalse($stream->isEmpty());
 
         ob_start();
         $stream->sendContent();
@@ -309,7 +312,8 @@ final class ExportHelperTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->translatorInterfaceMock->expects($this->once())->method('trans')->with(
-            'mautic.error.invalid.specific.export.type', [
+            'mautic.error.invalid.specific.export.type',
+            [
                 '%type%'          => ExportHelper::EXPORT_TYPE_EXCEL,
                 '%expected_type%' => ExportHelper::EXPORT_TYPE_CSV,
             ]
@@ -326,9 +330,9 @@ final class ExportHelperTest extends TestCase
 
     public function testExportDataIntoFileCsvWithExistingFileNameWithZip(): void
     {
-        $this->coreParametersHelperMock->method('get')->with('contact_export_dir')->willReturn('/tmp');
+        $this->coreParametersHelperMock->expects($this->exactly(2))->method('get')->with('contact_export_dir')->willReturn('/tmp');
 
-        $this->filePathResolver->method('createDirectory')->with('/tmp');
+        $this->filePathResolver->expects($this->exactly(2))->method('createDirectory')->with('/tmp');
 
         $iteratorExportDataModelMock1 = $this->iteratorDataMock($this->dummyData);
         $this->filePaths[]            = $filePath = $this->exportHelper->exportDataIntoFile(
@@ -336,7 +340,7 @@ final class ExportHelperTest extends TestCase
             ExportHelper::EXPORT_TYPE_CSV,
             'demo.csv'
         );
-        Assert::assertFileExists($filePath);
+        $this->assertFileExists($filePath);
         $spreadsheet = IOFactory::load('/tmp/demo.csv');
         $this->assertSame(1, $spreadsheet->getActiveSheet()->getCell('A2')->getValue());
         $this->assertSame('Mautibot', $spreadsheet->getActiveSheet()->getCell('B2')->getValue());
@@ -349,8 +353,8 @@ final class ExportHelperTest extends TestCase
             ExportHelper::EXPORT_TYPE_CSV,
             'demo.csv' // give same file name
         );
-        Assert::assertSame('/tmp/demo_1.csv', $filePath2);
-        Assert::assertFileExists($filePath2);
+        $this->assertSame('/tmp/demo_1.csv', $filePath2);
+        $this->assertFileExists($filePath2);
         $spreadsheet = IOFactory::load('/tmp/demo_1.csv');
         $this->assertSame(1, $spreadsheet->getActiveSheet()->getCell('A2')->getValue());
         $this->assertSame('Mautibot', $spreadsheet->getActiveSheet()->getCell('B2')->getValue());
@@ -358,7 +362,7 @@ final class ExportHelperTest extends TestCase
         $this->assertSame('Demo', $spreadsheet->getActiveSheet()->getCell('B3')->getValue());
 
         $this->filePaths[] = $zipFilePath = $this->exportHelper->zipFile($filePath, 'contacts_export.csv');
-        Assert::assertFileExists($zipFilePath);
+        $this->assertFileExists($zipFilePath);
     }
 
     /**

@@ -4,26 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller\Api;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Functional tests proving that email defaults from config are applied
+ * Functional tests proving that persisted email defaults from config are applied
  * when creating emails via the API (EMAIL_PRE_SAVE subscriber).
  */
 final class EmailApiDefaultsFunctionalTest extends MauticMysqlTestCase
 {
-    /**
-     * Disabled because testNewEmailViaApiAppliesConfiguredDefaults calls
-     * setUpSymfony() mid-test to reboot the kernel with the actual page ID.
-     */
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['email_default_utm_source']    = 'config-source';
@@ -34,7 +29,8 @@ final class EmailApiDefaultsFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
     }
 
-    public function testNewEmailViaApiAppliesConfiguredDefaults(): void
+    #[ResetDatabase]
+    public function testNewEmailViaApiAppliesOnlyPersistedConfiguredDefaults(): void
     {
         $preferenceCenter = $this->createPreferenceCenterPage('API Default PC');
         $this->em->flush();
@@ -47,7 +43,7 @@ final class EmailApiDefaultsFunctionalTest extends MauticMysqlTestCase
         ]));
 
         // Re-authenticate: setUpSymfony() destroys the previous client and its security token.
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -64,17 +60,16 @@ final class EmailApiDefaultsFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode($clientResponse->getContent(), true)['email'];
 
-        Assert::assertSame('config-source', $response['utmTags']['utmSource']);
-        Assert::assertSame('config-medium', $response['utmTags']['utmMedium']);
-        Assert::assertSame('config-campaign', $response['utmTags']['utmCampaign']);
-        Assert::assertSame('config-content', $response['utmTags']['utmContent']);
+        $this->assertSame('config-source', $response['utmTags']['utmSource']);
+        $this->assertSame('config-medium', $response['utmTags']['utmMedium']);
+        $this->assertSame('config-campaign', $response['utmTags']['utmCampaign']);
+        $this->assertSame('config-content', $response['utmTags']['utmContent']);
 
-        // Verify preference center from database since API serialization may return it differently.
+        // Verify the preference center stays null so the global default can be resolved at runtime.
         $emailId    = $response['id'];
         $savedEmail = $this->em->find(Email::class, $emailId);
-        Assert::assertNotNull($savedEmail, 'Email must be persisted');
-        Assert::assertNotNull($savedEmail->getPreferenceCenter(), 'Preference center must be set by defaults');
-        Assert::assertSame($pageId, $savedEmail->getPreferenceCenter()->getId());
+        $this->assertInstanceOf(Email::class, $savedEmail, 'Email must be persisted');
+        $this->assertNotInstanceOf(Page::class, $savedEmail->getPreferenceCenter(), 'Preference center must remain null for runtime fallback');
     }
 
     public function testNewEmailViaApiDoesNotOverwriteExplicitValues(): void
@@ -99,10 +94,10 @@ final class EmailApiDefaultsFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode($clientResponse->getContent(), true)['email'];
 
-        Assert::assertSame('explicit-source', $response['utmTags']['utmSource']);
-        Assert::assertSame('explicit-medium', $response['utmTags']['utmMedium']);
-        Assert::assertSame('explicit-campaign', $response['utmTags']['utmCampaign']);
-        Assert::assertSame('explicit-content', $response['utmTags']['utmContent']);
+        $this->assertSame('explicit-source', $response['utmTags']['utmSource']);
+        $this->assertSame('explicit-medium', $response['utmTags']['utmMedium']);
+        $this->assertSame('explicit-campaign', $response['utmTags']['utmCampaign']);
+        $this->assertSame('explicit-content', $response['utmTags']['utmContent']);
     }
 
     private function createPreferenceCenterPage(string $name): Page

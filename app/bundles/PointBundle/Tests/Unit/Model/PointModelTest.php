@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -22,8 +23,8 @@ use Mautic\PointBundle\Event\PointActionEvent;
 use Mautic\PointBundle\Event\PointBuilderEvent;
 use Mautic\PointBundle\Model\PointGroupModel;
 use Mautic\PointBundle\Model\PointModel;
-use Mautic\PointBundle\PointEvents;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -37,13 +38,13 @@ final class PointModelTest extends TestCase
 
     private LeadModel&MockObject $leadModel;
 
-    private EntityManager&MockObject $em;
-
     private CorePermissions&MockObject $security;
 
     private EventDispatcherInterface&MockObject $dispatcher;
 
-    private Translator&\PHPUnit\Framework\MockObject\Stub $translator;
+    private Translator&Stub $translator;
+
+    private PointRepository&MockObject $pointRepositoryMock;
 
     private PointModel $pointModel;
 
@@ -51,16 +52,16 @@ final class PointModelTest extends TestCase
     {
         $this->ipLookupHelper       = $this->createMock(IpLookupHelper::class);
         $this->leadModel            = $this->createMock(LeadModel::class);
-        $this->em                   = $this->createMock(EntityManager::class);
         $this->security             = $this->createMock(CorePermissions::class);
         $this->dispatcher           = $this->createMock(EventDispatcherInterface::class);
         $this->translator           = $this->createStub(Translator::class);
+        $this->pointRepositoryMock      = $this->createMock(PointRepository::class);
         $this->pointModel           = new PointModel(
             $this->createStub(RequestStack::class),
             $this->ipLookupHelper,
             $this->leadModel,
             $this->createStub(ContactTracker::class),
-            $this->em,
+            $this->createStub(EntityManager::class),
             $this->security,
             $this->dispatcher,
             $this->createStub(RouterInterface::class),
@@ -69,6 +70,7 @@ final class PointModelTest extends TestCase
             $this->createStub(LoggerInterface::class),
             $this->createStub(CoreParametersHelper::class),
             $this->createStub(PointGroupModel::class),
+            $this->pointRepositoryMock,
         );
     }
 
@@ -79,32 +81,12 @@ final class PointModelTest extends TestCase
         $pointName       = 'Point name';
         $pointProperties = ['property' => 'value'];
         $pointDelta      = 7;
-        $pointGroup      = null;
-        $ip              = $this->createStub(IpAddress::class);
-        $this->security->method('isAnonymous')->willReturn(true);
-        $this->ipLookupHelper->method('getIpAddress')->willReturn($ip);
+        $ip              = new IpAddress();
+        $this->security->expects($this->once())->method('isAnonymous')->willReturn(true);
+        $this->ipLookupHelper->expects($this->once())->method('getIpAddress')->willReturn($ip);
 
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('adjustPoints')
-            ->with($pointDelta);
-        $lead->expects($this->once())
-            ->method('addPointsChangeLogEntry')
-            ->with(
-                'url',
-                $pointId.': '.$pointName,
-                'hit',
-                $pointDelta,
-                $ip,
-                $pointGroup
-            );
-        $eventDetails = $this->createStub(Hit::class);
-
-        $repository = $this->createMock(PointRepository::class);
-        $this->em->expects($this->once())
-            ->method('getRepository')
-            ->with(Point::class)
-            ->willReturn($repository);
+        $lead         = new Lead();
+        $eventDetails = new Hit();
 
         $pointActionHelper = $this->createMock(PointActionHelper::class);
         $pointActionHelper->expects($this->once())
@@ -121,33 +103,31 @@ final class PointModelTest extends TestCase
             )
             ->willReturn(true);
 
-        $point = $this->createMock(Point::class);
-        $point->method('getRepeatable')->willReturn(true);
-        $point->method('getType')->willReturn($type);
-        $point->method('getId')->willReturn($pointId);
-        $point->method('getName')->willReturn($pointName);
-        $point->method('getProperties')->willReturn($pointProperties);
-        $point->method('getDelta')->willReturn($pointDelta);
-        $point->method('getGroup')->willReturn($pointGroup);
+        $point = new Point();
+        $point->setRepeatable(true);
+        $point->setType($type);
+        ReflectionHelper::setEntityId($point, $pointId);
+        $point->setName($pointName);
+        $point->setProperties($pointProperties);
+        $point->setDelta($pointDelta);
 
-        $repository->expects($this->once())
+        $this->pointRepositoryMock->expects($this->once())
             ->method('getPublishedByType')
             ->with($type)
             ->willReturn([$point]);
-        $repository->expects($this->once())
+        $this->pointRepositoryMock->expects($this->once())
             ->method('getCompletedLeadActions')
             ->willReturn([]);
-        $repository->expects(self::never())
+        $this->pointRepositoryMock->expects($this->never())
             ->method('saveEntities');
-        $repository->expects(self::never())
+        $this->pointRepositoryMock->expects($this->never())
             ->method('detachEntities');
 
-        $this->dispatcher->expects(self::exactly(2))
+        $this->dispatcher->expects($this->exactly(2))
             ->method('dispatch')
-            ->willReturnCallback(function (Event $event, string $eventName) use ($pointActionHelper, $type, $lead, $point): Event {
-                if (PointEvents::POINT_ON_BUILD === $eventName) {
-                    self::assertInstanceOf(PointBuilderEvent::class, $event);
-                    self::assertEquals(new PointBuilderEvent($this->translator), $event);
+            ->willReturnCallback(function (Event $event, ?string $eventName = null) use ($pointActionHelper, $type, $lead, $point): Event {
+                if ($event instanceof PointBuilderEvent) {
+                    $this->assertEquals(new PointBuilderEvent($this->translator), $event);
                     $event->addAction(
                         $type,
                         [
@@ -163,14 +143,14 @@ final class PointModelTest extends TestCase
                     return $event;
                 }
 
-                if (PointEvents::POINT_ON_ACTION === $eventName) {
+                if ($event instanceof PointActionEvent) {
                     $pointActionEvent = new PointActionEvent($point, $lead);
-                    self::assertEquals($pointActionEvent, $event);
+                    $this->assertEquals($pointActionEvent, $event);
 
                     return $pointActionEvent;
                 }
 
-                self::fail('Unknown event called: '.$eventName);
+                self::fail('Unknown event called: '.($eventName ?? $event::class));
             });
 
         $this->leadModel->expects($this->once())
@@ -178,5 +158,14 @@ final class PointModelTest extends TestCase
             ->with($lead);
 
         $this->pointModel->triggerAction($type, $eventDetails, null, $lead);
+
+        $this->assertSame($pointDelta, $lead->getPoints());
+        $this->assertCount(1, $lead->getPointsChangeLog());
+
+        $pointsChangeLog = $lead->getPointsChangeLog()->first();
+        $this->assertSame('url', $pointsChangeLog->getType());
+        $this->assertSame($pointId.': '.$pointName, $pointsChangeLog->getEventName());
+        $this->assertSame('hit', $pointsChangeLog->getActionName());
+        $this->assertSame($pointDelta, $pointsChangeLog->getDelta());
     }
 }

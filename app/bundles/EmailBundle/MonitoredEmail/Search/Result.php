@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\MonitoredEmail\Search;
 
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 
-class Result
+final class Result
 {
     private ?Stat $stat = null;
 
@@ -14,10 +16,7 @@ class Result
      */
     private array $contacts = [];
 
-    /**
-     * @var string
-     */
-    private $email;
+    private ?string $email = null;
 
     public function getStat(): ?Stat
     {
@@ -58,18 +57,12 @@ class Result
         $this->contacts = $contacts;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getEmail()
+    public function getEmail(): ?string
     {
         return $this->email;
     }
 
-    /**
-     * @param mixed $email
-     */
-    public function setEmail($email): static
+    public function setEmail(string $email): static
     {
         $this->email = $email;
 

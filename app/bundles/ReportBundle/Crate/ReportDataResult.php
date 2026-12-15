@@ -4,7 +4,7 @@ namespace Mautic\ReportBundle\Crate;
 
 use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 
-class ReportDataResult
+final class ReportDataResult
 {
     private readonly int $totalResults;
 
@@ -13,6 +13,9 @@ class ReportDataResult
      */
     private $data;
 
+    /**
+     * @var string[]|mixed[]
+     */
     private array $headers = [];
 
     private array $types = [];
@@ -20,12 +23,12 @@ class ReportDataResult
     /**
      * @var array<string>
      */
-    private array $columnKeys = [];
+    private readonly array $columnKeys;
 
     /**
      * @var array<mixed>
      */
-    private array $graphs = [];
+    private readonly array $graphs;
 
     private readonly ?\DateTime $dateFrom;
 
@@ -72,10 +75,7 @@ class ReportDataResult
         return $this->totalResults;
     }
 
-    /**
-     * @return array
-     */
-    public function getData()
+    public function getData(): array
     {
         return $this->data;
     }
@@ -91,11 +91,9 @@ class ReportDataResult
     }
 
     /**
-     * @param string $column
-     *
      * @return string
      */
-    public function getType($column)
+    public function getType(string $column)
     {
         return $this->types[$column] ?? 'string';
     }
@@ -131,7 +129,7 @@ class ReportDataResult
      */
     public function getTotalsToExport(FormatterHelper $formatterHelper): array
     {
-        if (empty($this->totals)) {
+        if ([] === $this->totals) {
             return [];
         }
 
@@ -165,6 +163,9 @@ class ReportDataResult
         return $this->columnKeys;
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function buildHeader(array $data): void
     {
         foreach ($this->columnKeys as $k) {
@@ -180,6 +181,9 @@ class ReportDataResult
         }
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function buildTypes(array $data): void
     {
         foreach ($this->columnKeys as $k) {

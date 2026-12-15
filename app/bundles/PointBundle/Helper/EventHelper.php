@@ -1,17 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PointBundle\Helper;
 
 use Mautic\LeadBundle\Entity\Lead;
 
-class EventHelper
+final class EventHelper
 {
     /**
-     * @param Lead $lead
+     * @param array<string, mixed> $action
      *
      * @return int
      */
-    public static function engagePointAction($lead, array $action)
+    public static function engagePointAction(Lead $lead, array $action)
     {
         static $initiated = [];
 

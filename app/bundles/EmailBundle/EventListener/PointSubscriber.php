@@ -2,7 +2,7 @@
 
 namespace Mautic\EmailBundle\EventListener;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityNotFoundException;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailOpenEvent;
@@ -15,28 +15,20 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PointBundle\Event\PointBuilderEvent;
 use Mautic\PointBundle\Event\TriggerBuilderEvent;
 use Mautic\PointBundle\Model\PointModel;
-use Mautic\PointBundle\PointEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class PointSubscriber implements EventSubscriberInterface
+final readonly class PointSubscriber
 {
     public function __construct(
-        private readonly PointModel $pointModel,
-        private readonly EntityManager $entityManager,
-        private readonly PointEventHelper $pointEventHelper,
+        private PointModel $pointModel,
+        private EntityManagerInterface $entityManager,
+        private PointEventHelper $pointEventHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PointEvents::POINT_ON_BUILD   => ['onPointBuild', 0],
-            PointEvents::TRIGGER_ON_BUILD => ['onTriggerBuild', 0],
-            EmailEvents::EMAIL_ON_OPEN    => ['onEmailOpen', 0],
-            EmailEvents::EMAIL_ON_SEND    => ['onEmailSend', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: PointBuilderEvent::class,
+    )]
     public function onPointBuild(PointBuilderEvent $event): void
     {
         $action = [
@@ -58,6 +50,9 @@ class PointSubscriber implements EventSubscriberInterface
         $event->addAction('email.send', $action);
     }
 
+    #[AsEventListener(
+        event: TriggerBuilderEvent::class,
+    )]
     public function onTriggerBuild(TriggerBuilderEvent $event): void
     {
         $sendEvent = [
@@ -86,6 +81,9 @@ class PointSubscriber implements EventSubscriberInterface
     /**
      * Trigger point actions for email open.
      */
+    #[AsEventListener(
+        event: EmailOpenEvent::class,
+    )]
     public function onEmailOpen(EmailOpenEvent $event): void
     {
         $this->pointModel->triggerAction('email.open', $event->getEmail());
@@ -94,6 +92,9 @@ class PointSubscriber implements EventSubscriberInterface
     /**
      * Trigger point actions for email send.
      */
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
     public function onEmailSend(EmailSendEvent $event): void
     {
         $leadArray = $event->getLead();

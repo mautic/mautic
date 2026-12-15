@@ -2,12 +2,12 @@
 
 namespace Mautic\ChannelBundle\Command;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelBroadcastEvent;
 use Mautic\CoreBundle\Command\ModeratedCommand;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -20,9 +20,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 #[AsCommand(
     name: 'mautic:broadcasts:send',
-    description: 'Process contacts pending to receive a channel broadcast.'
+    description: 'Process contacts pending to receive a channel broadcast.',
+    help: <<<'TXT'
+                The <info>%command.name%</info> command is send a channel broadcast to pending contacts.
+
+<info>php %command.full_name% --channel=email --id=3</info>
+TXT
 )]
-class SendChannelBroadcastCommand extends ModeratedCommand
+final class SendChannelBroadcastCommand extends ModeratedCommand
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -36,37 +41,42 @@ class SendChannelBroadcastCommand extends ModeratedCommand
     protected function configure(): void
     {
         $this
-            ->setHelp(
-                <<<'EOT'
-                The <info>%command.name%</info> command is send a channel broadcast to pending contacts.
-
-<info>php %command.full_name% --channel=email --id=3</info>
-EOT
-            )
             ->setDefinition(
                 [
                     new InputOption(
-                        'channel', 'c', InputOption::VALUE_OPTIONAL,
+                        'channel',
+                        'c',
+                        InputOption::VALUE_OPTIONAL,
                         'A specific channel to process broadcasts for pending contacts.'
                     ),
                     new InputOption(
-                        'id', 'i', InputOption::VALUE_OPTIONAL,
+                        'id',
+                        'i',
+                        InputOption::VALUE_OPTIONAL,
                         'The ID for a specifc channel to process broadcasts for pending contacts.'
                     ),
                     new InputOption(
-                        'min-contact-id', null, InputOption::VALUE_OPTIONAL,
+                        'min-contact-id',
+                        null,
+                        InputOption::VALUE_OPTIONAL,
                         'Min contact ID to filter recipients.'
                     ),
                     new InputOption(
-                        'max-contact-id', null, InputOption::VALUE_OPTIONAL,
+                        'max-contact-id',
+                        null,
+                        InputOption::VALUE_OPTIONAL,
                         'Max contact ID to filter recipients.'
                     ),
                     new InputOption(
-                        'limit', 'l', InputOption::VALUE_OPTIONAL,
+                        'limit',
+                        'l',
+                        InputOption::VALUE_OPTIONAL,
                         'Limit how many contacts to load from database to process.'
                     ),
                     new InputOption(
-                        'batch', 'b', InputOption::VALUE_OPTIONAL,
+                        'batch',
+                        'b',
+                        InputOption::VALUE_OPTIONAL,
                         'Limit how many messages to send at once.'
                     ),
                 ]
@@ -126,12 +136,12 @@ EOT
             if ((int) $threadId > (int) $maxThreads) {
                 $output->writeln('--thread-id cannot be larger than --max-thread');
 
-                return \Symfony\Component\Console\Command\Command::FAILURE;
+                return Command::FAILURE;
             }
         }
 
         if (!$this->checkRunStatus($input, $output, $key)) {
-            return \Symfony\Component\Console\Command\Command::SUCCESS;
+            return Command::SUCCESS;
         }
 
         $event = new ChannelBroadcastEvent($channel, $channelId, $output);
@@ -160,7 +170,7 @@ EOT
             $event->setMaxThreads((int) $maxThreads);
         }
 
-        $this->dispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST);
+        $this->dispatcher->dispatch($event);
 
         $results = $event->getResults();
 
@@ -181,6 +191,6 @@ EOT
 
         $this->completeRun();
 
-        return \Symfony\Component\Console\Command\Command::SUCCESS;
+        return Command::SUCCESS;
     }
 }

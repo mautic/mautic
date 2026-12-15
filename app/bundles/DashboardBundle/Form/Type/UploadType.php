@@ -10,7 +10,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class UploadType extends AbstractType
+final class UploadType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -36,7 +36,8 @@ class UploadType extends AbstractType
                     'onclick' => "mQuery(this).prop('disabled', true); mQuery('form[name=\'dashboard_upload\']').submit();",
                 ],
                 'label' => 'mautic.lead.import.upload',
-            ]);
+            ]
+        );
         if (!empty($options['action'])) {
             $builder->setAction($options['action']);
         }

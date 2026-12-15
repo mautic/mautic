@@ -2,43 +2,44 @@
 
 namespace Mautic\LeadBundle\Form\DataTransformer;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
+use Mautic\LeadBundle\Entity\Tag;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
 /**
  * @implements DataTransformerInterface<array<mixed>|int|null, array<mixed>|object|null>
  */
-class TagEntityModelTransformer implements DataTransformerInterface
+final class TagEntityModelTransformer implements DataTransformerInterface
 {
-    /**
-     * @param string $repository
-     * @param bool   $isArray
-     */
     public function __construct(
-        private readonly EntityManager $em,
-        private $repository = '',
-        private $isArray = false,
+        private readonly EntityManagerInterface $em,
+        private string $repository = '',
+        private readonly bool $isArray = false,
     ) {
     }
 
-    public function reverseTransform(mixed $entity): mixed
+    /**
+     * @param array<mixed>|object|null $value
+     */
+    public function reverseTransform(mixed $value): mixed
     {
         if (!$this->isArray) {
-            if (null === $entity || !is_object($entity)) {
+            if (null === $value || !is_object($value)) {
                 return null;
             }
 
-            return $entity->getTag();
+            return $value->getTag();
         }
 
-        if (!is_array($entity) && !$entity instanceof PersistentCollection) {
+        if (!is_array($value) && !$value instanceof PersistentCollection) {
             return [];
         }
 
         $return = [];
-        foreach ($entity as $e) {
+        /** @var Tag $e */
+        foreach ($value as $e) {
             $return[] = $e->getTag();
         }
 
@@ -98,10 +99,8 @@ class TagEntityModelTransformer implements DataTransformerInterface
 
     /**
      * Set the repository to use.
-     *
-     * @param string $repo
      */
-    public function setRepository($repo): void
+    public function setRepository(string $repo): void
     {
         $this->repository = $repo;
     }

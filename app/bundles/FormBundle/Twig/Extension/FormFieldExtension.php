@@ -11,6 +11,9 @@ use Twig\TwigFunction;
 
 final class FormFieldExtension extends AbstractExtension
 {
+    /**
+     * @return TwigFilter[]
+     */
     public function getFilters(): array
     {
         return [
@@ -18,6 +21,9 @@ final class FormFieldExtension extends AbstractExtension
         ];
     }
 
+    /**
+     * @return TwigFunction[]
+     */
     public function getFunctions(): array
     {
         return [
@@ -38,7 +44,7 @@ final class FormFieldExtension extends AbstractExtension
         $value = htmlspecialchars($value, ENT_SUBSTITUTE, 'UTF-8', false);
         // Remove any attribute starting with "on" or javascript used in href, src, value, data, etc.
         preg_match('/(on[A-Za-z]*\s*=|javascript:)/i', $value, $result);
-        if (!empty($result)) {
+        if ([] !== $result) {
             return '';
         }
 

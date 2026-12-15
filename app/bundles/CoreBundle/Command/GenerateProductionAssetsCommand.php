@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Command;
 
-use MatthiasMullie\Minify;
+use MatthiasMullie\Minify\CSS;
+use MatthiasMullie\Minify\JS;
 use Mautic\CoreBundle\Helper\AssetGenerationHelper;
 use Mautic\CoreBundle\Helper\Filesystem;
 use Mautic\CoreBundle\Helper\PathsHelper;
@@ -22,9 +23,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 #[AsCommand(
     name: 'mautic:assets:generate',
-    description: 'Combines and minifies asset files into single production files'
+    description: 'Combines and minifies asset files into single production files',
+    help: <<<'TXT'
+                The <info>%command.name%</info> command builds Symfony Asset Mapper assets, combines and minifies legacy files from node_modules and each bundle's Assets/css/* and Assets/js/* folders into production files stored in root/media/css and root/media/js respectively. It also runs the command elfinder:install internally to install ElFinder assets.
+
+<info>php %command.full_name%</info>
+TXT
 )]
-class GenerateProductionAssetsCommand extends Command
+final class GenerateProductionAssetsCommand extends Command
 {
     public function __construct(
         private readonly AssetGenerationHelper $assetGenerationHelper,
@@ -33,18 +39,6 @@ class GenerateProductionAssetsCommand extends Command
         private readonly Filesystem $filesystem,
     ) {
         parent::__construct();
-    }
-
-    protected function configure(): void
-    {
-        $this
-            ->setHelp(
-                <<<'EOT'
-                The <info>%command.name%</info> command builds Symfony Asset Mapper assets, combines and minifies legacy files from node_modules and each bundle's Assets/css/* and Assets/js/* folders into production files stored in root/media/css and root/media/js respectively. It also runs the command elfinder:install internally to install ElFinder assets.
-
-<info>php %command.full_name%</info>
-EOT
-            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -85,18 +79,23 @@ EOT
         $this->installElFinderAssets($relativeMediaPath);
 
         // Combine and minify bundle assets
+        $librariesCssFile = $mediaDir.'/css/libraries.css';
+        if ($this->filesystem->exists($librariesCssFile)) {
+            $this->filesystem->remove($librariesCssFile);
+        }
+
         $this->assetGenerationHelper->getAssets(true);
         $this->ensureStylesheetCompatibilityFiles($mediaDir, $vendorDir);
 
         $this->moveExtraLibraries($nodeModulesDir, $mediaDir);
 
         foreach (['mediaelementplayer', 'modal'] as $css_file) {
-            $minifier = new Minify\CSS($assetsDir.'/css/'.$css_file.'.css');
+            $minifier = new CSS($assetsDir.'/css/'.$css_file.'.css');
             $minifier->minify($mediaDir.'/css/'.$css_file.'.min.css');
         }
 
         // Minify Mautic Form SDK
-        $minifier = new Minify\JS($assetsDir.'/js/mautic-form-src.js');
+        $minifier = new JS($assetsDir.'/js/mautic-form-src.js');
         $minifier->minify($mediaDir.'/js/mautic-form.js');
 
         // Fix the MauticSDK loader

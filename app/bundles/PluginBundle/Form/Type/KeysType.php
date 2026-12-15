@@ -2,6 +2,7 @@
 
 namespace Mautic\PluginBundle\Form\Type;
 
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -13,10 +14,11 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class KeysType extends AbstractType
+final class KeysType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        /** @var AbstractIntegration $object */
         $object       = $options['integration_object'];
         $secretKeys   = $object->getSecretKeys();
         $requiredKeys = $object->getRequiredKeyFields();
@@ -48,7 +50,7 @@ class KeysType extends AbstractType
                 $type,
                 [
                     'label'      => $label,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'        => 'form-control',
                         'placeholder'  => (PasswordType::class === $type) ? '**************' : '',

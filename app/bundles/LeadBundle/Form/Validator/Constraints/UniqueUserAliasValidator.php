@@ -3,37 +3,34 @@
 namespace Mautic\LeadBundle\Form\Validator\Constraints;
 
 use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\ConstraintDefinitionException;
+use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
-class UniqueUserAliasValidator extends ConstraintValidator
+final class UniqueUserAliasValidator extends ConstraintValidator
 {
-    /**
-     * @var LeadListRepository
-     */
-    public $segmentRepository;
-
-    /**
-     * @var UserHelper
-     */
-    public $userHelper;
-
-    public function __construct(LeadListRepository $segmentRepository, UserHelper $userHelper)
-    {
-        $this->segmentRepository = $segmentRepository;
-        $this->userHelper        = $userHelper;
+    public function __construct(
+        public LeadListRepository $segmentRepository,
+        public UserHelper $userHelper,
+    ) {
     }
 
     public function validate(mixed $list, Constraint $constraint): void
     {
+        if (!$constraint instanceof UniqueUserAlias) {
+            throw new UnexpectedTypeException($constraint, UniqueUserAlias::class);
+        }
+
         $field = $constraint->field;
 
         if (empty($field)) {
             throw new ConstraintDefinitionException('A field has to be specified.');
         }
 
+        /** @var LeadList $list */
         if ($list->getAlias()) {
             $lists = $this->segmentRepository->getLists(
                 $this->userHelper->getUser(),

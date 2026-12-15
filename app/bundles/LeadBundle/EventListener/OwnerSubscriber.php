@@ -3,18 +3,20 @@
 namespace Mautic\LeadBundle\EventListener;
 
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
-use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\PageBundle\Event\UrlTokenReplaceEvent;
 use Mautic\SmsBundle\Event\TokensBuildEvent;
 use Mautic\SmsBundle\SmsEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\UserBundle\Entity\User;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class OwnerSubscriber implements EventSubscriberInterface
+final class OwnerSubscriber
 {
-    private const OWNER_COLUMNS = ['email', 'firstname', 'lastname', 'position', 'signature'];
+    private const array OWNER_COLUMNS = ['email', 'firstname', 'lastname', 'position', 'signature'];
 
     private string $ownerFieldSprintf = '{ownerfield=%s}';
 
@@ -24,52 +26,69 @@ class OwnerSubscriber implements EventSubscriberInterface
     private ?array $owners = null;
 
     public function __construct(
-        private readonly LeadModel $leadModel,
         private readonly TranslatorInterface $translator,
+        private readonly LeadRepository $leadRepository,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_BUILD    => ['onEmailBuild', 0],
-            EmailEvents::EMAIL_ON_SEND     => ['onEmailGenerate', 0],
-            EmailEvents::EMAIL_ON_DISPLAY  => ['onEmailDisplay', 0],
-            SmsEvents::ON_SMS_TOKENS_BUILD => ['onSmsTokensBuild', 0],
-            SmsEvents::TOKEN_REPLACEMENT   => ['onSmsTokenReplacement', 0],
-        ];
-    }
-
-    public function onEmailBuild(EmailBuilderEvent $event): void
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    public function onEmailBuild(EmailOnBuildEvent $event): void
     {
         $event->addTokens($this->getTokens());
     }
 
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function onEmailDisplay(EmailSendEvent $event): void
     {
         $this->onEmailGenerate($event);
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
     public function onEmailGenerate(EmailSendEvent $event): void
     {
         $event->addTokens($this->getGeneratedTokens($event));
     }
 
+    #[AsEventListener(
+        event: TokensBuildEvent::class,
+    )]
     public function onSmsTokensBuild(TokensBuildEvent $event): void
     {
         $tokens = array_merge($event->getTokens(), $this->getTokens());
         $event->setTokens($tokens);
     }
 
+    #[AsEventListener(
+        event: SmsEvents::TOKEN_REPLACEMENT,
+    )]
     public function onSmsTokenReplacement(TokenReplacementEvent $event): void
     {
         $contact             = $event->getLead()->getProfileFields();
-        $contact['owner_id'] = $event->getLead()->getOwner() ? $event->getLead()->getOwner()->getId() : null;
+        $contact['owner_id'] = $event->getLead()->getOwner() instanceof User ? $event->getLead()->getOwner()->getId() : null;
         if (empty($contact['id']) && $event->getEntity()) {
             return;
         }
         $ownerTokens = $this->getOwnerTokens($contact, $event->getContent());
         $content     = str_replace(array_keys($ownerTokens), $ownerTokens, $event->getContent());
+        $event->setContent($content);
+    }
+
+    #[AsEventListener(
+        event: UrlTokenReplaceEvent::class,
+    )]
+    public function onUrlTokenReplace(UrlTokenReplaceEvent $event): void
+    {
+        $contact             = $event->getLead()->getProfileFields();
+        $contact['owner_id'] = $event->getLead()->getOwner()?->getId();
+        $ownerTokens         = $this->getOwnerTokens($contact, $event->getContent());
+        $content             = str_replace(array_keys($ownerTokens), $ownerTokens, $event->getContent());
+
         $event->setContent($content);
     }
 
@@ -142,11 +161,9 @@ class OwnerSubscriber implements EventSubscriberInterface
     /**
      * @return mixed[]|null
      */
-    private function getOwner(int $ownerId)
+    private function getOwner(int $ownerId): ?array
     {
-        if (!isset($this->owners[$ownerId])) {
-            $this->owners[$ownerId] = $this->leadModel->getRepository()->getLeadOwner($ownerId);
-        }
+        $this->owners[$ownerId] ??= $this->leadRepository->getLeadOwner($ownerId);
 
         return $this->owners[$ownerId];
     }
@@ -192,10 +209,7 @@ class OwnerSubscriber implements EventSubscriberInterface
         return $tokens;
     }
 
-    /**
-     * @return array|string|string[]
-     */
-    protected function getOwnerColumnNormalized(string $ownerColumn): string|array
+    private function getOwnerColumnNormalized(string $ownerColumn): string
     {
         return str_replace(['firstname', 'lastname'], ['first_name', 'last_name'], $ownerColumn);
     }

@@ -21,9 +21,22 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 #[AsCommand(
     name: 'mautic:update:apply',
-    description: 'Updates the Mautic application'
+    description: 'Updates the Mautic application',
+    help: <<<'TXT'
+                The <info>%command.name%</info> command updates the Mautic application.
+
+<info>php %command.full_name%</info>
+
+You can optionally specify to bypass the verification check with the --force option:
+
+<info>php %command.full_name% --force</info>
+
+To force install a local package, pass the full path to the package as follows:
+
+<info>php %command.full_name% --update-package=/path/to/updatepackage.zip</info>
+TXT
 )]
-class ApplyUpdatesCommand extends Command
+final class ApplyUpdatesCommand extends Command
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -39,33 +52,24 @@ class ApplyUpdatesCommand extends Command
             ->setDefinition(
                 [
                     new InputOption(
-                        'force', null, InputOption::VALUE_NONE,
+                        'force',
+                        null,
+                        InputOption::VALUE_NONE,
                         'Bypasses the verification check.'
                     ),
                     new InputOption(
                         'update-package',
-                        'p', InputOption::VALUE_OPTIONAL, 'Optional full path to the update package to apply.'
+                        'p',
+                        InputOption::VALUE_OPTIONAL,
+                        'Optional full path to the update package to apply.'
                     ),
                     new InputOption(
-                        'finish', null, InputOption::VALUE_NONE,
+                        'finish',
+                        null,
+                        InputOption::VALUE_NONE,
                         'Finalize the upgrade.'
                     ),
                 ]
-            )
-            ->setHelp(
-                <<<'EOT'
-                The <info>%command.name%</info> command updates the Mautic application.
-
-<info>php %command.full_name%</info>
-
-You can optionally specify to bypass the verification check with the --force option:
-
-<info>php %command.full_name% --force</info>
-
-To force install a local package, pass the full path to the package as follows:
-
-<info>php %command.full_name% --update-package=/path/to/updatepackage.zip</info>
-EOT
             );
     }
 
@@ -102,9 +106,9 @@ EOT
             }
 
             return $this->finishUpgrade($input, $output, $progressBar);
-        } catch (UpdateFailedException $exception) {
+        } catch (UpdateFailedException $updateFailedException) {
             $output->writeln(
-                "\n\n<error>".$exception->getMessage().'</error>'
+                "\n\n<error>".$updateFailedException->getMessage().'</error>'
             );
         }
 

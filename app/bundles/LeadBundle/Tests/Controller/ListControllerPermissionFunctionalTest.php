@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Controller;
 
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
 final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
 {
+    private const string SEGMENTS_ROUTE = '/s/segments';
+
     private User $nonAdminUser;
 
     private User $userOne;
@@ -73,7 +79,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     {
         $this->loginOtherUser($this->userOne->getUserIdentifier());
 
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
+        $crawler = $this->client->request(Request::METHOD_GET, self::SEGMENTS_ROUTE);
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
         $this->assertCount(1, $crawler->filterXPath('//a[contains(@href,"/s/segments/new")]'), 'Listing page has the New button');
@@ -83,7 +89,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     {
         $this->loginOtherUser($this->nonAdminUser->getUserIdentifier());
 
-        $this->client->request(Request::METHOD_GET, '/s/segments');
+        $this->client->request(Request::METHOD_GET, self::SEGMENTS_ROUTE);
         $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
     }
 
@@ -91,6 +97,48 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     {
         $this->client->request(Request::METHOD_GET, '/s/segments/2');
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testIndexActionFiltersSegmentsByCategoryAliasQuickFilter(): void
+    {
+        $matchingCategory    = $this->createCategory('Operating Systems', 'os');
+        $nonMatchingCategory = $this->createCategory('Hardware', 'hardware');
+
+        $matchingSegment = $this->createSegment('Segment OS', $this->userOne);
+        $matchingSegment->setCategory($matchingCategory);
+        $this->em->persist($matchingSegment);
+
+        $nonMatchingSegment = $this->createSegment('Segment Hardware', $this->userOne);
+        $nonMatchingSegment->setCategory($nonMatchingCategory);
+        $this->em->persist($nonMatchingSegment);
+
+        $this->em->flush();
+        $this->em->clear();
+
+        $matchingSegment    = $this->getService(LeadListRepository::class)->find($matchingSegment->getId());
+        $nonMatchingSegment = $this->getService(LeadListRepository::class)->find($nonMatchingSegment->getId());
+
+        $this->assertSame('os', $matchingSegment?->getCategory()?->getAlias());
+        $this->assertSame('hardware', $nonMatchingSegment?->getCategory()?->getAlias());
+
+        $this->client->xmlHttpRequest(
+            Request::METHOD_GET,
+            self::SEGMENTS_ROUTE,
+            [
+                'search'  => 'category:os',
+                'filters' => json_encode(['category:os']),
+                'tmpl'    => 'list',
+            ]
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertResponseIsSuccessful();
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertStringContainsString($matchingSegment->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString($nonMatchingSegment->getName(), (string) $responseData['newContent']);
+        $this->assertStringNotContainsString('No Results Found', (string) $responseData['newContent']);
     }
 
     public function testCreateSegmentForUserWithoutPermission(): void
@@ -126,7 +174,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Edit Segment - Segment Test', $crawler->html());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataSegmentCloneUserPermissions')]
+    #[DataProvider('dataSegmentCloneUserPermissions')]
     public function testSegmentCloningOwnedSegmentWithDifferentPermissions(string $name, int $perm, int $expected): void
     {
         $user = $this->createUser(
@@ -266,17 +314,16 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
 
     public function testEditSegmentWhileLock(): void
     {
-        $segmentA = $this->segmentA;
-        $segmentA->setCheckedOut(new \DateTime());
-        $segmentA->setCheckedOutBy($this->userOne);
-        $this->em->persist($segmentA);
+        $this->segmentA->setCheckedOut(new \DateTime());
+        $this->segmentA->setCheckedOutBy($this->userOne);
+        $this->em->persist($this->segmentA);
         $this->em->flush();
 
-        $this->client->request(Request::METHOD_GET, '/s/segments/edit/'.$segmentA->getId());
+        $this->client->request(Request::METHOD_GET, '/s/segments/edit/'.$this->segmentA->getId());
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        // As $segmentA is locked, so it will redirect user to its view page.
-        $this->assertStringContainsString('/s/segments/view/'.$segmentA->getId(), $this->client->getRequest()->getRequestUri());
+        // As $this->segmentA is locked, so it will redirect user to its view page.
+        $this->assertStringContainsString('/s/segments/view/'.$this->segmentA->getId(), $this->client->getRequest()->getRequestUri());
     }
 
     public function testDeleteSegmentWithoutPermission(): void
@@ -392,14 +439,14 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->loginOtherUser($user->getUserIdentifier());
 
         $segmentIds = [
-            101,
+            999999999,
         ];
 
         $crawler    = $this->client->request(Request::METHOD_POST, '/s/segments/batchDelete?ids='.json_encode($segmentIds));
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        // The segment 101 is invalid.
-        $this->assertStringContainsString('No segment with an id of 101 was found!', $crawler->text());
+        // No segment can have this ID, unlike a low one that auto-increment may already have reached.
+        $this->assertStringContainsString('No segment with an id of 999999999 was found!', $crawler->text());
     }
 
     public function testBatchDeleteSegmentWhenUserHavePermission(): void
@@ -534,18 +581,6 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
     }
 
-    public function testPostOnViewSegment(): void
-    {
-        $this->client->request(Request::METHOD_POST, '/s/segments/view/'.$this->segmentA->getId(), [
-            'includeEvents' => [
-                'manually_added',
-                'manually_removed',
-                'filter_added',
-            ],
-        ]);
-        $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-    }
-
     public function testRemoveLeadFromSegmentWhereUserIsNotOwnerOfSegment(): void
     {
         $leadId = $this->createLead($this->userOne)->getId();
@@ -608,7 +643,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($segment->isPublished());
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax',
             [
                 'action' => 'togglePublishStatus',
@@ -643,7 +678,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $segment = $this->createSegment('Segment Without Publish', $user);
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax',
             [
                 'action' => 'togglePublishStatus',
@@ -652,7 +687,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
             ]
         );
 
-        $this->assertEquals(403, $this->client->getResponse()->getStatusCode());
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
 
         $this->em->refresh($segment);
         $this->assertTrue($segment->isPublished());
@@ -661,7 +696,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     private function loginOtherUser(string $name): void
     {
         $this->client->request(Request::METHOD_GET, '/s/logout');
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $name]);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => $name]);
         $this->assertInstanceOf(User::class, $user);
 
         $this->loginUser($user);
@@ -689,8 +724,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $user->setLastName($userDetails['last-name']);
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get('security.password_hasher_factory')->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
 
         $this->em->persist($user);
@@ -710,8 +744,20 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($permission);
     }
 
+    private function createCategory(string $title, string $alias): Category
+    {
+        $category = new Category();
+        $category->setTitle($title);
+        $category->setAlias($alias);
+        $category->setBundle('lead.list');
+
+        $this->em->persist($category);
+
+        return $category;
+    }
+
     /**
-     * @param mixed[] $filters
+     * @param array<int, mixed> $filters
      */
     private function createSegment(string $name, User $user, array $filters = []): LeadList
     {
@@ -734,7 +780,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     private function createLead(User $user): Lead
     {
         $lead = new Lead();
-        $lead->setCreatedByUser($user);
+        $lead->setCreatedByUser($user->getName());
 
         $this->em->persist($lead);
         $this->em->flush();

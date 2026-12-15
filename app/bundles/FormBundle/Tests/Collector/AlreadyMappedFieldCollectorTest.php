@@ -7,9 +7,10 @@ namespace Mautic\FormBundle\Tests\Collector;
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
 use Mautic\FormBundle\Collector\AlreadyMappedFieldCollector;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\CacheItem;
 
-final class AlreadyMappedFieldCollectorTest extends \PHPUnit\Framework\TestCase
+final class AlreadyMappedFieldCollectorTest extends TestCase
 {
     private MockObject&CacheProviderTagAwareInterface $cacheProvider;
 
@@ -41,7 +42,7 @@ final class AlreadyMappedFieldCollectorTest extends \PHPUnit\Framework\TestCase
         $formId    = '3';
         $object    = 'contact';
 
-        $this->cacheProvider->method('getItem')
+        $this->cacheProvider->expects($this->exactly(9))->method('getItem')
             ->with('mautic.form.3.object.contact.fields.mapped')
             ->willReturn($cacheItem);
 

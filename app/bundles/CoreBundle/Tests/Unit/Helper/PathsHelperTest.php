@@ -7,11 +7,14 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PathsHelperTest extends TestCase
 {
     private string $cacheDir = __DIR__.'/resource/paths/cache';
@@ -39,13 +42,28 @@ final class PathsHelperTest extends TestCase
                 }
             );
         $this->helper = new PathsHelper(
-            $this->createStub(UserHelper::class), $this->coreParametersHelper, $this->cacheDir, $this->logsDir, $this->rootDir
+            $this->createStub(UserHelper::class),
+            $this->coreParametersHelper,
+            $this->cacheDir,
+            $this->logsDir,
+            $this->rootDir
         );
     }
 
     public function testGetLocalConfigFile(): void
     {
-        $this->assertSame(__DIR__.'/resource/paths/config/local.php', realpath($this->helper->getLocalConfigurationFile()));
+        // Under paratest each worker sets MAUTIC_LOCAL_CONFIG_FILE to isolate its
+        // config/local.php; neutralize it here so this test asserts the default resolution.
+        $previous = getenv('MAUTIC_LOCAL_CONFIG_FILE');
+        putenv('MAUTIC_LOCAL_CONFIG_FILE');
+
+        try {
+            $this->assertSame(__DIR__.'/resource/paths/config/local.php', realpath($this->helper->getLocalConfigurationFile()));
+        } finally {
+            if (false !== $previous) {
+                putenv('MAUTIC_LOCAL_CONFIG_FILE='.$previous);
+            }
+        }
     }
 
     public function testGetCachePath(): void
@@ -71,6 +89,74 @@ final class PathsHelperTest extends TestCase
     public function testGetImagesPath(): void
     {
         $this->assertSame(__DIR__.'/resource/paths/media/images', $this->helper->getImagePath());
+    }
+
+    public function testExplicitImagesRootTakesPrecedenceOverLocalRoot(): void
+    {
+        $helper = $this->withPaths([
+            'images_root' => __DIR__.'/resource/paths/public-images/',
+        ]);
+
+        $this->assertSame(
+            __DIR__.'/resource/paths/public-images/media/images',
+            $helper->getImagePath(),
+        );
+    }
+
+    public function testConfiguredRootMustBeAtTheStartOfThePath(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root',
+            'translations'      => 'prefix/configured-root/translations',
+        ]);
+
+        $this->assertSame(
+            '/configured-root/prefix/configured-root/translations',
+            $helper->getTranslationsPath(),
+        );
+    }
+
+    public function testPathBeginningWithConfiguredRootIsUnchanged(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root/',
+            'translations'      => '/configured-root/translations',
+        ]);
+
+        $this->assertSame('/configured-root/translations', $helper->getTranslationsPath());
+    }
+
+    public function testFilesystemRootPrefixesRelativePath(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/',
+            'translations'      => 'translations',
+        ]);
+
+        $this->assertSame('/translations', $helper->getTranslationsPath());
+    }
+
+    public function testPathMatchingConfiguredRootExactlyIsUnchanged(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root',
+            'translations'      => '/configured-root',
+        ]);
+
+        $this->assertSame('/configured-root', $helper->getTranslationsPath());
+    }
+
+    public function testPathBeginningWithConfiguredRootNameButOutsideDirectoryIsPrefixed(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => 'configured-root',
+            'translations'      => 'configured-root-other/translations',
+        ]);
+
+        $this->assertSame(
+            'configured-root/configured-root-other/translations',
+            $helper->getTranslationsPath(),
+        );
     }
 
     public function testGetTranslationsPath(): void
@@ -154,10 +240,9 @@ final class PathsHelperTest extends TestCase
 
         /** @var UserHelper&MockObject $userHelper */
         $userHelper           = $this->createMock(UserHelper::class);
-        $user                 = $this->createMock(User::class);
-        $user->method('getId')
-            ->willReturn(1);
-        $userHelper->method('getUser')
+        $user                 = new User();
+        ReflectionHelper::setEntityId($user, 1);
+        $userHelper->expects($this->once())->method('getUser')
             ->willReturn($user);
 
         /** @var CoreParametersHelper&MockObject $coreParametersHelper */
@@ -179,5 +264,31 @@ final class PathsHelperTest extends TestCase
         // Cleanup
         $fs = new Filesystem();
         $fs->remove(__DIR__.'/resource/paths/no_exist');
+    }
+
+    /**
+     * Copies the helper with some of its paths replaced, as the paths can't change once the helper is built.
+     *
+     * @param array<string, string> $paths
+     */
+    private function withPaths(array $paths): PathsHelper
+    {
+        $class  = new \ReflectionClass(PathsHelper::class);
+        $helper = $class->newInstanceWithoutConstructor();
+
+        foreach ($class->getProperties() as $property) {
+            if ($property->isStatic() || !$property->isInitialized($this->helper)) {
+                continue;
+            }
+
+            $value = $property->getValue($this->helper);
+            if ('paths' === $property->getName()) {
+                $value = array_merge($value, $paths);
+            }
+
+            $property->setValue($helper, $value);
+        }
+
+        return $helper;
     }
 }

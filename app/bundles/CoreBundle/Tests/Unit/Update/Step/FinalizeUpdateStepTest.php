@@ -7,12 +7,15 @@ namespace Mautic\CoreBundle\Tests\Unit\Update\Step;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Update\Step\FinalizeUpdateStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FinalizeUpdateStepTest extends AbstractStepTestCase
 {
     /**
@@ -48,10 +51,10 @@ final class FinalizeUpdateStepTest extends AbstractStepTestCase
         $this->appVersion   = $this->createMock(AppVersion::class);
         $request            = $this->createMock(Request::class);
 
-        $request->method('hasSession')->willReturn(true);
+        $request->expects($this->once())->method('hasSession')->willReturn(true);
         $request->method('getSession')->willReturn($this->session);
         $requestStack->method('getSession')->willReturn($this->session);
-        $requestStack->method('getCurrentRequest')->willReturn($request);
+        $requestStack->expects($this->once())->method('getCurrentRequest')->willReturn($request);
 
         $this->step = new FinalizeUpdateStep($this->translator, $this->pathsHelper, $requestStack, $this->appVersion);
     }
@@ -79,7 +82,7 @@ final class FinalizeUpdateStepTest extends AbstractStepTestCase
                     return $updateSuccessfulKey;
                 }
 
-                throw new \PHPUnit\Framework\Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
+                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
             });
 
         $this->pathsHelper->expects($this->once())

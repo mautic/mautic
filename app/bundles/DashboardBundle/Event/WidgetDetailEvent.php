@@ -4,35 +4,27 @@ namespace Mautic\DashboardBundle\Event;
 
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
 use Mautic\CoreBundle\Event\CommonEvent;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\DashboardBundle\Entity\Widget;
 use Mautic\DashboardBundle\Exception\CouldNotFormatDateTimeException;
+use Psr\Cache\InvalidArgumentException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class WidgetDetailEvent extends CommonEvent
+abstract class WidgetDetailEvent extends CommonEvent
 {
-    public const DASHBOARD_CACHE_TAG = 'dashboard_widget';
+    public const string DASHBOARD_CACHE_TAG = 'dashboard_widget';
 
-    protected $type;
+    private $type;
 
-    protected $template;
+    private ?string $template = null;
 
-    protected $templateData = [];
+    private array $templateData = [];
 
-    protected $errorMessage;
+    private $errorMessage;
 
-    protected $uniqueId;
+    private ?string $uniqueId = null;
 
-    protected $cacheDir;
-
-    protected $uniqueCacheDir;
-
-    protected $cacheTimeout;
-
-    protected float $startTime;
-
-    protected $loadTime  = 0;
+    private readonly float $startTime;
 
     private string $cacheKeyPath = 'dashboard.widget.';
 
@@ -41,8 +33,8 @@ class WidgetDetailEvent extends CommonEvent
     public function __construct(
         private readonly TranslatorInterface $translator,
         private readonly CorePermissions $security,
-        protected Widget $widget,
-        private readonly ?CacheProviderTagAwareInterface $cacheProvider = null,
+        private Widget $widget,
+        private readonly CacheProviderTagAwareInterface $cacheProvider,
     ) {
         $this->startTime = microtime(true);
         $this->setWidget($widget);
@@ -65,7 +57,7 @@ class WidgetDetailEvent extends CommonEvent
     }
 
     /**
-     * Return unique key, uses legacy methods for BC.
+     * Return unique cache key for the widget.
      */
     public function getCacheKey(): string
     {
@@ -73,7 +65,7 @@ class WidgetDetailEvent extends CommonEvent
             $this->getUniqueWidgetId(),
         ];
 
-        $params = $this->getWidget()->getParams();
+        $params = $this->widget->getParams();
 
         foreach (['dateTo', 'dateFrom'] as $dateParameter) {
             if (isset($params[$dateParameter])) {
@@ -90,28 +82,6 @@ class WidgetDetailEvent extends CommonEvent
         $cacheKey = (1 === count($cacheKey)) ? $this->getUniqueWidgetId() : substr(md5(implode('', $cacheKey)), 0, 16);
 
         return $this->cacheKeyPath.$cacheKey;
-    }
-
-    /**
-     * Set the cache dir.
-     *
-     * @param string     $cacheDir
-     * @param mixed|null $uniqueCacheDir
-     */
-    public function setCacheDir($cacheDir, $uniqueCacheDir = null): void
-    {
-        $this->cacheDir       = $cacheDir;
-        $this->uniqueCacheDir = $uniqueCacheDir;
-    }
-
-    /**
-     * Set the cache timeout.
-     *
-     * @param int|null $cacheTimeout
-     */
-    public function setCacheTimeout($cacheTimeout): void
-    {
-        $this->cacheTimeout = (int) $cacheTimeout;
     }
 
     /**
@@ -144,26 +114,17 @@ class WidgetDetailEvent extends CommonEvent
         $params = $widget->getParams();
 
         // Set required params if undefined
-        if (!isset($params['timeUnit'])) {
-            $params['timeUnit'] = null;
-        }
+        $params['timeUnit'] ??= null;
 
-        if (!isset($params['amount'])) {
-            $params['amount'] = null;
-        }
+        $params['amount'] ??= null;
 
-        if (!isset($params['dateFormat'])) {
-            $params['dateFormat'] = null;
-        }
+        $params['dateFormat'] ??= null;
 
-        if (!isset($params['filter'])) {
-            $params['filter'] = [];
-        }
+        $params['filter'] ??= [];
 
         $widget->setParams($params);
 
         $this->setType($widget->getType());
-        $this->setCacheTimeout($widget->getCacheTimeout());
     }
 
     /**
@@ -176,10 +137,8 @@ class WidgetDetailEvent extends CommonEvent
 
     /**
      * Set the widget template.
-     *
-     * @param string $template
      */
-    public function setTemplate($template): void
+    public function setTemplate(string $template): void
     {
         $this->template = $template;
         $this->widget->setTemplate($template);
@@ -187,10 +146,8 @@ class WidgetDetailEvent extends CommonEvent
 
     /**
      * Get the widget template.
-     *
-     * @return string
      */
-    public function getTemplate()
+    public function getTemplate(): ?string
     {
         return $this->template;
     }
@@ -198,26 +155,13 @@ class WidgetDetailEvent extends CommonEvent
     /**
      * Set the widget template data.
      *
-     * @param bool|null $skipCache
-     *
-     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public function setTemplateData(array $templateData, $skipCache = false): void
+    public function setTemplateData(array $templateData): void
     {
         $this->templateData = $templateData;
         $this->widget->setTemplateData($templateData);
         $this->widget->setLoadTime(abs(microtime(true) - $this->startTime));
-
-        if ($this->usesLegacyCache()) {
-            // Store the template data to the cache
-            if (!$skipCache && $this->cacheDir && $this->widget->getCacheTimeout() > 0) {
-                $cache = new CacheStorageHelper(CacheStorageHelper::ADAPTOR_FILESYSTEM, $this->uniqueCacheDir, null, $this->cacheDir);
-                // must pass a DateTime object or a int of seconds to expire as 3rd attribute to set().
-                $expireTime = $this->widget->getCacheTimeout() * 60;
-
-                $cache->set($this->getUniqueWidgetId(), $templateData, (int) $expireTime);
-            }
-        }
 
         $cItem = $this->cacheProvider->getItem($this->getCacheKey());
         if ($this->widget->getCacheTimeout()) {
@@ -232,9 +176,9 @@ class WidgetDetailEvent extends CommonEvent
     /**
      * Get the widget template data.
      *
-     * @return array<mixed> $templateData
+     * @return array<mixed>
      */
-    public function getTemplateData()
+    public function getTemplateData(): array
     {
         return $this->templateData;
     }
@@ -251,8 +195,6 @@ class WidgetDetailEvent extends CommonEvent
     }
 
     /**
-     * Get an error message.
-     *
      * @return string
      */
     public function getErrorMessage()
@@ -262,53 +204,34 @@ class WidgetDetailEvent extends CommonEvent
 
     /**
      * Build a unique ID from type and widget params.
-     *
-     * @return string
      */
-    public function getUniqueWidgetId()
+    public function getUniqueWidgetId(): string
     {
         if ($this->uniqueId) {
             return $this->uniqueId;
         }
 
-        $params = $this->getWidget()->getParams();
+        $params = $this->widget->getParams();
         // Unset dateFrom and dateTo since they constantly change
         unset($params['dateFrom'], $params['dateTo']);
 
         $uniqueSettings = [
             'params' => $params,
-            'width'  => $this->getWidget()->getWidth(),
-            'height' => $this->getWidget()->getHeight(),
+            'width'  => $this->widget->getWidth(),
+            'height' => $this->widget->getHeight(),
             'locale' => $this->translator->getLocale(),
         ];
 
-        return $this->uniqueId = $this->getType().'_'.substr(md5(json_encode($uniqueSettings)), 0, 16);
+        return $this->uniqueId = $this->type.'_'.substr(md5(json_encode($uniqueSettings)), 0, 16);
     }
 
     /**
-     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws InvalidArgumentException
      *                                             Checks the cache for the widget data.
      *                                             If cache exists, it sets the TemplateData.
      */
     public function isCached(): bool
     {
-        if (!$this->cacheDir && $this->usesLegacyCache()) {
-            return false;
-        }
-
-        if ($this->usesLegacyCache()) {
-            $cache = new CacheStorageHelper(CacheStorageHelper::ADAPTOR_FILESYSTEM, $this->uniqueCacheDir, null, $this->cacheDir);
-            $data  = $cache->get($this->getUniqueWidgetId(), $this->cacheTimeout);
-
-            if ($data) {
-                $this->widget->setCached(true);
-                $this->setTemplateData($data, true);
-
-                return true;
-            }
-
-            return false;
-        }
         $cachedItem = $this->cacheProvider->getItem($this->getCacheKey());
         if (!$cachedItem->isHit()) {
             return false;
@@ -347,21 +270,11 @@ class WidgetDetailEvent extends CommonEvent
     }
 
     /**
-     * Checks for cache type. This event should be created by factory thus not legacy approach.
-     */
-    private function usesLegacyCache(): bool
-    {
-        return null === $this->cacheProvider;
-    }
-
-    /**
      * We need to cast DateTime objects to strings to use them in the cache key.
-     *
-     * @param mixed|null $value
      *
      * @throws CouldNotFormatDateTimeException
      */
-    private function castDateTimeToString($value): string
+    private function castDateTimeToString(\DateTimeInterface|string|int|float|bool $value): string
     {
         if ($value instanceof \DateTimeInterface) {
             // We use RFC 2822 format because it includes timezone

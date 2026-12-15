@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Form\Type;
 
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
@@ -11,12 +13,12 @@ use Symfony\Component\Form\FormBuilderInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class UpdateLeadActionType extends AbstractType
+final class UpdateLeadActionType extends AbstractType
 {
     use EntityFieldsBuildFormTrait;
 
     public function __construct(
-        private FieldModel $fieldModel,
+        private readonly FieldModel $fieldModel,
     ) {
     }
 

@@ -2,54 +2,48 @@
 
 namespace Mautic\EmailBundle\EventListener;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Entity\Stat;
-use Mautic\PageBundle\Entity\Hit;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\PageBundle\Entity\HitRepository;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class DetermineWinnerSubscriber implements EventSubscriberInterface
+final readonly class DetermineWinnerSubscriber
 {
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly TranslatorInterface $translator,
+        private StatRepository $statRepository,
+        private HitRepository $hitRepository,
+        private TranslatorInterface $translator,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::ON_DETERMINE_OPEN_RATE_WINNER         => ['onDetermineOpenRateWinner', 0],
-            EmailEvents::ON_DETERMINE_CLICKTHROUGH_RATE_WINNER => ['onDetermineClickthroughRateWinner', 0],
-        ];
     }
 
     /**
      * Determines the winner of A/B test based on open rate.
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_DETERMINE_OPEN_RATE_WINNER,
+    )]
     public function onDetermineOpenRateWinner(DetermineWinnerEvent $event): void
     {
         $parameters = $event->getParameters();
         $parent     = $parameters['parent'];
+        /** @var array<int, Email> $children */
         $children   = $parameters['children'];
 
-        /** @var \Mautic\EmailBundle\Entity\StatRepository $repo */
-        $repo = $this->em->getRepository(Stat::class);
         /** @var Email $parent */
         $ids       = $parent->getRelatedEntityIds();
         $startDate = $parent->getVariantStartDate();
 
         if (null != $startDate && !empty($ids)) {
             // get their bounce rates
-            $counts = $repo->getOpenedRates($ids, $startDate, $parent->getVariantEndDate());
+            $counts = $this->statRepository->getOpenedRates($ids, $startDate, $parent->getVariantEndDate());
 
-            $translator = $this->translator;
-
-            if ($counts) {
-                $rates      = $support      = $data      = [];
+            if ([] !== $counts) {
+                $rates      = [];
+                $support      = [];
+                $data      = [];
                 $hasResults = [];
 
                 $parentId = $parent->getId();
@@ -61,8 +55,8 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                         : $children[$id]->getName();
                     $support['labels'][]                                            = $name.' ('.$stats['readRate'].'%)';
                     $rates[$id]                                                     = $stats['readRate'];
-                    $data[$translator->trans('mautic.email.abtest.label.opened')][] = $stats['readCount'];
-                    $data[$translator->trans('mautic.email.abtest.label.sent')][]   = $stats['totalCount'];
+                    $data[$this->translator->trans('mautic.email.abtest.label.opened')][] = $stats['readCount'];
+                    $data[$this->translator->trans('mautic.email.abtest.label.sent')][]   = $stats['totalCount'];
                     $hasResults[]                                                   = $id;
                 }
 
@@ -70,8 +64,8 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                     // make sure that parent and published children are included
                     $support['labels'][] = $parent->getName().' (0%)';
 
-                    $data[$translator->trans('mautic.email.abtest.label.opened')][] = 0;
-                    $data[$translator->trans('mautic.email.abtest.label.sent')][]   = 0;
+                    $data[$this->translator->trans('mautic.email.abtest.label.opened')][] = 0;
+                    $data[$this->translator->trans('mautic.email.abtest.label.sent')][]   = 0;
                 }
 
                 foreach ($children as $c) {
@@ -79,8 +73,8 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                         if (!in_array($c->getId(), $hasResults)) {
                             // make sure that parent and published children are included
                             $support['labels'][]                                            = $c->getName().' (0%)';
-                            $data[$translator->trans('mautic.email.abtest.label.opened')][] = 0;
-                            $data[$translator->trans('mautic.email.abtest.label.sent')][]   = 0;
+                            $data[$this->translator->trans('mautic.email.abtest.label.opened')][] = 0;
+                            $data[$this->translator->trans('mautic.email.abtest.label.sent')][]   = 0;
                         }
                     }
                 }
@@ -124,28 +118,29 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
     /**
      * Determines the winner of A/B test based on clickthrough rates.
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_DETERMINE_CLICKTHROUGH_RATE_WINNER,
+    )]
     public function onDetermineClickthroughRateWinner(DetermineWinnerEvent $event): void
     {
         $parameters = $event->getParameters();
         $parent     = $parameters['parent'];
+        /** @var array<int, Email> $children */
         $children   = $parameters['children'];
 
-        /** @var \Mautic\PageBundle\Entity\HitRepository $pageRepo */
-        $pageRepo = $this->em->getRepository(Hit::class);
-        /** @var \Mautic\EmailBundle\Entity\StatRepository $emailRepo */
-        $emailRepo = $this->em->getRepository(Stat::class);
         /** @var Email $parent */
         $ids = $parent->getRelatedEntityIds();
 
         $startDate = $parent->getVariantStartDate();
         if (null != $startDate && !empty($ids)) {
             // get their bounce rates
-            $clickthroughCounts = $pageRepo->getEmailClickthroughHitCount($ids, $startDate, 200, $parent->getVariantEndDate());
-            $sentCounts         = $emailRepo->getSentCounts($ids, $startDate, $parent->getVariantEndDate());
+            $clickthroughCounts = $this->hitRepository->getEmailClickthroughHitCount($ids, $startDate, 200, $parent->getVariantEndDate());
+            $sentCounts         = $this->statRepository->getSentCounts($ids, $startDate, $parent->getVariantEndDate());
 
-            $translator = $this->translator;
-            if ($clickthroughCounts) {
-                $rates      = $support      = $data      = [];
+            if ([] !== $clickthroughCounts) {
+                $rates      = [];
+                $support      = [];
+                $data      = [];
                 $hasResults = [];
 
                 $parentId = $parent->getId();
@@ -153,17 +148,15 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                     if ($id !== $parentId && !array_key_exists($id, $children)) {
                         continue;
                     }
-                    if (!isset($sentCounts[$id])) {
-                        $sentCounts[$id] = 0;
-                    }
+                    $sentCounts[$id] ??= 0;
 
                     $rates[$id] = $sentCounts[$id] ? round(($count / $sentCounts[$id]) * 100, 2) : 0;
 
                     $name                = ($parentId === $id) ? $parent->getName() : $children[$id]->getName();
                     $support['labels'][] = $name.' ('.$rates[$id].'%)';
 
-                    $data[$translator->trans('mautic.email.abtest.label.clickthrough')][]     = $count;
-                    $data[$translator->trans('mautic.email.abtest.label.opened')][]           = $sentCounts[$id];
+                    $data[$this->translator->trans('mautic.email.abtest.label.clickthrough')][]     = $count;
+                    $data[$this->translator->trans('mautic.email.abtest.label.opened')][]           = $sentCounts[$id];
                     $hasResults[]                                                             = $id;
                 }
 
@@ -171,8 +164,8 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                     // make sure that parent and published children are included
                     $support['labels'][] = $parent->getName().' (0%)';
 
-                    $data[$translator->trans('mautic.email.abtest.label.clickthrough')][] = 0;
-                    $data[$translator->trans('mautic.email.abtest.label.opened')][]       = 0;
+                    $data[$this->translator->trans('mautic.email.abtest.label.clickthrough')][] = 0;
+                    $data[$this->translator->trans('mautic.email.abtest.label.opened')][]       = 0;
                 }
 
                 foreach ($children as $c) {
@@ -180,8 +173,8 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                         if (!in_array($c->getId(), $hasResults)) {
                             // make sure that parent and published children are included
                             $support['labels'][]                                                  = $c->getName().' (0%)';
-                            $data[$translator->trans('mautic.email.abtest.label.clickthrough')][] = 0;
-                            $data[$translator->trans('mautic.email.abtest.label.opened')][]       = 0;
+                            $data[$this->translator->trans('mautic.email.abtest.label.clickthrough')][] = 0;
+                            $data[$this->translator->trans('mautic.email.abtest.label.opened')][]       = 0;
                         }
                     }
                 }

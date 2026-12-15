@@ -7,9 +7,11 @@ namespace Mautic\PageBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageDraft;
-use PHPUnit\Framework\Assert;
+use Mautic\PageBundle\Entity\PageDraftRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PageDraftFunctionalTest extends MauticMysqlTestCase
 {
     protected function setUp(): void
@@ -23,9 +25,9 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
     {
         $page    = $this->createNewPage();
         $crawler = $this->client->request(Request::METHOD_GET, "/s/pages/edit/{$page->getId()}");
-        Assert::assertCount(0, $crawler->selectButton('Save as Draft'));
-        Assert::assertCount(0, $crawler->selectButton('Apply Draft'));
-        Assert::assertCount(0, $crawler->selectButton('Discard Draft'));
+        $this->assertCount(0, $crawler->selectButton('Save as Draft'));
+        $this->assertCount(0, $crawler->selectButton('Apply Draft'));
+        $this->assertCount(0, $crawler->selectButton('Discard Draft'));
     }
 
     public function testPageDraftConfigured(): void
@@ -33,9 +35,9 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $page    = $this->createNewPage();
         $crawler = $this->client->request(Request::METHOD_GET, "/s/pages/edit/{$page->getId()}");
 
-        Assert::assertCount(1, $crawler->selectButton('Save as Draft'));
-        Assert::assertCount(0, $crawler->selectButton('Apply Draft'));
-        Assert::assertCount(0, $crawler->selectButton('Discard Draft'));
+        $this->assertCount(1, $crawler->selectButton('Save as Draft'));
+        $this->assertCount(0, $crawler->selectButton('Apply Draft'));
+        $this->assertCount(0, $crawler->selectButton('Discard Draft'));
     }
 
     public function testCheckDraftInList(): void
@@ -80,10 +82,10 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
 
-        Assert::assertNull($pageDraft);
-        Assert::assertSame('Test html Draft', $page->getCustomHtml());
+        $this->assertNotInstanceOf(PageDraft::class, $pageDraft);
+        $this->assertSame('Test html Draft', $page->getCustomHtml());
     }
 
     private function discardDraft(Page $page): void
@@ -93,10 +95,10 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
 
-        Assert::assertNull($pageDraft);
-        Assert::assertSame('Test html', $page->getCustomHtml());
+        $this->assertNotInstanceOf(PageDraft::class, $pageDraft);
+        $this->assertSame('Test html', $page->getCustomHtml());
     }
 
     private function saveDraft(Page $page): void
@@ -108,10 +110,10 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $pageDraft = $this->em->getRepository(PageDraft::class)->findOneBy(['page' => $page]);
+        $pageDraft = $this->getService(PageDraftRepository::class)->findOneBy(['page' => $page]);
         $this->assertInstanceOf(PageDraft::class, $pageDraft);
-        Assert::assertSame('Test html Draft', $pageDraft->getHtml());
-        Assert::assertSame('Test html', $page->getCustomHtml());
+        $this->assertSame('Test html Draft', $pageDraft->getHtml());
+        $this->assertSame('Test html', $page->getCustomHtml());
     }
 
     private function createNewPage(): Page

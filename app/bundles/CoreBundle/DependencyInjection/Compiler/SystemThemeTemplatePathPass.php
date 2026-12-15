@@ -8,7 +8,7 @@ use Symfony\Component\Config\Resource\FileExistenceResource;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
-class SystemThemeTemplatePathPass implements CompilerPassInterface
+final class SystemThemeTemplatePathPass implements CompilerPassInterface
 {
     /**
      * Processes the container to update Twig template paths.
@@ -107,7 +107,7 @@ class SystemThemeTemplatePathPass implements CompilerPassInterface
     private function normalizeBundleName(string $name): string
     {
         if (str_ends_with($name, 'Bundle')) {
-            $name = substr($name, 0, -6);
+            return substr($name, 0, -6);
         }
 
         return $name;

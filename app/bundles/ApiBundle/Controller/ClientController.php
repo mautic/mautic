@@ -2,51 +2,51 @@
 
 namespace Mautic\ApiBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
+use Mautic\ApiBundle\Helper\ClientSearchScopeProvider;
 use Mautic\ApiBundle\Model\ClientModel;
 use Mautic\CoreBundle\Controller\AbstractStandardFormController;
-use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\FormBundle\Helper\FormFieldHelper;
+use Mautic\UserBundle\Controller\ProfileController;
 use Mautic\UserBundle\Entity\User;
 use OAuth2\OAuth2;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ClientController extends AbstractStandardFormController
+final class ClientController extends AbstractStandardFormController
 {
-    public function __construct(
-        private readonly ClientModel $clientModel,
-        FormFactoryInterface $formFactory,
-        FormFieldHelper $fieldHelper,
-        ManagerRegistry $doctrine,
-        ModelFactory $modelFactory,
-        UserHelper $userHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        RequestStack $requestStack,
-        CorePermissions $security,
-    ) {
-        parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private ClientModel $clientModel;
+
+    #[Required]
+    public function autowireClientController(
+        ClientModel $clientModel,
+    ): void {
+        $this->clientModel = $clientModel;
+    }
+
+    #[Route(
+        path: '/s/credentials/{objectAction}/{objectId}',
+        name: 'mautic_client_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
      * Generate's default client list.
      */
-    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, int $page = 1): Response
+    #[Route(
+        path: '/s/credentials/{page}',
+        name: 'mautic_client_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, ClientSearchScopeProvider $clientSearchScopeProvider, int $page = 1): Response
     {
         if (!$this->security->isGranted('api:clients:view')) {
             $this->throwAccessDenied();
@@ -59,8 +59,8 @@ class ClientController extends AbstractStandardFormController
         $start     = $pageHelper->getStart();
         $orderBy   = $request->getSession()->get('mautic.api.client.orderby', 'c.name');
         $orderByDir= $request->getSession()->get('mautic.api.client.orderbydir', 'ASC');
-        $filter    = $request->get('search', $request->getSession()->get('mautic.api.client.filter', ''));
-        $apiMode   = $request->get('api_mode', $request->getSession()->get('mautic.api.client.filter.api_mode', 'oauth2'));
+        $filter    = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.api.client.filter', '');
+        $apiMode   = $request->attributes->all()['api_mode'] ?? $request->query->all()['api_mode'] ?? $request->request->all()['api_mode'] ?? $request->getSession()->get('mautic.api.client.filter.api_mode', 'oauth2');
         $request->getSession()->set('mautic.api.client.filter.api_mode', $apiMode);
         $request->getSession()->set('mautic.api.client.filter', $filter);
 
@@ -84,7 +84,7 @@ class ClientController extends AbstractStandardFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\ApiBundle\Controller\ClientController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_client_index',
                         'mauticContent' => 'client',
@@ -109,17 +109,18 @@ class ClientController extends AbstractStandardFormController
         return $this->delegateView(
             [
                 'viewParameters'  => [
-                    'items'       => $clients,
-                    'page'        => $page,
-                    'limit'       => $limit,
-                    'permissions' => [
+                    'items'           => $clients,
+                    'page'            => $page,
+                    'limit'           => $limit,
+                    'permissions'     => [
                         'create' => $this->security->isGranted('api:clients:create'),
                         'edit'   => $this->security->isGranted('api:clients:editother'),
                         'delete' => $this->security->isGranted('api:clients:deleteother'),
                     ],
-                    'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
-                    'searchValue' => $filter,
-                    'filters'     => $filters,
+                    'tmpl'            => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
+                    'searchValue'     => $filter,
+                    'searchScopes'    => $clientSearchScopeProvider->getScopes(),
+                    'filters'         => $filters,
                 ],
                 'contentTemplate' => '@MauticApi/Client/list.html.twig',
                 'passthroughVars' => [
@@ -174,7 +175,7 @@ class ClientController extends AbstractStandardFormController
         return $this->postActionRedirect(
             [
                 'returnUrl'       => $this->generateUrl('mautic_user_account'),
-                'contentTemplate' => 'Mautic\UserBundle\Controller\ProfileController::indexAction',
+                'contentTemplate' => ProfileController::class.'::indexAction',
                 'passthroughVars' => [
                     'success' => $success,
                 ],
@@ -183,12 +184,7 @@ class ClientController extends AbstractStandardFormController
         );
     }
 
-    /**
-     * @param mixed $objectId
-     *
-     * @return array|JsonResponse|RedirectResponse|Response
-     */
-    public function newAction(Request $request, $objectId = 0)
+    public function newAction(Request $request, int|string $objectId = 0): Response
     {
         if (!$this->security->isGranted('api:clients:create')) {
             $this->throwAccessDenied();
@@ -207,7 +203,7 @@ class ClientController extends AbstractStandardFormController
 
         // get the user form factory
         $action = $this->generateUrl('mautic_client_action', ['objectAction' => 'new']);
-        $form   = $this->clientModel->createForm($client, $this->formFactory, $action);
+        $form   = $this->clientModel->createForm($client, $action);
 
         // remove the client id and secret fields as they'll be auto generated
         $form->remove('randomId');
@@ -252,7 +248,7 @@ class ClientController extends AbstractStandardFormController
                 return $this->postActionRedirect(
                     [
                         'returnUrl'       => $returnUrl,
-                        'contentTemplate' => 'Mautic\ApiBundle\Controller\ClientController::indexAction',
+                        'contentTemplate' => self::class.'::indexAction',
                         'passthroughVars' => [
                             'activeLink'    => '#mautic_client_index',
                             'mauticContent' => 'client',
@@ -269,7 +265,7 @@ class ClientController extends AbstractStandardFormController
             [
                 'viewParameters' => [
                     'form' => $form->createView(),
-                    'tmpl' => $request->get('tmpl', 'form'),
+                    'tmpl' => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'form',
                 ],
                 'contentTemplate' => '@MauticApi/Client/form.html.twig',
                 'passthroughVars' => [
@@ -285,11 +281,8 @@ class ClientController extends AbstractStandardFormController
      * Generates edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
-     *
-     * @return JsonResponse|RedirectResponse|Response
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false)
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         if (!$this->security->isGranted('api:clients:editother')) {
             $this->throwAccessDenied();
@@ -300,7 +293,7 @@ class ClientController extends AbstractStandardFormController
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\ApiBundle\Controller\ClientController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_client_index',
                 'mauticContent' => 'client',
@@ -330,7 +323,7 @@ class ClientController extends AbstractStandardFormController
         }
 
         $action = $this->generateUrl('mautic_client_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $this->clientModel->createForm($client, $this->formFactory, $action);
+        $form   = $this->clientModel->createForm($client, $action);
 
         // remove api_mode field
         $form->remove('api_mode');
@@ -375,7 +368,7 @@ class ClientController extends AbstractStandardFormController
             [
                 'viewParameters' => [
                     'form' => $form->createView(),
-                    'tmpl' => $request->get('tmpl', 'form'),
+                    'tmpl' => $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'form',
                 ],
                 'contentTemplate' => '@MauticApi/Client/form.html.twig',
                 'passthroughVars' => [
@@ -391,10 +384,8 @@ class ClientController extends AbstractStandardFormController
      * Deletes the entity.
      *
      * @param int $objectId
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         if (!$this->security->isGranted('api:clients:delete')) {
             $this->throwAccessDenied();
@@ -406,7 +397,7 @@ class ClientController extends AbstractStandardFormController
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\ApiBundle\Controller\ClientController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_client_index',
                 'success'       => $success,
@@ -449,7 +440,7 @@ class ClientController extends AbstractStandardFormController
         );
     }
 
-    public function getModelName(): string
+    protected function getModelName(): string
     {
         return 'api.client';
     }

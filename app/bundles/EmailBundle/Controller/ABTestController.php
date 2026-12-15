@@ -11,13 +11,20 @@ use Mautic\EmailBundle\Form\Type\GenerateABTestType;
 use Mautic\EmailBundle\Model\EmailModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class ABTestController extends AbstractFormController
 {
-    public const DEFAULT_DELAY = 24;
+    public const int DEFAULT_DELAY = 24;
 
-    public const TOTAL_WEIGHT = 10;
+    public const int TOTAL_WEIGHT = 10;
 
+    #[Route(
+        path: '/s/email/abtest/generate/{objectId}',
+        name: 'mautic_abtest_generate',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function generateABTestAction(Request $request, EmailModel $emailModel, int $objectId): Response
     {
         if (!$parent = $emailModel->getEntity($objectId)) {
@@ -55,7 +62,7 @@ final class ABTestController extends AbstractFormController
                     [
                         'returnUrl'       => $this->generateUrl('mautic_email_action', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\EmailBundle\Controller\EmailController::viewAction',
+                        'contentTemplate' => EmailController::class.'::viewAction',
                         'passthroughVars' => [
                             'mauticContent' => 'email',
                             'closeModal'    => 1,

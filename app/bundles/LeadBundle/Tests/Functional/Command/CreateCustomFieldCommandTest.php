@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Functional\Command;
 
-use Doctrine\DBAL\Schema\Column;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
+use Mautic\CoreBundle\Doctrine\Schema\ColumnIntrospector;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
@@ -16,12 +17,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
 
 final class CreateCustomFieldCommandTest extends MauticMysqlTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->useCleanupRollback = false;
-    }
+    protected $useCleanupRollback = false;
 
     public function testWithIdAndUserArgs(): void
     {
@@ -35,16 +31,15 @@ final class CreateCustomFieldCommandTest extends MauticMysqlTestCase
         $this->em->persist($leadField);
         $this->em->flush();
 
-        $kernel = static::getContainer()->get('kernel');
-        $this->assertInstanceOf(KernelInterface::class, $kernel);
+        $kernel = $this->getService(KernelInterface::class);
 
         $expectedUserId          = 1;
-        $customFieldNotification = self::createMock(CustomFieldNotification::class);
+        $customFieldNotification = $this->createMock(CustomFieldNotification::class);
         $customFieldNotification
             ->expects($this->once())
             ->method('customFieldWasCreated')
             ->with(self::isInstanceOf(LeadField::class), self::equalTo($expectedUserId));
-        $kernel->getContainer()->set('mautic.lead.field.notification.custom_field', $customFieldNotification);
+        $kernel->getContainer()->set(CustomFieldNotification::class, $customFieldNotification);
 
         $application   = new Application($kernel);
         $application->setAutoExit(false);
@@ -55,16 +50,16 @@ final class CreateCustomFieldCommandTest extends MauticMysqlTestCase
             '--id'   => $leadField->getId(),
         ]);
 
-        self::assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
 
         $leadTableName = $this->em->getClassMetadata(Lead::class)->getTableName();
-        $columnsSchema = $this->em->getConnection()->createSchemaManager()->listTableColumns($leadTableName);
+        $columnsSchema = ColumnIntrospector::listColumns($this->em->getConnection()->createSchemaManager(), $leadTableName);
         $columnNames   = array_map(
-            static fn (Column $column) => $column->getName(),
+            AssetName::of(...),
             $columnsSchema
         );
 
-        self::assertContains('custom_field_1', $columnNames);
+        $this->assertContains('custom_field_1', $columnNames);
     }
 
     public function testWithNoArgs(): void
@@ -89,16 +84,15 @@ final class CreateCustomFieldCommandTest extends MauticMysqlTestCase
         $this->em->persist($leadField2);
         $this->em->flush();
 
-        $kernel = static::getContainer()->get('kernel');
-        $this->assertInstanceOf(KernelInterface::class, $kernel);
+        $kernel = $this->getService(KernelInterface::class);
 
         $expectedUserId          = 1;
-        $customFieldNotification = self::createMock(CustomFieldNotification::class);
+        $customFieldNotification = $this->createMock(CustomFieldNotification::class);
         $customFieldNotification
-            ->expects(self::exactly(2))
+            ->expects($this->exactly(2))
             ->method('customFieldWasCreated')
             ->with(self::isInstanceOf(LeadField::class), self::equalTo($expectedUserId));
-        $kernel->getContainer()->set('mautic.lead.field.notification.custom_field', $customFieldNotification);
+        $kernel->getContainer()->set(CustomFieldNotification::class, $customFieldNotification);
 
         $application   = new Application($kernel);
         $application->setAutoExit(false);
@@ -106,16 +100,16 @@ final class CreateCustomFieldCommandTest extends MauticMysqlTestCase
         $commandTester = new CommandTester($command);
         $commandTester->execute([]);
 
-        self::assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
 
         $leadTableName = $this->em->getClassMetadata(Lead::class)->getTableName();
-        $columnsSchema = $this->em->getConnection()->createSchemaManager()->listTableColumns($leadTableName);
+        $columnsSchema = ColumnIntrospector::listColumns($this->em->getConnection()->createSchemaManager(), $leadTableName);
         $columnNames   = array_map(
-            static fn (Column $column) => $column->getName(),
+            AssetName::of(...),
             $columnsSchema
         );
 
-        self::assertContains('custom_field_1', $columnNames);
-        self::assertContains('custom_field_2', $columnNames);
+        $this->assertContains('custom_field_1', $columnNames);
+        $this->assertContains('custom_field_2', $columnNames);
     }
 }

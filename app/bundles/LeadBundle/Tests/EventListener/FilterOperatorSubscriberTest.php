@@ -14,33 +14,22 @@ use Mautic\LeadBundle\Exception\ChoicesNotFoundException;
 use Mautic\LeadBundle\Provider\FieldChoicesProviderInterface;
 use Mautic\LeadBundle\Provider\TypeOperatorProviderInterface;
 use Mautic\LeadBundle\Segment\OperatorOptions;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FilterOperatorSubscriberTest extends TestCase
 {
-    /**
-     * @var MockObject&LeadFieldRepository
-     */
-    private MockObject $leadFieldRepository;
+    private LeadFieldRepository&MockObject $leadFieldRepository;
 
-    /**
-     * @var MockObject&TypeOperatorProviderInterface
-     */
-    private MockObject $typeOperatorProvider;
+    private TypeOperatorProviderInterface&MockObject $typeOperatorProvider;
 
-    /**
-     * @var MockObject&FieldChoicesProviderInterface
-     */
-    private MockObject $fieldChoicesProvider;
+    private FieldChoicesProviderInterface&MockObject $fieldChoicesProvider;
 
-    /**
-     * @var MockObject&TranslatorInterface
-     */
-    private MockObject $translator;
+    private TranslatorInterface&MockObject $translator;
 
     private FilterOperatorSubscriber $subscriber;
 
@@ -65,7 +54,7 @@ final class FilterOperatorSubscriberTest extends TestCase
 
     public function testOnListOperatorsGenerate(): void
     {
-        $event = new LeadListFiltersOperatorsEvent([], $this->translator);
+        $event = new LeadListFiltersOperatorsEvent();
 
         $this->subscriber->onListOperatorsGenerate($event);
 
@@ -320,6 +309,20 @@ final class FilterOperatorSubscriberTest extends TestCase
                         'iconClass' => 'ri-shapes-line',
                     ],
                 ],
+                'company_all' => [
+                    'test_text' => [
+                        'label'      => 'Test Text',
+                        'properties' => [
+                            'type' => 'text',
+                        ],
+                        'object'    => 'company_all',
+                        'operators' => [
+                            'equals'    => '=',
+                            'not equal' => '!=',
+                        ],
+                        'iconClass' => 'ri-shapes-line',
+                    ],
+                ],
             ],
             $event->getChoices()
         );
@@ -492,18 +495,18 @@ final class FilterOperatorSubscriberTest extends TestCase
                 'properties' => [
                     'type' => 'number',
                 ],
+                'object'    => 'lead',
                 'operators' => [
                     'equals'    => '=',
                     'not equal' => '!=',
                 ],
-                'object'    => 'lead',
                 'iconClass' => 'ri-external-link-line',
             ],
             $choices['behaviors']['hit_url_count']
         );
     }
 
-    public function testOnlyCustomFieldsAreLoadedForNonSegmentRoutes(): void
+    public function testFieldsAreLoadedForNonSegmentRoutes(): void
     {
         $request = new Request();
         $request->attributes->set('_route', 'mautic_dynamicContent_action');
@@ -563,14 +566,14 @@ final class FilterOperatorSubscriberTest extends TestCase
         $choices = $event->getChoices();
 
         // Only custom fields should be shown
-        Assert::assertArrayHasKey('lead', $choices);
-        Assert::assertArrayHasKey('test_select', $choices['lead']);
+        $this->assertArrayHasKey('lead', $choices);
+        $this->assertArrayHasKey('test_select', $choices['lead']);
 
         // Static fields should not be included
-        Assert::assertArrayNotHasKey('utm_source', $choices['lead']);
+        $this->assertArrayNotHasKey('utm_source', $choices['lead']);
 
         // Behaviors should not be included
-        Assert::assertArrayNotHasKey('behaviors', $choices);
+        $this->assertArrayNotHasKey('behaviors', $choices);
     }
 
     public function testOnGenerateSegmentFiltersAddCustomFieldsForTextTypesForValueAjaxRequest(): void
@@ -617,6 +620,20 @@ final class FilterOperatorSubscriberTest extends TestCase
                             'type' => 'text',
                         ],
                         'object'    => 'company',
+                        'operators' => [
+                            'equals'    => '=',
+                            'not equal' => '!=',
+                        ],
+                        'iconClass' => 'ri-shapes-line',
+                    ],
+                ],
+                'company_all' => [
+                    'test_text' => [
+                        'label'      => 'Test Text',
+                        'properties' => [
+                            'type' => 'text',
+                        ],
+                        'object'    => 'company_all',
                         'operators' => [
                             'equals'    => '=',
                             'not equal' => '!=',
@@ -796,11 +813,11 @@ final class FilterOperatorSubscriberTest extends TestCase
                 'properties' => [
                     'type' => 'number',
                 ],
+                'object'    => 'lead',
                 'operators' => [
                     'equals'    => '=',
                     'not equal' => '!=',
                 ],
-                'object'    => 'lead',
                 'iconClass' => 'ri-external-link-line',
             ],
             $choices['behaviors']['hit_url_count']

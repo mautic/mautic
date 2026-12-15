@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\MonitoredEmail\Organizer;
 
-use Mautic\EmailBundle\Event\ParseEmailEvent;
+use Mautic\EmailBundle\Event\PreFetchEmailEvent;
 use Mautic\EmailBundle\MonitoredEmail\Accessor\ConfigAccessor;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\MonitoredEmail\Organizer\MailboxOrganizer;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(MailboxOrganizer::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(ParseEmailEvent::class)]
-final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(MailboxOrganizer::class)]
+#[CoversClass(PreFetchEmailEvent::class)]
+final class MailboxOrganizerTest extends TestCase
 {
     /**
      * @var array<string, array<string, int|string>>
      */
-    protected array $mailboxes = [
+    private array $mailboxes = [
         'EmailBundle_bounces' => [
             'address'           => 'bounces@test.com',
             'host'              => 'mail.test.com',
@@ -52,11 +55,11 @@ final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
         ],
     ];
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Multiple mailboxes with the same imap path should be converted to a single container')]
+    #[TestDox('Multiple mailboxes with the same imap path should be converted to a single container')]
     public function testMailboxesAreConvertedIntoASingleContainer(): void
     {
         $configs   = $this->getConfigs($this->mailboxes);
-        $event     = new ParseEmailEvent();
+        $event     = new PreFetchEmailEvent();
         $organizer = new MailboxOrganizer($event, $configs);
         $organizer->organize();
 
@@ -67,7 +70,7 @@ final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
         $this->assertArrayHasKey($key, $containers);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Multiple mailboxes with multiple imap paths are converted to a multiple container')]
+    #[TestDox('Multiple mailboxes with multiple imap paths are converted to a multiple container')]
     public function testMailboxesWithDifferentPathsAreConvertedIntoMultipleContainers(): void
     {
         $mailboxes = [
@@ -107,7 +110,7 @@ final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
         ];
 
         $configs   = $this->getConfigs($mailboxes);
-        $event     = new ParseEmailEvent();
+        $event     = new PreFetchEmailEvent();
         $organizer = new MailboxOrganizer($event, $configs);
         $organizer->organize();
 
@@ -116,11 +119,11 @@ final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
         $this->assertCount(3, $containers);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Different criteria should be handled by the single container')]
+    #[TestDox('Different criteria should be handled by the single container')]
     public function testMailboxesWithDifferentCriteriaAreAddedToContainer(): void
     {
         $configs = $this->getConfigs($this->mailboxes);
-        $event   = new ParseEmailEvent();
+        $event   = new PreFetchEmailEvent();
         $event->setCriteriaRequest('EmailBundle', 'replies', Mailbox::CRITERIA_UID.' 1234:*');
         $organizer = new MailboxOrganizer($event, $configs);
         $organizer->organize();
@@ -143,11 +146,11 @@ final class MailboxOrganizerTest extends \PHPUnit\Framework\TestCase
         );
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('All getters return appropriate values')]
+    #[TestDox('All getters return appropriate values')]
     public function testMailboxesWithDifferentCriteriaWithUnseenFlagMarksContainer(): void
     {
         $configs = $this->getConfigs($this->mailboxes);
-        $event   = new ParseEmailEvent();
+        $event   = new PreFetchEmailEvent();
         $event->setCriteriaRequest('EmailBundle', 'replies', Mailbox::CRITERIA_UID.' 1234:*', true);
         $organizer = new MailboxOrganizer($event, $configs);
         $organizer->organize();

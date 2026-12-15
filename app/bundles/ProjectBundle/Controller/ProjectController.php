@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\ProjectBundle\Entity\Project;
 use Mautic\ProjectBundle\Form\Type\ProjectAddEntityType;
 use Mautic\ProjectBundle\Form\Type\ProjectEntityType;
+use Mautic\ProjectBundle\Helper\ProjectSearchScopeProvider;
 use Mautic\ProjectBundle\Model\ProjectModel;
 use Mautic\ProjectBundle\Security\Permissions\ProjectPermissions;
 use Mautic\ProjectBundle\Service\ProjectEntityLoaderService;
@@ -18,20 +19,38 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class ProjectController extends AbstractFormController
 {
-    public const ROUTE_INDEX     = 'mautic_project_index';
+    public const string ROUTE_INDEX     = 'mautic_project_index';
 
-    private const ROUTE_ACTION   = 'mautic_project_action';
+    private const string ROUTE_ACTION   = 'mautic_project_action';
 
-    private const LINK_ID_INDEX  = '#'.self::ROUTE_INDEX;
+    private const string LINK_ID_INDEX  = '#'.self::ROUTE_INDEX;
 
-    private const TEMPLATE_INDEX = 'Mautic\ProjectBundle\Controller\ProjectController::indexAction';
+    private const string TEMPLATE_INDEX = self::class.'::indexAction';
 
-    private const TEMPLATE_FORM  = '@MauticProject/Project/form.html.twig';
+    private const string TEMPLATE_FORM  = '@MauticProject/Project/form.html.twig';
 
-    public function indexAction(Request $request, ProjectModel $projectModel, CorePermissions $corePermissions, ProjectEntityLoaderService $entityLoader, int $page = 1): Response
+    #[Route(
+        path: '/s/projects/{objectAction}/{objectId}',
+        name: 'mautic_project_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/projects/{page}',
+        name: 'mautic_project_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, ProjectModel $projectModel, CorePermissions $corePermissions, ProjectEntityLoaderService $entityLoader, ProjectSearchScopeProvider $projectSearchScopeProvider, int $page = 1): Response
     {
         $session = $request->getSession();
 
@@ -54,7 +73,7 @@ final class ProjectController extends AbstractFormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.projects.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.projects.filter', '');
         $session->set('mautic.projects.filter', $search);
 
         $orderBy    = $session->get('mautic.projects.orderby', 'p.dateModified');
@@ -65,7 +84,7 @@ final class ProjectController extends AbstractFormController
             $filter = ['string' => $search];
         }
 
-        $tmpl  = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl  = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $items = $projectModel->getEntities(
             [
                 'start'      => $start,
@@ -117,14 +136,15 @@ final class ProjectController extends AbstractFormController
 
         return $this->delegateView([
             'viewParameters'  => [
-                'items'         => $items,
-                'page'          => $page,
-                'limit'         => $limit,
-                'permissions'   => $permissions,
-                'security'      => $corePermissions,
-                'tmpl'          => $tmpl,
-                'currentUser'   => $this->user,
-                'searchValue'   => $search,
+                'items'           => $items,
+                'page'            => $page,
+                'limit'           => $limit,
+                'permissions'     => $permissions,
+                'security'        => $corePermissions,
+                'tmpl'            => $tmpl,
+                'currentUser'     => $this->user,
+                'searchValue'     => $search,
+                'searchScopes'    => $projectSearchScopeProvider->getScopes(),
             ],
             'contentTemplate' => '@MauticProject/Project/list.html.twig',
             'passthroughVars' => [
@@ -135,7 +155,7 @@ final class ProjectController extends AbstractFormController
         ]);
     }
 
-    public function newAction(Request $request, ProjectModel $projectModel, FormFactoryInterface $formFactory, CorePermissions $corePermissions): Response
+    public function newAction(Request $request, ProjectModel $projectModel, CorePermissions $corePermissions): Response
     {
         if (!$corePermissions->isGranted(ProjectPermissions::CAN_CREATE)) {
             $this->throwAccessDenied();
@@ -146,7 +166,7 @@ final class ProjectController extends AbstractFormController
         $returnUrl = $this->generateUrl(self::ROUTE_INDEX, ['page' => $page]);
         $action    = $this->generateUrl(self::ROUTE_ACTION, ['objectAction' => 'new']);
 
-        $form = $this->buildForm($project, $action, $formFactory);
+        $form = $this->buildForm($project, $action);
 
         if ('POST' === $request->getMethod()) {
             $valid     = $this->isFormValid($form);
@@ -176,7 +196,7 @@ final class ProjectController extends AbstractFormController
             }
 
             if ($valid) {
-                return $this->editAction($project->getId(), $request, $projectModel, $formFactory, $corePermissions, true);
+                return $this->editAction($project->getId(), $request, $projectModel, $corePermissions, true);
             }
         }
 
@@ -194,7 +214,7 @@ final class ProjectController extends AbstractFormController
         ]);
     }
 
-    public function editAction(string|int $objectId, Request $request, ProjectModel $projectModel, FormFactoryInterface $formFactory, CorePermissions $corePermissions, bool $ignorePost = false): Response
+    public function editAction(string|int $objectId, Request $request, ProjectModel $projectModel, CorePermissions $corePermissions, bool $ignorePost = false): Response
     {
         if (!$corePermissions->isGranted(ProjectPermissions::CAN_EDIT)) {
             $this->throwAccessDenied();
@@ -211,7 +231,7 @@ final class ProjectController extends AbstractFormController
             }
 
             $action = $this->generateUrl(self::ROUTE_ACTION, ['objectAction' => 'edit', 'objectId' => $objectId]);
-            $form   = $this->buildForm($project, $action, $formFactory);
+            $form   = $this->buildForm($project, $action);
 
             if (!$ignorePost && 'POST' === $request->getMethod()) {
                 if ($this->isFormCancelled($form)) {
@@ -242,7 +262,7 @@ final class ProjectController extends AbstractFormController
                         // Re-create the form once more with the fresh project and action.
                         // The alias was empty on redirect after cloning.
                         $editAction = $this->generateUrl(self::ROUTE_ACTION, ['objectAction' => 'edit', 'objectId' => $project->getId()]);
-                        $form       = $this->buildForm($project, $editAction, $formFactory);
+                        $form       = $this->buildForm($project, $editAction);
 
                         $postActionVars['viewParameters'] = [
                             'objectAction' => 'edit',
@@ -300,7 +320,7 @@ final class ProjectController extends AbstractFormController
         if ($objectId) {
             $returnUrl       = $this->generateUrl(self::ROUTE_ACTION, ['objectAction' => 'view', 'objectId' => $objectId]);
             $viewParameters  = ['objectAction' => 'view', 'objectId' => $objectId];
-            $contentTemplate = 'Mautic\ProjectBundle\Controller\ProjectController::viewAction';
+            $contentTemplate = self::class.'::viewAction';
         } else {
             $page            = $request->getSession()->get('mautic.project.page', 1);
             $returnUrl       = $this->generateUrl(self::ROUTE_INDEX, ['page' => $page]);
@@ -351,6 +371,7 @@ final class ProjectController extends AbstractFormController
         }
 
         $entityTypes     = $entityLoader->getEntityTypesWithViewPermissions();
+        $editableTypes   = $entityLoader->getEntityTypesWithEditPermissions();
         $projectEntities = $entityLoader->getProjectEntities($project, $entityTypes);
 
         return $this->delegateView([
@@ -359,6 +380,7 @@ final class ProjectController extends AbstractFormController
                 'project'         => $project,
                 'projectEntities' => $projectEntities,
                 'entityTypes'     => $entityTypes,
+                'editableTypes'   => $editableTypes,
             ],
             'contentTemplate' => '@MauticProject/Project/details.html.twig',
             'passthroughVars' => [
@@ -451,7 +473,7 @@ final class ProjectController extends AbstractFormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
+            if ([] !== $deleteIds) {
                 try {
                     $entities = $projectModel->deleteEntities($deleteIds);
                 } catch (ForeignKeyConstraintViolationException) {
@@ -484,7 +506,7 @@ final class ProjectController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $projectId = $request->get('objectId');
+        $projectId = $request->attributes->all()['objectId'] ?? $request->query->all()['objectId'] ?? $request->request->all()['objectId'] ?? null;
 
         /** @var ?Project $project */
         $project = $projectModel->getEntity($projectId);
@@ -510,8 +532,8 @@ final class ProjectController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $projectId  = $request->get('objectId');
-        $entityType = $request->get('entityType');
+        $projectId  = $request->attributes->all()['objectId'] ?? $request->query->all()['objectId'] ?? $request->request->all()['objectId'] ?? null;
+        $entityType = $request->attributes->all()['entityType'] ?? $request->query->all()['entityType'] ?? $request->request->all()['entityType'] ?? null;
 
         /** @var ?Project $project */
         $project = $projectModel->getEntity($projectId);
@@ -530,7 +552,7 @@ final class ProjectController extends AbstractFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['objectAction' => 'view', 'objectId' => $projectId],
-                'contentTemplate' => 'Mautic\ProjectBundle\Controller\ProjectController::viewAction',
+                'contentTemplate' => self::class.'::viewAction',
                 'passthroughVars' => [
                     'closeModal' => 1,
                     'route'      => false,
@@ -569,7 +591,7 @@ final class ProjectController extends AbstractFormController
             $postActionVars = [
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['objectAction' => 'view', 'objectId' => $projectId],
-                'contentTemplate' => 'Mautic\ProjectBundle\Controller\ProjectController::viewAction',
+                'contentTemplate' => self::class.'::viewAction',
                 'passthroughVars' => [
                     'closeModal' => 1,
                     'route'      => false,
@@ -656,9 +678,9 @@ final class ProjectController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $projectId  = $request->get('objectId');
-        $entityType = $request->get('entityType');
-        $entityId   = $request->get('entityId');
+        $projectId  = $request->attributes->all()['objectId'] ?? $request->query->all()['objectId'] ?? $request->request->all()['objectId'] ?? null;
+        $entityType = $request->attributes->all()['entityType'] ?? $request->query->all()['entityType'] ?? $request->request->all()['entityType'] ?? null;
+        $entityId   = $request->attributes->all()['entityId'] ?? $request->query->all()['entityId'] ?? $request->request->all()['entityId'] ?? null;
         $flashes    = [];
 
         $returnUrl = $this->generateUrl(self::ROUTE_ACTION, [
@@ -669,7 +691,7 @@ final class ProjectController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['objectAction' => 'view', 'objectId' => $projectId],
-            'contentTemplate' => 'Mautic\ProjectBundle\Controller\ProjectController::viewAction',
+            'contentTemplate' => self::class.'::viewAction',
             'passthroughVars' => [
                 'activeLink'    => self::LINK_ID_INDEX,
                 'mauticContent' => 'project',
@@ -735,8 +757,8 @@ final class ProjectController extends AbstractFormController
     /**
      * @return FormInterface<FormInterface>&FormInterface
      */
-    private function buildForm(Project $project, string $action, FormFactoryInterface $formFactory): FormInterface
+    private function buildForm(Project $project, string $action): FormInterface
     {
-        return $formFactory->create(ProjectEntityType::class, $project, ['action' => $action]);
+        return $this->createForm(ProjectEntityType::class, $project, ['action' => $action]);
     }
 }

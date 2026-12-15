@@ -2,29 +2,39 @@
 
 namespace Mautic\SmsBundle\Controller;
 
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
 use Mautic\CoreBundle\Controller\AjaxLookupControllerTrait;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\TokenSorter;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\SmsBundle\Broadcast\BroadcastQuery;
 use Mautic\SmsBundle\Event\TokensBuildEvent;
 use Mautic\SmsBundle\Model\SmsModel;
-use Mautic\SmsBundle\SmsEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class AjaxController extends CommonAjaxController
+final class AjaxController extends CommonAjaxController
 {
     use AjaxLookupControllerTrait;
 
-    public function getSmsCountStatsAction(Request $request, BroadcastQuery $broadcastQuery, CacheStorageHelper $cacheStorageHelper): JsonResponse
-    {
-        /** @var SmsModel $model */
-        $model = $this->getModel('sms');
+    private EmailModel $emailModel;
 
-        $id  = $request->get('id');
+    private SmsModel $smsModel;
+
+    #[Required]
+    public function autowireSmsAjaxController(
+        EmailModel $emailModel,
+        SmsModel $smsModel,
+    ): void {
+        $this->emailModel = $emailModel;
+        $this->smsModel = $smsModel;
+    }
+
+    public function getSmsCountStatsAction(Request $request, BroadcastQuery $broadcastQuery, CacheProviderInterface $cacheProvider): JsonResponse
+    {
+        $id  = $request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null;
         $ids = $request->query->all()['ids'] ?? [];
 
         // Support for legacy calls
@@ -34,13 +44,13 @@ class AjaxController extends CommonAjaxController
 
         $data = [];
         foreach ($ids as $id) {
-            if ($sms = $model->getEntity($id)) {
+            if ($sms = $this->smsModel->getEntity($id)) {
                 if ('list' !== $sms->getSmsType()) {
                     continue;
                 }
 
                 $pending = $broadcastQuery->getPendingCount($sms);
-                $cacheStorageHelper->set(sprintf('%s|%s|%s', 'sms', $sms->getId(), 'pending'), $pending);
+                $cacheProvider->getSimpleCache()->set(sprintf('%s|%s|%s', 'sms', $sms->getId(), 'pending'), $pending);
                 if (!$pending) {
                     continue;
                 }
@@ -55,7 +65,7 @@ class AjaxController extends CommonAjaxController
         }
 
         // Support for legacy calls
-        if ($request->get('id')) {
+        if ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null) {
             $data = $data[0];
         } else {
             $data = [
@@ -73,7 +83,7 @@ class AjaxController extends CommonAjaxController
 
         $tokens = $this->getBuilderTokens($query);
         $event  = new TokensBuildEvent($tokens);
-        $eventDispatcher->dispatch($event, SmsEvents::ON_SMS_TOKENS_BUILD);
+        $eventDispatcher->dispatch($event);
         $sortedTokens = $tokenSorter->sortTokens($event->getTokens());
 
         return $this->sendJsonResponse(['tokens' => $sortedTokens]);
@@ -84,11 +94,9 @@ class AjaxController extends CommonAjaxController
      *
      * @return array<string, string>
      */
-    protected function getBuilderTokens(string $query): array
+    private function getBuilderTokens(string $query): array
     {
-        /** @var EmailModel $model */
-        $model        = $this->getModel('email');
-        $components   = $model->getBuilderComponents(null, ['tokens'], $query);
+        $components   = $this->emailModel->getBuilderComponents(null, ['tokens'], $query);
         $findTokens   = ['{contactfield=', '{assetlink', '{pagelink'];
         $returnTokens = [];
         $tokens       = $components['tokens'];
@@ -100,7 +108,10 @@ class AjaxController extends CommonAjaxController
                         $returnTokens[$token] = $value;
                     }
                 }
-            }, array_keys($tokens), $tokens);
+            },
+            array_keys($tokens),
+            $tokens
+        );
 
         return $returnTokens;
     }

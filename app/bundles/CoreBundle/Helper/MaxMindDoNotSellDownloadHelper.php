@@ -6,25 +6,25 @@ use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-class MaxMindDoNotSellDownloadHelper
+final class MaxMindDoNotSellDownloadHelper
 {
-    /**
-     * @var string
-     */
-    public const REMOTE_DATA = 'https://api.maxmind.com/privacy/exclusions';
+    public const string REMOTE_DATA = 'https://api.maxmind.com/privacy/exclusions';
 
     /**
      * @var array<string>
      */
-    private array $auth;
+    private readonly array $auth;
 
     /**
      * @var string
      */
     private $listPath;
 
+    /**
+     * @param 'id'|'id:license'|null $auth
+     */
     public function __construct(
-        $auth,
+        ?string $auth,
         private readonly LoggerInterface $logger,
         private readonly HttpClientInterface $httpClient,
         CoreParametersHelper $coreParametersHelper,
@@ -52,11 +52,13 @@ class MaxMindDoNotSellDownloadHelper
         ];
 
         try {
-            $response = $this->httpClient->request('GET',
+            $response = $this->httpClient->request(
+                'GET',
                 $this->getRemoteDataStoreDownloadUrl(),
-                $httpClientOptions);
-        } catch (TransportExceptionInterface $e) {
-            $this->logger->error('Failed to fetch remote Do Not Sell data: '.$e->getMessage());
+                $httpClientOptions
+            );
+        } catch (TransportExceptionInterface $transportException) {
+            $this->logger->error('Failed to fetch remote Do Not Sell data: '.$transportException->getMessage());
 
             return false;
         }
@@ -68,13 +70,13 @@ class MaxMindDoNotSellDownloadHelper
                 return false;
             }
             $responseContent = $response->getContent();
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to get content from remote Do Not Sell data: '.$e->getMessage());
+        } catch (\Throwable $transportException) {
+            $this->logger->error('Failed to get content from remote Do Not Sell data: '.$transportException->getMessage());
 
             return false;
         }
 
-        return (bool) file_put_contents($this->getLocalDataStoreFilepath(), $responseContent);
+        return (bool) file_put_contents($this->listPath, $responseContent);
     }
 
     /**
@@ -100,7 +102,7 @@ class MaxMindDoNotSellDownloadHelper
         return $this->getAuthPart(0);
     }
 
-    protected function getPassword(): string
+    private function getPassword(): string
     {
         return $this->getAuthPart(1);
     }

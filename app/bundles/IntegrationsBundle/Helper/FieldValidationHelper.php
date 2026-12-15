@@ -8,12 +8,11 @@ use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormFeaturesInterface
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Helper\FieldHelper;
-use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class FieldValidationHelper
+final class FieldValidationHelper
 {
     private ?ConfigFormSyncInterface $integrationObject = null;
 
@@ -58,12 +57,15 @@ class FieldValidationHelper
         }
     }
 
+    /**
+     * @param int[]|string[] $missingFields
+     */
     private function validateIntegrationRequiredFields(FormInterface $fieldMappingsForm, array $missingFields): void
     {
         $hasMissingFields  = false;
         $errorsOnGivenPage = false;
 
-        if (!empty($missingFields)) {
+        if ([] !== $missingFields) {
             $hasMissingFields = true;
         }
 
@@ -93,6 +95,9 @@ class FieldValidationHelper
         }
     }
 
+    /**
+     * @return int[]|string[]
+     */
     private function findMissingIntegrationRequiredFieldMappings(string $object, array $mappedFields): array
     {
         $requiredFields = $this->integrationObject->getRequiredFieldsForMapping($object);
@@ -113,7 +118,7 @@ class FieldValidationHelper
     private function validateMauticRequiredFields(FormInterface $fieldMappingsForm, string $object, array $objectFieldMappings): void
     {
         $missingFields = $this->findMissingInternalRequiredFieldMappings($object, $objectFieldMappings);
-        if (empty($missingFields)) {
+        if ([] === $missingFields) {
             return;
         }
 

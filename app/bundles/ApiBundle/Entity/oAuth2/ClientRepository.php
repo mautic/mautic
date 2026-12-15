@@ -1,19 +1,22 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ApiBundle\Entity\oAuth2;
 
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\UserBundle\Entity\User;
 
 /**
  * @extends CommonRepository<Client>
  */
-class ClientRepository extends CommonRepository
+final class ClientRepository extends CommonRepository
 {
     /**
-     * @return array
+     * @return list<Client>
      */
-    public function getUserClients(User $user)
+    public function getUserClients(User $user): array
     {
         $query = $this->createQueryBuilder($this->getTableAlias());
 
@@ -24,14 +27,56 @@ class ClientRepository extends CommonRepository
         return $query->getQuery()->getResult();
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    /**
+     * @return array{0: mixed, 1: array<string, mixed>}
+     */
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             'c.name',
             'c.redirectUris',
         ]);
     }
 
+    /**
+     * @return array{0: mixed, 1: array<string, mixed>}
+     */
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, \stdClass $filter): array
+    {
+        [$expr, $parameters] = parent::addSearchCommandWhereClause($q, $filter);
+
+        if (false !== $expr) {
+            return [$expr, $parameters];
+        }
+
+        $command = $filter->command;
+
+        return match ($command) {
+            $this->translator->trans('mautic.core.searchcommand.name'), $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US') => $this->addStandardCatchAllWhereClause($q, $filter, [
+                $this->getTableAlias().'.name',
+            ]),
+            $this->translator->trans('mautic.api.client.searchcommand.callback'), $this->translator->trans('mautic.api.client.searchcommand.callback', [], null, 'en_US'), $this->translator->trans('mautic.api.client.searchcommand.redirecturi'), $this->translator->trans('mautic.api.client.searchcommand.redirecturi', [], null, 'en_US') => $this->addStandardCatchAllWhereClause($q, $filter, [
+                $this->getTableAlias().'.redirectUris',
+            ]),
+            default => [$expr, $parameters],
+        };
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getSearchCommands(): array
+    {
+        return array_merge([
+            'mautic.core.searchcommand.name',
+            'mautic.api.client.searchcommand.callback',
+            'mautic.api.client.searchcommand.redirecturi',
+        ], parent::getSearchCommands());
+    }
+
+    /**
+     * @return array<array<string>>
+     */
     protected function getDefaultOrder(): array
     {
         return [

@@ -13,24 +13,36 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
+use Mautic\FormBundle\Model\FormModel;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<Submission>
  */
-class SubmissionApiController extends CommonApiController
+final class SubmissionApiController extends CommonApiController
 {
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
-        $formSubmissionModel = $modelFactory->getModel('form.submission');
-        \assert($formSubmissionModel instanceof SubmissionModel);
-
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        SubmissionModel $formSubmissionModel,
+        private readonly FormModel $formModel,
+    ) {
         $this->model            = $formSubmissionModel;
         $this->entityClass      = Submission::class;
         $this->entityNameOne    = 'submission';
@@ -45,10 +57,15 @@ class SubmissionApiController extends CommonApiController
      * Obtains a list of entities as defined by the API URL.
      *
      * @param int $formId
-     *
-     * @return Response
      */
-    public function getEntitiesAction(Request $request, UserHelper $userHelper, $formId = null)
+    #[Route(
+        path: '/api/forms/{formId}/submissions',
+        name: 'mautic_api_formresults',
+        requirements: ['formId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getEntitiesAction(Request $request, UserHelper $userHelper, $formId = null): Response
     {
         $form = $this->getFormOrResponseWithError($formId);
 
@@ -70,13 +87,15 @@ class SubmissionApiController extends CommonApiController
 
     /**
      * Obtains a list of entities for specific form and contact.
-     *
-     * @param int $formId
-     * @param int $contactId
-     *
-     * @return Response
      */
-    public function getEntitiesForContactAction(Request $request, UserHelper $userHelper, $formId, $contactId)
+    #[Route(
+        path: '/api/forms/{formId}/submissions/contact/{contactId}',
+        name: 'mautic_api_contactformresults',
+        requirements: ['formId' => '\d+', 'contactId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getEntitiesForContactAction(Request $request, UserHelper $userHelper, int $formId, int|string $contactId): Response
     {
         $filter = [
             'filter' => [
@@ -84,7 +103,7 @@ class SubmissionApiController extends CommonApiController
                     [
                         'col'  => 's.lead_id',
                         'expr' => 'eq',
-                        'val'  => (int) $contactId,
+                        'val'  => $contactId,
                     ],
                 ],
             ],
@@ -97,10 +116,15 @@ class SubmissionApiController extends CommonApiController
 
     /**
      * Obtains a specific entity as defined by the API URL.
-     *
-     * @return Response
      */
-    public function getEntityAction(Request $request, $formId = null, $submissionId = null)
+    #[Route(
+        path: '/api/forms/{formId}/submissions/{submissionId}',
+        name: 'mautic_api_formresult',
+        requirements: ['formId' => '\d+', 'submissionId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getEntityAction(Request $request, $formId = null, $submissionId = null): Response
     {
         $form = $this->getFormOrResponseWithError($formId);
 
@@ -119,13 +143,10 @@ class SubmissionApiController extends CommonApiController
      * Returns Form on success
      *
      * @param int $formId
-     *
-     * @return Response|Form
      */
-    protected function getFormOrResponseWithError($formId)
+    protected function getFormOrResponseWithError($formId): Response|Form
     {
-        $formModel = $this->getModel('form');
-        $form      = $formModel->getEntity($formId);
+        $form = $this->formModel->getEntity($formId);
 
         if (!$form) {
             return $this->notFound();

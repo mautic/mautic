@@ -17,7 +17,7 @@ final class HttpFactoryTest extends TestCase
 {
     public function testType(): void
     {
-        $this->assertSame('api_key', (new HttpFactory())->getAuthType());
+        $this->assertSame('api_key', new HttpFactory()->getAuthType());
     }
 
     public function testInvalidCredentialsThrowsException(): void
@@ -27,7 +27,7 @@ final class HttpFactoryTest extends TestCase
         $credentials = new class() implements AuthCredentialsInterface {
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testMissingCredentialsThrowsException(): void
@@ -46,7 +46,7 @@ final class HttpFactoryTest extends TestCase
             }
         };
 
-        (new HttpFactory())->getClient($credentials);
+        new HttpFactory()->getClient($credentials);
     }
 
     public function testInstantiatedClientIsReturned(): void
@@ -126,9 +126,9 @@ final class HttpFactoryTest extends TestCase
 
         try {
             // Triggering an exception so we can extract the request
-            $client->request('get', 'foobar');
-        } catch (ConnectException $exception) {
-            $query = $exception->getRequest()->getUri()->getQuery();
+            $client->request('get', 'http://foobar.invalid/test');
+        } catch (ConnectException $connectException) {
+            $query = $connectException->getRequest()->getUri()->getQuery();
             $this->assertEquals('abc=123', $query);
         }
     }

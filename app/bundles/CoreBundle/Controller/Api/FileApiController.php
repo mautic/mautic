@@ -15,25 +15,37 @@ use Mautic\CoreBundle\Translation\Translator;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<object>
  */
-class FileApiController extends CommonApiController
+final class FileApiController extends CommonApiController
 {
     /**
      * Holds array of allowed file extensions.
-     *
-     * @var array
      */
-    protected $allowedExtensions = [];
+    private readonly array $allowedExtensions;
 
-    public function __construct(CorePermissions $security, Translator $translator, EntityResultHelper $entityResultHelper, RouterInterface $router, FormFactoryInterface $formFactory, AppVersion $appVersion, RequestStack $requestStack, ManagerRegistry $doctrine, ModelFactory $modelFactory, EventDispatcherInterface $dispatcher, CoreParametersHelper $coreParametersHelper)
-    {
+    public function __construct(
+        CorePermissions $security,
+        Translator $translator,
+        EntityResultHelper $entityResultHelper,
+        RouterInterface $router,
+        FormFactoryInterface $formFactory,
+        AppVersion $appVersion,
+        RequestStack $requestStack,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        EventDispatcherInterface $dispatcher,
+        CoreParametersHelper $coreParametersHelper,
+        private readonly LoggerInterface $mauticLogger,
+    ) {
         $this->entityNameOne     = 'file';
         $this->entityNameMulti   = 'files';
         $this->allowedExtensions = $coreParametersHelper->get('allowed_extensions');
@@ -43,20 +55,25 @@ class FileApiController extends CommonApiController
 
     /**
      * Uploads a file.
-     *
-     * @return Response
      */
-    public function createAction(Request $request, PathsHelper $pathsHelper, LoggerInterface $mauticLogger, $dir)
+    #[Route(
+        path: '/api/files/{dir}/new',
+        name: 'mautic_core_api_file_create',
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function createAction(Request $request, PathsHelper $pathsHelper, $dir): Response
     {
         try {
-            $path = $this->getAbsolutePath($request, $pathsHelper, $mauticLogger, $dir, true);
-        } catch (\Exception $e) {
-            return $this->returnError($e->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
+            $path = $this->getAbsolutePath($request, $pathsHelper, $dir, true);
+        } catch (\Exception $exception) {
+            return $this->returnError($exception->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
         }
 
         $response = [$this->entityNameOne => []];
         if ($request->files->count() > 0) {
             foreach ($request->files as $file) {
+                /** @var UploadedFile $file */
                 $extension = $file->guessExtension() ?: $file->getClientOriginalExtension();
                 if (in_array($extension, $this->allowedExtensions)) {
                     $fileName = md5(uniqid()).'.'.$extension;
@@ -82,15 +99,19 @@ class FileApiController extends CommonApiController
 
     /**
      * List the files in /media directory.
-     *
-     * @return Response
      */
-    public function listAction(Request $request, PathsHelper $pathsHelper, LoggerInterface $mauticLogger, $dir)
+    #[Route(
+        path: '/api/files/{dir}',
+        name: 'mautic_core_api_file_list',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function listAction(Request $request, PathsHelper $pathsHelper, $dir): Response
     {
         try {
-            $filePath = $this->getAbsolutePath($request, $pathsHelper, $mauticLogger, $dir);
-        } catch (\Exception $e) {
-            return $this->returnError($e->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
+            $filePath = $this->getAbsolutePath($request, $pathsHelper, $dir);
+        } catch (\Exception $exception) {
+            return $this->returnError($exception->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
         }
 
         $fnames = scandir($filePath);
@@ -113,17 +134,21 @@ class FileApiController extends CommonApiController
 
     /**
      * Delete a file from /media directory.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, PathsHelper $pathsHelper, LoggerInterface $mauticLogger, $dir, $file)
+    #[Route(
+        path: '/api/files/{dir}/{file}/delete',
+        name: 'mautic_core_api_file_delete',
+        defaults: ['_format' => 'json'],
+        methods: ['DELETE']
+    )]
+    public function deleteAction(Request $request, PathsHelper $pathsHelper, $dir, $file): Response
     {
         $response = ['success' => false];
 
         try {
-            $filePath = $this->getAbsolutePath($request, $pathsHelper, $mauticLogger, $dir).'/'.basename($file);
-        } catch (\Exception $e) {
-            return $this->returnError($e->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
+            $filePath = $this->getAbsolutePath($request, $pathsHelper, $dir).'/'.basename($file);
+        } catch (\Exception $exception) {
+            return $this->returnError($exception->getMessage(), Response::HTTP_NOT_ACCEPTABLE);
         }
 
         if (!file_exists($filePath)) {
@@ -144,14 +169,13 @@ class FileApiController extends CommonApiController
      * Get the Media directory full file system path.
      *
      * @param string $dir
-     * @param bool   $createDir
      */
-    protected function getAbsolutePath(Request $request, PathsHelper $pathsHelper, LoggerInterface $mauticLogger, $dir, $createDir = false): string
+    protected function getAbsolutePath(Request $request, PathsHelper $pathsHelper, $dir, bool $createDir = false): string
     {
         try {
             $possibleDirs = ['media', 'images'];
             $dir          = InputHelper::alphanum($dir, true, null, ['_', '.']);
-            $subdir       = trim(InputHelper::alphanum($request->get('subdir', ''), true, null, ['/']));
+            $subdir       = trim(InputHelper::alphanum($request->attributes->all()['subdir'] ?? $request->query->all()['subdir'] ?? $request->request->all()['subdir'] ?? '', true, null, ['/']));
 
             // Dots in the dir name are slashes
             if (str_contains($dir, '.') && !$subdir) {
@@ -187,15 +211,15 @@ class FileApiController extends CommonApiController
                         throw new \InvalidArgumentException($dir.'/'.$subdir.' subdirectory could not be created.', Response::HTTP_INTERNAL_SERVER_ERROR);
                     }
                 } else {
-                    throw new \InvalidArgumentException($subdir.' doesn\'t exist in the '.$dir.' dir.');
+                    throw new \InvalidArgumentException($subdir." doesn't exist in the ".$dir.' dir.');
                 }
             }
 
             return $path;
-        } catch (\Exception $e) {
-            $mauticLogger->error($e->getMessage(), ['exception' => $e]);
+        } catch (\Exception $exception) {
+            $this->mauticLogger->error($exception->getMessage(), ['exception' => $exception]);
 
-            throw $e;
+            throw $exception;
         }
     }
 

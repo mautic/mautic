@@ -1,34 +1,33 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\NotificationBundle\EventListener;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelEvent;
 use Mautic\ChannelBundle\Model\MessageModel;
+use Mautic\NotificationBundle\Entity\Notification;
 use Mautic\NotificationBundle\Form\Type\NotificationListType;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
 use Mautic\ReportBundle\Model\ReportModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class ChannelSubscriber implements EventSubscriberInterface
+final readonly class ChannelSubscriber
 {
     public function __construct(
-        private readonly IntegrationHelper $integrationHelper,
+        private OneSignalIntegrationHelper $oneSignalIntegrationHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ChannelEvents::ADD_CHANNEL => ['onAddChannel', 70],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ChannelEvent::class,
+        priority: 70
+    )]
     public function onAddChannel(ChannelEvent $event): void
     {
-        $integration = $this->integrationHelper->getIntegrationObject('OneSignal');
+        $integration = $this->oneSignalIntegrationHelper->getPublishedIntegration();
 
-        if ($integration && $integration->getIntegrationSettings()->getIsPublished()) {
+        if ($integration) {
             $event->addChannel(
                 'notification',
                 [
@@ -40,7 +39,7 @@ class ChannelSubscriber implements EventSubscriberInterface
                             'form.submit',
                         ],
                         'lookupFormType' => NotificationListType::class,
-                        'repository'     => \Mautic\NotificationBundle\Entity\Notification::class,
+                        'repository'     => Notification::class,
                         'lookupOptions'  => [
                             'mobile'  => false,
                             'desktop' => true,
@@ -66,7 +65,7 @@ class ChannelSubscriber implements EventSubscriberInterface
                                 'form.submit',
                             ],
                             'lookupFormType'             => NotificationListType::class,
-                            'repository'                 => \Mautic\NotificationBundle\Entity\Notification::class,
+                            'repository'                 => Notification::class,
                             'lookupOptions'              => [
                                 'mobile'  => true,
                                 'desktop' => false,

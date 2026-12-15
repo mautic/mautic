@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
+use Mautic\PointBundle\Entity\TriggerRepository;
 use Mautic\PointBundle\Model\TriggerEventModel;
 use Mautic\PointBundle\Model\TriggerModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -19,12 +20,13 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends CommonApiController<Trigger>
  */
-class TriggerApiController extends CommonApiController
+final class TriggerApiController extends CommonApiController
 {
     /**
      * @var TriggerModel|null
@@ -38,15 +40,15 @@ class TriggerApiController extends CommonApiController
         RouterInterface $router,
         FormFactoryInterface $formFactory,
         AppVersion $appVersion,
-        private readonly ?RequestStack $requestStack,
+        private readonly RequestStack $requestStack,
         ManagerRegistry $doctrine,
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
+        TriggerModel $triggerModel,
+        private readonly TriggerEventModel $triggerEventModel,
+        private readonly TriggerRepository $triggerRepository,
     ) {
-        $triggerModel = $modelFactory->getModel('point.trigger');
-        \assert($triggerModel instanceof TriggerModel);
-
         $this->model            = $triggerModel;
         $this->entityClass      = Trigger::class;
         $this->entityNameOne    = 'trigger';
@@ -60,13 +62,10 @@ class TriggerApiController extends CommonApiController
      * @param Trigger              $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method            = $this->requestStack->getCurrentRequest()->getMethod();
-        $triggerEventModel = $this->getModel('point.triggerevent');
-        \assert($triggerEventModel instanceof TriggerEventModel);
 
         $isNew             = false;
 
@@ -78,7 +77,7 @@ class TriggerApiController extends CommonApiController
 
             // Save the entitz first to get the ID.
             // Using the repository function to not trigger the listeners twice.
-            $this->model->getRepository()->saveEntity($entity);
+            $this->triggerRepository->saveEntity($entity);
         }
 
         $requestTriggerIds = [];
@@ -90,9 +89,9 @@ class TriggerApiController extends CommonApiController
                 if (empty($eventParams['id'])) {
                     // Create an unique ID if not set - the following code requires one
                     $eventParams['id']  = 'new'.hash('sha1', uniqid((string) mt_rand()));
-                    $triggerEventEntity = $triggerEventModel->getEntity();
+                    $triggerEventEntity = $this->triggerEventModel->getEntity();
                 } else {
-                    $triggerEventEntity  = $triggerEventModel->getEntity($eventParams['id']);
+                    $triggerEventEntity  = $this->triggerEventModel->getEntity($eventParams['id']);
                     $requestTriggerIds[] = $eventParams['id'];
                 }
 
@@ -122,6 +121,7 @@ class TriggerApiController extends CommonApiController
                 }
             }
         }
+        return null;
     }
 
     /**
@@ -129,12 +129,8 @@ class TriggerApiController extends CommonApiController
      */
     protected function createTriggerEventEntityForm(TriggerEvent $entity): FormInterface
     {
-        $triggerEventModel = $this->getModel('point.triggerevent');
-        \assert($triggerEventModel instanceof TriggerEventModel);
-
-        return $triggerEventModel->createForm(
+        return $this->triggerEventModel->createForm(
             $entity,
-            $this->formFactory,
             null,
             [
                 'csrf_protection'    => false,
@@ -145,10 +141,14 @@ class TriggerApiController extends CommonApiController
 
     /**
      * Return array of available point trigger event types.
-     *
-     * @return Response
      */
-    public function getPointTriggerEventTypesAction()
+    #[Route(
+        path: '/api/points/triggers/events/types',
+        name: 'mautic_api_getpointtriggereventtypes',
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getPointTriggerEventTypesAction(): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':view', $this->permissionBase.':viewown'])) {
             return $this->accessDenied();
@@ -168,12 +168,15 @@ class TriggerApiController extends CommonApiController
 
     /**
      * Delete events from a point trigger.
-     *
-     * @param int $triggerId
-     *
-     * @return Response
      */
-    public function deletePointTriggerEventsAction($triggerId)
+    #[Route(
+        path: '/api/points/triggers/{triggerId}/events/delete',
+        name: 'mautic_api_pointtriggerdeleteevents',
+        requirements: ['triggerId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['DELETE']
+    )]
+    public function deletePointTriggerEventsAction(int $triggerId): Response
     {
         if (!$this->security->isGranted([$this->permissionBase.':editown', $this->permissionBase.':editother'], 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -185,7 +188,7 @@ class TriggerApiController extends CommonApiController
             return $this->notFound();
         }
 
-        $eventsToDelete = $this->requestStack->getCurrentRequest()->get('events');
+        $eventsToDelete = $this->requestStack->getCurrentRequest()->attributes->all()['events'] ?? $this->requestStack->getCurrentRequest()->query->all()['events'] ?? $this->requestStack->getCurrentRequest()->request->all()['events'] ?? null;
         $currentEvents  = $entity->getEvents();
 
         if (!is_array($eventsToDelete)) {

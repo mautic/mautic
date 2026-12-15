@@ -16,6 +16,9 @@ final class GeneratedColumn implements GeneratedColumnInterface
 
     private ?string $timeUnit = null;
 
+    /**
+     * @var string[]
+     */
     private array $indexColumns = [];
 
     private ?string $filterDateColumn = null;
@@ -80,7 +83,7 @@ final class GeneratedColumn implements GeneratedColumnInterface
 
     public function getAddColumnSql(): string
     {
-        return "ADD {$this->getColumnName()} {$this->getColumnDefinition()}";
+        return "ADD {$this->columnName} {$this->getColumnDefinition()}";
     }
 
     public function getAddIndexSql(): string
@@ -95,6 +98,9 @@ final class GeneratedColumn implements GeneratedColumnInterface
         return "{$this->columnType} AS ({$this->as}){$stored} COMMENT '(DC2Type:generated)'";
     }
 
+    /**
+     * @return string[]
+     */
     public function getIndexColumns(): array
     {
         return $this->indexColumns;

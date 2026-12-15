@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Form\Type\CampaignImportType;
@@ -12,54 +11,65 @@ use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Event\EntityImportAnalyzeEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Event\EntityImportUndoEvent;
-use Mautic\CoreBundle\Factory\ModelFactory;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
 final class ImportController extends AbstractFormController
 {
     // Steps of the import
-    public const STEP_UPLOAD_ZIP      = 1;
+    public const int STEP_UPLOAD_ZIP      = 1;
 
-    public const STEP_PROGRESS_BAR    = 2;
+    public const int STEP_PROGRESS_BAR    = 2;
 
-    public const STEP_IMPORT_FROM_ZIP = 3;
+    public const int STEP_IMPORT_FROM_ZIP = 3;
 
-    public function __construct(
-        ManagerRegistry $doctrine,
-        CoreParametersHelper $coreParametersHelper,
-        ModelFactory $modelFactory,
-        private readonly UserHelper $userHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        private readonly RequestStack $requestStack,
-        CorePermissions $security,
-        private readonly LoggerInterface $logger,
-        private readonly PathsHelper $pathsHelper,
-        private readonly FormFactoryInterface $formFactory,
-    ) {
-        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private UserHelper $userHelper;
+
+    private RequestStack $requestStack;
+
+    private LoggerInterface $logger;
+
+    private PathsHelper $pathsHelper;
+
+    #[Required]
+    public function autowireImportController(
+        UserHelper $userHelper,
+        RequestStack $requestStack,
+        LoggerInterface $logger,
+        PathsHelper $pathsHelper,
+    ): void {
+        $this->userHelper   = $userHelper;
+        $this->requestStack = $requestStack;
+        $this->logger       = $logger;
+        $this->pathsHelper  = $pathsHelper;
+    }
+
+    #[Route(
+        path: '/s/campaign/import/{objectAction}',
+        name: 'mautic_campaign_import_action',
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     public function newAction(): Response
@@ -120,6 +130,7 @@ final class ImportController extends AbstractFormController
             $form->addError(new FormError($this->translator->trans('mautic.campaign.import.incorrectfile', [], 'validators')));
         } else {
             // Retrieve uploaded file
+            /** @var UploadedFile|null $fileData */
             $fileData = $request->files->get('campaign_import')['campaignFile'] ?? null;
 
             if (!$fileData) {
@@ -132,7 +143,7 @@ final class ImportController extends AbstractFormController
                 $this->requestStack->getSession()->remove('mautic.campaign.import.summary');
                 try {
                     // Ensure the import directory exists
-                    (new Filesystem())->mkdir($importDir, 0755);
+                    new Filesystem()->mkdir($importDir, 0755);
 
                     // Remove existing file if it exists
                     if (file_exists($fullPath)) {
@@ -177,7 +188,7 @@ final class ImportController extends AbstractFormController
     /**
      * Cancels import by removing the uploaded file.
      */
-    public function cancelAction(): \Symfony\Component\HttpFoundation\RedirectResponse
+    public function cancelAction(): RedirectResponse
     {
         if (!$this->security->isGranted('campaign:imports:create')) {
             $this->throwAccessDenied();
@@ -226,7 +237,7 @@ final class ImportController extends AbstractFormController
         }
 
         $uniqueId = bin2hex(random_bytes(8));
-        $fileName = sprintf('%s_%s.zip', (new DateTimeHelper())->toUtcString('YmdHis'), $uniqueId);
+        $fileName = sprintf('%s_%s.zip', new DateTimeHelper()->toUtcString('YmdHis'), $uniqueId);
 
         $session->set('mautic.campaign.import.file', $fileName);
 
@@ -253,7 +264,7 @@ final class ImportController extends AbstractFormController
         if (self::STEP_PROGRESS_BAR === $step) {
             $analyzeSummary = $this->analyzeData($importHelper, $fullPath);
 
-            if (empty($analyzeSummary)) {
+            if ([] === $analyzeSummary) {
                 $this->addFlashMessage('mautic.campaign.import.nofile', [], FlashBag::LEVEL_ERROR, 'validators');
                 $this->removeImportFile($fullPath);
                 $this->resetImport();
@@ -277,7 +288,7 @@ final class ImportController extends AbstractFormController
             $userId        = $this->userHelper->getUser()->getId();
             $importSummary = [];
 
-            $importActions = $this->requestStack->getCurrentRequest()->get('importAction', []);
+            $importActions = $this->requestStack->getCurrentRequest()->attributes->all()['importAction'] ?? $this->requestStack->getCurrentRequest()->query->all()['importAction'] ?? $this->requestStack->getCurrentRequest()->request->all()['importAction'] ?? [];
 
             $importHelper->recursiveRemoveEmailaddress($fileData);
 
@@ -327,7 +338,7 @@ final class ImportController extends AbstractFormController
                 $event  = new EntityImportEvent(Campaign::ENTITY_NAME, $entity, $userId);
                 $this->dispatcher->dispatch($event);
                 $summary = $event->getStatus();
-                if (!empty($summary)) {
+                if ([] !== $summary) {
                     $importSummary[] = $summary;
                 }
             }
@@ -355,13 +366,13 @@ final class ImportController extends AbstractFormController
             $this->removeImportFile($fullPath);
             $session->set('mautic.campaign.import.summary', $importSummary);
             $this->resetImport();
-        } catch (\RuntimeException $e) {
-            $this->logger->error($e->getMessage());
+        } catch (\RuntimeException $runtimeException) {
+            $this->logger->error($runtimeException->getMessage());
             $this->addFlashMessage('mautic.campaign.import.nofile', [], FlashBag::LEVEL_ERROR, 'validators');
 
             $this->removeImportFile($fullPath);
             $importSummary = [
-                EntityImportEvent::ERRORS => [$e->getMessage()],
+                EntityImportEvent::ERRORS => [$runtimeException->getMessage()],
             ];
         }
 
@@ -382,14 +393,14 @@ final class ImportController extends AbstractFormController
     {
         try {
             $fileData = $importHelper->readZipFile($fullPath);
-        } catch (\RuntimeException $e) {
-            $this->logger->error($e->getMessage());
+        } catch (\RuntimeException $runtimeException) {
+            $this->logger->error($runtimeException->getMessage());
             $this->removeImportFile($fullPath);
 
             return [
                 [
                     'errors' => [
-                        'messages' => [$e->getMessage()],
+                        'messages' => [$runtimeException->getMessage()],
                     ],
                 ],
             ];
@@ -417,12 +428,10 @@ final class ImportController extends AbstractFormController
                         continue;
                     }
                     foreach ($entities as $entityName => $info) {
-                        if (!isset($mergedSummary[$status][$entityName])) {
-                            $mergedSummary[$status][$entityName] = [
-                                'names'   => [],
-                                'uuids'   => [],
-                            ];
-                        }
+                        $mergedSummary[$status][$entityName] ??= [
+                            'names'   => [],
+                            'uuids'   => [],
+                        ];
 
                         $mergedSummary[$status][$entityName]['names'] = array_merge(
                             $mergedSummary[$status][$entityName]['names'],
@@ -435,7 +444,7 @@ final class ImportController extends AbstractFormController
                     }
                 }
             }
-            if (!empty($mergedSummary)) {
+            if ([] !== $mergedSummary) {
                 $allData[] = $mergedSummary;
             }
         }

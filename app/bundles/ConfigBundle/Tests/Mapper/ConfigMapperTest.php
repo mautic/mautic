@@ -7,10 +7,15 @@ namespace Mautic\ConfigBundle\Tests\Mapper;
 use Mautic\ConfigBundle\Exception\BadFormConfigException;
 use Mautic\ConfigBundle\Mapper\ConfigMapper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(BadFormConfigException::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(ConfigMapper::class)]
-final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(BadFormConfigException::class)]
+#[CoversClass(ConfigMapper::class)]
+#[AllowMockObjectsWithoutExpectations]
+final class ConfigMapperTest extends TestCase
 {
     /**
      * @var array<string, array<string, mixed>>
@@ -142,7 +147,7 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
         ],
     ];
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Exception should be thrown if parameters key is not found in a form config')]
+    #[TestDox('Exception should be thrown if parameters key is not found in a form config')]
     public function testExceptionIsThrownOnBadFormConfig(): void
     {
         $this->expectException(BadFormConfigException::class);
@@ -162,7 +167,7 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
         $mapper->bindFormConfigsWithRealValues($forms);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Defaults should be bound when local config has no values')]
+    #[TestDox('Defaults should be bound when local config has no values')]
     public function testParametersAreBoundToDefaults(): void
     {
         $parameterHelper = $this->createStub(CoreParametersHelper::class);
@@ -174,14 +179,14 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($this->forms, $processedForms);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Defaults should be merged with local config values')]
+    #[TestDox('Defaults should be merged with local config values')]
     public function testParametersAreBoundToDefaultsWithLocalConfig(): void
     {
         $parameterHelper = $this->createMock(CoreParametersHelper::class);
 
         $parameterHelper->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
+                fn (string $param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
             );
 
         $mapper = new ConfigMapper($parameterHelper, []);
@@ -234,14 +239,14 @@ final class ConfigMapperTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($forms, $processedForms);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Defaults should be merged with local config values but restricted fields should be removed')]
+    #[TestDox('Defaults should be merged with local config values but restricted fields should be removed')]
     public function testParametersAreBoundToDefaultsWithLocalConfigAndRestrictionsAppied(): void
     {
         $parameterHelper = $this->createMock(CoreParametersHelper::class);
 
         $parameterHelper->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
+                fn (string $param, $defaultValue) => array_key_exists($param, $this->config) ? $this->config[$param] : $defaultValue
             );
 
         $mapper = new ConfigMapper($parameterHelper, ['monitored_email']);

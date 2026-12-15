@@ -1,24 +1,31 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PluginBundle\Helper;
 
-use Doctrine\ORM\EntityManagerInterface;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\PluginBundle\EventListener\PushToIntegrationTrait;
 
-class EventHelper
+final class EventHelper
 {
     use PushToIntegrationTrait;
+
+    public function __construct(
+        private readonly LeadRepository $leadRepository,
+    ) {
+    }
 
     /**
      * @param array<string, mixed> $config
      */
-    public static function pushLead(array $config, $lead, EntityManagerInterface $em, IntegrationHelper $integrationHelper): bool
+    public function pushLead(array $config, Lead|int $lead): bool
     {
-        $contact = $em->getRepository(\Mautic\LeadBundle\Entity\Lead::class)->getEntityWithPrimaryCompany($lead);
+        $contact = $this->leadRepository->getEntityWithPrimaryCompany($lead);
 
-        static::setStaticIntegrationHelper($integrationHelper);
-        $errors  = [];
+        $errors = [];
 
-        return static::pushIt($config, $contact, $errors);
+        return self::pushIt($config, $contact, $errors);
     }
 }

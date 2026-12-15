@@ -4,25 +4,15 @@ namespace Mautic\DashboardBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\DashboardBundle\Entity\Widget;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class WidgetTypeListEvent extends CommonEvent
+final class WidgetTypeListEvent extends CommonEvent
 {
-    /**
-     * @var array
-     */
-    protected $widgetTypes = [];
+    private array $widgetTypes = [];
 
-    /**
-     * @var TranslatorInterface
-     */
-    protected $translator;
+    private ?TranslatorInterface $translator = null;
 
-    /**
-     * @var CorePermissions
-     */
-    protected $security;
+    private ?CorePermissions $security = null;
 
     /**
      * Adds a new widget type to the widget types list.
@@ -30,7 +20,7 @@ class WidgetTypeListEvent extends CommonEvent
      * @param string $widgetType
      * @param string $bundle     name (widget category)
      */
-    public function addType($widgetType, $bundle = 'others'): void
+    public function addType($widgetType, string $bundle = 'others'): void
     {
         $bundle         = 'mautic.'.$bundle.'.dashboard.widgets';
         $widgetTypeName = 'mautic.widget.'.$widgetType;
@@ -40,9 +30,7 @@ class WidgetTypeListEvent extends CommonEvent
             $widgetTypeName = $this->translator->trans($widgetTypeName);
         }
 
-        if (!isset($this->widgetTypes[$bundle])) {
-            $this->widgetTypes[$bundle] = [];
-        }
+        $this->widgetTypes[$bundle] ??= [];
 
         $this->widgetTypes[$bundle][$widgetType] = $widgetTypeName;
     }
@@ -78,10 +66,8 @@ class WidgetTypeListEvent extends CommonEvent
 
     /**
      * Returns the array of widget types.
-     *
-     * @return array
      */
-    public function getTypes()
+    public function getTypes(): array
     {
         return $this->widgetTypes;
     }

@@ -8,16 +8,16 @@ use Mautic\CoreBundle\Event\AbstractCustomRequestEvent;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
+final class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
 {
     /**
      * @param mixed[] $choices
      * @param mixed[] $operators Please refer to ListModel.php, inside getChoiceFields method, for default operators availabled.
      */
     public function __construct(
-        protected $choices,
-        protected $operators,
-        protected TranslatorInterface $translator,
+        private array $choices,
+        private readonly array $operators,
+        private readonly TranslatorInterface $translator,
         ?Request $request = null,
         private readonly string $search = '',
     ) {
@@ -27,7 +27,7 @@ class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
     /**
      * @return mixed[]
      */
-    public function getChoices()
+    public function getChoices(): array
     {
         return $this->choices;
     }
@@ -35,7 +35,7 @@ class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
     /**
      * @return mixed[]
      */
-    public function getOperators()
+    public function getOperators(): array
     {
         return $this->operators;
     }
@@ -54,15 +54,11 @@ class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
      * Add a new choice for list filters
      * Please refer to ListModel.php, inside getChoiceFields method, for examples of choices.
      *
-     * @param string  $object
-     * @param string  $choiceKey
      * @param mixed[] $choiceConfig
      */
-    public function addChoice($object, $choiceKey, $choiceConfig): void
+    public function addChoice(string $object, string $choiceKey, array $choiceConfig): void
     {
-        if (!isset($this->choices[$object])) {
-            $this->choices[$object] = [];
-        }
+        $this->choices[$object] ??= [];
         if (!array_key_exists($choiceKey, $this->choices[$object])) {
             $this->choices[$object][$choiceKey] = $choiceConfig;
         }
@@ -73,9 +69,7 @@ class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
      */
     public function setChoice(string $object, string $choiceKey, array $choiceConfig): void
     {
-        if (!isset($this->choices[$object])) {
-            $this->choices[$object] = [];
-        }
+        $this->choices[$object] ??= [];
 
         $this->choices[$object][$choiceKey] = $choiceConfig;
     }
@@ -106,6 +100,6 @@ class LeadListFiltersChoicesEvent extends AbstractCustomRequestEvent
         $request = $this->getRequest();
 
         // something else such as dynamic content
-        return 'loadSegmentFilterForm' === $request->attributes->get('action');
+        return null !== $request && 'loadSegmentFilterForm' === $request->attributes->get('action');
     }
 }

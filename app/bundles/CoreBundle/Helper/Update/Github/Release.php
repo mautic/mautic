@@ -5,7 +5,7 @@ namespace Mautic\CoreBundle\Helper\Update\Github;
 use Mautic\CoreBundle\Helper\Update\Exception\UpdatePackageNotFoundException;
 use Mautic\CoreBundle\Release\Metadata;
 
-class Release
+final class Release
 {
     /**
      * @var string
@@ -24,6 +24,8 @@ class Release
     private readonly Metadata $metadata;
 
     /**
+     * @param array<string, mixed> $release
+     *
      * @throws UpdatePackageNotFoundException
      */
     public function __construct(array $release, Metadata $metadata)

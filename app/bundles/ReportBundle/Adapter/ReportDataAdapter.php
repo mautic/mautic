@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ReportBundle\Adapter;
 
 use Mautic\ReportBundle\Crate\ReportDataResult;
@@ -7,10 +9,10 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Model\ReportExportOptions;
 use Mautic\ReportBundle\Model\ReportModel;
 
-class ReportDataAdapter
+final readonly class ReportDataAdapter
 {
     public function __construct(
-        private readonly ReportModel $reportModel,
+        private ReportModel $reportModel,
     ) {
     }
 

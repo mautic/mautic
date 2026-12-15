@@ -11,11 +11,6 @@
             "target": "git@github.com:mautic/plugin-grapesjs-builder.git"
         },
         {
-            "name": "MauticClearbitBundle",
-            "directory": "plugins/MauticClearbitBundle",
-            "target": "git@github.com:mautic/plugin-clearbit.git"
-        },
-        {
             "name": "MauticCloudStorageBundle",
             "directory": "plugins/MauticCloudStorageBundle",
             "target": "git@github.com:mautic/plugin-cloudstorage.git"
@@ -49,11 +44,6 @@
             "name": "MauticOutlookBundle",
             "directory": "plugins/MauticOutlookBundle",
             "target": "git@github.com:mautic/plugin-outlook.git"
-        },
-        {
-            "name": "MauticSocialBundle",
-            "directory": "plugins/MauticSocialBundle",
-            "target": "git@github.com:mautic/plugin-social.git"
         },
         {
             "name": "MauticTagManagerBundle",

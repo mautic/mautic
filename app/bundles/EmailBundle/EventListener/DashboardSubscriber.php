@@ -12,7 +12,7 @@ use Mautic\EmailBundle\Form\Type\DashboardSentEmailToContactsWidgetType;
 use Mautic\EmailBundle\Model\EmailModel;
 use Symfony\Component\Routing\RouterInterface;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -26,7 +26,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'emails.in.time' => [
             'formAlias' => DashboardEmailsInTimeWidgetType::class,
         ],
@@ -46,16 +46,14 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'email:emails:viewown',
         'email:emails:viewother',
     ];
 
     public function __construct(
-        protected EmailModel $emailModel,
+        private readonly EmailModel $emailModel,
         private readonly RouterInterface $router,
     ) {
     }
@@ -207,7 +205,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($emails as &$email) {
+                foreach ($emails as $email) {
                     $emailUrl = $this->router->generate('mautic_email_action', ['objectAction' => 'view', 'objectId' => $email['id']]);
                     $row      = [
                         [
@@ -249,7 +247,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($emails as &$email) {
+                foreach ($emails as $email) {
                     $emailUrl = $this->router->generate('mautic_email_action', ['objectAction' => 'view', 'objectId' => $email['id']]);
                     $row      = [
                         [
@@ -291,7 +289,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($emails as &$email) {
+                foreach ($emails as $email) {
                     $emailUrl = $this->router->generate(
                         'mautic_email_action',
                         [

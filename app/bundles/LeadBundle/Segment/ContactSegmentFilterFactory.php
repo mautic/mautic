@@ -4,16 +4,15 @@ namespace Mautic\LeadBundle\Segment;
 
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Event\LeadListMergeFiltersEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\Decorator\DecoratorFactory;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Segment\Query\Filter\FilterQueryBuilderInterface;
-use Symfony\Component\DependencyInjection\Container;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class ContactSegmentFilterFactory
+final class ContactSegmentFilterFactory
 {
-    public const CUSTOM_OPERATOR = 'custom_operator';
+    public const string CUSTOM_OPERATOR = 'custom_operator';
 
     /**
      * @var array|string[]
@@ -22,7 +21,7 @@ class ContactSegmentFilterFactory
 
     public function __construct(
         private readonly TableSchemaColumnsCache $schemaCache,
-        private readonly Container $container,
+        private readonly ContainerInterface $container,
         private readonly DecoratorFactory $decoratorFactory,
         private readonly EventDispatcherInterface $eventDispatcher,
     ) {
@@ -39,7 +38,7 @@ class ContactSegmentFilterFactory
 
         $filters = $this->mergeFilters($leadList->getFilters());
         $event   = new LeadListMergeFiltersEvent($filters);
-        $this->eventDispatcher->dispatch($event, LeadEvents::LIST_FILTERS_MERGE);
+        $this->eventDispatcher->dispatch($event);
         $filters = $event->getFilters();
 
         foreach ($filters as $filter) {
@@ -122,21 +121,19 @@ class ContactSegmentFilterFactory
                 // Don't group date/datetime type filters - they require special processing
                 // by DateOptionFactory and don't support IN operator with arrays
                 if (isset($filter['type']) && in_array($filter['type'], ['date', 'datetime'], true)) {
-                    array_push($shrinkedFilters, $filter);
+                    $shrinkedFilters[] = $filter;
                 } else {
-                    if (!isset($arrStacks[$key])) {
-                        $arrStacks[$key] = [];
-                    }
-                    array_push($arrStacks[$key], $filter);
+                    $arrStacks[$key] ??= [];
+                    $arrStacks[$key][] = $filter;
                 }
             } else { // glue = and
                 // if 'or' followed by 'and', it becomes - or (cond1 and cond2)
                 if (isset($arrStacks[$previousKey]) && count($arrStacks[$previousKey]) > 0) {
                     $previousFilter = array_pop($arrStacks[$previousKey]);
-                    array_push($shrinkedFilters, $previousFilter);
+                    $shrinkedFilters[] = $previousFilter;
                 }
 
-                array_push($shrinkedFilters, $filter);
+                $shrinkedFilters[] = $filter;
             }
 
             $previousKey = $key;
@@ -145,7 +142,7 @@ class ContactSegmentFilterFactory
         // add all grouped conditions back
         foreach ($arrStacks as $stack) {
             $groupedFilter = $this->groupFilters($stack);
-            if (!empty($groupedFilter)) {
+            if ([] !== $groupedFilter) {
                 $shrinkedFilters[] = $groupedFilter;
             }
         }
@@ -154,13 +151,13 @@ class ContactSegmentFilterFactory
     }
 
     /**
-     * @param mixed[] $stack
+     * @param array<int, mixed> $stack
      *
      * @return mixed[]
      */
     private function groupFilters(array $stack): array
     {
-        if (empty($stack)) {
+        if ([] === $stack) {
             return [];
         }
 

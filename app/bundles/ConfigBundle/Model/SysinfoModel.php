@@ -10,23 +10,23 @@ use Mautic\InstallBundle\Configurator\Step\CheckStep;
 use Mautic\InstallBundle\Install\InstallService;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class SysinfoModel
+final class SysinfoModel
 {
     /**
      * @var string|null
      */
-    protected $phpInfo;
+    private $phpInfo;
 
     /**
      * @var array<string,bool>|null
      */
-    protected $folders;
+    private ?array $folders = null;
 
     public function __construct(
-        protected PathsHelper $pathsHelper,
-        protected CoreParametersHelper $coreParametersHelper,
+        private readonly PathsHelper $pathsHelper,
+        private readonly CoreParametersHelper $coreParametersHelper,
         private readonly TranslatorInterface $translator,
-        protected Connection $connection,
+        private readonly Connection $connection,
         private readonly InstallService $installService,
         private readonly CheckStep $checkStep,
     ) {
@@ -62,7 +62,7 @@ class SysinfoModel
             // ensure TZ is set back to default
             date_default_timezone_set($currentTz);
         } elseif (function_exists('phpversion')) {
-            $this->phpInfo = $this->translator->trans('mautic.sysinfo.phpinfo.phpversion', ['%phpversion%' => phpversion()]);
+            $this->phpInfo = $this->translator->trans('mautic.sysinfo.phpinfo.phpversion', ['%phpversion%' => PHP_VERSION]);
         } else {
             $this->phpInfo = $this->translator->trans('mautic.sysinfo.phpinfo.missing');
         }
@@ -88,10 +88,8 @@ class SysinfoModel
 
     /**
      * Method to get important folders with a writable flag.
-     *
-     * @return array
      */
-    public function getFolders()
+    public function getFolders(): array
     {
         if (null !== $this->folders) {
             return $this->folders;
@@ -119,10 +117,8 @@ class SysinfoModel
 
     /**
      * Method to tail (a few last rows) of a file.
-     *
-     * @param int $lines
      */
-    public function getLogTail($lines = 10): ?string
+    public function getLogTail(int $lines = 10): ?string
     {
         $log = $this->coreParametersHelper->get('log_path').'/mautic_'.MAUTIC_ENV.'-'.date('Y-m-d').'.php';
 
@@ -133,6 +129,9 @@ class SysinfoModel
         return $this->tail($log, $lines);
     }
 
+    /**
+     * @return array{version: mixed, driver: mixed, platform: class-string}
+     */
     public function getDbInfo(): array
     {
         return [
@@ -144,11 +143,8 @@ class SysinfoModel
 
     /**
      * Method to tail (a few last rows) of a file.
-     *
-     * @param int $lines
-     * @param int $buffer
      */
-    public function tail($filename, $lines = 10, $buffer = 4096): string
+    public function tail($filename, int $lines = 10, int $buffer = 4096): string
     {
         $f      = fopen($filename, 'rb');
         $output = '';

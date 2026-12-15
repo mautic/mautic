@@ -10,27 +10,36 @@ use Mautic\CoreBundle\Helper\CookieHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Model\AbTest\VariantConverterService;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Shortener\Shortener;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
-use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
+use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
+use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
+use Mautic\PageBundle\Entity\Redirect;
+use Mautic\PageBundle\Entity\RedirectRepository;
+use Mautic\PageBundle\Entity\TrackableRepository;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
-use Mautic\PageBundle\Model\TrackableModel;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\MessageBus;
@@ -47,7 +56,7 @@ abstract class PageTestAbstract extends TestCase
     protected string $mockTrackingId;
 
     /**
-     * @var Router|MockObject
+     * @var UrlGeneratorInterface|MockObject
      */
     protected ?MockObject $router = null;
 
@@ -66,12 +75,10 @@ abstract class PageTestAbstract extends TestCase
 
     protected function getPageModel(bool $transliterationEnabled = true, bool $validatePageHitRequiredData = true): PageModel
     {
-        $this->router = $this->createMock(Router::class);
+        $this->router = $this->createMock(UrlGeneratorInterface::class);
 
         $this->ipLookupHelper = $this->createMock(IpLookupHelper::class);
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
-
-        $redirectModel = $this->getRedirectModel();
 
         $this->companyModel = $this->createMock(CompanyModel::class);
 
@@ -99,15 +106,14 @@ abstract class PageTestAbstract extends TestCase
             ->method('getRepository')
             ->willReturnMap(
                 [
-                    [\Mautic\PageBundle\Entity\Page::class, $pageRepository],
-                    [\Mautic\PageBundle\Entity\Hit::class, $hitRepository],
+                    [Page::class, $pageRepository],
+                    [Hit::class, $hitRepository],
                 ]
             );
 
         $coreParametersHelper
             ->method('get')
-            ->with($this->anything())
-            ->willReturnCallback(function ($parameter) use ($transliterationEnabled, $validatePageHitRequiredData) {
+            ->willReturnCallback(function (string $parameter) use ($transliterationEnabled, $validatePageHitRequiredData) {
                 if ('transliterate_page_title' === $parameter) {
                     return $transliterationEnabled;
                 }
@@ -125,16 +131,14 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(CookieHelper::class),
             $this->ipLookupHelper,
             $this->createStub(LeadModel::class),
-            $this->createStub(FieldModel::class),
-            $redirectModel,
-            $this->createStub(TrackableModel::class),
             $this->createStub(MessageBus::class),
             $this->companyModel,
+            new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
             $this->createStub(DeviceTracker::class),
             $contactTracker,
             $coreParametersHelper,
             $this->contactRequestHelper,
-            $this->createStub(\Mautic\CoreBundle\Model\AbTest\VariantConverterService::class),
+            $this->createStub(VariantConverterService::class),
             $entityManager,
             $this->security = $this->createMock(CorePermissions::class),
             $this->createStub(EventDispatcher::class),
@@ -144,17 +148,21 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(LoggerInterface::class),
             $this->createStub(StatRepository::class),
             $this->createStub(BotRatioHelper::class),
-            $validatorMock
+            $validatorMock,
+            $this->createStub(PageRepository::class), // $pageRepository
+            $this->createStub(HitRepository::class), // $hitRepository
+            $this->createStub(EmailRepository::class), // $emailRepository
+            $this->createStub(UtmTagRepository::class), // $utmTagRepository
+            $this->createStub(RedirectRepository::class),
+            $this->createStub(TrackableRepository::class),
+            $this->createStub(LeadRepository::class),
+            $this->createStub(CompanyLeadRepository::class),
+            new AggregateAnalyticsHelper($coreParametersHelper),
         );
     }
 
-    /**
-     * @return RedirectModel
-     */
-    protected function getRedirectModel(): MockObject
+    protected function getRedirectModel(): RedirectModel
     {
-        $shortener = $this->createMock(Shortener::class);
-
         $mockRedirectModel = $this->getMockBuilder(RedirectModel::class)
             ->setConstructorArgs([
                 $this->createStub(EntityManagerInterface::class),
@@ -165,14 +173,15 @@ abstract class PageTestAbstract extends TestCase
                 $this->createStub(UserHelper::class),
                 $this->createStub(LoggerInterface::class),
                 $this->createStub(CoreParametersHelper::class),
-                $shortener,
             ])
             ->onlyMethods(['createRedirectEntity', 'generateRedirectUrl'])
             ->getMock();
 
+        $mockRedirectModel->autowireRedirectModel($this->createMock(Shortener::class), $this->createStub(RedirectRepository::class));
+
         $mockRedirectModel
             ->method('createRedirectEntity')
-            ->willReturn($this->createStub(\Mautic\PageBundle\Entity\Redirect::class));
+            ->willReturn(new Redirect());
 
         $mockRedirectModel
             ->method('generateRedirectUrl')

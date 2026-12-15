@@ -7,12 +7,16 @@ namespace Mautic\EmailBundle\Tests\MonitoredEmail\Processor\Unsubscription;
 use Mautic\EmailBundle\MonitoredEmail\Exception\UnsubscriptionNotFound;
 use Mautic\EmailBundle\MonitoredEmail\Message;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscription\Parser;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscription\UnsubscribedEmail;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(Parser::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscription\UnsubscribedEmail::class)]
-final class ParserTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(Parser::class)]
+#[CoversClass(UnsubscribedEmail::class)]
+final class ParserTest extends TestCase
 {
-    #[\PHPUnit\Framework\Attributes\TestDox('Test that an email is found inside a feedback report')]
+    #[TestDox('Test that an email is found inside a feedback report')]
     public function testThatReplyIsDetectedThroughTrackingPixel(): void
     {
         $message              = new Message();
@@ -25,11 +29,11 @@ final class ParserTest extends \PHPUnit\Framework\TestCase
 
         $unsubscribedEmail = $parser->parse();
 
-        $this->assertEquals('hello@hello.com', $unsubscribedEmail->getContactEmail());
-        $this->assertEquals('test+unsubscribe@test.com', $unsubscribedEmail->getUnsubscriptionAddress());
+        $this->assertSame('hello@hello.com', $unsubscribedEmail->getContactEmail());
+        $this->assertSame('test+unsubscribe@test.com', $unsubscribedEmail->getUnsubscriptionAddress());
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Test that an exeption is thrown if a unsubscription email is not found')]
+    #[TestDox('Test that an exeption is thrown if a unsubscription email is not found')]
     public function testExceptionIsThrownWithUnsubscribeNotFound(): void
     {
         $this->expectException(UnsubscriptionNotFound::class);

@@ -7,30 +7,27 @@ namespace Mautic\LeadBundle\Tests\Model;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\SegmentActionModel;
+use PHPUnit\Framework\Exception;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class SegmentActionModelTest extends \PHPUnit\Framework\TestCase
+final class SegmentActionModelTest extends TestCase
 {
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&Lead
-     */
-    private \PHPUnit\Framework\MockObject\Stub $contactMock5;
+    private Lead $contactMock5;
+
+    private Lead $contactMock6;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\Stub&Lead
+     * @var MockObject&LeadModel
      */
-    private \PHPUnit\Framework\MockObject\Stub $contactMock6;
-
-    /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&LeadModel
-     */
-    private \PHPUnit\Framework\MockObject\MockObject $contactModelMock;
+    private MockObject $contactModelMock;
 
     private SegmentActionModel $actionModel;
 
     protected function setUp(): void
     {
-        $this->contactMock5        = $this->createStub(Lead::class);
-        $this->contactMock6        = $this->createStub(Lead::class);
+        $this->contactMock5        = new Lead();
+        $this->contactMock6        = new Lead();
         $this->contactModelMock    = $this->createMock(LeadModel::class);
         $this->actionModel         = new SegmentActionModel($this->contactModelMock);
     }
@@ -59,7 +56,7 @@ final class SegmentActionModelTest extends \PHPUnit\Framework\TestCase
                     return true;
                 }
 
-                throw new \PHPUnit\Framework\Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
+                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
             });
 
         $this->contactModelMock->expects($this->once())
@@ -97,7 +94,7 @@ final class SegmentActionModelTest extends \PHPUnit\Framework\TestCase
                     return true;
                 }
 
-                throw new \PHPUnit\Framework\Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
+                throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
             });
 
         $this->contactModelMock->expects($this->once())

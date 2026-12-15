@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticFullContactBundle\Services;
 
 /**
@@ -8,25 +10,21 @@ namespace MauticPlugin\MauticFullContactBundle\Services;
  * @author   Keith Casey <contrib@caseysoftware.com>
  * @license  http://www.apache.org/licenses/LICENSE-2.0 Apache
  */
-class FullContact_Location extends FullContact_Base
+final class FullContact_Location extends FullContact_Base
 {
     /**
      * Supported lookup methods.
-     *
-     * @var array
      */
-    protected $_supportedMethods = ['normalizer', 'enrichment'];
+    protected array $_supportedMethods = ['normalizer', 'enrichment'];
 
-    protected $_resourceUri      = '';
+    protected string $_resourceUri      = '';
 
     /**
      * This takes a name and breaks it into its individual parts.
      *
      * @param string $casing -> valid values are uppercase, lowercase, titlecase
-     *
-     * @return mixed
      */
-    public function normalizer($place, $includeZeroPopulation = false, $casing = 'titlecase')
+    public function normalizer($place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
     {
         $includeZeroPopulation = ($includeZeroPopulation) ? 'true' : 'false';
 
@@ -37,7 +35,7 @@ class FullContact_Location extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function enrichment($place, $includeZeroPopulation = false, $casing = 'titlecase')
+    public function enrichment($place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
     {
         $includeZeroPopulation = ($includeZeroPopulation) ? 'true' : 'false';
 

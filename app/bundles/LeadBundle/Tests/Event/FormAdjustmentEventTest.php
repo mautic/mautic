@@ -6,15 +6,11 @@ namespace Mautic\LeadBundle\Tests\Event;
 
 use Mautic\LeadBundle\Event\FormAdjustmentEvent;
 use Mautic\LeadBundle\Segment\OperatorOptions;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormInterface;
 
-final class FormAdjustmentEventTest extends \PHPUnit\Framework\TestCase
+final class FormAdjustmentEventTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-    }
-
     public function testConstructGettersSetters(): void
     {
         $alias        = 'email';

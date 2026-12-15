@@ -2,59 +2,54 @@
 
 namespace Mautic\ChannelBundle\Model;
 
-use Doctrine\ORM\EntityManager;
-use Mautic\CampaignBundle\Model\CampaignModel;
-use Mautic\ChannelBundle\ChannelEvents;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\Message;
 use Mautic\ChannelBundle\Entity\MessageRepository;
-use Mautic\ChannelBundle\Event\MessageEvent;
 use Mautic\ChannelBundle\Form\Type\MessageType;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AjaxLookupModelInterface;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Message>
  *
  * @implements AjaxLookupModelInterface<Message>
  */
-class MessageModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
+final class MessageModel extends FormModel implements AjaxLookupModelInterface, GlobalSearchInterface
 {
-    public const CHANNEL_FEATURE = 'marketing_messages';
+    public static function getName(): string
+    {
+        return 'channel.message';
+    }
 
-    protected static $channels;
+    public const string CHANNEL_FEATURE = 'marketing_messages';
 
-    public function __construct(
-        protected ChannelListHelper $channelListHelper,
-        protected CampaignModel $campaignModel,
-        EntityManager $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        TranslatorInterface $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        CoreParametersHelper $coreParametersHelper,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    private static ?array $channels = null;
+
+    private ChannelListHelper $channelListHelper;
+
+    private LeadEventLogRepository $leadEventLogRepository;
+
+    private MessageRepository $messageRepository;
+
+    #[Required]
+    public function autowireMessageModel(
+        ChannelListHelper $channelListHelper,
+        LeadEventLogRepository $leadEventLogRepository,
+        MessageRepository $messageRepository,
+    ): void {
+        $this->channelListHelper      = $channelListHelper;
+        $this->leadEventLogRepository = $leadEventLogRepository;
+        $this->messageRepository      = $messageRepository;
     }
 
     /**
      * @param Message $entity
-     * @param bool    $unlock
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $isNew = $entity->isNew();
 
@@ -66,7 +61,7 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
             foreach ($channels as $channel) {
                 $channel->setMessage($entity);
             }
-            $this->getRepository()->saveEntities($channels);
+            $this->messageRepository->saveEntities($channels);
         }
     }
 
@@ -75,9 +70,9 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
         return 'channel:messages';
     }
 
-    public function getRepository(): ?MessageRepository
+    public function getRepository(): MessageRepository
     {
-        return $this->em->getRepository(Message::class);
+        return $this->messageRepository;
     }
 
     public function getEntity($id = null): ?Message
@@ -90,24 +85,21 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
     }
 
     /**
-     * @param object  $entity
+     * @param Message|array<string, mixed> $entity
      * @param mixed[] $options
      *
-     * @return \Symfony\Component\Form\FormInterface<mixed>
+     * @return FormInterface<mixed>
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!empty($action)) {
             $options['action'] = $action;
         }
 
-        return $formFactory->create(MessageType::class, $entity, $options);
+        return $this->formFactory->create(MessageType::class, $entity, $options);
     }
 
-    /**
-     * @return array
-     */
-    public function getChannels()
+    public function getChannels(): array
     {
         if (!self::$channels) {
             $channels = $this->channelListHelper->getFeatureChannels(self::CHANNEL_FEATURE);
@@ -144,54 +136,42 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
         return self::$channels;
     }
 
-    /**
-     * @param string $filter
-     * @param int    $limit
-     * @param int    $start
-     * @param array  $options
-     */
-    public function getLookupResults($type, $filter = '', $limit = 10, $start = 0, $options = []): array
+    public function getLookupResults(string $type, string|array $filter = '', int $limit = 10, int $start = 0, array $options = []): array
     {
         $results = [];
-        switch ($type) {
-            case 'channel.message':
-                $entities = $this->getRepository()->getMessageList(
-                    $filter,
-                    $limit,
-                    $start
-                );
-
-                foreach ($entities as $entity) {
-                    $results[] = [
-                        'label' => $entity['name'],
-                        'value' => $entity['id'],
-                    ];
-                }
-
-                break;
+        if ('channel.message' === $type) {
+            $entities = $this->messageRepository->getMessageList(
+                $filter,
+                $limit,
+                $start
+            );
+            foreach ($entities as $entity) {
+                $results[] = [
+                    'label' => $entity['name'],
+                    'value' => $entity['id'],
+                ];
+            }
         }
 
         return $results;
     }
 
-    public function getMessageChannels($messageId): array
+    public function getMessageChannels(int $messageId): array
     {
-        return $this->getRepository()->getMessageChannels($messageId);
+        return $this->messageRepository->getMessageChannels($messageId);
     }
 
     /**
-     * @return array
+     * @return array<string, int|string|null>|false
      */
-    public function getChannelMessageByChannelId($channelId)
+    public function getChannelMessageByChannelId(int $channelId): array|false
     {
-        return $this->getRepository()->getChannelMessageByChannelId($channelId);
+        return $this->messageRepository->getChannelMessageByChannelId($channelId);
     }
 
     public function getLeadStatsPost($messageId, $dateFrom = null, $dateTo = null, $channel = null): array
     {
-        $eventLog = $this->campaignModel->getCampaignLeadEventLogRepository();
-
-        return $eventLog->getChartQuery(
+        return $this->leadEventLogRepository->getChartQuery(
             [
                 'type'       => 'message.send',
                 'dateFrom'   => $dateFrom,
@@ -204,27 +184,15 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
     }
 
     /**
-     * @return mixed
-     */
-    public function getMarketingMessagesEventLogs($messageId, $dateFrom = null, $dateTo = null)
-    {
-        $eventLog = $this->campaignModel->getCampaignLeadEventLogRepository();
-
-        return $eventLog->getEventLogs(['type' => 'message.send', 'dateFrom' => $dateFrom, 'dateTo' => $dateTo, 'channel' => 'message', 'channelId' => $messageId]);
-    }
-
-    /**
      * Get the channel name from the database.
      *
      * @template T of object
      *
      * @param int             $id
      * @param class-string<T> $entityName
-     * @param string          $nameColumn
-     *
      * @return string|null
      */
-    public function getChannelName($id, $entityName, $nameColumn = 'name')
+    public function getChannelName($id, $entityName, string $nameColumn = 'name')
     {
         if (!$id || !$entityName || !$nameColumn) {
             return null;
@@ -238,43 +206,5 @@ class MessageModel extends FormModel implements AjaxLookupModelInterface, Global
         $result = $qb->getQuery()->getOneOrNullResult();
 
         return $result[$nameColumn] ?? null;
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Message) {
-            throw new MethodNotAllowedHttpException(['Message']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = ChannelEvents::MESSAGE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = ChannelEvents::MESSAGE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = ChannelEvents::MESSAGE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = ChannelEvents::MESSAGE_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new MessageEvent($entity, $isNew);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 }

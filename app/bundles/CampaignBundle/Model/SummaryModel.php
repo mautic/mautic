@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Model;
 
+use Doctrine\DBAL\Exception;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\Summary;
@@ -11,18 +12,37 @@ use Mautic\CampaignBundle\Entity\SummaryRepository;
 use Mautic\CoreBundle\Helper\ProgressBarHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends AbstractCommonModel<Summary>
  */
-class SummaryModel extends AbstractCommonModel
+final class SummaryModel extends AbstractCommonModel
 {
+    public static function getName(): string
+    {
+        return 'campaign.summary';
+    }
+
+    private LeadEventLogRepository $leadEventLogRepository;
+
+    private SummaryRepository $summaryRepository;
+
+    #[Required]
+    public function autowireSummaryModel(
+        SummaryRepository $summaryRepository,
+        LeadEventLogRepository $leadEventLogRepository,
+    ): void {
+        $this->summaryRepository = $summaryRepository;
+        $this->leadEventLogRepository = $leadEventLogRepository;
+    }
+
     private array $logData = [];
 
     /**
      * Collapse Event Log entities into insert/update queries for the campaign summary.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function updateSummary(iterable $logs): void
     {
@@ -48,8 +68,8 @@ class SummaryModel extends AbstractCommonModel
             $this->logData[$key] = [
                 'campaignId' => $campaign->getId(),
                 'eventId'    => $event->getId(),
-                'dateFrom'   => $dateFrom,
-                'dateTo'     => $dateTo,
+                'dateFrom'   => clone $dateFrom,
+                'dateTo'     => clone $dateTo,
             ];
         }
 
@@ -60,7 +80,7 @@ class SummaryModel extends AbstractCommonModel
 
     public function getRepository(): SummaryRepository
     {
-        return $this->em->getRepository(Summary::class);
+        return $this->summaryRepository;
     }
 
     public function getPermissionBase(): string
@@ -71,20 +91,20 @@ class SummaryModel extends AbstractCommonModel
     /**
      * Summarize all of history.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function summarize(OutputInterface $output, int $hoursPerBatch = 1, ?int $maxHours = null, bool $rebuild = false): void
     {
         $start = null;
 
         if (!$rebuild) {
-            $start = $this->getRepository()->getOldestTriggeredDate();
+            $start = $this->summaryRepository->getOldestTriggeredDate();
         }
 
         // Start with the current hour.
         $start ??= new \DateTime('+1 hour');
         $start->setTimestamp($start->getTimestamp() - ($start->getTimestamp() % 3600));
-        $end = $this->getCampaignLeadEventLogRepository()->getOldestTriggeredDate();
+        $end = $this->leadEventLogRepository->getOldestTriggeredDate();
 
         if (!$end) {
             $output->writeln('There are no records in the campaign lead event log table. Nothing to summarize.');
@@ -116,7 +136,7 @@ class SummaryModel extends AbstractCommonModel
                 $dateFromFormatted = $dateFrom->format('Y-m-d H:i:s');
                 $dateToFormatted   = $dateTo->format('Y-m-d H:i:s');
                 $output->write("\t".$dateFromFormatted.' - '.$dateToFormatted);
-                $this->getRepository()->summarize($dateFrom, $dateTo);
+                $this->summaryRepository->summarize($dateFrom, $dateTo);
                 $progressBar->advance($hoursPerBatch);
                 $dateTo = $dateTo->sub($interval);
             } while ($end < $dateFrom);
@@ -129,23 +149,24 @@ class SummaryModel extends AbstractCommonModel
         $this->outputProcessTime($startedAt, $output);
     }
 
-    public function getCampaignLeadEventLogRepository(): LeadEventLogRepository
-    {
-        return $this->em->getRepository(LeadEventLog::class);
-    }
-
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function persistSummaries(): void
     {
+        if (!$this->logData) {
+            return;
+        }
+
         foreach ($this->logData as $log) {
             $dateFrom   = $log['dateFrom'];
             $dateTo     = $log['dateTo'];
             $campaignId = $log['campaignId'];
             $eventId    = $log['eventId'];
-            $this->getRepository()->summarize($dateFrom, $dateTo, $campaignId, $eventId);
+            $this->summaryRepository->summarize($dateFrom, $dateTo, $campaignId, $eventId);
         }
+
+        $this->logData = [];
     }
 
     private function outputProcessTime(\DateTime $startedAt, OutputInterface $output): void

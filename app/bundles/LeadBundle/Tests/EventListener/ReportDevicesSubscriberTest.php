@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\EventListener\ReportDevicesSubscriber;
 use Mautic\LeadBundle\Model\CompanyReportData;
@@ -13,10 +13,12 @@ use Mautic\LeadBundle\Report\FieldsBuilder;
 use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\ReportHelper;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ReportDevicesSubscriberTest extends \PHPUnit\Framework\TestCase
+final class ReportDevicesSubscriberTest extends TestCase
 {
     public function testNotRelevantContextBuilder(): void
     {
@@ -226,9 +228,9 @@ final class ReportDevicesSubscriberTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return ReportGeneratorEvent&\PHPUnit\Framework\MockObject\MockObject
+     * @return ReportGeneratorEvent&MockObject
      */
-    private function getReportGeneratorEventMock(): \PHPUnit\Framework\MockObject\MockObject
+    private function getReportGeneratorEventMock(): MockObject
     {
         $reportGeneratorEventMock = $this->createMock(ReportGeneratorEvent::class);
 
@@ -241,9 +243,9 @@ final class ReportDevicesSubscriberTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return QueryBuilder&\PHPUnit\Framework\MockObject\MockObject
+     * @return QueryBuilder&MockObject
      */
-    private function getQueryBuilderMock(): \PHPUnit\Framework\MockObject\MockObject
+    private function getQueryBuilderMock(): MockObject
     {
         $queryBuilderMock = $this->createMock(QueryBuilder::class);
 
@@ -252,7 +254,7 @@ final class ReportDevicesSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(MAUTIC_TABLE_PREFIX.'lead_devices', 'dev')
             ->willReturn($queryBuilderMock);
 
-        $queryBuilderMock->method('leftJoin')
+        $queryBuilderMock->expects($this->once())->method('leftJoin')
             ->with('dev', MAUTIC_TABLE_PREFIX.'leads', 'l', 'l.id = dev.lead_id')
             ->willReturnSelf();
 

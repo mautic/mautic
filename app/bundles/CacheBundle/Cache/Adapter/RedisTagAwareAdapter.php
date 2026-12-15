@@ -8,7 +8,7 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-class RedisTagAwareAdapter extends TagAwareAdapter
+final class RedisTagAwareAdapter extends TagAwareAdapter
 {
     use RedisAdapterTrait;
 
@@ -18,16 +18,13 @@ class RedisTagAwareAdapter extends TagAwareAdapter
     public function __construct(
         #[Autowire(env: 'json:MAUTIC_CACHE_ADAPTER_REDIS')]
         array $servers,
-
         #[Autowire(env: 'string:MAUTIC_CACHE_PREFIX')]
         string $namespace,
-
         #[Autowire(env: 'int:MAUTIC_CACHE_LIFETIME')]
         int $lifetime,
-
         #[Autowire(env: 'bool:MAUTIC_REDIS_PRIMARY_ONLY')]
-        bool $primaryOnly)
-    {
+        bool $primaryOnly,
+    ) {
         $client = $this->createClient($servers, $primaryOnly);
 
         parent::__construct(

@@ -17,7 +17,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
         'mautic:integration:pushactivity',
     ]
 )]
-class PushLeadActivityCommand extends Command
+final class PushLeadActivityCommand extends Command
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -77,6 +77,7 @@ class PushLeadActivityCommand extends Command
             if (null !== $integrationObject && method_exists($integrationObject, 'pushLeadActivity')) {
                 $output->writeln('<info>'.$this->translator->trans('mautic.plugin.command.push.leads.activity', ['%integration%' => $integration]).'</info>');
 
+                $params          = [];
                 $params['start'] = $startDate;
                 $params['end']   = $endDate;
 

@@ -1,27 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
-use Mautic\ConfigBundle\ConfigEvents;
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
 use Mautic\LeadBundle\Form\Type\ConfigCompanyType;
 use Mautic\LeadBundle\Form\Type\ConfigType;
 use Mautic\LeadBundle\Form\Type\SegmentConfigType;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class ConfigSubscriber implements EventSubscriberInterface
+final class ConfigSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ConfigEvents::CONFIG_ON_GENERATE => [
-                ['onConfigGenerate', 0],
-                ['onConfigCompanyGenerate', 0],
-            ],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ConfigBuilderEvent::class,
+    )]
     public function onConfigGenerate(ConfigBuilderEvent $event): void
     {
         $leadParameters = $event->getParametersFromConfig('MauticLeadBundle');
@@ -41,6 +35,7 @@ class ConfigSubscriber implements EventSubscriberInterface
             $segmentParameters['company_columns'],
             $segmentParameters['background_import_if_more_rows_than'],
             $segmentParameters['contact_export_in_background'],
+            $segmentParameters['contact_export_notify_admins'],
             $segmentParameters['contact_export_limit'],
             $segmentParameters['contact_allow_multiple_companies']
         );
@@ -53,6 +48,9 @@ class ConfigSubscriber implements EventSubscriberInterface
         ]);
     }
 
+    #[AsEventListener(
+        event: ConfigBuilderEvent::class,
+    )]
     public function onConfigCompanyGenerate(ConfigBuilderEvent $event): void
     {
         $parameters = $event->getParametersFromConfig('MauticLeadBundle');

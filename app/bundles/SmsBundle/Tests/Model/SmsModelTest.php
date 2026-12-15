@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Mautic\SmsBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\SmsBundle\Collection\RecipientCollection;
@@ -21,19 +22,23 @@ use Mautic\SmsBundle\Form\Type\SmsType;
 use Mautic\SmsBundle\Helper\DTO\SmsRecipientDTO;
 use Mautic\SmsBundle\Model\SmsModel;
 use Mautic\SmsBundle\Sms\TransportChain;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class SmsModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class SmsModelTest extends TestCase
 {
-    private MockObject&EntityManagerInterface $entityManger;
+    private Stub&EntityManagerInterface $entityManger;
 
-    private \PHPUnit\Framework\MockObject\Stub&LeadModel $leadModel;
+    private Stub&LeadModel $leadModel;
 
-    private \PHPUnit\Framework\MockObject\Stub&TrackableModel $pageTrackableModel;
+    private Stub&TrackableModel $pageTrackableModel;
 
     private MockObject&TransportChain $transport;
 
@@ -41,15 +46,17 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
 
     private MockObject&EventDispatcherInterface $dispatcher;
 
-    private \PHPUnit\Framework\MockObject\Stub&UrlGeneratorInterface $urlGenerator;
+    private Stub&UrlGeneratorInterface $urlGenerator;
 
     private MockObject&TranslatorInterface $translator;
 
-    private \PHPUnit\Framework\MockObject\Stub&UserHelper $userHelper;
+    private Stub&UserHelper $userHelper;
 
-    private \PHPUnit\Framework\MockObject\Stub&LoggerInterface $logger;
+    private Stub&LoggerInterface $logger;
 
-    private \PHPUnit\Framework\MockObject\Stub&CoreParametersHelper $coreParametersHelper;
+    private Stub&CoreParametersHelper $coreParametersHelper;
+
+    private MockObject&SmsRepository $smsRepository;
 
     private SmsModel $smsModel;
 
@@ -58,7 +65,7 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
         $this->pageTrackableModel   = $this->createStub(TrackableModel::class);
         $this->leadModel            = $this->createStub(LeadModel::class);
         $this->transport            = $this->createMock(TransportChain::class);
-        $this->entityManger         = $this->createMock(EntityManagerInterface::class);
+        $this->entityManger         = $this->createStub(EntityManagerInterface::class);
         $this->security             = $this->createMock(CorePermissions::class);
         $this->dispatcher           = $this->createMock(EventDispatcherInterface::class);
         $this->urlGenerator         = $this->createStub(UrlGeneratorInterface::class);
@@ -66,13 +73,14 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
         $this->userHelper           = $this->createStub(UserHelper::class);
         $this->logger               = $this->createStub(LoggerInterface::class);
         $this->coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $this->smsRepository        = $this->createMock(SmsRepository::class);
         $this->dispatcher->method('dispatch')
             ->willReturnArgument(0);
         $this->smsModel             = new SmsModel(
             $this->pageTrackableModel,
             $this->leadModel,
             $this->transport,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->entityManger,
             $this->security,
             $this->dispatcher,
@@ -80,7 +88,10 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
             $this->translator,
             $this->userHelper,
             $this->logger,
-            $this->coreParametersHelper
+            $this->coreParametersHelper,
+            $this->smsRepository, // $smsRepository
+            $this->createStub(StatRepository::class), // $statRepository
+            $this->createStub(LeadListRepository::class), // $leadListRepository
         );
     }
 
@@ -91,21 +102,16 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
     {
         $entities = [['name' => 'Mautic', 'id' => 1, 'language' => 'cs'], ['name' => 'Mautic MMS', 'id' => 2, 'media' => ['test.jpg'], 'language' => 'cs']];
 
-        /** @var MockObject|SmsRepository $repositoryMock */
-        $repositoryMock = $this->createMock(SmsRepository::class);
-        $repositoryMock->method('getSmsList')
-            ->with('', 10, 0, true, false)
+        $this->smsRepository->expects($this->once())->method('getSmsList')
+            ->with('', 10, 0, true, null)
             ->willReturn($entities);
 
-        $this->entityManger->method('getRepository')
-            ->with(Sms::class)
-            ->willReturn($repositoryMock);
-
-        $this->security->method('isGranted')
+        $this->security->expects($this->once())->method('isGranted')
             ->with('sms:smses:viewother')
             ->willReturn(true);
 
         $this->translator
+            ->expects($this->once())
             ->method('trans')
             ->with('mautic.sms.form.mms')
             ->willReturn('MMS');
@@ -122,8 +128,8 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
         $lead = new Lead();
         $lead->setId(1);
         $results = $this->smsModel->sendSms($sms, $lead);
-        self::assertFalse((bool) $results[1]['sent']);
-        self::assertSame('mautic.sms.campaign.failed.unpublished', $results[1]['status']);
+        $this->assertFalse((bool) $results[1]['sent']);
+        $this->assertSame('mautic.sms.campaign.failed.unpublished', $results[1]['status']);
     }
 
     public function testSendSMSTest(): void
@@ -153,13 +159,15 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
         $lead2->setMobile('+123456790');
         $lead2->setId(2);
 
+        $smsRepo = $this->createMock(SmsRepository::class);
+
         // Partial mock, mocks just getRepository
         $smsModel = $this->getMockBuilder(SmsModel::class)
             ->setConstructorArgs([
                 $this->pageTrackableModel,
                 $this->leadModel,
                 $this->transport,
-                $this->createStub(CacheStorageHelper::class),
+                $this->createStub(CacheProviderInterface::class),
                 $this->entityManger,
                 $this->security,
                 $this->dispatcher,
@@ -168,14 +176,12 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
                 $this->userHelper,
                 $this->logger,
                 $this->coreParametersHelper,
+                $smsRepo,
+                $this->createStub(StatRepository::class),
+                $this->createStub(LeadListRepository::class),
             ])
-            ->onlyMethods(['getRepository', 'getStatRepository'])
+            ->onlyMethods(['getRepository'])
             ->getMock();
-        $smsModel->method('getRepository')
-            ->willReturn($smsRepo = $this->createMock(SmsRepository::class));
-
-        $smsModel->method('getStatRepository')
-            ->willReturn($this->createStub(StatRepository::class));
 
         $smsRepo->expects($this->once())
             ->method('upCount')
@@ -183,9 +189,6 @@ final class SmsModelTest extends \PHPUnit\Framework\TestCase
 
         $smsModel->method('getRepository')
             ->willReturn($this->createStub(SmsRepository::class));
-
-        $smsModel->method('getStatRepository')
-            ->willReturn($this->createStub(StatRepository::class));
 
         if ($isMMS) {
             $this->transport->expects($this->once())

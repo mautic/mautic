@@ -11,12 +11,12 @@ use Mautic\CoreBundle\Exception\SchemaException;
 use Mautic\LeadBundle\Entity\LeadField;
 use Psr\Log\LoggerInterface;
 
-class CustomFieldIndex
+final readonly class CustomFieldIndex
 {
     public function __construct(
-        private readonly IndexSchemaHelper $indexSchemaHelper,
-        private readonly LoggerInterface $logger,
-        private readonly FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
+        private IndexSchemaHelper $indexSchemaHelper,
+        private LoggerInterface $logger,
+        private FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
     ) {
     }
 
@@ -40,11 +40,11 @@ class CustomFieldIndex
             $this->updateUniqueIdentifierIndex($leadField);
 
             $modifySchema->executeChanges();
-        } catch (DriverException $e) {
-            if (1069 === $e->getCode() /* ER_TOO_MANY_KEYS */) {
-                $this->logger->warning($e->getMessage());
+        } catch (DriverException $driverException) {
+            if (1069 === $driverException->getCode() /* ER_TOO_MANY_KEYS */) {
+                $this->logger->warning($driverException->getMessage());
             } else {
-                throw $e;
+                throw $driverException;
             }
         }
     }
@@ -67,11 +67,11 @@ class CustomFieldIndex
             $modifySchema->allowColumn($alias);
 
             $modifySchema->executeChanges();
-        } catch (DriverException $e) {
-            if (1069 === $e->getCode() /* ER_TOO_MANY_KEYS */) {
-                $this->logger->warning($e->getMessage());
+        } catch (DriverException $driverException) {
+            if (1069 === $driverException->getCode() /* ER_TOO_MANY_KEYS */) {
+                $this->logger->warning($driverException->getMessage());
             } else {
-                throw $e;
+                throw $driverException;
             }
         }
     }

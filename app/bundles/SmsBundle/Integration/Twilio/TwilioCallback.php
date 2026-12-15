@@ -2,6 +2,8 @@
 
 namespace Mautic\SmsBundle\Integration\Twilio;
 
+use Doctrine\Common\Collections\Collection;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\SmsBundle\Callback\CallbackInterface;
 use Mautic\SmsBundle\Exception\NumberNotFoundException;
 use Mautic\SmsBundle\Helper\ContactHelper;
@@ -11,11 +13,11 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Twilio\Exceptions\ConfigurationException;
 
-class TwilioCallback implements CallbackInterface
+final readonly class TwilioCallback implements CallbackInterface
 {
     public function __construct(
-        private readonly ContactHelper $contactHelper,
-        private readonly Configuration $configuration,
+        private ContactHelper $contactHelper,
+        private Configuration $configuration,
     ) {
     }
 
@@ -25,13 +27,15 @@ class TwilioCallback implements CallbackInterface
     }
 
     /**
+     * @return Collection<int, Lead>
+     *
      * @throws NumberNotFoundException
      */
-    public function getContacts(Request $request): \Doctrine\Common\Collections\ArrayCollection
+    public function getContacts(Request $request): Collection
     {
         $this->validateRequest($request->request);
 
-        $number = $request->get('From');
+        $number = $request->attributes->all()['From'] ?? $request->query->all()['From'] ?? $request->request->all()['From'] ?? null;
 
         return $this->contactHelper->findContactsByNumber($number);
     }
@@ -40,7 +44,7 @@ class TwilioCallback implements CallbackInterface
     {
         $this->validateRequest($request->request);
 
-        return trim($request->get('Body'));
+        return trim($request->attributes->all()['Body'] ?? $request->query->all()['Body'] ?? $request->request->all()['Body'] ?? null);
     }
 
     /**

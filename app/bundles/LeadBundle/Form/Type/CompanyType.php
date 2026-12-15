@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Form\Type;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Form\DataTransformer\IdToEntityModelTransformer;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
@@ -21,19 +23,22 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<Company>
  */
-class CompanyType extends AbstractType
+final class CompanyType extends AbstractType
 {
     use EntityFieldsBuildFormTrait;
 
     public function __construct(
-        private EntityManager $em,
-        protected RouterInterface $router,
-        protected TranslatorInterface $translator,
+        private readonly EntityManagerInterface $em,
+        private readonly RouterInterface $router,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        /** @var Company $company */
+        $company = $options['data'];
+
         $cleaningRules                 = $this->getFormFields($builder, $options, 'company');
         $cleaningRules['companyemail'] = 'email';
 
@@ -45,7 +50,7 @@ class CompanyType extends AbstractType
                 UserListType::class,
                 [
                     'label'      => 'mautic.lead.company.field.owner',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -60,9 +65,16 @@ class CompanyType extends AbstractType
             'score',
             NumberType::class,
             [
-                'label'      => 'mautic.company.score',
-                'attr'       => ['class' => 'form-control'],
-                'label_attr' => ['class' => 'control-label'],
+                'label'        => 'mautic.company.score',
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
+                    'min'    => 0,
+                    'digits' => 5,
+                    'size'   => 'sm',
+                    'step'   => 1,
+                ],
+                'label_attr' => ['class' => 'form-label'],
                 'scale'      => 0,
                 'required'   => false,
             ]
@@ -94,7 +106,7 @@ class CompanyType extends AbstractType
             );
         }
 
-        if (null === $options['data']->getId()) {
+        if (null === $company->getId()) {
             $builder->add(
                 'buttons',
                 FormButtonsType::class
@@ -117,7 +129,7 @@ class CompanyType extends AbstractType
                                 'href'        => $this->router->generate(
                                     'mautic_company_action',
                                     [
-                                        'objectId'     => $options['data']->getId(),
+                                        'objectId'     => $company->getId(),
                                         'objectAction' => 'merge',
                                     ]
                                 ),

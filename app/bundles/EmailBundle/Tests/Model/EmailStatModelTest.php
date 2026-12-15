@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManager;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Event\EmailStatEvent;
+use Mautic\EmailBundle\Event\EmailStatPostSaveEvent;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EmailStatModelTest extends TestCase
 {
     public function testSave(): void
@@ -30,8 +33,8 @@ final class EmailStatModelTest extends TestCase
             ->method('saveEntities')
             ->willReturnCallback(
                 function (array $entities): void {
-                    Assert::assertCount(1, $entities);
-                    Assert::assertInstanceOf(StatTest::class, $entities[0]);
+                    $this->assertCount(1, $entities);
+                    $this->assertInstanceOf(StatTest::class, $entities[0]);
 
                     // Emulate database adding the entity some autoincrement ID.
                     $entities[0]->setId('123');
@@ -45,13 +48,13 @@ final class EmailStatModelTest extends TestCase
             {
                 switch ($this->dispatchMethodCounter) {
                     case 0:
-                        Assert::assertSame(EmailEvents::ON_EMAIL_STAT_PRE_SAVE, $eventName);
+                        Assert::assertSame(EmailStatEvent::class, $event::class);
                         Assert::assertCount(1, $event->getStats());
                         Assert::assertNull($event->getStats()[0]->getId());
                         break;
 
                     case 1:
-                        Assert::assertSame(EmailEvents::ON_EMAIL_STAT_POST_SAVE, $eventName);
+                        Assert::assertInstanceOf(EmailStatPostSaveEvent::class, $event);
                         Assert::assertCount(1, $event->getStats());
                         Assert::assertSame('123', $event->getStats()[0]->getId());
                         break;
@@ -62,17 +65,17 @@ final class EmailStatModelTest extends TestCase
             }
         };
 
-        $emailStatModel = new EmailStatModel($entityManager, $dispatcher);
+        $emailStatModel = new EmailStatModel($dispatcher, $statRepository);
 
         $emailStat = new StatTest();
 
         $emailStatModel->saveEntity($emailStat);
 
-        Assert::assertSame(2, $dispatcher->dispatchMethodCounter);
+        $this->assertSame(2, $dispatcher->dispatchMethodCounter);
     }
 }
 
-class StatTest extends Stat
+final class StatTest extends Stat
 {
     private ?string $id = null;
 

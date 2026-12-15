@@ -2,11 +2,11 @@
 
 namespace MauticPlugin\MauticCrmBundle\Integration;
 
+use DateTime;
+use Exception;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Entity\IntegrationEntity;
-use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Exception\ApiErrorException;
 use MauticPlugin\MauticCrmBundle\Api\DynamicsApi;
 use Psr\Http\Message\ResponseInterface;
@@ -19,7 +19,7 @@ use Symfony\Component\Form\FormBuilder;
 /**
  * @extends CrmAbstractIntegration<DynamicsApi>
  */
-class DynamicsIntegration extends CrmAbstractIntegration
+final class DynamicsIntegration extends CrmAbstractIntegration
 {
     public function getName(): string
     {
@@ -61,10 +61,9 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * @param FormBuilder $builder
-     * @param array       $data
      * @param string      $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         $builder->add(
             'updateBlanks',
@@ -76,7 +75,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 'expanded'          => true,
                 'multiple'          => true,
                 'label'             => 'mautic.integrations.form.blanks',
-                'label_attr'        => ['class' => 'control-label'],
+                'label_attr'        => ['class' => 'form-label'],
                 'placeholder'       => false,
                 'required'          => false,
             ]
@@ -147,16 +146,13 @@ class DynamicsIntegration extends CrmAbstractIntegration
         return $url.('&resource='.urlencode($this->keys['resource']));
     }
 
-    /**
-     * @param bool $inAuthorization
-     */
-    public function getBearerToken($inAuthorization = false)
+    public function getBearerToken(bool $inAuthorization = false): ?string
     {
         if (!$inAuthorization && isset($this->keys[$this->getAuthTokenKey()])) {
             return $this->keys[$this->getAuthTokenKey()];
         }
 
-        return false;
+        return null;
     }
 
     public function getDataPriority(): bool
@@ -164,10 +160,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
         return true;
     }
 
-    /**
-     * @return string|array
-     */
-    public function getFormNotes($section)
+    public function getFormNotes($section): array
     {
         if ('custom' === $section) {
             return [
@@ -186,7 +179,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
      *
      * @return mixed[]
      */
-    public function populateLeadData($lead, $config = [], $object = 'Contacts')
+    public function populateLeadData($lead, array $config = [], $object = 'Contacts'): array
     {
         if ('company' === $object) {
             $object = 'accounts';
@@ -198,22 +191,16 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * Get available company fields for choices in the config UI.
-     *
-     * @param array $settings
-     *
-     * @return array
      */
-    public function getFormCompanyFields($settings = [])
+    public function getFormCompanyFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('accounts', $settings);
     }
 
     /**
-     * @param array $settings
-     *
-     * @return array|mixed
+     * @param array<string, mixed> $settings
      */
-    public function getFormLeadFields($settings = [])
+    public function getFormLeadFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('contacts', $settings);
     }
@@ -281,10 +268,10 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (ApiErrorException $exception) {
-            $this->logIntegrationError($exception);
+        } catch (ApiErrorException $apiErrorException) {
+            $this->logIntegrationError($apiErrorException);
             if (!$silenceExceptions) {
-                throw $exception;
+                throw $apiErrorException;
             }
 
             return [];
@@ -295,11 +282,10 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * @param Lead  $lead
-     * @param array $config
      *
      * @return array|bool
      */
-    public function pushLead($lead, $config = [])
+    public function pushLead($lead, array $config = [])
     {
         $config = $this->mergeConfigToFeatureSettings($config);
 
@@ -318,10 +304,8 @@ class DynamicsIntegration extends CrmAbstractIntegration
         try {
             if ($this->isAuthorized()) {
                 $object = 'contacts';
-                /** @var IntegrationEntityRepository $integrationEntityRepo */
-                $integrationEntityRepo = $this->em->getRepository(IntegrationEntity::class);
-                $integrationId         = $integrationEntityRepo->getIntegrationsEntityId('Dynamics', $object, 'lead', $lead->getId());
-                if (!empty($integrationId)) {
+                $integrationId = $this->integrationEntityRepository->getIntegrationsEntityId('Dynamics', $object, 'lead', $lead->getId());
+                if ([] !== $integrationId) {
                     $integrationEntityId = $integrationId[0]['integration_entity_id'];
                     $this->getApiHelper()->updateLead($mappedData, $integrationEntityId);
 
@@ -334,33 +318,34 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 if (preg_match('/contacts\((.+)\)/', $header, $out)) {
                     $id                = $out[1];
                     $integrationEntity = new IntegrationEntity();
-                    $integrationEntity->setDateAdded(new \DateTime());
+                    $integrationEntity->setDateAdded(new DateTime());
                     $integrationEntity->setIntegration('Dynamics');
                     $integrationEntity->setIntegrationEntity($object);
                     $integrationEntity->setIntegrationEntityId($id);
                     $integrationEntity->setInternalEntity('lead');
                     $integrationEntity->setInternalEntityId($lead->getId());
-                    $integrationEntity->setLastSyncDate(new \DateTime());
+                    $integrationEntity->setLastSyncDate(new DateTime());
                     $this->em->persist($integrationEntity);
-                    $this->em->flush($integrationEntity);
+                    $this->em->flush();
 
                     return $id;
                 }
 
                 return true;
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return false;
     }
 
     /**
-     * @param array      $params
      * @param array|null $query
+     *
+     * @param-out int $executed
      */
-    public function getLeads($params = [], $query = null, &$executed = null, $result = [], $object = 'contacts'): int
+    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'contacts'): int
     {
         if ('Contacts' === $object) {
             $object = 'contacts';
@@ -385,9 +370,13 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $oparams['$filter'] = sprintf('modifiedon ge %sZ', substr($params['start'], 0, -6));
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress = new ProgressBar($params['output']);
-                    $progress->start();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress = new ProgressBar($output);
+                        $progress->start();
+                    }
                 }
 
                 while (true) {
@@ -401,8 +390,10 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $executed += array_key_exists('value', $data) ? count($data['value']) : count($result);
 
                     if (isset($params['output'])) {
-                        if ($params['output']->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
-                            $params['output']->writeln($result);
+                        /** @var OutputInterface $output */
+                        $output = $params['output'];
+                        if ($output->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
+                            $output->writeln($result);
                         } else {
                             $progress->advance(count($result));
                         }
@@ -417,17 +408,24 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $oparams['$skiptoken'] = urldecode(substr($nextLink, strpos($nextLink, '$skiptoken=') + 11));
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress->finish();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress->finish();
+                    }
                 }
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
     }
 
+    /**
+     * @param array<string, mixed> $params
+     */
     public function getCompanies(array $params = []): int
     {
         $executed    = 0;
@@ -452,9 +450,13 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $oparams['$filter'] = sprintf('modifiedon ge %sZ', substr($params['start'], 0, -6));
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress = new ProgressBar($params['output']);
-                    $progress->start();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress = new ProgressBar($output);
+                        $progress->start();
+                    }
                 }
 
                 while (true) {
@@ -467,8 +469,10 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $executed += count($result);
 
                     if (isset($params['output'])) {
-                        if ($params['output']->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
-                            $params['output']->writeln($result);
+                        /** @var OutputInterface $output */
+                        $output = $params['output'];
+                        if ($output->getVerbosity() >= OutputInterface::VERBOSITY_VERBOSE) {
+                            $output->writeln($result);
                         } else {
                             $progress->advance(count($result));
                         }
@@ -483,12 +487,16 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $oparams['$skiptoken'] = urldecode(substr($nextLink, strpos($nextLink, '$skiptoken=') + 11));
                 }
 
-                if (isset($params['output']) && $params['output']->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
-                    $progress->finish();
+                if (isset($params['output'])) {
+                    /** @var OutputInterface $output */
+                    $output = $params['output'];
+                    if ($output->getVerbosity() < OutputInterface::VERBOSITY_VERBOSE) {
+                        $progress->finish();
+                    }
                 }
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -514,8 +522,6 @@ class DynamicsIntegration extends CrmAbstractIntegration
         if (isset($data['value'])) {
             $this->em->getConnection()->getConfiguration()->setMiddlewares([]);
             $entity = null;
-            /** @var IntegrationEntityRepository $integrationEntityRepo */
-            $integrationEntityRepo = $this->em->getRepository(IntegrationEntity::class);
             $objects               = $data['value'];
             $integrationEntities   = [];
             /** @var array $objects */
@@ -524,8 +530,18 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 if ('accounts' === $object) {
                     $recordId = $entityData['accountid'];
                     // first try to find integration entity
-                    $integrationId = $integrationEntityRepo->getIntegrationsEntityId('Dynamics', $object, 'company',
-                        null, null, null, false, 0, 0, "'".$recordId."'");
+                    $integrationId = $this->integrationEntityRepository->getIntegrationsEntityId(
+                        'Dynamics',
+                        $object,
+                        'company',
+                        null,
+                        null,
+                        null,
+                        false,
+                        0,
+                        0,
+                        "'".$recordId."'"
+                    );
                     if (count($integrationId)) { // company exists, then update local fields
                         /** @var Company $entity */
                         $entity        = $this->companyModel->getEntity($integrationId[0]['internal_entity_id']);
@@ -533,7 +549,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
                         // Match that data with mapped lead fields
                         $fieldsToUpdateInMautic = $this->getPriorityFieldsForMautic($config, $object, 'mautic_company');
-                        if (!empty($fieldsToUpdateInMautic)) {
+                        if ($fieldsToUpdateInMautic !== []) {
                             $fieldsToUpdateInMautic = array_intersect_key($config['companyFields'], array_flip($fieldsToUpdateInMautic));
                             $newMatchedFields       = array_intersect_key($matchedFields, array_flip($fieldsToUpdateInMautic));
                         } else {
@@ -574,8 +590,18 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 } elseif ('contacts' === $object) {
                     $recordId = $entityData['contactid'];
                     // first try to find integration entity
-                    $integrationId = $integrationEntityRepo->getIntegrationsEntityId('Dynamics', $object, 'lead',
-                        null, null, null, false, 0, 0, "'".$recordId."'");
+                    $integrationId = $this->integrationEntityRepository->getIntegrationsEntityId(
+                        'Dynamics',
+                        $object,
+                        'lead',
+                        null,
+                        null,
+                        null,
+                        false,
+                        0,
+                        0,
+                        "'".$recordId."'"
+                    );
                     if (count($integrationId)) { // lead exists, then update
                         /** @var Lead $entity */
                         $entity        = $this->leadModel->getEntity($integrationId[0]['internal_entity_id']);
@@ -583,7 +609,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
                         // Match that data with mapped lead fields
                         $fieldsToUpdateInMautic = $this->getPriorityFieldsForMautic($config, $object, 'mautic');
-                        if (!empty($fieldsToUpdateInMautic)) {
+                        if ($fieldsToUpdateInMautic !== []) {
                             $fieldsToUpdateInMautic = array_intersect_key($config['leadFields'] ?? [], array_flip($fieldsToUpdateInMautic));
                             $newMatchedFields       = array_intersect_key($matchedFields, array_flip($fieldsToUpdateInMautic));
                         } else {
@@ -624,10 +650,9 @@ class DynamicsIntegration extends CrmAbstractIntegration
                             'mautic.integration.form.lead.unknown'
                         )
                     ) {
-                        $company = IdentifyCompanyHelper::identifyLeadsCompany(
+                        $company = $this->identifyCompanyHelper->identifyLeadsCompany(
                             ['company' => $entityData['parentcustomerid']],
-                            null,
-                            $this->companyModel
+                            null
                         );
 
                         if (!empty($company[2])) {
@@ -639,7 +664,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $mauticObjectReference = 'lead';
                 } else {
                     $this->logIntegrationError(
-                        new \Exception(
+                        new Exception(
                             sprintf('Received an unexpected object "%s"', $object)
                         )
                     );
@@ -647,7 +672,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 }
 
                 if ($entity) {
-                    $integrationId = $integrationEntityRepo->getIntegrationsEntityId(
+                    $integrationId = $this->integrationEntityRepository->getIntegrationsEntityId(
                         'Dynamics',
                         $object,
                         $mauticObjectReference,
@@ -656,7 +681,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
                     if (0 === count($integrationId)) {
                         $integrationEntity = new IntegrationEntity();
-                        $integrationEntity->setDateAdded(new \DateTime());
+                        $integrationEntity->setDateAdded(new DateTime());
                         $integrationEntity->setIntegration('Dynamics');
                         $integrationEntity->setIntegrationEntity($object);
                         $integrationEntity->setIntegrationEntityId($recordId);
@@ -664,9 +689,9 @@ class DynamicsIntegration extends CrmAbstractIntegration
                         $integrationEntity->setInternalEntityId($entity->getId());
                         $integrationEntities[] = $integrationEntity;
                     } else {
-                        $integrationEntity = $integrationEntityRepo->getEntity($integrationId[0]['id']);
+                        $integrationEntity = $this->integrationEntityRepository->getEntity($integrationId[0]['id']);
                         if ($isModified) {
-                            $integrationEntity->setLastSyncDate(new \DateTime());
+                            $integrationEntity->setLastSyncDate(new DateTime());
                             $integrationEntities[] = $integrationEntity;
                         }
                     }
@@ -675,17 +700,17 @@ class DynamicsIntegration extends CrmAbstractIntegration
                 }
             }
 
-            $integrationEntityRepo->saveEntities($integrationEntities);
+            $this->integrationEntityRepository->saveEntities($integrationEntities);
             $this->em->clear();
-
-            unset($integrationEntityRepo, $integrationEntities);
         }
 
         return $result;
     }
 
     /**
-     * @return mixed[]
+     * @param array<string, mixed> $params
+     *
+     * @return array{int, int, int}
      */
     public function pushLeads(array $params = []): array
     {
@@ -696,19 +721,20 @@ class DynamicsIntegration extends CrmAbstractIntegration
         }
         $object                = 'contacts';
         $config                = $this->mergeConfigToFeatureSettings();
-        $integrationEntityRepo = $this->em->getRepository(IntegrationEntity::class);
         $fieldsToUpdateInCrm   = isset($config['update_mautic']) ? array_keys($config['update_mautic'], 0) : [];
         $leadFields            = array_unique(array_values($config['leadFields'] ?? []));
-        $totalUpdated          = $totalCreated          = $totalErrors          = 0;
+        $totalUpdated          = 0;
+        $totalCreated          = 0;
+        $totalErrors          = 0;
 
-        if ($key = array_search('mauticContactTimelineLink', $leadFields)) {
+        if ($key = array_search('mauticContactTimelineLink', $leadFields, true)) {
             unset($leadFields[$key]);
         }
-        if ($key = array_search('mauticContactIsContactableByEmail', $leadFields)) {
+        if ($key = array_search('mauticContactIsContactableByEmail', $leadFields, true)) {
             unset($leadFields[$key]);
         }
 
-        if (empty($leadFields)) {
+        if ([] === $leadFields) {
             return [0, 0, 0];
         }
 
@@ -716,13 +742,14 @@ class DynamicsIntegration extends CrmAbstractIntegration
         $fields = 'l.'.$fields;
 
         $availableFields         = $this->getAvailableLeadFields(['feature_settings' => ['objects' => [$object]]]);
+        $fieldsToUpdate          = [];
         $fieldsToUpdate[$object] = array_values(array_intersect(array_keys($availableFields[$object]), $fieldsToUpdateInCrm));
         $fieldsToUpdate[$object] = array_intersect_key($config['leadFields'] ?? [], array_flip($fieldsToUpdate[$object]));
 
         $progress      = false;
-        $totalToUpdate = array_sum($integrationEntityRepo->findLeadsToUpdate('Dynamics', 'lead', $fields, 0, $params['start'], $params['end'], [$object]));
-        $totalToCreate = $integrationEntityRepo->findLeadsToCreate('Dynamics', $fields, 0, $params['start'], $params['end']);
-        $totalToCreate = is_array($totalToCreate) ? count($totalToCreate) : (int) $totalToCreate;
+        $totalToUpdate = array_sum($this->integrationEntityRepository->findLeadsToUpdate('Dynamics', 'lead', $fields, 0, $params['start'], $params['end'], [$object]));
+        $totalToCreate = $this->integrationEntityRepository->findLeadsToCreate('Dynamics', $fields, 0, $params['start'], $params['end']);
+        $totalToCreate = is_array($totalToCreate) ? count($totalToCreate) : $totalToCreate;
         $totalCount    = $totalToCreate + $totalToUpdate;
 
         if (defined('IN_MAUTIC_CONSOLE')) {
@@ -740,7 +767,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
         $leadsToUpdateInD    = [];
         $integrationEntities = [];
 
-        $toUpdate = $integrationEntityRepo->findLeadsToUpdate('Dynamics', 'lead', $fields, $totalToUpdate, $params['start'], $params['end'], $object, [])[$object];
+        $toUpdate = $this->integrationEntityRepository->findLeadsToUpdate('Dynamics', 'lead', $fields, $totalToUpdate, $params['start'], $params['end'], $object, [])[$object];
 
         if (is_array($toUpdate)) {
             $totalUpdated += count($toUpdate);
@@ -751,7 +778,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
                     $lead['integration_entity'] = $object;
                     $leadsToUpdateInD[$key]     = $lead;
                     $integrationEntity          = $this->em->getReference(IntegrationEntity::class, $lead['id']);
-                    $integrationEntities[]      = $integrationEntity->setLastSyncDate(new \DateTime());
+                    $integrationEntities[]      = $integrationEntity->setLastSyncDate(new DateTime());
                 }
             }
         }
@@ -759,7 +786,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
         // create lead records, including deleted on D side (last_sync = null)
         /** @var array $leadsToCreate */
-        $leadsToCreate = $integrationEntityRepo->findLeadsToCreate('Dynamics', $fields, $totalToCreate, $params['start'], $params['end']);
+        $leadsToCreate = $this->integrationEntityRepository->findLeadsToCreate('Dynamics', $fields, $totalToCreate, $params['start'], $params['end']);
         if (is_array($leadsToCreate)) {
             $totalCreated += count($leadsToCreate);
             foreach ($leadsToCreate as $lead) {
@@ -775,7 +802,7 @@ class DynamicsIntegration extends CrmAbstractIntegration
 
         if (count($integrationEntities)) {
             // Persist updated entities if applicable
-            $integrationEntityRepo->saveEntities($integrationEntities);
+            $this->integrationEntityRepository->saveEntities($integrationEntities);
             $this->integrationEntityModel->getRepository()->detachEntities($integrationEntities);
         }
 
@@ -845,13 +872,13 @@ class DynamicsIntegration extends CrmAbstractIntegration
             // SEND 100 RECORDS AT A TIME
             if ($MAX_RECORDS === $rowNum) {
                 $ids = $this->getApiHelper()->createLeads($leadData, $object);
-                $this->createIntegrationEntities($ids, $object, $integrationEntityRepo);
+                $this->createIntegrationEntities($ids, $object);
                 $leadData = [];
                 $rowNum   = 0;
             }
         }
         $ids = $this->getApiHelper()->createLeads($leadData, $object);
-        $this->createIntegrationEntities($ids, $object, $integrationEntityRepo);
+        $this->createIntegrationEntities($ids, $object);
 
         if ($progress) {
             $progress->finish();
@@ -861,16 +888,20 @@ class DynamicsIntegration extends CrmAbstractIntegration
         return [$totalUpdated, $totalCreated, $totalErrors];
     }
 
-    /**
-     * @param array                       $ids
-     * @param IntegrationEntityRepository $integrationEntityRepo
-     */
-    private function createIntegrationEntities($ids, string $object, $integrationEntityRepo): void
+    private function createIntegrationEntities(array $ids, string $object): void
     {
         foreach ($ids as $oid => $leadId) {
             $this->logger->debug('CREATE INTEGRATION ENTITY: '.$oid);
-            $integrationId = $integrationEntityRepo->getIntegrationsEntityId('Dynamics', $object,
-                'lead', null, null, null, false, 0, 0,
+            $integrationId = $this->integrationEntityRepository->getIntegrationsEntityId(
+                'Dynamics',
+                $object,
+                'lead',
+                null,
+                null,
+                null,
+                false,
+                0,
+                0,
                 "'".$oid."'"
             );
 
@@ -880,11 +911,12 @@ class DynamicsIntegration extends CrmAbstractIntegration
         }
     }
 
-    private function getExistingRecord(string $seachColumn, $searchValue, string $object = 'contacts')
+    private function getExistingRecord(string $seachColumn, string $searchValue, string $object = 'contacts'): array
     {
         $availableFields    = $this->getAvailableLeadFields();
+        $oparams            = [];
         $oparams['$select'] = implode(',', array_keys($availableFields[$object]));
-        $oparams['$filter'] = $seachColumn.' eq \''.$searchValue.'\'';
+        $oparams['$filter'] = $seachColumn." eq '".$searchValue."'";
         $data               = $this->getApiHelper()->getLeads($oparams);
 
         return (isset($data['value'][0]) && !empty($data['value'][0])) ? $data['value'][0] : [];

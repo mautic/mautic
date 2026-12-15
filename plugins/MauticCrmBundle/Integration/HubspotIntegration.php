@@ -2,81 +2,56 @@
 
 namespace MauticPlugin\MauticCrmBundle\Integration;
 
-use Doctrine\ORM\EntityManager;
+use DateTime;
+use Exception;
 use Mautic\CoreBundle\Helper\ArrayHelper;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
-use Mautic\CoreBundle\Helper\EncryptionHelper;
-use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\NotificationModel;
+use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\StagesChangeLog;
-use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
-use Mautic\LeadBundle\Model\CompanyModel;
-use Mautic\LeadBundle\Model\DoNotContact;
-use Mautic\LeadBundle\Model\FieldModel;
-use Mautic\LeadBundle\Model\LeadModel;
-use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
-use Mautic\PluginBundle\Model\IntegrationEntityModel;
 use Mautic\StageBundle\Entity\Stage;
+use Mautic\StageBundle\Entity\StageRepository;
 use MauticPlugin\MauticCrmBundle\Api\HubspotApi;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\Routing\RouterInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @method HubspotApi getApiHelper()
  *
  * @extends CrmAbstractIntegration<HubspotApi>
  */
-class HubspotIntegration extends CrmAbstractIntegration
+final class HubspotIntegration extends CrmAbstractIntegration
 {
-    public const ACCESS_KEY = 'accessKey';
+    private StageRepository $stageRepository;
 
-    public function __construct(
-        EventDispatcherInterface $eventDispatcher,
-        CacheStorageHelper $cacheStorageHelper,
-        EntityManager $entityManager,
-        RequestStack $requestStack,
-        RouterInterface $router,
-        TranslatorInterface $translator,
-        LoggerInterface $logger,
-        EncryptionHelper $encryptionHelper,
-        LeadModel $leadModel,
-        CompanyModel $companyModel,
-        PathsHelper $pathsHelper,
-        NotificationModel $notificationModel,
-        FieldModel $fieldModel,
-        IntegrationEntityModel $integrationEntityModel,
-        DoNotContact $doNotContact,
-        FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
-        protected UserHelper $userHelper,
-    ) {
-        parent::__construct(
-            $eventDispatcher,
-            $cacheStorageHelper,
-            $entityManager,
-            $requestStack,
-            $router,
-            $translator,
-            $logger,
-            $encryptionHelper,
-            $leadModel,
-            $companyModel,
-            $pathsHelper,
-            $notificationModel,
-            $fieldModel,
-            $integrationEntityModel,
-            $doNotContact,
-            $fieldsWithUniqueIdentifier
-        );
+    private UserHelper $userHelper;
+
+    private EmailValidator $emailValidator;
+
+    #[Required]
+    public function autowireHubspotIntegration(
+        StageRepository $stageRepository,
+        UserHelper $userHelper,
+        EmailValidator $emailValidator,
+    ): void {
+        $this->stageRepository = $stageRepository;
+        $this->userHelper = $userHelper;
+        $this->emailValidator = $emailValidator;
     }
+
+    public function getApiHelper(): HubspotApi
+    {
+        if (empty($this->helper)) {
+            $this->helper = new HubspotApi($this, $this->emailValidator);
+        }
+
+        return $this->helper;
+    }
+
+    public const string ACCESS_KEY = 'accessKey';
 
     public function getName(): string
     {
@@ -109,12 +84,7 @@ class HubspotIntegration extends CrmAbstractIntegration
         return ['push_lead', 'get_leads'];
     }
 
-    /**
-     * @param bool $inAuthorization
-     *
-     * @return mixed|string|null
-     */
-    public function getBearerToken($inAuthorization = false)
+    public function getBearerToken(bool $inAuthorization = false): ?string
     {
         $tokenData = $this->getKeys();
 
@@ -152,22 +122,16 @@ class HubspotIntegration extends CrmAbstractIntegration
 
     /**
      * Get available company fields for choices in the config UI.
-     *
-     * @param array $settings
-     *
-     * @return array
      */
-    public function getFormCompanyFields($settings = [])
+    public function getFormCompanyFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('company', $settings);
     }
 
     /**
-     * @param array $settings
-     *
-     * @return array|mixed
+     * @param array<string, mixed> $settings
      */
-    public function getFormLeadFields($settings = [])
+    public function getFormLeadFields(array $settings = []): array
     {
         return $this->getFormFieldsByObject('contacts', $settings);
     }
@@ -175,7 +139,7 @@ class HubspotIntegration extends CrmAbstractIntegration
     /**
      * @return mixed[]
      */
-    public function getAvailableLeadFields($settings = []): array
+    public function getAvailableLeadFields(array $settings = []): array
     {
         if ($fields = parent::getAvailableLeadFields()) {
             return $fields;
@@ -193,7 +157,7 @@ class HubspotIntegration extends CrmAbstractIntegration
 
         try {
             if ($this->isAuthorized()) {
-                if (!empty($hubspotObjects) and is_array($hubspotObjects)) {
+                if (!empty($hubspotObjects) && is_array($hubspotObjects)) {
                     foreach ($hubspotObjects as $object) {
                         // Check the cache first
                         $settings['cache_suffix'] = $cacheSuffix = '.'.$object;
@@ -222,11 +186,11 @@ class HubspotIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
 
             if (!$silenceExceptions) {
-                throw $e;
+                throw $exception;
             }
         }
 
@@ -235,14 +199,10 @@ class HubspotIntegration extends CrmAbstractIntegration
 
     /**
      * @param array $objects
-     *
-     * @return array
      */
-    protected function cleanPriorityFields($fieldsToUpdate, $objects = null)
+    protected function cleanPriorityFields(array $fieldsToUpdate, $objects = null): array
     {
-        if (null === $objects) {
-            $objects = ['Leads', 'Contacts'];
-        }
+        $objects ??= ['Leads', 'Contacts'];
 
         if (isset($fieldsToUpdate['leadFields'])) {
             // Pass in the whole config
@@ -259,7 +219,7 @@ class HubspotIntegration extends CrmAbstractIntegration
      *
      * @param array $leadData All the lead fields mapped
      */
-    public function formatLeadDataForCreateOrUpdate($leadData, $lead, $updateLink = false): array
+    public function formatLeadDataForCreateOrUpdate(array $leadData, $lead, bool $updateLink = false): array
     {
         $formattedLeadData = [];
 
@@ -300,7 +260,7 @@ class HubspotIntegration extends CrmAbstractIntegration
      * @param mixed[]              $data
      * @param string               $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('keys' === $formArea) {
             $builder->add(
@@ -308,7 +268,7 @@ class HubspotIntegration extends CrmAbstractIntegration
                 TextType::class,
                 [
                     'label'       => 'mautic.hubspot.form.accessKey',
-                    'label_attr'  => ['class' => 'control-label'],
+                    'label_attr'  => ['class' => 'form-label'],
                     'attr'        => [
                         'class'    => 'form-control',
                     ],
@@ -321,7 +281,7 @@ class HubspotIntegration extends CrmAbstractIntegration
                 TextType::class,
                 [
                     'label'       => 'mautic.hubspot.form.apikey',
-                    'label_attr'  => ['class' => 'control-label'],
+                    'label_attr'  => ['class' => 'form-label'],
                     'attr'        => [
                         'class'    => 'form-control',
                         'readonly' => true,
@@ -370,14 +330,7 @@ class HubspotIntegration extends CrmAbstractIntegration
         return $fieldsValues;
     }
 
-    /**
-     * @param array  $params
-     * @param array  $result
-     * @param string $object
-     *
-     * @return array|null
-     */
-    public function getLeads($params = [], $query = null, &$executed = null, $result = [], $object = 'Lead')
+    public function getLeads(array $params = [], $query = null, &$executed = null, array $result = [], string $object = 'Lead'): array
     {
         if (!is_array($executed)) {
             $executed = [
@@ -419,17 +372,17 @@ class HubspotIntegration extends CrmAbstractIntegration
 
                 return $executed;
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
     }
 
     /**
-     * @param bool $id
+     * @param array<string, mixed> $params
      */
-    public function getCompanies(array $params = [], $id = false, &$executed = null)
+    public function getCompanies(array $params = [], int|string|false $id = false, &$executed = null)
     {
         $results = [];
         try {
@@ -455,7 +408,7 @@ class HubspotIntegration extends CrmAbstractIntegration
                         }
                     }
                 }
-                if (isset($data['hasMore']) and $data['hasMore']) {
+                if (isset($data['hasMore']) && $data['hasMore']) {
                     $params['offset'] = $data['offset'];
                     if ($params['offset'] < strtotime($params['start'])) {
                         $this->getCompanies($params, $id, $executed);
@@ -464,8 +417,8 @@ class HubspotIntegration extends CrmAbstractIntegration
 
                 return $executed;
             }
-        } catch (\Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -474,20 +427,13 @@ class HubspotIntegration extends CrmAbstractIntegration
     /**
      * Create or update existing Mautic lead from the integration's profile data.
      *
-     * @param mixed       $data        Profile data from integration
-     * @param bool|true   $persist     Set to false to not persist lead to the database in this method
-     * @param array|null  $socialCache
-     * @param mixed|null  $identifiers
-     * @param string|null $object
-     *
-     * @return Lead
+     * @param array|string $data        Profile data from integration
+     * @param bool|true    $persist     Set to false to not persist lead to the database in this method
+     * @param string|null  $object
      */
-    public function getMauticLead($data, $persist = true, $socialCache = null, $identifiers = null, $object = null)
+    public function getMauticLead(array|string $data, $persist = true, ?array $socialCache = null, mixed $identifiers = null, $object = null): ?Lead
     {
-        if (is_object($data)) {
-            // Convert to array in all levels
-            $data = json_encode(json_decode($data, true));
-        } elseif (is_string($data)) {
+        if (is_string($data)) {
             // Assume JSON
             $data = json_decode($data, true);
         }
@@ -504,14 +450,14 @@ class HubspotIntegration extends CrmAbstractIntegration
 
         if ($lead = parent::getMauticLead($data, false, $socialCache, $identifiers, $object)) {
             if (isset($stageName)) {
-                $stage = $this->em->getRepository(Stage::class)->getStageByName($stageName);
+                $stage = $this->stageRepository->getStageByName($stageName);
 
-                if (empty($stage)) {
+                if (!$stage instanceof Stage) {
                     $stage = new Stage();
                     $stage->setName($stageName);
-                    $stages[$stageName] = $stage;
+                    $stages             = [$stageName => $stage];
                 }
-                if (!$lead->getStage() && $lead->getStage() != $stage) {
+                if (!$lead->getStage()) {
                     $lead->setStage($stage);
 
                     // add a contact stage change log
@@ -527,7 +473,7 @@ class HubspotIntegration extends CrmAbstractIntegration
                             ]
                         )
                     );
-                    $log->setDateAdded(new \DateTime());
+                    $log->setDateAdded(new DateTime());
                     $lead->stageChangeLog($log);
                 }
             }
@@ -546,10 +492,10 @@ class HubspotIntegration extends CrmAbstractIntegration
                         $this->leadModel->addToCompany($lead, $company);
                         $this->em->detach($company);
                     }
-                } catch (\Exception $exception) {
+                } catch (Exception $exception) {
                     $this->logger->warning($exception->getMessage());
 
-                    return;
+                    return null;
                 }
             }
         }
@@ -559,9 +505,8 @@ class HubspotIntegration extends CrmAbstractIntegration
 
     /**
      * @param Lead  $lead
-     * @param array $config
      */
-    public function pushLead($lead, $config = []): array|bool
+    public function pushLead($lead, array $config = []): array|bool
     {
         $config = $this->mergeConfigToFeatureSettings($config);
 
@@ -602,10 +547,8 @@ class HubspotIntegration extends CrmAbstractIntegration
             $leadData = $this->getApiHelper()->createLead($mappedData, $lead);
 
             if (!empty($leadData['vid'])) {
-                /** @var IntegrationEntityRepository $integrationEntityRepo */
-                $integrationEntityRepo = $this->em->getRepository(\Mautic\PluginBundle\Entity\IntegrationEntity::class);
-                $integrationId         = $integrationEntityRepo->getIntegrationsEntityId($this->getName(), $object, 'lead', $lead->getId());
-                $integrationEntity     = (empty($integrationId)) ?
+                $integrationId     = $this->integrationEntityRepository->getIntegrationsEntityId($this->getName(), $object, 'lead', $lead->getId());
+                $integrationEntity = ([] === $integrationId) ?
                     $this->createIntegrationEntity(
                         $object,
                         $leadData['vid'],
@@ -613,10 +556,10 @@ class HubspotIntegration extends CrmAbstractIntegration
                         $lead->getId(),
                         [],
                         false
-                    ) : $integrationEntityRepo->getEntity($integrationId[0]['id']);
+                    ) : $this->integrationEntityRepository->getEntity($integrationId[0]['id']);
 
                 $integrationEntity->setLastSyncDate($this->getLastSyncDate());
-                $this->getIntegrationEntityRepository()->saveEntity($integrationEntity);
+                $this->integrationEntityRepository->saveEntity($integrationEntity);
                 $this->em->detach($integrationEntity);
             }
 
@@ -637,7 +580,7 @@ class HubspotIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @throws \Exception
+     * @throws Exception
      */
     private function getReadOnlyFields(string $object): array
     {

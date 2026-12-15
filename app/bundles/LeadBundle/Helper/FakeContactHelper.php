@@ -6,10 +6,10 @@ namespace Mautic\LeadBundle\Helper;
 
 use Mautic\LeadBundle\Field\FieldList;
 
-class FakeContactHelper
+final readonly class FakeContactHelper
 {
     public function __construct(
-        private readonly FieldList $fieldList,
+        private FieldList $fieldList,
     ) {
     }
 
@@ -19,14 +19,20 @@ class FakeContactHelper
     public function prepareFakeContactWithPrimaryCompany(): array
     {
         $contact = $this->prepareFakeEntity('lead');
-
-        $company = $this->prepareFakeEntity('company');
-
-        $company['is_primary'] = 1;
-
-        $contact['companies'][] = $company;
+        $contact['companies'][] = $this->prepareFakeCompany();
 
         return $contact;
+    }
+
+    /**
+     * @return array<int|string, int|string|array<int|string, mixed>|null>
+     */
+    public function prepareFakeCompany(): array
+    {
+        $company = $this->prepareFakeEntity('company');
+        $company['is_primary'] = 1;
+
+        return $company;
     }
 
     /**

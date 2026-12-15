@@ -4,13 +4,13 @@ namespace Mautic\CoreBundle\Helper;
 
 use Mautic\CoreBundle\Loader\ParameterLoader;
 
-class DateTimeHelper
+final class DateTimeHelper
 {
-    public const FORMAT_DB = 'Y-m-d H:i:s';
+    public const string FORMAT_DB = 'Y-m-d H:i:s';
+
+    public const string FORMAT_DB_DATE_ONLY = 'Y-m-d';
 
     private static ?string $defaultLocalTimezone = null;
-
-    public const FORMAT_DB_DATE_ONLY = 'Y-m-d';
 
     /**
      * @var string
@@ -19,7 +19,7 @@ class DateTimeHelper
 
     private string $format;
 
-    private ?string $timezone = null;
+    private ?string $timezone;
 
     private \DateTimeZone $utc;
 
@@ -59,8 +59,13 @@ class DateTimeHelper
         $this->local = new \DateTimeZone(self::$defaultLocalTimezone);
 
         if ($datetime instanceof \DateTimeInterface) {
-            $this->datetime = $datetime;
-            $this->timezone = $datetime->getTimezone()->getName();
+            // Always clone so timezone conversions below never mutate the caller's object.
+            // Campaign event forms previously shifted triggerDate on each save because
+            // DateHelper::toFull() → toLocalString() changed the DateTime in modifiedEvents.
+            $this->datetime = $datetime instanceof \DateTimeImmutable
+                ? \DateTime::createFromInterface($datetime)
+                : clone $datetime;
+            $this->timezone = $this->datetime->getTimezone()->getName();
             $this->string   = $this->datetime->format($this->format);
         } elseif (empty($datetime)) {
             $this->datetime = new \DateTime('now', new \DateTimeZone($this->timezone));
@@ -109,14 +114,13 @@ class DateTimeHelper
     }
 
     /**
-     * @param string $format
-     *
      * @return string
      */
-    public function toLocalString($format = null)
+    public function toLocalString(?string $format = null)
     {
         if ($this->datetime) {
-            $local = $this->datetime->setTimezone($this->local);
+            $dateTime = clone $this->datetime;
+            $local    = $dateTime->setTimezone($this->local);
             if (empty($format)) {
                 $format = $this->format;
             }
@@ -163,10 +167,7 @@ class DateTimeHelper
         return $this->datetime;
     }
 
-    /**
-     * @return bool|int
-     */
-    public function getLocalTimestamp()
+    public function getLocalTimestamp(): int|false
     {
         if ($this->datetime) {
             $local = $this->datetime->setTimezone($this->local);
@@ -177,10 +178,7 @@ class DateTimeHelper
         return false;
     }
 
-    /**
-     * @return bool|int
-     */
-    public function getUtcTimestamp()
+    public function getUtcTimestamp(): false|int
     {
         if ($this->datetime) {
             $utc = $this->datetime->setTimezone($this->utc);
@@ -195,11 +193,10 @@ class DateTimeHelper
      * Gets a difference.
      *
      * @param string|\DateTime $compare
-     * @param bool|false       $resetTime
      *
-     * @return bool|\DateInterval|string
+     * @return ($format is null ? \DateInterval : string)
      */
-    public function getDiff($compare = 'now', $format = null, $resetTime = false)
+    public function getDiff($compare = 'now', ?string $format = null, bool $resetTime = false)
     {
         if ('now' == $compare) {
             $compare = new \DateTime('now', $this->datetime->getTimezone());
@@ -224,7 +221,7 @@ class DateTimeHelper
      *
      * @return \DateTimeInterface
      */
-    public function add($intervalString, $clone = false)
+    public function add($intervalString, bool $clone = false)
     {
         $interval = new \DateInterval($intervalString);
 
@@ -246,7 +243,7 @@ class DateTimeHelper
      *
      * @return \DateTimeInterface
      */
-    public function sub($intervalString, $clone = false)
+    public function sub($intervalString, bool $clone = false)
     {
         $interval = new \DateInterval($intervalString);
 
@@ -264,12 +261,9 @@ class DateTimeHelper
     /**
      * Returns interval based on $interval number and $unit.
      *
-     * @param int    $interval
-     * @param string $unit
-     *
      * @throws \Exception
      */
-    public function buildInterval($interval, $unit): \DateInterval
+    public function buildInterval(int $interval, string $unit): \DateInterval
     {
         $possibleUnits = ['Y', 'M', 'D', 'I', 'H', 'S'];
         $unit          = strtoupper($unit);
@@ -302,7 +296,7 @@ class DateTimeHelper
      *
      * @return \DateTimeInterface
      */
-    public function modify($string, $clone = false)
+    public function modify(string $string, bool $clone = false)
     {
         if ($clone) {
             $dt = clone $this->datetime;
@@ -318,7 +312,7 @@ class DateTimeHelper
     /**
      * Returns today, yesterday, tomorrow or false if before yesterday or after tomorrow.
      */
-    public function getTextDate($interval = null): string|false
+    public function getTextDate(?\DateInterval $interval = null): string|false
     {
         if (null == $interval) {
             $interval = $this->getDiff('now', null, true);
@@ -358,11 +352,9 @@ class DateTimeHelper
     }
 
     /**
-     * @param string $unit
-     *
      * @throws \InvalidArgumentException
      */
-    public static function validateMysqlDateTimeUnit($unit): void
+    public static function validateMysqlDateTimeUnit(string $unit): void
     {
         $possibleUnits   = ['s', 'i', 'H', 'd', 'W', 'm', 'Y'];
 
@@ -377,12 +369,17 @@ class DateTimeHelper
         return $this->getLocalDateTime()->format('P');
     }
 
-    protected function setDefaultTimezone(): void
+    private function setDefaultTimezone(): void
     {
         if (null === self::$defaultLocalTimezone) {
             $parameterLoader            = new ParameterLoader();
             self::$defaultLocalTimezone = $parameterLoader->getParameterBag()->get('default_timezone') ?? date_default_timezone_get();
         }
+    }
+
+    public static function setLocalTimezone(string $timezone): void
+    {
+        self::$defaultLocalTimezone = $timezone;
     }
 
     /**

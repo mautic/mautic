@@ -13,9 +13,12 @@ use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\Query\Expression\ExpressionBuilder;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SegmentOperatorQuerySubscriberTest extends TestCase
 {
     /**
@@ -67,7 +70,7 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
         $this->assertFalse($event->wasOperatorHandled());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataOnEmptyOperatorIfEmpty')]
+    #[DataProvider('dataOnEmptyOperatorIfEmpty')]
     public function testOnEmptyOperatorIfEmpty(bool $doesColumnSupportEmptyValue, string $expectedExpression): void
     {
         $event = new SegmentOperatorQueryBuilderEvent(
@@ -143,7 +146,7 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
         $this->assertFalse($event->wasOperatorHandled());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataOnNotEmptyOperatorIfEmpty')]
+    #[DataProvider('dataOnNotEmptyOperatorIfEmpty')]
     public function testOnNotEmptyOperatorIfEmpty(bool $doesColumnSupportEmptyValue, string $expectedExpression): void
     {
         $event = new SegmentOperatorQueryBuilderEvent(
@@ -166,7 +169,7 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('addLogic')
-            ->willReturnCallback(function (CompositeExpression $expression, $glue) use ($expectedExpression): void {
+            ->willReturnCallback(function (CompositeExpression $expression, string $glue) use ($expectedExpression): void {
                 $this->assertSame($expectedExpression, (string) $expression);
                 $this->assertSame(CompositeExpression::TYPE_AND, $glue);
             });

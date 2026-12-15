@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\GrapesJsBuilderBundle\Tests\Unit\Model;
 
 use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
@@ -16,13 +17,14 @@ use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
+final class GrapesJsBuilderModelTest extends TestCase
 {
     public function testAddOrEditEntityWithoutMatchingEntityAndNoRequestQuery(): void
     {
@@ -44,17 +46,13 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             {
             }
 
-            /**
-             * @param object $entity
-             * @param bool   $flush
-             */
-            public function saveEntity($entity, $flush = true): void
+            public function saveEntity(object $entity, bool $flush = true): void
             {
                 ++$this->saveEntityCallCount;
             }
         };
 
-        $emailModel = $this->getEmailModel($emailRepository);
+        $emailModel = $this->getEmailModel();
 
         $grapesJsBuilderRepository = new class() extends GrapesJsBuilderRepository {
             public int $saveEntityCallCount = 0;
@@ -63,16 +61,12 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             {
             }
 
-            public function findOneBy(array $criteria, ?array $orderBy = null)
+            public function findOneBy(array $criteria, ?array $orderBy = null): ?object
             {
                 return null;
             }
 
-            /**
-             * @param object $entity
-             * @param bool   $flush
-             */
-            public function saveEntity($entity, $flush = true): void
+            public function saveEntity(object $entity, bool $flush = true): void
             {
                 ++$this->saveEntityCallCount;
             }
@@ -85,7 +79,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             ) {
             }
 
-            public function getRepository($entityName)
+            public function getRepository(string $entityName): EntityRepository
             {
                 Assert::assertSame(GrapesJsBuilder::class, $entityName);
 
@@ -96,23 +90,27 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
         $email = new Email();
 
         $grapeJsBuilderModel = new GrapesJsBuilderModel(
-            $requestStack,
-            $emailModel,
             $entityManager,
             $this->createStub(CorePermissions::class),
             $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(Router::class),
+            $this->createStub(UrlGeneratorInterface::class),
             $this->getTranslator(),
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
-            $this->createStub(CoreParametersHelper::class)
+            $this->createStub(CoreParametersHelper::class),
+        );
+        $grapeJsBuilderModel->autowireGrapesJsBuilderModel(
+            $requestStack,
+            $emailModel,
+            $grapesJsBuilderRepository,
+            $emailRepository,
         );
 
         $grapeJsBuilderModel->addOrEditEntity($email);
 
         // Not a GrapeJs email, so we are not saving anything.
-        Assert::assertSame(0, $grapesJsBuilderRepository->saveEntityCallCount);
-        Assert::assertSame(0, $emailRepository->saveEntityCallCount);
+        $this->assertSame(0, $grapesJsBuilderRepository->saveEntityCallCount);
+        $this->assertSame(0, $emailRepository->saveEntityCallCount);
     }
 
     public function testAddOrEditEntityWithoutMatchingEntityAndGrapeRequestQuery(): void
@@ -148,7 +146,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             /**
              * @param Email $entity
              */
-            public function saveEntity($entity, $flush = true): void
+            public function saveEntity(object $entity, bool $flush = true): void
             {
                 ++$this->saveEntityCallCount;
 
@@ -156,7 +154,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $emailModel = $this->getEmailModel($emailRepository);
+        $emailModel = $this->getEmailModel();
 
         $grapesJsBuilderRepository = new class() extends GrapesJsBuilderRepository {
             public int $saveEntityCallCount = 0;
@@ -165,7 +163,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             {
             }
 
-            public function findOneBy(array $criteria, ?array $orderBy = null)
+            public function findOneBy(array $criteria, ?array $orderBy = null): ?object
             {
                 return null;
             }
@@ -173,7 +171,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             /**
              * @param GrapesJsBuilder $entity
              */
-            public function saveEntity($entity, $flush = true): void
+            public function saveEntity(object $entity, bool $flush = true): void
             {
                 ++$this->saveEntityCallCount;
 
@@ -188,7 +186,7 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
             ) {
             }
 
-            public function getRepository($entityName)
+            public function getRepository(string $entityName): EntityRepository
             {
                 Assert::assertSame(GrapesJsBuilder::class, $entityName);
 
@@ -199,36 +197,34 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
         $email = new Email();
 
         $grapeJsBuilderModel = new GrapesJsBuilderModel(
-            $requestStack,
-            $emailModel,
             $entityManager,
             $this->createStub(CorePermissions::class),
             $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(Router::class),
+            $this->createStub(UrlGeneratorInterface::class),
             $this->getTranslator(),
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
-            $this->createStub(CoreParametersHelper::class)
+            $this->createStub(CoreParametersHelper::class),
+        );
+        $grapeJsBuilderModel->autowireGrapesJsBuilderModel(
+            $requestStack,
+            $emailModel,
+            $grapesJsBuilderRepository,
+            $emailRepository,
         );
 
         $grapeJsBuilderModel->addOrEditEntity($email);
 
         // Saving the entities now.
-        Assert::assertSame(1, $grapesJsBuilderRepository->saveEntityCallCount);
-        Assert::assertSame(1, $emailRepository->saveEntityCallCount);
+        $this->assertSame(1, $grapesJsBuilderRepository->saveEntityCallCount);
+        $this->assertSame(1, $emailRepository->saveEntityCallCount);
     }
 
-    private function getEmailModel(EmailRepository $emailRepository): EmailModel
+    private function getEmailModel(): EmailModel
     {
-        return new class($emailRepository) extends EmailModel {
-            public function __construct(
-                private readonly EmailRepository $emailRepository,
-            ) {
-            }
-
-            public function getRepository(): EmailRepository
+        return new class() extends EmailModel {
+            public function __construct()
             {
-                return $this->emailRepository;
             }
         };
     }

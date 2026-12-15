@@ -8,7 +8,6 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -26,8 +25,7 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
         $this->loadFixtures([LoadLeadData::class]);
 
         // Create additional contacts to exceed the limit
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get('mautic.lead.model.lead');
+        $contactModel = $this->getService(LeadModel::class);
         for ($i = 0; $i < 3; ++$i) {
             $contact = new Lead();
             $contact->setFirstname("Test{$i}");
@@ -47,20 +45,16 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
         $responseData = json_decode($clientResponse->getContent(), true);
 
         // Assert the response structure and content
-        Assert::assertStringContainsString(
-            'Export limit exceeded',
+        $this->assertStringContainsString('Export limit exceeded', (string) $responseData['message']);
+        $this->assertStringContainsString(
+            '2 contacts',
+            // the limit we set
             (string) $responseData['message']
         );
-        Assert::assertStringContainsString(
-            '2 contacts',  // the limit we set
-            (string) $responseData['message']
-        );
-        Assert::assertStringContainsString(
-            'Export limit exceeded',
-            (string) $responseData['flashes']
-        );
-        Assert::assertStringContainsString(
-            '2 contacts',  // the limit we set
+        $this->assertStringContainsString('Export limit exceeded', (string) $responseData['flashes']);
+        $this->assertStringContainsString(
+            '2 contacts',
+            // the limit we set
             (string) $responseData['flashes']
         );
     }

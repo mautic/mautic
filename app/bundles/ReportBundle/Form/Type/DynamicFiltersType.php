@@ -17,7 +17,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<array<mixed>>
  */
-class DynamicFiltersType extends AbstractType
+final class DynamicFiltersType extends AbstractType
 {
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -26,10 +26,16 @@ class DynamicFiltersType extends AbstractType
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        foreach ($options['report']->getFilters() as $filter) {
+        /** @var \stdClass $filterDefinitions */
+        $filterDefinitions = $options['filterDefinitions'];
+
+        /** @var Report $report */
+        $report = $options['report'];
+
+        foreach ($report->getFilters() as $filter) {
             if (isset($filter['dynamic']) && 1 === $filter['dynamic']) {
                 $column     = $filter['column'];
-                $definition = $options['filterDefinitions']->definitions[$column];
+                $definition = $filterDefinitions->definitions[$column];
 
                 $operatorGroup = $definition['operatorGroup'] ?? $definition['type'];
 
@@ -47,15 +53,15 @@ class DynamicFiltersType extends AbstractType
 
                 $args = [
                     'label'      => $label,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
-                        'onchange' => "Mautic.filterTableData('report.".$options['report']->getId()."','".$column."',mQuery(this).val(),'list','.report-content');",
+                        'onchange' => "Mautic.filterTableData('report.".$report->getId()."','".$column."',mQuery(this).val(),'list','.report-content');",
                     ],
                     'required' => false,
                 ];
 
-                if (!empty($filter['value'])) {
+                if (!empty($filter['value']) && !is_array($filter['value'])) {
                     $args['attr']['placeholder'] = $filter['value'];
                 } elseif (!empty($definition['defaultValue'])) {
                     $args['attr']['placeholder'] = $definition['defaultValue'];

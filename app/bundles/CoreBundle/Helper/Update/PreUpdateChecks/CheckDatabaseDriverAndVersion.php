@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Helper\Update\PreUpdateChecks;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\InstallBundle\Configurator\Step\DoctrineStep;
 
-class CheckDatabaseDriverAndVersion extends AbstractPreUpdateCheck
+final class CheckDatabaseDriverAndVersion extends AbstractPreUpdateCheck
 {
     public function __construct(
-        private readonly EntityManager $em,
+        private readonly EntityManagerInterface $em,
     ) {
     }
 
@@ -36,7 +36,8 @@ class CheckDatabaseDriverAndVersion extends AbstractPreUpdateCheck
         } else {
             $supportedDrivers = implode(', ', DoctrineStep::getDriverKeys());
 
-            return new PreUpdateCheckResult(false, $this, [new PreUpdateCheckError('mautic.core.update.check.database_driver',
+            return new PreUpdateCheckResult(false, $this, [new PreUpdateCheckError(
+                'mautic.core.update.check.database_driver',
                 [
                     '%currentdriver%'    => $platform,
                     '%supporteddrviers%' => $supportedDrivers,
@@ -45,12 +46,14 @@ class CheckDatabaseDriverAndVersion extends AbstractPreUpdateCheck
         }
 
         if (version_compare($version, $minSupported, '<')) {
-            return new PreUpdateCheckResult(false, $this, [new PreUpdateCheckError('mautic.core.update.check.database_version',
+            return new PreUpdateCheckResult(false, $this, [new PreUpdateCheckError(
+                'mautic.core.update.check.database_version',
                 [
                     '%currentversion%'    => $version,
                     '%mysqlminversion%'   => $metadata->getMinSupportedMySqlVersion(),
                     '%mariadbminversion%' => $metadata->getMinSupportedMariaDbVersion(),
-                ]),
+                ]
+            ),
             ]);
         }
 

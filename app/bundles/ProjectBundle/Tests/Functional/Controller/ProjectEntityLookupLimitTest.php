@@ -7,20 +7,18 @@ namespace Mautic\ProjectBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Model\EmailModel;
-use PHPUnit\Framework\Assert;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Request;
 
 final class ProjectEntityLookupLimitTest extends MauticMysqlTestCase
 {
-    private const LOOKUP_CHOICE_LIST_URL = '/s/ajax?action=project:getLookupChoiceList';
+    private const string LOOKUP_CHOICE_LIST_URL = '/s/ajax?action=project:getLookupChoiceList';
 
     /**
      * Create 2000 test emails.
      */
     private function createTestEmails(): void
     {
-        /** @var EmailModel $emailModel */
-        $emailModel = self::getContainer()->get(EmailModel::class);
+        $emailModel = $this->getService(EmailModel::class);
 
         for ($i = 1; $i <= 2000; ++$i) {
             $email = new Email();
@@ -42,7 +40,7 @@ final class ProjectEntityLookupLimitTest extends MauticMysqlTestCase
         $this->createTestEmails();
 
         // Act: trigger AJAX lookup endpoint
-        $this->client->request('GET', self::LOOKUP_CHOICE_LIST_URL, [
+        $this->client->request(Request::METHOD_GET, self::LOOKUP_CHOICE_LIST_URL, [
             'entityType' => 'email',
             'filter'     => 'Common',
         ]);
@@ -55,15 +53,11 @@ final class ProjectEntityLookupLimitTest extends MauticMysqlTestCase
         $this->assertSame('application/json', $response->headers->get('Content-Type'));
 
         $decoded = json_decode($response->getContent(), true);
-        Assert::assertIsArray($decoded, 'Response must be a JSON array.');
+        $this->assertIsArray($decoded, 'Response must be a JSON array.');
 
         $count = count($decoded);
 
         // ✅ Must return exactly 1000 items
-        Assert::assertSame(
-            1000,
-            $count,
-            "AJAX autocomplete search should return exactly 1000 results, got {$count}."
-        );
+        $this->assertSame(1000, $count, "AJAX autocomplete search should return exactly 1000 results, got {$count}.");
     }
 }

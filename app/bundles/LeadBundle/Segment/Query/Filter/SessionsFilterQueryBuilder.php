@@ -5,7 +5,7 @@ namespace Mautic\LeadBundle\Segment\Query\Filter;
 use Mautic\LeadBundle\Segment\ContactSegmentFilter;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
 
-class SessionsFilterQueryBuilder extends BaseFilterQueryBuilder
+final class SessionsFilterQueryBuilder extends BaseFilterQueryBuilder
 {
     public static function getServiceId(): string
     {
@@ -20,8 +20,10 @@ class SessionsFilterQueryBuilder extends BaseFilterQueryBuilder
         $expressionValueAlias = $this->generateRandomParameterName();
 
         $expressionOperator = $filter->getOperator();
-        $expression         = $queryBuilder->expr()->{$expressionOperator}('count(id)',
-            $filter->getParameterHolder($expressionValueAlias));
+        $expression         = $queryBuilder->expr()->{$expressionOperator}(
+            'count(id)',
+            $filter->getParameterHolder($expressionValueAlias)
+        );
 
         $queryBuilder->setParameter($expressionValueAlias, (int) $filter->getParameterValue());
 

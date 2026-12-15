@@ -243,7 +243,7 @@ Mautic.postForm = function (form, callback, extraData = {}) {
 
                 if (data.sessionExpired) {
                     if (!inMain) {
-                        mQuery('#' + modalId).modal('hide');
+                        mQuery('#' + modalId).each((index, element) => Mautic.hideModal(element));
                         mQuery('.modal-backdrop').remove();
                     }
                     Mautic.processPageContent(data);
@@ -340,6 +340,11 @@ Mautic.switchFormFieldState = function (formName) {
             return checkValueCondition(attributeValue, condition);
         } else if (mQuery('#' + fieldId).is(':checkbox') || mQuery('#' + fieldId).is(':radio')) {
             return (condition == 'checked' && mQuery('#' + fieldId).is(':checked')) || (condition == '' && !mQuery('#' + fieldId).is(':checked'));
+        }
+
+        const selectedRadio = mQuery('#' + fieldId).find(':radio:checked');
+        if (selectedRadio.length) {
+            return checkValueCondition(selectedRadio.val(), condition);
         }
 
         return checkValueCondition(mQuery('#' + fieldId).val(), condition);
@@ -447,8 +452,9 @@ Mautic.updateEntitySelect = function (response) {
     if (response.id) {
         // New entity added through a popup so update the chosen
         var newOption = mQuery('<option />').val(response.id);
-        newOption.html(response.name);
         var el = '#' + response.updateSelect;
+        var optionName = response.optionLabel || response.name;
+        newOption.html(optionName);
 
         var sortOptions = function (options) {
             return options.sort(function (a, b) {
@@ -488,7 +494,7 @@ Mautic.updateEntitySelect = function (response) {
                     var firstOptions = mQuery(this).children();
                     for (var i = 0; i < firstOptions.length; i++) {
                         if (firstOptions[i].value === response.id.toString()) {
-                            firstOptions[i].text = response.name;
+                            firstOptions[i].text = optionName;
                             isUpdateOption = true;
                             break;
                         }
@@ -531,14 +537,13 @@ Mautic.updateEntitySelect = function (response) {
         }
 
         newOption.prop('selected', true);
-        mQueryParent(el).trigger("chosen:updated");
-        mQueryParent(el).val(response.id).trigger("change");
+        mQueryParent(el).val(response.id).trigger("chosen:updated").trigger("change");
     }
 
     if (window.opener) {
         window.close();
     } else {
-        mQueryParent('#MauticSharedModal').modal('hide');
+        mQueryParent('#MauticSharedModal').each((index, element) => Mautic.hideModal(element));
     }
 };
 
@@ -649,6 +654,96 @@ Mautic.handleKeyDown = function(event, element) {
         Mautic.toggleYesNo(element);
     }
 };
+
+Mautic.initTactileToggles = function() {
+    let drag = null,
+        suppressClick = false;
+
+    const finish = (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) {
+            return;
+        }
+
+        const {switchEl, label, wasChecked, x, max} = drag,
+            moved = drag.moved && event.type !== 'pointercancel',
+            nowChecked = moved ? x > max / 2 : wasChecked;
+
+        drag = null;
+        switchEl.classList.remove('toggle__switch--pressed', 'toggle__switch--dragging');
+        switchEl.style.removeProperty('--knob-x');
+        switchEl.classList.toggle('toggle__switch--checked', wasChecked);
+
+        if (moved) {
+            suppressClick = true;
+            setTimeout(() => { suppressClick = false; }, 0);
+            if (nowChecked !== wasChecked) {
+                Mautic.toggleYesNo(label);
+            }
+        }
+    };
+
+    document.addEventListener('pointerdown', (event) => {
+        const switchEl = event.target.closest?.('.toggle__switch');
+        const $toggle = switchEl && mQuery(switchEl).closest('.toggle');
+
+        if (!switchEl || drag || event.button !== 0 || $toggle.hasClass('toggle--disabled') || $toggle.hasClass('toggle--readonly')) {
+            return;
+        }
+
+        const style = getComputedStyle(switchEl),
+            travel = parseFloat(style.getPropertyValue('--travel')),
+            wasChecked = switchEl.classList.contains('toggle__switch--checked');
+
+        switchEl.classList.add('toggle__switch--pressed');
+        const squish = parseFloat(getComputedStyle(switchEl).getPropertyValue('--squish'));
+        const max = travel - squish;
+
+        drag = {
+            pointerId: event.pointerId,
+            switchEl,
+            label: $toggle.find('.toggle__label')[0],
+            startX: event.clientX,
+            dir: style.direction === 'rtl' ? -1 : 1,
+            wasChecked,
+            max,
+            x: wasChecked ? max : 0,
+            origin: wasChecked ? max : 0,
+            moved: false
+        };
+        switchEl.setPointerCapture?.(event.pointerId);
+    });
+
+    document.addEventListener('pointermove', (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) {
+            return;
+        }
+
+        const dx = (event.clientX - drag.startX) * drag.dir;
+
+        if (!drag.moved && Math.abs(dx) < 3) {
+            return;
+        }
+
+        drag.moved = true;
+        drag.x = Math.min(drag.max, Math.max(0, drag.origin + dx));
+        drag.switchEl.classList.add('toggle__switch--dragging');
+        drag.switchEl.style.setProperty('--knob-x', drag.x + 'px');
+        drag.switchEl.classList.toggle('toggle__switch--checked', drag.x > drag.max / 2);
+    });
+
+    document.addEventListener('pointerup', finish);
+    document.addEventListener('pointercancel', finish);
+
+    document.addEventListener('click', (event) => {
+        if (suppressClick && event.target.closest?.('.toggle__label')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            suppressClick = false;
+        }
+    }, true);
+};
+
+Mautic.initTactileToggles();
 
 /**
  * Removes a list option from a list generated by ListType

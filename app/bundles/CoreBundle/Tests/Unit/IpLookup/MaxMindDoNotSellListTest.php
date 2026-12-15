@@ -8,14 +8,17 @@ use Mautic\CoreBundle\Exception\BadConfigurationException;
 use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\IpLookup\DoNotSellList\MaxMindDoNotSellList;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class MaxMindDoNotSellListTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&CoreParametersHelper
+     * @var MockObject&CoreParametersHelper
      */
-    private \PHPUnit\Framework\MockObject\MockObject $coreParamsHelperMock;
+    private MockObject $coreParamsHelperMock;
 
     private string $badFilePath = 'bad_list.json';
 
@@ -59,8 +62,8 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
 
     public function testStripCidr(): void
     {
-        Assert::assertSame('1.2.3.4', MaxMindDoNotSellList::stripCidr('1.2.3.4'));
-        Assert::assertSame('1.2.3.4', MaxMindDoNotSellList::stripCidr('1.2.3.4/32'));
+        $this->assertSame('1.2.3.4', MaxMindDoNotSellList::stripCidr('1.2.3.4'));
+        $this->assertSame('1.2.3.4', MaxMindDoNotSellList::stripCidr('1.2.3.4/32'));
     }
 
     /**
@@ -68,7 +71,7 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
      */
     public function testListPathNotConfigured(): void
     {
-        $this->coreParamsHelperMock->method('get')
+        $this->coreParamsHelperMock->expects($this->once())->method('get')
             ->with('maxmind_do_not_sell_list_path')
             ->willReturn('');
 
@@ -83,7 +86,7 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
      */
     public function testListFileNotDownloaded(): void
     {
-        $this->coreParamsHelperMock->method('get')
+        $this->coreParamsHelperMock->expects($this->once())->method('get')
             ->with('maxmind_do_not_sell_list_path')
             ->willReturn('path_to_missing_file.json');
 
@@ -98,7 +101,7 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
      */
     public function testFileWithBadData(): void
     {
-        $this->coreParamsHelperMock->method('get')
+        $this->coreParamsHelperMock->expects($this->once())->method('get')
             ->with('maxmind_do_not_sell_list_path')
             ->willReturn($this->badFilePath);
 
@@ -114,7 +117,7 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
      */
     public function testSuccessfulFileLoad(): void
     {
-        $this->coreParamsHelperMock->method('get')
+        $this->coreParamsHelperMock->expects($this->once())->method('get')
             ->with('maxmind_do_not_sell_list_path')
             ->willReturn($this->goodFilePath);
 
@@ -126,9 +129,9 @@ final class MaxMindDoNotSellListTest extends \PHPUnit\Framework\TestCase
         $goodData = json_decode($this->goodData, true)['exclusions'];
         $this->assertEquals($goodData, $doNotSellList->getList());
 
-        Assert::assertTrue($doNotSellList->valid());
-        Assert::assertSame(0, $doNotSellList->key());
+        $this->assertTrue($doNotSellList->valid());
+        $this->assertSame(0, $doNotSellList->key());
         $doNotSellList->next();
-        Assert::assertFalse($doNotSellList->valid());
+        $this->assertFalse($doNotSellList->valid());
     }
 }

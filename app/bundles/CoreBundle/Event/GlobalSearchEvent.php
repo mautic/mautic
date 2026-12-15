@@ -5,24 +5,20 @@ namespace Mautic\CoreBundle\Event;
 use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class GlobalSearchEvent extends Event
+final class GlobalSearchEvent extends Event
 {
-    public const RESULTS_LIMIT = 3;
+    public const int RESULTS_LIMIT = 3;
+
+    private array $results = [];
+
+    private readonly string $searchString;
 
     /**
-     * @var array
-     */
-    protected $results = [];
-
-    protected string $searchString;
-
-    /**
-     * @param string     $searchString
-     * @param Translator $translator
+     * @param string $searchString
      */
     public function __construct(
         $searchString,
-        protected $translator,
+        private readonly Translator $translator,
     ) {
         $this->searchString = strtolower(trim(strip_tags($searchString)));
     }
@@ -42,7 +38,7 @@ class GlobalSearchEvent extends Event
      * @param string $header  String name for section header
      * @param array  $results Array of HTML output that will be wrapped in <li /> elements
      */
-    public function addResults($header, array $results): void
+    public function addResults(string $header, array $results): void
     {
         $header                 = $this->translator->trans($header);
         $this->results[$header] = $results;
@@ -50,10 +46,8 @@ class GlobalSearchEvent extends Event
 
     /**
      * Returns the results.
-     *
-     * @return array
      */
-    public function getResults()
+    public function getResults(): array
     {
         uksort($this->results, strnatcmp(...));
 

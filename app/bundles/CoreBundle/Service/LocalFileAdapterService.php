@@ -9,7 +9,7 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use League\Flysystem\Visibility;
 
-class LocalFileAdapterService extends LocalFilesystemAdapter
+final class LocalFileAdapterService extends LocalFilesystemAdapter
 {
     public function __construct(string $root)
     {
@@ -48,9 +48,7 @@ class LocalFileAdapterService extends LocalFilesystemAdapter
 
         // Explicitly set visibility to ensure correct permissions via chmod()
         $visibility = $config->get(Config::OPTION_VISIBILITY, $config->get(Config::OPTION_DIRECTORY_VISIBILITY));
-        if (null === $visibility) {
-            $visibility = Visibility::PUBLIC;
-        }
+        $visibility ??= Visibility::PUBLIC;
 
         $this->setVisibility($dirname, $visibility);
     }

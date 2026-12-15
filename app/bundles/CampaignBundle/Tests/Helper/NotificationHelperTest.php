@@ -9,33 +9,38 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Executioner\Helper\NotificationHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\UserModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Router;
 
-final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class NotificationHelperTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&UserModel
+     * @var MockObject&UserModel
      */
-    private \PHPUnit\Framework\MockObject\MockObject $userModel;
+    private MockObject $userModel;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&NotificationModel
+     * @var MockObject&NotificationModel
      */
-    private \PHPUnit\Framework\MockObject\MockObject $notificationModel;
+    private MockObject $notificationModel;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&Translator
+     * @var MockObject&Translator
      */
-    private \PHPUnit\Framework\MockObject\MockObject $translator;
+    private MockObject $translator;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&CoreParametersHelper
+     * @var MockObject&CoreParametersHelper
      */
-    private \PHPUnit\Framework\MockObject\MockObject $coreParametersHelper;
+    private MockObject $coreParametersHelper;
 
     protected function setUp(): void
     {
@@ -54,13 +59,9 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $campaign = new Campaign();
         $event->setCampaign($campaign);
 
-        $user = $this->createMock(User::class);
-        $user->method('getId')
-            ->willReturn('1');
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('getOwner')
-            ->willReturn($user);
+        $user = $this->createUser(1);
+        $lead = new Lead();
+        $lead->setOwner($user);
 
         $this->userModel->expects($this->never())
             ->method('getEntity');
@@ -90,13 +91,8 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $event->setCampaign($campaign);
         $campaign->setCreatedBy(1);
 
-        $user = $this->createMock(User::class);
-        $user->method('getId')
-            ->willReturn('1');
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('getOwner')
-            ->willReturn(null);
+        $user = $this->createUser(1);
+        $lead = new Lead();
 
         $this->userModel->expects($this->once())
             ->method('getEntity')
@@ -127,13 +123,8 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $event->setCampaign($campaign);
         $campaign->setCreatedBy(2);
 
-        $user = $this->createMock(User::class);
-        $user->method('getId')
-            ->willReturn('1');
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('getOwner')
-            ->willReturn(null);
+        $user = $this->createUser(1);
+        $lead = new Lead();
 
         $this->userModel->expects($this->once())
             ->method('getEntity')
@@ -165,10 +156,7 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $event->setCampaign($campaign);
         $campaign->setCreatedBy(2);
 
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('getOwner')
-            ->willReturn(null);
+        $lead = new Lead();
 
         $this->userModel->expects($this->once())
             ->method('getEntity')
@@ -187,10 +175,11 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
     public function testNotificationOfUnpublishToAuthor(): void
     {
         $event    = new Event();
-        $user     = $this->createStub(User::class);
+        $user     = $this->createUser(1);
         $this->prepareCommonMocks($event, $user);
 
         $this->coreParametersHelper
+            ->expects($this->atLeastOnce())
             ->method('get')
             ->with('campaign_send_notification_to_author')
             ->willReturn(1);
@@ -208,8 +197,7 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
     public function testNotificationOfUnpublishToEmailAddress(): void
     {
         $event = new Event();
-        $user  = $this->createStub(User::class);
-        $this->prepareCommonMocks($event, $user);
+        $this->prepareCommonMocks($event, $this->createUser(1));
 
         $emails = 'a@test.co, b@test.co';
         $this->coreParametersHelper->expects($this->exactly(2))
@@ -221,7 +209,7 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
 
         $this->userModel->expects($this->once())
             ->method('sendMailToEmailAddresses')
-            ->with(array_map('trim', explode(',', $emails)), 'test', 'test');
+            ->with(array_map(trim(...), explode(',', $emails)), 'test', 'test');
 
         $this->userModel->expects($this->never())
             ->method('emailUser');
@@ -235,17 +223,6 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $event->setCampaign($campaign);
         $campaign->setCreatedBy(2);
 
-        $user = $this->createMock(User::class);
-
-        $lead = $this->createMock(Lead::class);
-        $lead
-            ->method('getOwner')
-            ->willReturn(null);
-
-        $user->expects($this->once())
-            ->method('getId')
-            ->willReturn(1);
-
         $this->userModel->expects($this->once())
             ->method('getEntity')
             ->willReturn($user);
@@ -253,6 +230,14 @@ final class NotificationHelperTest extends \PHPUnit\Framework\TestCase
         $this->translator
             ->method('trans')
             ->willReturn('test');
+    }
+
+    private function createUser(int $id): User
+    {
+        $user       = new User();
+        ReflectionHelper::setEntityId($user, $id);
+
+        return $user;
     }
 
     private function getNotificationHelper(): NotificationHelper

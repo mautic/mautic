@@ -8,7 +8,6 @@ use Mautic\CoreBundle\Entity\Notification;
 use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
 
 final class NotificationRepositoryTest extends MauticMysqlTestCase
 {
@@ -27,11 +26,10 @@ final class NotificationRepositoryTest extends MauticMysqlTestCase
 
     private function assertDuplicate(bool $expectedIsDuplicate, int $userId, string $deduplicate, \DateTime $from): void
     {
-        /** @var NotificationRepository $notificationRepository */
-        $notificationRepository = $this->em->getRepository(Notification::class);
+        $notificationRepository = $this->getService(NotificationRepository::class);
         $isDuplicate            = $notificationRepository->isDuplicate($userId, md5($deduplicate), $from);
 
-        Assert::assertSame($expectedIsDuplicate, $isDuplicate);
+        $this->assertSame($expectedIsDuplicate, $isDuplicate);
     }
 
     private function createNotification(int $userId, string $deduplicate, \DateTime $datetime): Notification

@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\MonitoredEmail\Processor\Reply;
 
-class RepliedEmail
+final class RepliedEmail
 {
     /**
      * @param string $fromAddress
      */
     public function __construct(
         private $fromAddress,
-        private $statHash = null,
+        private readonly ?string $statHash = null,
     ) {
     }
 
@@ -21,10 +23,7 @@ class RepliedEmail
         return $this->fromAddress;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getStatHash()
+    public function getStatHash(): ?string
     {
         return $this->statHash;
     }

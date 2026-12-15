@@ -3,22 +3,38 @@
 namespace Mautic\CoreBundle\Model;
 
 use Mautic\CoreBundle\Entity\AuditLog;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends AbstractCommonModel<AuditLog>
  */
-class AuditLogModel extends AbstractCommonModel
+final class AuditLogModel extends AbstractCommonModel
 {
-    public function getRepository(): \Mautic\CoreBundle\Entity\AuditLogRepository
+    public static function getName(): string
     {
-        return $this->em->getRepository(AuditLog::class);
+        return 'core.auditlog';
+    }
+
+    private AuditLogRepository $auditLogRepository;
+
+    #[Required]
+    public function autowireAuditLogModel(
+        AuditLogRepository $auditLogRepository,
+    ): void {
+        $this->auditLogRepository = $auditLogRepository;
+    }
+
+    public function getRepository(): AuditLogRepository
+    {
+        return $this->auditLogRepository;
     }
 
     /**
      * Writes an entry to the audit log.
      *
-     * @param array $args [bundle, object, objectId, action, details, ipAddress]
+     * @param array<string, mixed> $args [bundle, object, objectId, action, details, ipAddress]
      */
     public function writeToLog(array $args): void
     {
@@ -47,24 +63,16 @@ class AuditLogModel extends AbstractCommonModel
         $log->setUserId($userId);
         $log->setUserName($userName);
 
-        $this->em->getRepository(AuditLog::class)->saveEntity($log);
+        $this->auditLogRepository->saveEntity($log);
 
         $this->em->detach($log);
     }
 
     /**
      * Get the audit log for specific object.
-     *
-     * @param string|null             $object
-     * @param string|int              $id
-     * @param \DateTimeInterface|null $afterDate
-     * @param int                     $limit
-     * @param string|null             $bundle
-     *
-     * @return mixed
      */
-    public function getLogForObject($object, $id, $afterDate = null, $limit = 10, $bundle = null)
+    public function getLogForObject(?string $object, string|int|null $id, ?\DateTimeInterface $afterDate = null, int $limit = 10, ?string $bundle = null): array
     {
-        return $this->getRepository()->getLogForObject($object, $id, $limit, $afterDate, $bundle);
+        return $this->auditLogRepository->getLogForObject($object, $id, $limit, $afterDate, $bundle);
     }
 }

@@ -7,30 +7,37 @@ namespace Mautic\IntegrationsBundle\Helper;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormInterface;
 use Mautic\PluginBundle\Entity\Integration;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
-class ConfigIntegrationsHelper
+final class ConfigIntegrationsHelper
 {
     /**
      * @var ConfigFormInterface[]
      */
     private array $integrations = [];
 
+    /**
+     * @param iterable<ConfigFormInterface> $integrations
+     */
     public function __construct(
         private readonly IntegrationsHelper $integrationsHelper,
+        #[AutowireIterator(tag: 'mautic.config_integration')]
+        iterable $integrations = [],
     ) {
+        foreach ($integrations as $integration) {
+            $this->addIntegration($integration);
+        }
     }
 
-    public function addIntegration(ConfigFormInterface $integration): void
+    private function addIntegration(ConfigFormInterface $integration): void
     {
         $this->integrations[$integration->getName()] = $integration;
     }
 
     /**
-     * @return ConfigFormInterface
-     *
      * @throws IntegrationNotFoundException
      */
-    public function getIntegration(string $integration)
+    public function getIntegration(string $integration): ConfigFormInterface
     {
         if (!isset($this->integrations[$integration])) {
             throw new IntegrationNotFoundException("{$integration} either doesn't exist or has not been tagged with mautic.config_integration");

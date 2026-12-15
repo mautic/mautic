@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\ApiBundle\Controller\ClientController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\UserModel;
@@ -13,22 +14,38 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ProfileController extends FormController
+final class ProfileController extends AbstractFormController
 {
+    private UserModel $userModel;
+
+    #[Required]
+    public function autowireProfileController(
+        UserModel $userModel,
+    ): void {
+        $this->userModel = $userModel;
+    }
+
     /**
      * Generate's account profile.
      */
-    public function indexAction(Request $request, LanguageHelper $languageHelper, UserPasswordHasherInterface $hasher,
-        TokenStorageInterface $tokenStorage, SAMLHelper $samlHelper): Response|RedirectResponse
+    #[Route(
+        path: '/s/account',
+        name: 'mautic_user_account',
+    )]
+    public function indexAction(
+        Request $request,
+        LanguageHelper $languageHelper,
+        TokenStorageInterface $tokenStorage,
+        SAMLHelper $samlHelper
+    ): Response|RedirectResponse
     {
         // get current user
         $me = $tokenStorage->getToken()->getUser();
         \assert($me instanceof User);
-        /** @var UserModel $model */
-        $model = $this->getModel('user');
 
         // set some permissions
         $permissions = [
@@ -42,7 +59,7 @@ class ProfileController extends FormController
         ];
 
         $action = $this->generateUrl('mautic_user_account');
-        $form   = $model->createForm($me, $this->formFactory, $action, ['in_profile' => true]);
+        $form   = $this->userModel->createForm($me, $action, ['in_profile' => true]);
 
         $overrides = [];
 
@@ -64,7 +81,7 @@ class ProfileController extends FormController
                             TextType::class,
                             [
                                 'label'      => 'mautic.core.firstname',
-                                'label_attr' => ['class' => 'control-label'],
+                                'label_attr' => ['class' => 'form-label'],
                                 'attr'       => ['class' => 'form-control'],
                                 'mapped'     => false,
                                 'disabled'   => true,
@@ -79,7 +96,7 @@ class ProfileController extends FormController
                             TextType::class,
                             [
                                 'label'      => 'mautic.core.lastname',
-                                'label_attr' => ['class' => 'control-label'],
+                                'label_attr' => ['class' => 'form-label'],
                                 'attr'       => ['class' => 'form-control'],
                                 'mapped'     => false,
                                 'disabled'   => true,
@@ -97,7 +114,7 @@ class ProfileController extends FormController
                             TextType::class,
                             [
                                 'label'      => 'mautic.core.username',
-                                'label_attr' => ['class' => 'control-label'],
+                                'label_attr' => ['class' => 'form-label'],
                                 'attr'       => ['class' => 'form-control'],
                                 'mapped'     => false,
                                 'disabled'   => true,
@@ -114,7 +131,7 @@ class ProfileController extends FormController
                             TextType::class,
                             [
                                 'label'      => 'mautic.core.position',
-                                'label_attr' => ['class' => 'control-label'],
+                                'label_attr' => ['class' => 'form-label'],
                                 'attr'       => ['class' => 'form-control'],
                                 'mapped'     => false,
                                 'disabled'   => true,
@@ -131,7 +148,7 @@ class ProfileController extends FormController
                             TextType::class,
                             [
                                 'label'      => 'mautic.core.type.email',
-                                'label_attr' => ['class' => 'control-label'],
+                                'label_attr' => ['class' => 'form-label'],
                                 'attr'       => ['class' => 'form-control'],
                                 'mapped'     => false,
                                 'disabled'   => true,
@@ -152,7 +169,7 @@ class ProfileController extends FormController
             // check to see if the password needs to be rehashed
             $formUser              = $request->request->all()['user'] ?? [];
             $submittedPassword     = $formUser['plainPassword']['password'] ?? null;
-            $overrides['password'] = $model->checkNewPassword($me, $hasher, $submittedPassword);
+            $overrides['password'] = $this->userModel->checkNewPassword($me, $submittedPassword);
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($this->isFormValid($form)) {
                     foreach ($overrides as $k => $v) {
@@ -161,7 +178,7 @@ class ProfileController extends FormController
                     }
 
                     // form is valid so process the data
-                    $model->saveEntity($me);
+                    $this->userModel->saveEntity($me);
 
                     // check if the user's locale has been downloaded already, fetch it if not
                     $installedLanguages = $languageHelper->getSupportedLanguages();
@@ -172,7 +189,7 @@ class ProfileController extends FormController
                         // If there is an error, we need to reset the user's locale to the default
                         if ($fetchLanguage['error']) {
                             $me->setLocale(null);
-                            $model->saveEntity($me);
+                            $this->userModel->saveEntity($me);
                             $message     = 'mautic.core.could.not.set.language';
                             $messageVars = [];
 
@@ -206,7 +223,7 @@ class ProfileController extends FormController
                     return $this->postActionRedirect(
                         [
                             'returnUrl'       => $returnUrl,
-                            'contentTemplate' => 'Mautic\UserBundle\Controller\ProfileController::indexAction',
+                            'contentTemplate' => self::class.'::indexAction',
                             'passthroughVars' => [
                                 'mauticContent' => 'user',
                             ],
@@ -235,7 +252,7 @@ class ProfileController extends FormController
             'me'                => $me,
             'userForm'          => $form->createView(),
             'isSamlUser'        => $isSamlUser,
-            'authorizedClients' => $this->forward('Mautic\ApiBundle\Controller\ClientController::authorizedClientsAction')->getContent(),
+            'authorizedClients' => $this->forward(ClientController::class.'::authorizedClientsAction')->getContent(),
         ];
 
         return $this->delegateView(

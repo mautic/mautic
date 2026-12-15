@@ -2,6 +2,7 @@ import ContentService from '../content.service';
 import MjmlService from '../mjml/mjml.service';
 import ButtonCloseCommands from './buttonClose.command';
 import ButtonsService from './buttons.service';
+import EditorFontsService from '../editorFonts/editorFonts.service';
 
 export default class ButtonApplyCommand {
   /**
@@ -16,23 +17,43 @@ export default class ButtonApplyCommand {
    * @param sender
    */
   static applyForm(editor, sender) {
+    ButtonApplyCommand.prepareDynamicContentForSubmit(editor);
     editor.runCommand('preset-mautic:dynamic-content-components-to-tokens');
 
-    if (ContentService.isMjmlMode(editor)) {
-      const htmlCode = MjmlService.getEditorHtmlContent(editor);
-      const mjmlCode = MjmlService.getEditorMjmlContent(editor);
+    try {
+      if (ContentService.isMjmlMode(editor)) {
+        let htmlCode = MjmlService.getEditorHtmlContent(editor);
+        const mjmlCode = MjmlService.getEditorMjmlContent(editor);
 
-      if (!htmlCode || !mjmlCode) {
-        throw new Error('Could not generate html from MJML');
+        if (!htmlCode || !mjmlCode) {
+          return false;
+        }
+
+        if (mauticEditorFonts) {
+          htmlCode = EditorFontsService.addFontLinksToHtml(htmlCode);
+        }
+
+        ButtonCloseCommands.returnContentToTextarea(editor, htmlCode, mjmlCode);
+      } else {
+        let html = ContentService.getEditorHtmlContent(editor);
+
+        if (mauticEditorFonts) {
+          html = EditorFontsService.addFontLinksToHtml(html);
+        }
+
+        ButtonCloseCommands.returnContentToTextarea(editor, html);
       }
 
-      ButtonCloseCommands.returnContentToTextarea(editor, htmlCode, mjmlCode);
-    } else {
-      const html = ContentService.getEditorHtmlContent(editor);
-      ButtonCloseCommands.returnContentToTextarea(editor, html);
+    } finally {
+      // Tokens are captured in the textarea; always restore human-readable
+      // content on the canvas, including failed MJML conversion.
+      editor.runCommand('preset-mautic:update-dc-components-from-dc-store');
     }
 
     ButtonApplyCommand.postForm(editor, sender);
+
+    return true;
+
   }
 
   /**
@@ -67,7 +88,8 @@ export default class ButtonApplyCommand {
 
     if (response.validationError !== null) {
       const title = Mautic.translate('grapesjsbuilder.panelsViewsCommandModalTitleError');
-      ButtonApplyCommand.showModal(editor, title, response.validationError);
+      const reassurance = Mautic.translate('grapesjsbuilder.formValidationContentPreserved');
+      ButtonApplyCommand.showModal(editor, title, `${response.validationError}\n\n${reassurance}`);
     } else {
       if (response.route) {
         // update URL in address bar
@@ -122,6 +144,18 @@ export default class ButtonApplyCommand {
         class: 'modal-content',
       },
     });
+  }
+
+  /**
+   * Move dynamic content fields back into the email form before saving.
+   * The GrapesJS modal detaches them outside the form while editing.
+   */
+  static prepareDynamicContentForSubmit(editor) {
+    const command = 'preset-mautic:dynamic-content-open';
+
+    if (editor.Commands.isActive(command)) {
+      editor.stopCommand(command);
+    }
   }
 
   /**

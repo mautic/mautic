@@ -7,21 +7,17 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class LeadTimelineEvent extends Event
+final class LeadTimelineEvent extends Event
 {
     /**
      * Container with all filtered events.
-     *
-     * @var array
      */
-    protected $events = [];
+    private array $events = [];
 
     /**
      * Container with all registered events types.
-     *
-     * @var array
      */
-    protected $eventTypes = [];
+    private array $eventTypes = [];
 
     /**
      * Array of filters
@@ -31,74 +27,56 @@ class LeadTimelineEvent extends Event
      *
      * @var mixed[]
      */
-    protected array $filters;
+    private readonly array $filters;
 
     /**
      * @var array<string, int>
      */
-    protected $totalEvents = [];
+    private array $totalEvents = [];
 
-    /**
-     * @var array
-     */
-    protected $totalEventsByUnit = [];
+    private array $totalEventsByUnit = [];
 
-    /**
-     * @var bool
-     */
-    protected $countOnly = false;
+    private bool $countOnly = false;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
-    protected $dateFrom;
+    private ?\DateTime $dateFrom = null;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
-    protected $dateTo;
+    private ?\DateTime $dateTo = null;
 
     /**
      * Time unit to group counts by (M = month, D = day, Y = year, null = no grouping).
      *
      * @var string
      */
-    protected $groupUnit;
+    private $groupUnit;
+
+    private ?ChartQuery $chartQuery = null;
+
+    private bool $fetchTypesOnly = false;
 
     /**
-     * @var ChartQuery
+     * @var int[]
      */
-    protected $chartQuery;
+    private array $leadIds = [];
 
-    /**
-     * @var bool
-     */
-    protected $fetchTypesOnly = false;
-
-    /**
-     * @var array
-     */
-    protected $serializerGroups = [
+    private array $serializerGroups = [
         'ipAddressList',
     ];
 
     /**
-     * @param Lead|null   $lead        Lead entity for the lead the timeline is being generated for
-     * @param int         $page
-     * @param int         $limit       Limit per type
-     * @param bool        $forTimeline
-     * @param string|null $siteDomain
+     * @param Lead|null            $lead    Lead entity for the lead the timeline is being generated for
+     * @param int                  $limit   Limit per type
+     * @param array<string, mixed> $filters
      */
     public function __construct(
-        protected ?Lead $lead = null,
+        private readonly ?Lead $lead = null,
         array $filters = [],
-        protected ?array $orderBy = null,
-        protected $page = 1,
-        protected $limit = 25,
-        protected $forTimeline = true,
-        protected $siteDomain = null,
+        private readonly ?array $orderBy = null,
+        private readonly int $page = 1,
+        private readonly int $limit = 25,
+        private readonly bool $forTimeline = true,
+        private readonly ?string $siteDomain = null,
     ) {
-        $this->filters = !empty($filters)
+        $this->filters = [] !== $filters
             ? $filters
             :
             [
@@ -114,6 +92,11 @@ class LeadTimelineEvent extends Event
         if (!empty($filters['dateTo'])) {
             $this->dateTo = ($filters['dateTo'] instanceof \DateTime) ? $filters['dateTo'] : new \DateTime($filters['dateTo']);
         }
+
+        if (null === $lead && array_key_exists('leadIds', $filters)) {
+            // An empty list must match no contact instead of all contacts
+            $this->leadIds = array_values(array_unique(array_map(intval(...), (array) $filters['leadIds']))) ?: [0];
+        }
     }
 
     /**
@@ -124,10 +107,15 @@ class LeadTimelineEvent extends Event
      * 'timestamp' => \DateTime The timestamp of the event
      * 'extra'     => array     An optional array of extra data for the event
      *
-     * @param array $data Data array for the table
+     * @param array<string, mixed> $data Data array for the table
      */
     public function addEvent(array $data): void
     {
+        // Drop events of other contacts from subscribers that ignore the leadIds filter
+        if ([] !== $this->leadIds && (empty($data['contactId']) || !in_array((int) $data['contactId'], $this->leadIds, true))) {
+            return;
+        }
+
         if ($this->countOnly) {
             // BC support for old format
             if ($this->groupUnit && $this->chartQuery) {
@@ -141,17 +129,13 @@ class LeadTimelineEvent extends Event
                 $count = $this->chartQuery->completeTimeData($countData);
                 $this->addToCounter($data['event'], $count);
             } else {
-                if (!isset($this->totalEvents[$data['event']])) {
-                    $this->totalEvents[$data['event']] = 0;
-                }
+                $this->totalEvents[$data['event']] ??= 0;
                 ++$this->totalEvents[$data['event']];
             }
         } else {
-            if (!isset($this->events[$data['event']])) {
-                $this->events[$data['event']] = [];
-            }
+            $this->events[$data['event']] ??= [];
 
-            if (!$this->isForTimeline()) {
+            if (!$this->forTimeline) {
                 // standardize the payload
                 $keepThese = [
                     'event'      => true,
@@ -195,9 +179,9 @@ class LeadTimelineEvent extends Event
      *
      * @return array Events sorted by timestamp with most recent event first
      */
-    public function getEvents()
+    public function getEvents(): array
     {
-        if (empty($this->events)) {
+        if ([] === $this->events) {
             return [];
         }
 
@@ -272,7 +256,7 @@ class LeadTimelineEvent extends Event
      * @param string $eventTypeKey  Identifier of the event type
      * @param string $eventTypeName Name of the event type for humans
      */
-    public function addEventType($eventTypeKey, $eventTypeName): void
+    public function addEventType(string $eventTypeKey, $eventTypeName): void
     {
         $this->eventTypes[$eventTypeKey] = $eventTypeName;
     }
@@ -282,7 +266,7 @@ class LeadTimelineEvent extends Event
      *
      * @return array of available types
      */
-    public function getEventTypes()
+    public function getEventTypes(): array
     {
         natcasesort($this->eventTypes);
 
@@ -292,9 +276,9 @@ class LeadTimelineEvent extends Event
     /**
      * Fetch the filter array for queries.
      *
-     * @return array of wanted filteres. Empty == all
+     * @return array|string of wanted filteres. Empty == all
      */
-    public function getEventFilters()
+    public function getEventFilters(): array|string
     {
         return $this->filters['search'];
     }
@@ -309,6 +293,8 @@ class LeadTimelineEvent extends Event
 
     /**
      * Fetch start/limit for queries.
+     *
+     * @return array{leadId: int|null, limit: int, start: int}
      */
     public function getEventLimit(): array
     {
@@ -332,7 +318,8 @@ class LeadTimelineEvent extends Event
                 'toDate'     => $this->dateTo,
                 'chartQuery' => $this->chartQuery,
             ],
-            $this->getEventLimit()
+            $this->getEventLimit(),
+            [] !== $this->leadIds ? ['leadIds' => $this->leadIds] : []
         );
     }
 
@@ -345,6 +332,16 @@ class LeadTimelineEvent extends Event
     }
 
     /**
+     * Lead IDs to restrict the timeline to when no single lead is given.
+     *
+     * @return int[]
+     */
+    public function getLeadIds(): array
+    {
+        return $this->leadIds;
+    }
+
+    /**
      * Returns the lead ID if any.
      */
     public function getLeadId(): ?int
@@ -354,10 +351,8 @@ class LeadTimelineEvent extends Event
 
     /**
      * Determine if an event type should be included.
-     *
-     * @param bool $inclusive
      */
-    public function isApplicable($eventType, $inclusive = false): bool
+    public function isApplicable(string $eventType, bool $inclusive = false): bool
     {
         if ($this->fetchTypesOnly) {
             return false;
@@ -380,16 +375,16 @@ class LeadTimelineEvent extends Event
 
     /**
      * Check if the event is getting an engagement count only.
-     *
-     * @return bool
      */
-    public function isEngagementCount()
+    public function isEngagementCount(): bool
     {
         return $this->countOnly;
     }
 
     /**
      * Get the date range to get counts by.
+     *
+     * @return array{from: \DateTime|null, to: \DateTime|null}
      */
     public function getCountDateRange(): array
     {
@@ -415,9 +410,7 @@ class LeadTimelineEvent extends Event
     {
         // BC support for old formats
         foreach ($this->events as $type => $events) {
-            if (!isset($this->totalEvents[$type])) {
-                $this->totalEvents[$type] = count($events);
-            }
+            $this->totalEvents[$type] ??= count($events);
         }
 
         $counter = [
@@ -433,24 +426,18 @@ class LeadTimelineEvent extends Event
 
     /**
      * Add to the event counters.
-     *
-     * @param int|array $count
      */
-    public function addToCounter($eventType, $count): void
+    public function addToCounter(string $eventType, array|int $count): void
     {
-        if (!isset($this->totalEvents[$eventType])) {
-            $this->totalEvents[$eventType] = 0;
-        }
+        $this->totalEvents[$eventType] ??= 0;
 
         if (is_array($count)) {
             if (isset($count['total'])) {
                 $this->totalEvents[$eventType] += $count['total'];
-            } elseif ($this->isEngagementCount() && $this->groupUnit) {
+            } elseif ($this->countOnly && $this->groupUnit) {
                 // Group counts across events by unit
                 foreach ($count as $key => $data) {
-                    if (!isset($this->totalEventsByUnit[$key])) {
-                        $this->totalEventsByUnit[$key] = 0;
-                    }
+                    $this->totalEventsByUnit[$key] ??= 0;
                     $this->totalEventsByUnit[$key] += (int) $data;
                     $this->totalEvents[$eventType] += (int) $data;
                 }
@@ -458,14 +445,14 @@ class LeadTimelineEvent extends Event
                 $this->totalEvents[$eventType] = array_sum($count);
             }
         } else {
-            $this->totalEvents[$eventType] += (int) $count;
+            $this->totalEvents[$eventType] += $count;
         }
     }
 
     /**
      * Subtract from the total counter if there is an event that was skipped for whatever reason.
      */
-    public function subtractFromCounter(string $eventType, $count = 1): void
+    public function subtractFromCounter(string $eventType, int $count = 1): void
     {
         $this->totalEvents[$eventType] -= $count;
     }
@@ -484,20 +471,16 @@ class LeadTimelineEvent extends Event
 
     /**
      * Get chart query helper to format dates.
-     *
-     * @return ChartQuery
      */
-    public function getChartQuery()
+    public function getChartQuery(): ?ChartQuery
     {
         return $this->chartQuery;
     }
 
     /**
      * Check if the data is to be display for the contact's timeline or used for the API.
-     *
-     * @return bool
      */
-    public function isForTimeline()
+    public function isForTimeline(): bool
     {
         return $this->forTimeline;
     }
@@ -517,10 +500,7 @@ class LeadTimelineEvent extends Event
         }
     }
 
-    /**
-     * @return array
-     */
-    public function getSerializerGroups()
+    public function getSerializerGroups(): array
     {
         return $this->serializerGroups;
     }
@@ -561,6 +541,8 @@ class LeadTimelineEvent extends Event
 
     /**
      * Generate something consistent for this event to identify this log entry.
+     *
+     * @param array<string, mixed> $data
      */
     private function generateEventId(array $data): string
     {

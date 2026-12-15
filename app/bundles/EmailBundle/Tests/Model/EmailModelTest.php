@@ -7,10 +7,20 @@ namespace Mautic\EmailBundle\Tests\Model;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Persisters\Entity\EntityPersister;
+use Doctrine\ORM\UnitOfWork;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
 use Mautic\CoreBundle\Entity\IpAddress;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
+use Mautic\CoreBundle\Event\AbstractEntityEvent;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\ThemeHelperInterface;
@@ -18,17 +28,18 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Test\Doctrine\DBALMocker;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatDevice;
+use Mautic\EmailBundle\Entity\StatDeviceRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
-use Mautic\EmailBundle\Event\EmailEvent;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
+use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\Model\SendEmailToContact;
@@ -42,26 +53,36 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\TrackingPreference;
+use Mautic\LeadBundle\Entity\TrackingPreferenceRepository;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
 use Mautic\PageBundle\Entity\RedirectRepository;
+use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\UserBundle\Model\UserModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final class EmailModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class EmailModelTest extends TestCase
 {
-    public const SEGMENT_A = 'segment A';
+    public const string SEGMENT_A = 'segment A';
 
-    public const SEGMENT_B = 'segment B';
+    public const string SEGMENT_B = 'segment B';
 
     /**
      * @var MockObject&LeadDeviceRepository
@@ -74,14 +95,11 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     private MockObject $ipLookupHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\Stub&ThemeHelperInterface
+     * @var Stub&ThemeHelperInterface
      */
-    private \PHPUnit\Framework\MockObject\Stub $themeHelper;
+    private Stub $themeHelper;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&Mailbox
-     */
-    private \PHPUnit\Framework\MockObject\Stub $mailboxHelper;
+    private Mailbox&Stub $mailboxHelper;
 
     /**
      * @var MockObject&MailHelper
@@ -89,34 +107,22 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     private MockObject $mailHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\Stub&LeadModel
+     * @var Stub&LeadModel
      */
-    private \PHPUnit\Framework\MockObject\Stub $leadModel;
+    private Stub $leadModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&TrackableModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $trackableModel;
+    private TrackableModel&Stub $trackableModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&UserModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $userModel;
+    private UserModel&Stub $userModel;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&UserHelper
-     */
-    private \PHPUnit\Framework\MockObject\Stub $userHelper;
+    private UserHelper&Stub $userHelper;
 
     /**
      * @var MockObject&Translator
      */
     private MockObject $translator;
 
-    /**
-     * @var MockObject&Email
-     */
-    private MockObject $emailEntity;
+    private Email $emailEntity;
 
     /**
      * @var MockObject&EntityManager
@@ -143,10 +149,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $frequencyRepository;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&MessageQueueModel
-     */
-    private \PHPUnit\Framework\MockObject\Stub $messageModel;
+    private MessageQueueModel&Stub $messageModel;
 
     /**
      * @var MockObject&CompanyModel
@@ -165,10 +168,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $deviceTrackerMock;
 
-    /**
-     * @var \PHPUnit\Framework\MockObject\Stub&RedirectRepository
-     */
-    private \PHPUnit\Framework\MockObject\Stub $redirectRepositoryMock;
+    private RedirectRepository&Stub $redirectRepositoryMock;
 
     private EmailModel $emailModel;
 
@@ -202,7 +202,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->userModel                 = $this->createStub(UserModel::class);
         $this->userHelper                = $this->createStub(UserHelper::class);
         $this->translator                = $this->createMock(Translator::class);
-        $this->emailEntity               = $this->createMock(Email::class);
+        $this->emailEntity               = new Email();
         $this->entityManager             = $this->createMock(EntityManager::class);
         $this->statRepository            = $this->createMock(StatRepository::class);
         $this->emailRepository           = $this->createMock(EmailRepository::class);
@@ -212,7 +212,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->companyRepository         = $this->createMock(CompanyRepository::class);
         $dncModel                        = $this->createMock(DoNotContact::class);
         $this->emailStatModel            = $this->createMock(EmailStatModel::class);
-        $statHelper                      = new StatHelper($this->emailStatModel);
+        $statHelper                      = new StatHelper($this->emailStatModel, $this->statRepository);
         $this->sendToContactModel        = new SendEmailToContact($this->mailHelper, $statHelper, $dncModel, $this->translator);
         $this->deviceTrackerMock         = $this->createMock(DeviceTracker::class);
         $this->redirectRepositoryMock    = $this->createStub(RedirectRepository::class);
@@ -226,7 +226,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->userModel                 = $this->createStub(UserModel::class);
         $this->userHelper                = $this->createStub(UserHelper::class);
         $this->translator                = $this->createMock(Translator::class);
-        $this->emailEntity               = $this->createMock(Email::class);
+        $this->emailEntity               = new Email();
         $this->entityManager             = $this->createMock(EntityManager::class);
         $this->statRepository            = $this->createMock(StatRepository::class);
         $this->emailRepository           = $this->createMock(EmailRepository::class);
@@ -236,7 +236,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->companyRepository         = $this->createMock(CompanyRepository::class);
         $dncModel                        = $this->createMock(DoNotContact::class);
         $this->emailStatModel            = $this->createMock(EmailStatModel::class);
-        $statHelper                      = new StatHelper($this->emailStatModel);
+        $statHelper                      = new StatHelper($this->emailStatModel, $this->statRepository);
         $this->sendToContactModel        = new SendEmailToContact($this->mailHelper, $statHelper, $dncModel, $this->translator);
         $this->deviceTrackerMock         = $this->createMock(DeviceTracker::class);
         $this->redirectRepositoryMock    = $this->createStub(RedirectRepository::class);
@@ -261,7 +261,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->sendToContactModel,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -276,10 +276,19 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->emailStatModel,
             $this->botRatioHelperMock,
             $this->abTestSettingsServiceMock,
-            $this->createStub(\Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService::class),
+            $this->createStub(EmailVariantConverterService::class),
+            $this->emailRepository, // $emailRepository
+            $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
+            $this->leadDeviceRepository, // $leadDeviceRepository
+            $this->createStub(CampaignRepository::class), // $campaignRepository
+            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
+            $this->createStub(TrackableRepository::class), // $trackableRepository
+            $this->createStub(LeadRepository::class), // $leadRepository
+            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
+            $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
+            $this->createTrackingPreferenceHelper(),
         );
-
-        $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
     }
 
     /**
@@ -308,92 +317,50 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         // Setup an email variant email
         $variantDate = new \DateTime();
-        $this->emailEntity
-            ->method('getId')
-            ->willReturn(1);
-        $this->emailEntity->method('getTemplate')
-            ->willReturn('');
-        $this->emailEntity->method('getSentCount')
-            ->willReturn(0);
-        $this->emailEntity->method('getVariantSentCount')
-            ->willReturn(0);
-        $this->emailEntity->method('getVariantStartDate')
-            ->willReturn($variantDate);
-        $this->emailEntity->method('getTranslations')
-            ->willReturn([]);
-        $this->emailEntity->method('isPublished')
-            ->willReturn(true);
-        $this->emailEntity->method('isVariant')
-            ->willReturn(true);
+        $parentEmail = new class() extends Email {
+            public function getId(): int
+            {
+                return 1;
+            }
+        };
+
+        $variantA = new class() extends Email {
+            public function getId(): int
+            {
+                return 2;
+            }
+        };
+        $variantA->setVariantParent($parentEmail);
+        $variantA->setVariantStartDate($variantDate);
+        $variantA->setVariantSettings(['weight' => '25']);
+
+        $variantB = new class() extends Email {
+            public function getId(): int
+            {
+                return 3;
+            }
+        };
+        $variantB->setVariantParent($parentEmail);
+        $variantB->setVariantStartDate($variantDate);
+        $variantB->setVariantSettings(['weight' => '25']);
+
+        $parentEmail->addVariantChild($variantA);
+        $parentEmail->addVariantChild($variantB);
+        $parentEmail->setVariantStartDate($variantDate);
 
         $this->mailHelper->method('createEmailStat')
-            ->willReturnCallback(function (): Stat {
+            ->willReturnCallback(function () use ($parentEmail): Stat {
                 $stat = new Stat();
-                $stat->setEmail($this->emailEntity);
+                $stat->setEmail($parentEmail);
 
                 return $stat;
             });
-
-        $variantA = $this->createMock(Email::class);
-        $variantA
-            ->method('getId')
-            ->willReturn(2);
-        $variantA->method('getTemplate')
-            ->willReturn('');
-        $variantA->method('getSentCount')
-            ->willReturn(0);
-        $variantA->method('getVariantSentCount')
-            ->willReturn(0);
-        $variantA->method('getVariantStartDate')
-            ->willReturn($variantDate);
-        $variantA->method('getTranslations')
-            ->willReturn([]);
-        $variantA->method('isPublished')
-            ->willReturn(true);
-        $variantA->method('isVariant')
-            ->willReturn(true);
-        $variantA->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
-
-        $variantB = $this->createMock(Email::class);
-        $variantB
-            ->method('getId')
-            ->willReturn(3);
-        $variantB->method('getTemplate')
-            ->willReturn('');
-        $variantB->method('getSentCount')
-            ->willReturn(0);
-        $variantB->method('getVariantSentCount')
-            ->willReturn(0);
-        $variantB->method('getVariantStartDate')
-            ->willReturn($variantDate);
-        $variantB->method('getTranslations')
-            ->willReturn([]);
-        $variantB->method('isPublished')
-            ->willReturn(true);
-        $variantB->method('isVariant')
-            ->willReturn(true);
-        $variantB->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
-
-        $this->emailEntity->method('getVariantChildren')
-            ->willReturn(new ArrayCollection([$variantA, $variantB]));
 
         $this->emailRepository->method('getDoNotEmailList')
             ->willReturn([]);
 
         $this->frequencyRepository->method('getAppliedFrequencyRules')
             ->willReturn([]);
-
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [\Mautic\LeadBundle\Entity\FrequencyRule::class, $this->frequencyRepository],
-                    [Email::class, $this->emailRepository],
-                    [Stat::class, $this->statRepository],
-                ]
-            );
 
         $this->companyRepository->method('getCompaniesForContacts')
             ->willReturn([]);
@@ -413,9 +380,16 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             --$count;
         }
 
-        $this->emailModel->sendEmail($this->emailEntity, $contacts);
+        $this->emailModel->sendEmail($parentEmail, $contacts);
 
-        $emailSettings = $this->emailModel->getEmailSettings($this->emailEntity);
+        $this->assertSame(6, $parentEmail->getVariantSentCount());
+        $this->assertSame(3, $variantA->getVariantSentCount());
+        $this->assertSame(3, $variantB->getVariantSentCount());
+        $this->assertSame(6, $parentEmail->getSentCount());
+        $this->assertSame(3, $variantA->getSentCount());
+        $this->assertSame(3, $variantB->getSentCount());
+
+        $emailSettings = $this->emailModel->getEmailSettings($parentEmail);
 
         // Sent counts should be as follows
         // ID 1 => 6 50%
@@ -459,85 +433,50 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         // Setup an email variant email
         $variantDate = new \DateTime();
-        $this->emailEntity
-            ->method('getId')
-            ->willReturn(1);
-        $this->emailEntity->method('getTemplate')->willReturn('');
-        $this->emailEntity->method('getSentCount')->willReturn(0);
-        $this->emailEntity->method('getVariantSentCount')->willReturn(0);
-        $this->emailEntity->method('getVariantStartDate')->willReturn($variantDate);
-        $this->emailEntity->method('getTranslations')->willReturn([]);
-        $this->emailEntity->method('isPublished')->willReturn(true);
-        $this->emailEntity->method('isVariant')->willReturn(true);
+        $parentEmail = new class() extends Email {
+            public function getId(): int
+            {
+                return 1;
+            }
+        };
+
+        $variantA = new class() extends Email {
+            public function getId(): int
+            {
+                return 2;
+            }
+        };
+        $variantA->setVariantParent($parentEmail);
+        $variantA->setVariantStartDate($variantDate);
+        $variantA->setVariantSettings(['weight' => '25']);
+
+        $variantB = new class() extends Email {
+            public function getId(): int
+            {
+                return 3;
+            }
+        };
+        $variantB->setVariantParent($parentEmail);
+        $variantB->setVariantStartDate($variantDate);
+        $variantB->setVariantSettings(['weight' => '25']);
+
+        $parentEmail->addVariantChild($variantA);
+        $parentEmail->addVariantChild($variantB);
+        $parentEmail->setVariantStartDate($variantDate);
 
         $this->mailHelper->method('createEmailStat')
-            ->willReturnCallback(function (): Stat {
+            ->willReturnCallback(function () use ($parentEmail): Stat {
                 $stat = new Stat();
-                $stat->setEmail($this->emailEntity);
+                $stat->setEmail($parentEmail);
 
                 return $stat;
             });
-
-        $variantA = $this->createMock(Email::class);
-        $variantA
-            ->method('getId')
-            ->willReturn(2);
-        $variantA->method('getTemplate')
-            ->willReturn('');
-        $variantA->method('getSentCount')
-            ->willReturn(0);
-        $variantA->method('getVariantSentCount')
-            ->willReturn(0);
-        $variantA->method('getVariantStartDate')
-            ->willReturn($variantDate);
-        $variantA->method('getTranslations')
-            ->willReturn([]);
-        $variantA->method('isPublished')
-            ->willReturn(true);
-        $variantA->method('isVariant')
-            ->willReturn(true);
-        $variantA->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
-
-        $variantB = $this->createMock(Email::class);
-        $variantB
-            ->method('getId')
-            ->willReturn(3);
-        $variantB->method('getTemplate')
-            ->willReturn('');
-        $variantB->method('getSentCount')
-            ->willReturn(0);
-        $variantB->method('getVariantSentCount')
-            ->willReturn(0);
-        $variantB->method('getVariantStartDate')
-            ->willReturn($variantDate);
-        $variantB->method('getTranslations')
-            ->willReturn([]);
-        $variantB->method('isPublished')
-            ->willReturn(true);
-        $variantB->method('isVariant')
-            ->willReturn(true);
-        $variantB->method('getVariantSettings')
-            ->willReturn(['weight' => '25']);
-
-        $this->emailEntity->method('getVariantChildren')
-            ->willReturn(new ArrayCollection([$variantA, $variantB]));
 
         $this->emailRepository->method('getDoNotEmailList')
             ->willReturn([]);
 
         $this->frequencyRepository->method('getAppliedFrequencyRules')
             ->willReturn([]);
-
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [\Mautic\LeadBundle\Entity\FrequencyRule::class, $this->frequencyRepository],
-                    [Email::class, $this->emailRepository],
-                    [Stat::class, $this->statRepository],
-                ]
-            );
 
         $this->companyRepository->method('getCompaniesForContacts')
             ->willReturn([]);
@@ -556,10 +495,10 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             ];
             --$count;
 
-            $results[] = $this->emailModel->sendEmail($this->emailEntity, [$contact]);
+            $results[] = $this->emailModel->sendEmail($parentEmail, [$contact]);
         }
 
-        $emailSettings = $this->emailModel->getEmailSettings($this->emailEntity);
+        $emailSettings = $this->emailModel->getEmailSettings($parentEmail);
 
         // Sent counts should be as follows
         // ID 1 => 6 50%
@@ -589,27 +528,21 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->emailRepository->method('getDoNotEmailList')
             ->willReturn([1 => 'someone@domain.com']);
 
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [Email::class, $this->emailRepository],
-                    [Stat::class, $this->statRepository],
-                    [\Mautic\LeadBundle\Entity\FrequencyRule::class, $this->frequencyRepository],
-                ]
-            );
-
         // If it makes it to the point of calling getContactCompanies then DNC failed
-        $this->companyModel->expects($this->exactly(0))
-            ->method('getRepository');
+        $this->companyRepository->expects($this->exactly(0))
+            ->method('getCompaniesForContacts');
 
-        $this->emailEntity->method('getId')
-            ->willReturn(1);
+        $email = new class() extends Email {
+            public function getId(): int
+            {
+                return 1;
+            }
+        };
 
-        $this->assertCount(0, $this->emailModel->sendEmail($this->emailEntity, [1 => ['id' => 1, 'email' => 'someone@domain.com']]));
+        $this->assertCount(0, $this->emailModel->sendEmail($email, [1 => ['id' => 1, 'email' => 'someone@domain.com']]));
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataStatRecordExistance')]
+    #[DataProvider('dataStatRecordExistance')]
     public function testSendSegmentEmailToContact(bool $recordExist): void
     {
         $sendToContactModelMock  = $this->createMock(SendEmailToContact::class);
@@ -626,7 +559,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $sendToContactModelMock,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -641,7 +574,18 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->emailStatModel,
             $this->botRatioHelperMock,
             $this->abTestSettingsServiceMock,
-            $this->createStub(\Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService::class),
+            $this->createStub(EmailVariantConverterService::class),
+            $this->emailRepository, // $emailRepository
+            $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
+            $this->leadDeviceRepository, // $leadDeviceRepository
+            $this->createStub(CampaignRepository::class), // $campaignRepository
+            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
+            $this->createStub(TrackableRepository::class), // $trackableRepository
+            $this->createStub(LeadRepository::class), // $leadRepository
+            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
+            $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
+            $this->createTrackingPreferenceHelper(),
         );
 
         $contacts = [
@@ -657,24 +601,10 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             ->willReturn([]);
 
         $this->statRepository->method('checkContactSentEmail')
-            ->willReturnCallback(function () use ($contacts): bool {
-                $args = func_get_args();
-
-                return $contacts[$args[0]]['stateExists'];
-            });
+            ->willReturnCallback(fn(...$args): bool => $contacts[$args[0]]['stateExists']);
 
         $this->companyModel->method('getRepository')
             ->willReturn($this->companyRepository);
-
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [\Mautic\LeadBundle\Entity\FrequencyRule::class, $this->frequencyRepository],
-                    [Email::class, $this->emailRepository],
-                    [Stat::class, $this->statRepository],
-                ]
-            );
 
         $email = new class() extends Email {
             public function getId(): int
@@ -710,9 +640,9 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->doNotContact->expects($this->once())
             ->method('addDncForContact')
             ->with(42, 'email', DoNotContactEntity::BOUNCED, 'comment', true)
-            ->willReturn(false);
+            ->willReturn(null);
 
-        $this->assertFalse($this->emailModel->setDoNotContactLead($lead, 'comment'));
+        $this->assertNotInstanceOf(DoNotContactEntity::class, $this->emailModel->setDoNotContactLead($lead, 'comment'));
     }
 
     /**
@@ -729,17 +659,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->frequencyRepository->method('getAppliedFrequencyRules')
             ->willReturn([['lead_id' => 1, 'frequency_number' => 1, 'frequency_time' => 'DAY']]);
 
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [Email::class, $this->emailRepository],
-                    [Stat::class, $this->statRepository],
-                    [\Mautic\LeadBundle\Entity\FrequencyRule::class, $this->frequencyRepository],
-                    [\Mautic\ChannelBundle\Entity\MessageQueue::class, $this->createStub(MessageQueueRepository::class)],
-                ]
-            );
-        $leadEntity = (new Lead())
+        $leadEntity = new Lead()
             ->setEmail('someone@domain.com');
 
         $this->entityManager
@@ -751,16 +671,21 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
 
         $messageModel = new MessageQueueModel(
-            $this->leadModel,
-            $this->companyModel,
-            $coreParametersHelper,
             $this->entityManager,
             $this->createStub(CorePermissions::class),
             $this->eventDispatcher,
             $this->createStub(UrlGeneratorInterface::class),
             $this->translator,
             $this->userHelper,
-            $this->createStub(LoggerInterface::class)
+            $this->createStub(LoggerInterface::class),
+            $coreParametersHelper,
+        );
+        $messageModel->autowireMessageQueueModel(
+            $this->leadModel,
+            $this->companyModel,
+            $this->createStub(MessageQueueRepository::class),
+            $this->frequencyRepository,
+            $this->createStub(LeadRepository::class)
         );
 
         $emailModel = new EmailModel(
@@ -776,7 +701,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->sendToContactModel,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(CacheProviderInterface::class),
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -791,14 +716,29 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->emailStatModel,
             $this->botRatioHelperMock,
             $this->abTestSettingsServiceMock,
-            $this->createStub(\Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService::class),
+            $this->createStub(EmailVariantConverterService::class),
+            $this->emailRepository, // $emailRepository
+            $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
+            $this->leadDeviceRepository, // $leadDeviceRepository
+            $this->createStub(CampaignRepository::class), // $campaignRepository
+            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
+            $this->createStub(TrackableRepository::class), // $trackableRepository
+            $this->createStub(LeadRepository::class), // $leadRepository
+            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
+            $this->companyRepository, // $companyRepository
+            $this->statRepository, // $statRepository
+            $this->createTrackingPreferenceHelper(),
         );
 
-        $this->emailEntity->method('getId')
-            ->willReturn(1);
+        $email = new class() extends Email {
+            public function getId(): int
+            {
+                return 1;
+            }
+        };
 
         $result = $emailModel->sendEmail(
-            $this->emailEntity,
+            $email,
             [
                 1 => [
                     'id'        => 1,
@@ -854,10 +794,8 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->entityManager->expects($this->exactly(2))
             ->method('flush');
 
-        $this->entityManager->expects($this->exactly(0))
-            ->method('getRepository')
-            ->with(LeadDevice::class)
-            ->willReturn($this->leadDeviceRepository);
+        $this->leadDeviceRepository->expects($this->never())
+            ->method('find');
 
         $this->botRatioHelperMock->expects($this->once())
             ->method('isHitByBot')
@@ -874,9 +812,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $contactDevice = new LeadDevice();
         $ipAddress     = new IpAddress();
 
-        $reflection = new \ReflectionClass($contactDevice);
-        $prop       = $reflection->getProperty('id');
-        $prop->setValue($contactDevice, 1);
+        ReflectionHelper::setEntityId($contactDevice, 1);
 
         $stat->setLead($contact);
 
@@ -911,11 +847,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
                 }
             );
 
-        $this->entityManager->expects($this->once())
-            ->method('getRepository')
-            ->with(LeadDevice::class)
-            ->willReturn($this->leadDeviceRepository);
-
         $this->entityManager->expects($this->exactly(2))
             ->method('flush');
 
@@ -928,10 +859,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetLookupResultsWithNameIsKey(): void
     {
-        $this->entityManager->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($this->emailRepository);
-
         $this->emailRepository->expects($this->once())
             ->method('getEmailList')
             ->with(
@@ -960,10 +887,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetLookupResultsWithWithDefaultOptions(): void
     {
-        $this->entityManager->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($this->emailRepository);
-
         $this->emailRepository->expects($this->once())
             ->method('getEmailList')
             ->with(
@@ -992,32 +915,47 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetEmailListStatsOneSegment(): void
     {
-        $list = $this->createMock(LeadList::class);
-        $list->method('getName')->willReturn(self::SEGMENT_A);
+        $list = new LeadList();
+        $list->setName(self::SEGMENT_A);
 
         $lists = new ArrayCollection([$list]);
 
         $result = $this->getEmailListStats($lists);
 
-        self::assertCount(1, $result['datasets']);
-        self::assertEquals(self::SEGMENT_A, $result['datasets'][0]['label']);
+        $this->assertCount(1, $result['datasets']);
+        $this->assertEquals(self::SEGMENT_A, $result['datasets'][0]['label']);
     }
 
     public function testGetEmailListStatsTwoSegments(): void
     {
-        $list = $this->createMock(LeadList::class);
-        $list->method('getName')->willReturn(self::SEGMENT_A);
+        $list = new LeadList();
+        $list->setName(self::SEGMENT_A);
 
-        $list2 = $this->createMock(LeadList::class);
-        $list2->method('getName')->willReturn(self::SEGMENT_B);
+        $list2 = new LeadList();
+        $list2->setName(self::SEGMENT_B);
 
         $lists = new ArrayCollection([$list, $list2]);
 
         $result = $this->getEmailListStats($lists);
 
-        self::assertCount(3, $result['datasets']);
-        self::assertEquals(self::SEGMENT_A, $result['datasets'][1]['label']);
-        self::assertEquals(self::SEGMENT_B, $result['datasets'][2]['label']);
+        $this->assertCount(3, $result['datasets']);
+        $this->assertEquals(self::SEGMENT_A, $result['datasets'][1]['label']);
+        $this->assertEquals(self::SEGMENT_B, $result['datasets'][2]['label']);
+    }
+
+    private function createTrackingPreferenceHelper(): ContactTrackingPreferenceHelper
+    {
+        $unitOfWork = $this->createStub(UnitOfWork::class);
+        $unitOfWork->method('getEntityPersister')->willReturn($this->createStub(EntityPersister::class));
+
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getClassMetadata')->willReturn(new ClassMetadata(TrackingPreference::class));
+        $entityManager->method('getUnitOfWork')->willReturn($unitOfWork);
+
+        $managerRegistry = $this->createStub(ManagerRegistry::class);
+        $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
+
+        return new ContactTrackingPreferenceHelper(new TrackingPreferenceRepository($managerRegistry), $this->createStub(EntityManagerInterface::class));
     }
 
     /**
@@ -1034,17 +972,17 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
                 [
                     [Stat::class, $this->statRepository],
                     [DoNotContactEntity::class, $doNotContactRepo],
-                    [\Mautic\PageBundle\Entity\Trackable::class, $trackableRepo],
+                    [Trackable::class, $trackableRepo],
                 ]
             );
 
-        $this->emailEntity->method('getLists')->willReturn($lists);
+        foreach ($lists as $list) {
+            $this->emailEntity->addList($list);
+        }
         $this->entityManager->method('getConnection')->willReturn($this->createStub(Connection::class));
 
         $dateFromObject = new \DateTime('now');
         $dateToObject   = new \DateTime('-1 month');
-
-        $this->emailEntity->method('getLists')->willReturn($lists);
 
         return $this->emailModel->getEmailListStats($this->emailEntity, true, $dateFromObject, $dateToObject);
     }
@@ -1091,16 +1029,30 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $email = new Email();
         $email->setEmailType('list');
         $email->addTranslationChild($child = new Email());
-        $listener   = function (EmailEvent $event) use ($child): void {
-            $isChild = $event->getEmail() === $child;
+        $calls    = [];
+        $listener = function (AbstractEntityEvent $event) use ($child, &$calls): void {
+            $isChild = $event->getEntity() === $child;
             $this->assertSame($isChild, $this->emailModel->isUpdatingTranslationChildren());
+            $calls[] = [$event::class, $isChild];
         };
-        $this->eventDispatcher->addListener(EmailEvents::EMAIL_PRE_SAVE, $listener);
-        $this->eventDispatcher->addListener(EmailEvents::EMAIL_POST_SAVE, $listener);
+        // mock dispatcher, so run the listener on dispatch
+        $this->eventDispatcher->method('hasListeners')->willReturn(true);
+        $this->eventDispatcher->method('dispatch')->willReturnCallback(function (object $event) use ($listener): object {
+            if ($event instanceof EntityPreSave || $event instanceof EntityPostSave) {
+                $listener($event);
+            }
+
+            return $event;
+        });
         $emailRepository = $this->createStub(EmailRepository::class);
         $this->entityManager->method('getRepository')->willReturn($emailRepository);
         $this->emailModel->saveEntity($email);
         $this->assertFalse($this->emailModel->isUpdatingTranslationChildren());
+
+        $this->assertContains([EntityPreSave::class, false], $calls);
+        $this->assertContains([EntityPostSave::class, false], $calls);
+        $this->assertContains([EntityPreSave::class, true], $calls);
+        $this->assertContains([EntityPostSave::class, true], $calls);
     }
 
     /**

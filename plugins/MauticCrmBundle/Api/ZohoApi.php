@@ -4,26 +4,21 @@ namespace MauticPlugin\MauticCrmBundle\Api;
 
 use Mautic\PluginBundle\Exception\ApiErrorException;
 
-class ZohoApi extends CrmApi
+final class ZohoApi extends CrmApi
 {
     /**
-     * @param string $operation
-     * @param string $method
-     * @param bool   $json
-     *
-     * @return array
+     * @param array<string, string|mixed[]> $parameters
+     * @param array<string, mixed>          $settings
      *
      * @throws ApiErrorException
      */
-    protected function request($operation, array $parameters = [], $method = 'GET', $json = false, array $settings = [])
+    private function request(string $operation, array $parameters = [], string $method = 'GET', bool $json = false, array $settings = []): array
     {
         $tokenData = $this->integration->getKeys();
 
         $url = sprintf('%s/%s', $tokenData['api_domain'].'/crm/v2', $operation);
 
-        if (!isset($settings['headers'])) {
-            $settings['headers'] = [];
-        }
+        $settings['headers'] ??= [];
         $settings['headers']['Authorization'] = 'Zoho-oauthtoken '.$tokenData['access_token'];
 
         if ($json) {
@@ -41,15 +36,11 @@ class ZohoApi extends CrmApi
     }
 
     /**
-     * @param string $object
-     *
-     * @return array
-     *
      * @throws ApiErrorException
      */
-    public function getLeadFields($object = 'Leads')
+    public function getLeadFields(string $object = 'Leads'): array
     {
-        if ('company' == $object) {
+        if ('company' === $object) {
             $object = 'Accounts'; // Zoho object name
         }
 
@@ -57,41 +48,32 @@ class ZohoApi extends CrmApi
     }
 
     /**
-     * @param string $object
-     *
-     * @return array
-     *
      * @throws ApiErrorException
      */
-    public function createLead(array $data, $object = 'Leads')
+    public function createLead(array $data, string $object = 'Leads'): array
     {
-        $parameters['data'] = $data;
+        $parameters         = ['data' => $data];
 
         return $this->request($object, $parameters, 'POST', true);
     }
 
     /**
-     * @param string $object
-     *
-     * @return array
-     *
      * @throws ApiErrorException
      */
-    public function updateLead(array $data, $object = 'Leads')
+    public function updateLead(array $data, string $object = 'Leads'): array
     {
-        $parameters['data'] = $data;
+        $parameters         = ['data' => $data];
 
         return $this->request($object, $parameters, 'PUT', true);
     }
 
     /**
-     * @param string $object
-     *
-     * @return array
+     * @param string               $object
+     * @param array<string, mixed> $params
      *
      * @throws ApiErrorException
      */
-    public function getLeads(array $params, $object, $id = null)
+    public function getLeads(array $params, $object, $id = null): array
     {
         if (!isset($params['selectColumns'])) {
             $params['selectColumns'] = 'All';
@@ -112,24 +94,20 @@ class ZohoApi extends CrmApi
                 $params['id'] = $id;
             }
 
-            $data = $this->request($object, $params, 'GET', false, $settings);
-        } else {
-            $data = $this->request($object, $params, 'GET', false, $settings);
+            return $this->request($object, $params, 'GET', false, $settings);
         }
 
-        return $data;
+        return $this->request($object, $params, 'GET', false, $settings);
     }
 
     /**
-     * @return array
+     * @param array<string, mixed> $params
      *
      * @throws ApiErrorException
      */
-    public function getCompanies(array $params, $id = null)
+    public function getCompanies(array $params, $id = null): array
     {
-        if (!isset($params['selectColumns'])) {
-            $params['selectColumns'] = 'All';
-        }
+        $params['selectColumns'] ??= 'All';
 
         $settings = [];
         if ($params['lastModifiedTime']) {
@@ -141,24 +119,16 @@ class ZohoApi extends CrmApi
         if ($id) {
             $params['id'] = $id;
 
-            $data = $this->request('Accounts', $params, 'GET', false, $settings);
-        } else {
-            $data = $this->request('Accounts', $params, 'GET', false, $settings);
+            return $this->request('Accounts', $params, 'GET', false, $settings);
         }
 
-        return $data;
+        return $this->request('Accounts', $params, 'GET', false, $settings);
     }
 
     /**
-     * @param string $searchColumn
-     * @param string $searchValue
-     * @param string $object
-     *
-     * @return mixed|string
-     *
      * @throws ApiErrorException
      */
-    public function getSearchRecords($searchColumn, $searchValue, $object = 'Leads')
+    public function getSearchRecords(string $searchColumn, string $searchValue, string $object = 'Leads'): array
     {
         $parameters = [
             'criteria' => '('.$searchColumn.':equals:'.$searchValue.')',

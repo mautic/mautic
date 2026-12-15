@@ -6,9 +6,12 @@ namespace Mautic\FormBundle\Tests\Helper;
 
 use Mautic\FormBundle\Helper\PropertiesAccessor;
 use Mautic\FormBundle\Model\FormModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class PropertiesAccessorTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class PropertiesAccessorTest extends TestCase
 {
     /**
      * @var MockObject&FormModel
@@ -150,6 +153,52 @@ final class PropertiesAccessorTest extends \PHPUnit\Framework\TestCase
 
         $this->assertSame(
             ['Choice A' => 'Value A'],
+            $this->propertiesAccessor->getChoices($options)
+        );
+    }
+
+    public function testGetChoicesForLabelAliasArrayChoices(): void
+    {
+        $options = [
+            [
+                'label' => 'Choice A',
+                'alias' => 'choice_a',
+            ],
+            [
+                'label' => 'Choice B',
+                'alias' => 'choice_b',
+            ],
+        ];
+
+        $this->assertSame(
+            ['Choice A' => 'choice_a', 'Choice B' => 'choice_b'],
+            $this->propertiesAccessor->getChoices($options)
+        );
+    }
+
+    public function testGetChoicesForStringListChoices(): void
+    {
+        $options = ['Choice A', 'Choice B'];
+
+        $this->assertSame(
+            ['Choice A' => 'Choice A', 'Choice B' => 'Choice B'],
+            $this->propertiesAccessor->getChoices($options)
+        );
+    }
+
+    public function testGetChoicesForNestedStringListChoices(): void
+    {
+        $options = [
+            ['Choice A', 'Choice B'],
+            ['Choice C'],
+        ];
+
+        $this->assertSame(
+            [
+                'Choice A' => 'Choice A',
+                'Choice B' => 'Choice B',
+                'Choice C' => 'Choice C',
+            ],
             $this->propertiesAccessor->getChoices($options)
         );
     }

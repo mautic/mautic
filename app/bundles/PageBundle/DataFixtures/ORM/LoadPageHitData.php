@@ -2,18 +2,28 @@
 
 namespace Mautic\PageBundle\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\PageBundle\Entity\Hit;
-use Mautic\PageBundle\Model\PageModel;
+use Mautic\PageBundle\Entity\Page;
+use Mautic\PageBundle\Entity\PageRepository;
 
-class LoadPageHitData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadPageHitData extends Fixture implements OrderedFixtureInterface
 {
+    /**
+     * @var array<string, class-string>
+     */
+    private const array REFERENCE_CLASSES = [
+        'page'      => Page::class,
+        'ipAddress' => IpAddress::class,
+    ];
+
     public function __construct(
-        private readonly PageModel $pageModel,
+        private readonly PageRepository $pageRepository,
     ) {
     }
 
@@ -27,7 +37,7 @@ class LoadPageHitData extends AbstractFixture implements OrderedFixtureInterface
                 if ('NULL' != $val) {
                     $setter = 'set'.ucfirst($col);
                     if (in_array($col, ['page', 'ipAddress'])) {
-                        $hit->{$setter}($this->getReference($col.'-'.$val));
+                        $hit->{$setter}($this->getReference($col.'-'.$val, self::REFERENCE_CLASSES[$col]));
                     } elseif (in_array($col, ['dateHit', 'dateLeft'])) {
                         $hit->{$setter}(new \DateTime($val));
                     } elseif ('browserLanguages' == $col) {
@@ -38,11 +48,11 @@ class LoadPageHitData extends AbstractFixture implements OrderedFixtureInterface
                     }
                 }
             }
-            $this->pageModel->getRepository()->saveEntity($hit);
+            $this->pageRepository->saveEntity($hit);
         }
     }
 
-    public function getOrder()
+    public function getOrder(): int
     {
         return 8;
     }

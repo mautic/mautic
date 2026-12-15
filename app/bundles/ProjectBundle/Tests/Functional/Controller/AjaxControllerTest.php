@@ -6,8 +6,10 @@ namespace Mautic\ProjectBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\ProjectBundle\Entity\Project;
+use Mautic\ProjectBundle\Entity\ProjectRepository;
 use Mautic\ProjectBundle\Model\ProjectModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 
 final class AjaxControllerTest extends MauticMysqlTestCase
 {
@@ -19,8 +21,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
             'Red Project',
         ];
 
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get(ProjectModel::class);
+        $projectModel = $this->getService(ProjectModel::class);
 
         $projects = array_map(
             static function (string $projectName) use ($projectModel): Project {
@@ -34,7 +35,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['Green Project']),
@@ -45,10 +46,10 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $payload = json_decode($this->client->getResponse()->getContent(), true);
 
-        Assert::assertArrayHasKey('projects', $payload);
+        $this->assertArrayHasKey('projects', $payload);
 
         // The options are orderec alphabetically by name.
-        Assert::assertSame(
+        $this->assertSame(
             // The Blue Project is selected as it was sent as part of the existingProjectIds.
             '<option selected="selected" value="'.$projects[1]->getId().'">'.$projects[1]->getName().'</option>'.
             // The Green Project is selected as it was sent as part of the newProjectNames and should have next ID as it was created as 4th.
@@ -63,13 +64,11 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
     public function testCreatingDuplicateProject(): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get('mautic.project.model.project');
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         $this->assertCount(
             0,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be no projects at the beginning of the test.'
         );
 
@@ -79,12 +78,12 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             1,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be 1 project after creating the first one.'
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['yellow project']),
@@ -94,12 +93,12 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             1,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be still 1 project after an attempt to create a duplicate project.'
         );
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode(['green project']),
@@ -109,7 +108,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         $this->assertCount(
             2,
-            $this->em->getRepository(Project::class)->findAll(),
+            $this->getService(ProjectRepository::class)->findAll(),
             'There should be 2 projects after an attempt to create a unique project.'
         );
     }
@@ -121,12 +120,10 @@ final class AjaxControllerTest extends MauticMysqlTestCase
      * @param string $xssPayload         Malicious XSS payload to test
      * @param string $dangerousSubstring Substring that should NOT appear in escaped output
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('xssPayloadsProvider')]
+    #[DataProvider('xssPayloadsProvider')]
     public function testProjectNamesAreEscapedInAjaxResponse(string $xssPayload, string $dangerousSubstring): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get('mautic.project.model.project');
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         // Create a project with an XSS payload in the name
         $project = new Project();
@@ -140,7 +137,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Request the project options via AJAX without selecting the malicious project
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -151,7 +148,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $payload = json_decode($this->client->getResponse()->getContent(), true);
-        Assert::assertArrayHasKey('projects', $payload);
+        $this->assertArrayHasKey('projects', $payload);
 
         $projectOptions = $payload['projects'];
 
@@ -159,21 +156,17 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $escapedPayload = htmlspecialchars($xssPayload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         // Assert the malicious payload is properly escaped
-        Assert::assertStringContainsString($escapedPayload, (string) $projectOptions, 'Project name should be HTML-escaped in the response');
+        $this->assertStringContainsString($escapedPayload, (string) $projectOptions, 'Project name should be HTML-escaped in the response');
 
         // Assert the dangerous substring is NOT present in the response
-        Assert::assertStringNotContainsString($dangerousSubstring, (string) $projectOptions, 'Raw XSS payload should not be present in the response');
+        $this->assertStringNotContainsString($dangerousSubstring, (string) $projectOptions, 'Raw XSS payload should not be present in the response');
 
         // Assert proper option structure with escaped content
-        Assert::assertStringContainsString(
-            '<option value="'.$project->getId().'">'.$escapedPayload.'</option>',
-            (string) $projectOptions,
-            'Option should contain properly escaped label'
-        );
+        $this->assertStringContainsString('<option value="'.$project->getId().'">'.$escapedPayload.'</option>', (string) $projectOptions, 'Option should contain properly escaped label');
 
         // Verify the malicious project can still be selected and associated normally
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -187,34 +180,28 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $projectOptions2 = $payload2['projects'];
 
         // Verify the malicious project can be selected
-        Assert::assertStringContainsString(
-            '<option selected="selected" value="'.$project->getId().'">'.$escapedPayload.'</option>',
-            (string) $projectOptions2,
-            'Malicious project should be selectable with escaped content'
-        );
+        $this->assertStringContainsString('<option selected="selected" value="'.$project->getId().'">'.$escapedPayload.'</option>', (string) $projectOptions2, 'Malicious project should be selectable with escaped content');
 
         // Verify dangerous content is still not present when selected
-        Assert::assertStringNotContainsString($dangerousSubstring, (string) $projectOptions2, 'Raw XSS payload should not be present even when selected');
+        $this->assertStringNotContainsString($dangerousSubstring, (string) $projectOptions2, 'Raw XSS payload should not be present even when selected');
     }
 
     /**
-     * @return array<string, array<string>>
+     * @return \Iterator<string, array<string>>
      */
-    public static function xssPayloadsProvider(): array
+    public static function xssPayloadsProvider(): \Iterator
     {
-        return [
-            'option break with img onerror' => [
-                '</option><img src=x onerror="alert(1)">',
-                '<img src=x onerror="alert(1)">',
-            ],
-            'script tag'                    => [
-                '<script>alert(1)</script>',
-                '<script>alert(1)</script>',
-            ],
-            'quote escape with img onerror' => [
-                '"><img src=x onerror=alert(1)>',
-                '<img src=x onerror=alert(1)>',
-            ],
+        yield 'option break with img onerror' => [
+            '</option><img src=x onerror="alert(1)">',
+            '<img src=x onerror="alert(1)">',
+        ];
+        yield 'script tag' => [
+            '<script>alert(1)</script>',
+            '<script>alert(1)</script>',
+        ];
+        yield 'quote escape with img onerror' => [
+            '"><img src=x onerror=alert(1)>',
+            '<img src=x onerror=alert(1)>',
         ];
     }
 
@@ -224,12 +211,10 @@ final class AjaxControllerTest extends MauticMysqlTestCase
      *
      * @param string $projectName Project name with special characters
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('specialCharacterProjectNamesProvider')]
+    #[DataProvider('specialCharacterProjectNamesProvider')]
     public function testProjectNamesWithSpecialCharactersAreEscapedAndFunctional(string $projectName): void
     {
-        /** @var ProjectModel $projectModel */
-        $projectModel = self::getContainer()->get('mautic.project.model.project');
-        $this->assertInstanceOf(ProjectModel::class, $projectModel);
+        $projectModel = $this->getService(ProjectModel::class);
 
         // Create a project with special characters
         $project = new Project();
@@ -243,7 +228,7 @@ final class AjaxControllerTest extends MauticMysqlTestCase
 
         // Request project options with the special char project selected
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -254,31 +239,23 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $payload = json_decode($this->client->getResponse()->getContent(), true);
-        Assert::assertArrayHasKey('projects', $payload);
+        $this->assertArrayHasKey('projects', $payload);
 
         $projectOptions = $payload['projects'];
         $escapedName    = htmlspecialchars($projectName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         // Verify the project appears correctly with escaped name
-        Assert::assertStringContainsString($escapedName, (string) $projectOptions, 'Project name with special characters should be HTML-escaped');
+        $this->assertStringContainsString($escapedName, (string) $projectOptions, 'Project name with special characters should be HTML-escaped');
 
         // Verify the selected project has the selected attribute
-        Assert::assertStringContainsString(
-            '<option selected="selected" value="'.$project->getId().'">'.$escapedName.'</option>',
-            (string) $projectOptions,
-            'Selected project should have selected attribute and escaped name'
-        );
+        $this->assertStringContainsString('<option selected="selected" value="'.$project->getId().'">'.$escapedName.'</option>', (string) $projectOptions, 'Selected project should have selected attribute and escaped name');
 
         // Verify the unselected project appears without selected attribute
-        Assert::assertStringContainsString(
-            '<option value="'.$unselectedProject->getId().'">Unselected Project</option>',
-            (string) $projectOptions,
-            'Unselected project should not have selected attribute'
-        );
+        $this->assertStringContainsString('<option value="'.$unselectedProject->getId().'">Unselected Project</option>', (string) $projectOptions, 'Unselected project should not have selected attribute');
 
         // Test that we can change selection (deselect the special char project, select the other)
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax?action=project:addProjects',
             [
                 'newProjectNames'    => json_encode([]),
@@ -292,28 +269,18 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $projectOptions2 = $payload2['projects'];
 
         // Verify selections are preserved correctly
-        Assert::assertStringContainsString(
-            '<option selected="selected" value="'.$unselectedProject->getId().'">Unselected Project</option>',
-            (string) $projectOptions2,
-            'Selection changes should be preserved'
-        );
+        $this->assertStringContainsString('<option selected="selected" value="'.$unselectedProject->getId().'">Unselected Project</option>', (string) $projectOptions2, 'Selection changes should be preserved');
 
-        Assert::assertStringContainsString(
-            '<option value="'.$project->getId().'">'.$escapedName.'</option>',
-            (string) $projectOptions2,
-            'Previously selected project should now be unselected'
-        );
+        $this->assertStringContainsString('<option value="'.$project->getId().'">'.$escapedName.'</option>', (string) $projectOptions2, 'Previously selected project should now be unselected');
     }
 
     /**
-     * @return array<string, array<string>>
+     * @return \Iterator<string, array<string>>
      */
-    public static function specialCharacterProjectNamesProvider(): array
+    public static function specialCharacterProjectNamesProvider(): \Iterator
     {
-        return [
-            'ampersand'      => ['Project & Company'],
-            'double quotes'  => ['Client "ABC" Ltd'],
-            'single quotes'  => ["Q1 '26 Results"],
-        ];
+        yield 'ampersand' => ['Project & Company'];
+        yield 'double quotes' => ['Client "ABC" Ltd'];
+        yield 'single quotes' => ["Q1 '26 Results"];
     }
 }

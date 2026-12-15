@@ -2,16 +2,19 @@
 
 namespace Mautic\InstallBundle\InstallFixtures\ORM;
 
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
-use Doctrine\Common\DataFixtures\AbstractFixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\ReportBundle\Entity\Report;
 
-class LoadReportData extends AbstractFixture implements OrderedFixtureInterface, FixtureGroupInterface
+final class LoadReportData extends Fixture implements OrderedFixtureInterface, FixtureGroupInterface
 {
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];
@@ -40,7 +43,7 @@ class LoadReportData extends AbstractFixture implements OrderedFixtureInterface,
         $manager->flush();
     }
 
-    public function getOrder()
+    public function getOrder(): int
     {
         return 5;
     }

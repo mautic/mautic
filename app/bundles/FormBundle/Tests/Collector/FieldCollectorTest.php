@@ -8,9 +8,10 @@ use Mautic\FormBundle\Collection\FieldCollection;
 use Mautic\FormBundle\Collector\FieldCollector;
 use Mautic\FormBundle\Event\FieldCollectEvent;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
-final class FieldCollectorTest extends \PHPUnit\Framework\TestCase
+final class FieldCollectorTest extends TestCase
 {
     public function testBuildCollectionForNoObject(): void
     {
@@ -34,6 +35,6 @@ final class FieldCollectorTest extends \PHPUnit\Framework\TestCase
         // Calling for the second time to ensure it's cached and the dispatcher is called only once.
         $fieldCollector->getFields('contact');
 
-        Assert::assertSame(1, $dispatcher->dispatchMethodCallCounter);
+        $this->assertSame(1, $dispatcher->dispatchMethodCallCounter);
     }
 }

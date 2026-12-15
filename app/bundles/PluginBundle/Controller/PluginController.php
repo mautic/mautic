@@ -3,8 +3,9 @@
 namespace Mautic\PluginBundle\Controller;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\PluginBundle\Entity\PluginRepository;
 use Mautic\PluginBundle\Event\PluginIntegrationAuthRedirectEvent;
 use Mautic\PluginBundle\Event\PluginIntegrationEvent;
 use Mautic\PluginBundle\Facade\ReloadFacade;
@@ -12,26 +13,41 @@ use Mautic\PluginBundle\Form\Type\DetailsType;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\PluginBundle\Model\PluginModel;
-use Mautic\PluginBundle\PluginEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class PluginController extends FormController
+final class PluginController extends AbstractFormController
 {
+    private PluginRepository $pluginRepository;
+
+    private PluginModel $pluginModel;
+
+    #[Required]
+    public function autowirePluginController(
+        PluginModel $pluginModel,
+        PluginRepository $pluginRepository,
+    ): void {
+        $this->pluginModel = $pluginModel;
+        $this->pluginRepository = $pluginRepository;
+    }
+
+    #[Route(
+        path: '/s/plugins',
+        name: 'mautic_plugin_index',
+    )]
     public function indexAction(Request $request, IntegrationHelper $integrationHelper): Response
     {
         if (!$this->security->isGranted('plugin:plugins:manage')) {
             $this->throwAccessDenied();
         }
 
-        /** @var PluginModel $pluginModel */
-        $pluginModel = $this->getModel('plugin');
-
         // List of plugins for filter and to show as a single integration
-        $plugins = $pluginModel->getEntities(
+        $plugins = $this->pluginModel->getEntities(
             [
                 'filter' => [
                     'force' => [
@@ -47,12 +63,13 @@ class PluginController extends FormController
         );
 
         $session      = $request->getSession();
-        $pluginFilter = $request->get('plugin', $session->get('mautic.integrations.filter', ''));
+        $pluginFilter = $request->attributes->all()['plugin'] ?? $request->query->all()['plugin'] ?? $request->request->all()['plugin'] ?? $session->get('mautic.integrations.filter', '');
 
         $session->set('mautic.integrations.filter', $pluginFilter);
 
         $integrationObjects = $integrationHelper->getIntegrationObjects(null, null, true);
-        $integrations       = $foundPlugins       = [];
+        $integrations       = [];
+        $foundPlugins       = [];
 
         foreach ($integrationObjects as $name => $object) {
             $settings = $object->getIntegrationSettings();
@@ -91,7 +108,7 @@ class PluginController extends FormController
             strnatcasecmp(...)
         );
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         if (!empty($pluginFilter)) {
             foreach ($plugins as $plugin) {
@@ -124,13 +141,19 @@ class PluginController extends FormController
     /**
      * @param string $name
      */
-    public function configAction(Request $request, EntityManagerInterface $em, IntegrationHelper $integrationHelper, LoggerInterface $mauticLogger, $name, $activeTab = 'details-container', $page = 1): JsonResponse|Response
+    #[Route(
+        path: '/s/plugins/config/{name}/{page}',
+        name: 'mautic_plugin_config',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function configAction(Request $request, EntityManagerInterface $em, IntegrationHelper $integrationHelper, LoggerInterface $mauticLogger, $name, string $activeTab = 'details-container', int $page = 1): JsonResponse|Response
     {
         if (!$this->security->isGranted('plugin:plugins:manage')) {
             $this->throwAccessDenied();
         }
-        if (!empty($request->get('activeTab'))) {
-            $activeTab = $request->get('activeTab');
+        if (!empty($request->attributes->all()['activeTab'] ?? $request->query->all()['activeTab'] ?? $request->request->all()['activeTab'] ?? null)) {
+            $activeTab = $request->attributes->all()['activeTab'] ?? $request->query->all()['activeTab'] ?? $request->request->all()['activeTab'] ?? null;
         }
 
         $session   = $request->getSession();
@@ -154,11 +177,8 @@ class PluginController extends FormController
         }
         $session->set('mautic.plugin.'.$name.'.'.$object.'.start', $start);
         $session->set('mautic.plugin.'.$name.'.'.$object.'.page', $page);
-
-        /** @var PluginModel $pluginModel */
-        $pluginModel   = $this->getModel('plugin');
-        $leadFields    = $pluginModel->getLeadFields();
-        $companyFields = $pluginModel->getCompanyFields();
+        $leadFields    = $this->pluginModel->getLeadFields();
+        $companyFields = $this->pluginModel->getCompanyFields();
         /** @var AbstractIntegration $integrationObject */
         $entity                 = $integrationObject->getIntegrationSettings();
         $existingPublishedState = $entity->getIsPublished();
@@ -174,8 +194,8 @@ class PluginController extends FormController
             ]
         );
 
+        $valid = false;
         if ('POST' === $request->getMethod()) {
-            $valid = false;
             if (!$cancelled = $this->isFormCancelled($form)) {
                 $currentKeys            = $integrationObject->getDecryptedApiKeys($entity);
                 $currentFeatureSettings = $entity->getFeatureSettings();
@@ -244,16 +264,15 @@ class PluginController extends FormController
                     }
 
                     if ($valid || $authorize) {
-                        $dispatcher = $this->dispatcher;
                         $mauticLogger->info('Dispatching integration config save event.');
-                        if ($dispatcher->hasListeners(PluginEvents::PLUGIN_ON_INTEGRATION_CONFIG_SAVE)) {
+                        if ($this->dispatcher->hasListeners(PluginIntegrationEvent::class)) {
                             $mauticLogger->info('Event dispatcher has integration config save listeners.');
                             if (!$valid && !$existingPublishedState) {
                                 $integrationObject->getIntegrationSettings()->setIsPublished(false);
                             }
                             $event = new PluginIntegrationEvent($integrationObject);
 
-                            $dispatcher->dispatch($event, PluginEvents::PLUGIN_ON_INTEGRATION_CONFIG_SAVE);
+                            $this->dispatcher->dispatch($event);
 
                             $entity = $event->getEntity();
                         }
@@ -269,8 +288,7 @@ class PluginController extends FormController
                             new PluginIntegrationAuthRedirectEvent(
                                 $integrationObject,
                                 $integrationObject->getAuthLoginUrl()
-                            ),
-                            PluginEvents::PLUGIN_ON_INTEGRATION_AUTH_REDIRECT
+                            )
                         );
                         $oauthUrl = $event->getAuthUrl();
 
@@ -291,7 +309,7 @@ class PluginController extends FormController
                 return new JsonResponse(
                     [
                         'closeModal'    => 1,
-                        'enabled'       => $entity->getIsPublished(),
+                        'enabled'       => $entity->isPublished(),
                         'name'          => $integrationObject->getName(),
                         'mauticContent' => 'integrationConfig',
                         'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
@@ -353,21 +371,23 @@ class PluginController extends FormController
                     'route'         => false,
                     'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
                     'pluginVersion' => $version,
+                    ...($valid ? ['name' => $integrationObject->getName(), 'enabled' => $entity->isPublished()] : []),
                 ],
             ]
         );
     }
 
+    #[Route(
+        path: '/s/plugins/info/{name}',
+        name: 'mautic_plugin_info',
+    )]
     public function infoAction(IntegrationHelper $integrationHelper, $name): Response
     {
         if (!$this->security->isGranted('plugin:plugins:manage')) {
             $this->throwAccessDenied();
         }
 
-        /** @var PluginModel $pluginModel */
-        $pluginModel = $this->getModel('plugin');
-
-        $bundle = $pluginModel->getRepository()->findOneBy(
+        $bundle = $this->pluginRepository->findOneBy(
             [
                 'bundle' => InputHelper::clean($name),
             ]
@@ -399,6 +419,10 @@ class PluginController extends FormController
     /**
      * Scans the addon bundles directly and loads bundles which are not registered to the database.
      */
+    #[Route(
+        path: '/s/plugins/reload',
+        name: 'mautic_plugin_reload',
+    )]
     public function reloadAction(Request $request, ReloadFacade $reloadFacade): Response
     {
         if (!$this->security->isGranted('plugin:plugins:manage')) {
@@ -418,7 +442,7 @@ class PluginController extends FormController
             [
                 'returnUrl'       => $this->generateUrl('mautic_plugin_index', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\PluginBundle\Controller\PluginController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_plugin_index',
                     'mauticContent' => 'plugin',

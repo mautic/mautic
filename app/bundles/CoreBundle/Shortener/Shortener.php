@@ -5,22 +5,31 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Shortener;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
-class Shortener
+final class Shortener
 {
-    public const SHORTENER_SERVICE = 'shortener_service';
+    public const string SHORTENER_SERVICE = 'shortener_service';
 
     /**
      * @var ShortenerServiceInterface[]
      */
     private array $services = [];
 
+    /**
+     * @param iterable<ShortenerServiceInterface> $shortenerServices
+     */
     public function __construct(
         private readonly CoreParametersHelper $coreParametersHelper,
+        #[AutowireIterator(tag: 'mautic.shortener.service')]
+        iterable $shortenerServices = [],
     ) {
+        foreach ($shortenerServices as $shortenerService) {
+            $this->addService($shortenerService);
+        }
     }
 
-    public function addService(ShortenerServiceInterface $shortener): void
+    private function addService(ShortenerServiceInterface $shortener): void
     {
         $this->services[$shortener::class] = $shortener;
     }

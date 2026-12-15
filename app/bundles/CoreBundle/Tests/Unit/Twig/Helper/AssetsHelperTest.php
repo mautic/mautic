@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Unit\Twig\Helper;
 
+use Mautic\CoreBundle\Helper\AppVersion;
+use Mautic\CoreBundle\Helper\AssetGenerationHelper;
+use Mautic\CoreBundle\Helper\BundleHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
-use PHPUnit\Framework\Assert;
+use Mautic\InstallBundle\Install\InstallService;
+use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Asset\Packages;
 
+#[AllowMockObjectsWithoutExpectations]
 final class AssetsHelperTest extends TestCase
 {
     /**
@@ -23,41 +30,56 @@ final class AssetsHelperTest extends TestCase
     protected function setUp(): void
     {
         $this->pathsHelper = $this->createMock(PathsHelper::class);
-        $this->assetHelper = new AssetsHelper($this->createPackagesMock());
+        $this->assetHelper = new AssetsHelper(
+            $this->createPackagesMock(),
+            $this->pathsHelper,
+            $this->createAssetGenerationHelper(),
+            $this->createStub(BuilderIntegrationsHelper::class),
+            $this->createStub(InstallService::class),
+            '',
+        );
+    }
 
-        $this->assetHelper->setPathsHelper($this->pathsHelper);
+    private function createAssetGenerationHelper(): AssetGenerationHelper
+    {
+        return new AssetGenerationHelper(
+            $this->createStub(BundleHelper::class),
+            $this->pathsHelper,
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(AppVersion::class),
+        );
     }
 
     public function testAssetContext(): void
     {
-        $this->pathsHelper->method('getSystemPath')
+        $this->pathsHelper->expects($this->once())->method('getSystemPath')
             ->willReturn('');
 
         $this->assetHelper->addStylesheet('/app.css');
         $head = $this->assetHelper->getHeadDeclarations();
 
-        Assert::assertStringContainsString('app.css', $head);
+        $this->assertStringContainsString('app.css', $head);
 
         $head = $this->assetHelper->setContext(AssetsHelper::CONTEXT_BUILDER)
             ->getHeadDeclarations();
-        Assert::assertStringNotContainsString('app.css', $head);
+        $this->assertStringNotContainsString('app.css', $head);
 
         $version = $this->setVersion($this->assetHelper);
 
         $head = $this->assetHelper->setContext(AssetsHelper::CONTEXT_BUILDER)
             ->getHeadDeclarations();
-        Assert::assertStringNotContainsString('app.css?v'.$version, $head);
+        $this->assertStringNotContainsString('app.css?v'.$version, $head);
     }
 
     public function testGetUrlWithAbsolutePath(): void
     {
-        Assert::assertSame('http://some.absolute/path', $this->assetHelper->getUrl('http://some.absolute/path'));
-        Assert::assertSame('https://some.absolute/path', $this->assetHelper->getUrl('https://some.absolute/path'));
+        $this->assertSame('http://some.absolute/path', $this->assetHelper->getUrl('http://some.absolute/path'));
+        $this->assertSame('https://some.absolute/path', $this->assetHelper->getUrl('https://some.absolute/path'));
 
         $this->setVersion($this->assetHelper);
 
-        Assert::assertSame('http://some.absolute/path', $this->assetHelper->getUrl('http://some.absolute/path'));
-        Assert::assertSame('https://some.absolute/path', $this->assetHelper->getUrl('https://some.absolute/path'));
+        $this->assertSame('http://some.absolute/path', $this->assetHelper->getUrl('http://some.absolute/path'));
+        $this->assertSame('https://some.absolute/path', $this->assetHelper->getUrl('https://some.absolute/path'));
     }
 
     public function testGetUrlWithRelativePath(): void
@@ -65,13 +87,11 @@ final class AssetsHelperTest extends TestCase
         $this->pathsHelper->method('getSystemPath')
             ->willReturn('http://some.mautic');
 
-        $this->assetHelper->setPathsHelper($this->pathsHelper);
-
-        Assert::assertSame('http://some.mautic/some/path', $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/some/path', $this->assetHelper->getUrl('some/path'));
 
         $version = $this->setVersion($this->assetHelper);
 
-        Assert::assertSame('http://some.mautic/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
     }
 
     public function testGetUrlWithRelativePathWhenMauticInSubFolder(): void
@@ -79,13 +99,11 @@ final class AssetsHelperTest extends TestCase
         $this->pathsHelper->method('getSystemPath')
             ->willReturn('http://some.mautic/m');
 
-        $this->assetHelper->setPathsHelper($this->pathsHelper);
-
-        Assert::assertSame('http://some.mautic/m/some/path', $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/m/some/path', $this->assetHelper->getUrl('some/path'));
 
         $version = $this->setVersion($this->assetHelper);
 
-        Assert::assertSame('http://some.mautic/m/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/m/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
     }
 
     public function testGetUrlWithRelativePathWithDevIndex(): void
@@ -93,13 +111,11 @@ final class AssetsHelperTest extends TestCase
         $this->pathsHelper->method('getSystemPath')
             ->willReturn('http://some.mautic/');
 
-        $this->assetHelper->setPathsHelper($this->pathsHelper);
-
-        Assert::assertSame('http://some.mautic/some/path', $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/some/path', $this->assetHelper->getUrl('some/path'));
 
         $version = $this->setVersion($this->assetHelper);
 
-        Assert::assertSame('http://some.mautic/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
+        $this->assertSame('http://some.mautic/some/path?v'.$version, $this->assetHelper->getUrl('some/path'));
     }
 
     public function testGetUrlWithVersionAndExistingQueryPart(): void
@@ -107,13 +123,11 @@ final class AssetsHelperTest extends TestCase
         $this->pathsHelper->method('getSystemPath')
             ->willReturn('/');
 
-        $this->assetHelper->setPathsHelper($this->pathsHelper);
-
         $version = $this->setVersion($this->assetHelper);
 
-        Assert::assertSame('/path?some&amp;v'.$version, $this->assetHelper->getUrl('/path?some'));
-        Assert::assertSame('/path?some=65&amp;v'.$version, $this->assetHelper->getUrl('/path?some=65'));
-        Assert::assertSame('/path?v'.$version, $this->assetHelper->getUrl('/path?v'.$version));
+        $this->assertSame('/path?some&amp;v'.$version, $this->assetHelper->getUrl('/path?some'));
+        $this->assertSame('/path?some=65&amp;v'.$version, $this->assetHelper->getUrl('/path?some=65'));
+        $this->assertSame('/path?v'.$version, $this->assetHelper->getUrl('/path?v'.$version));
     }
 
     public function testGetCKEditorScripts(): void
@@ -126,18 +140,12 @@ final class AssetsHelperTest extends TestCase
         $reflectionObject = new \ReflectionObject($this->assetHelper);
         $method           = $reflectionObject->getMethod('getCKEditorScripts');
         $ckEditorScripts  = $method->invokeArgs($this->assetHelper, []);
-        Assert::assertEquals(
-            [
-                "media/libraries/ckeditor/ckeditor.js?v{$version}",
-            ],
-            $ckEditorScripts
-        );
+        $this->assertEquals([
+            "media/libraries/ckeditor/ckeditor.js?v{$version}",
+        ], $ckEditorScripts);
     }
 
-    /**
-     * @return MockObject&Packages
-     */
-    private function createPackagesMock()
+    private function createPackagesMock(): MockObject&Packages
     {
         /** @var MockObject&Packages $packagesMock */
         $packagesMock = $this->createMock(Packages::class);

@@ -1,40 +1,50 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Helper;
 
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Exception\UniqueFieldNotFoundException;
 use Mautic\LeadBundle\Model\CompanyModel;
 
-class IdentifyCompanyHelper
+final readonly class IdentifyCompanyHelper
 {
+    public function __construct(
+        private CompanyModel $companyModel,
+        private CompanyLeadRepository $companyLeadRepository,
+    ) {
+    }
+
     /**
-     * @param mixed $lead
+     * @return array{0: mixed[]|null, 1: bool, 2: Company|null}
      */
-    public static function identifyLeadsCompany(array $data, $lead, CompanyModel $companyModel): array
+    public function identifyLeadsCompany(array $data, mixed $lead): array
     {
         $addContactToCompany = true;
 
-        $parameters = self::normalizeParameters($data);
+        $parameters = $this->normalizeParameters($data);
 
-        if (!self::hasCompanyParameters($parameters, $companyModel)) {
+        if (!$this->hasCompanyParameters($parameters)) {
             return [null, false, null];
         }
 
         try {
-            $companies = $companyModel->checkForDuplicateCompanies($parameters);
+            $companies = $this->companyModel->checkForDuplicateCompanies($parameters);
         } catch (UniqueFieldNotFoundException) {
             return [null, false, null];
         }
 
-        if (!empty($companies)) {
+        if ([] !== $companies) {
             $companyEntity = end($companies);
             $companyData   = $companyEntity->getProfileFields();
 
             if ($lead) {
-                $companyLeadRepo = $companyModel->getCompanyLeadRepository();
-                $companyLead     = $companyLeadRepo->getCompaniesByLeadId($lead->getId(), $companyEntity->getId());
-                if (!empty($companyLead)) {
+                /** @var Lead $lead */
+                $companyLead     = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId(), $companyEntity->getId());
+                if ([] !== $companyLead) {
                     $addContactToCompany = false;
                 }
             }
@@ -43,30 +53,30 @@ class IdentifyCompanyHelper
 
             // create new company
             $companyEntity = new Company();
-            $companyModel->setFieldValues($companyEntity, $companyData, true);
-            $companyModel->saveEntity($companyEntity);
+            $this->companyModel->setFieldValues($companyEntity, $companyData, true);
+            $this->companyModel->saveEntity($companyEntity);
             $companyData['id'] = $companyEntity->getId();
         }
 
         return [$companyData, $addContactToCompany, $companyEntity];
     }
 
-    public static function findCompany(array $data, CompanyModel $companyModel): array
+    public function findCompany(array $data): array
     {
-        $parameters = self::normalizeParameters($data);
+        $parameters = $this->normalizeParameters($data);
 
-        if (!self::hasCompanyParameters($parameters, $companyModel)) {
+        if (!$this->hasCompanyParameters($parameters)) {
             return [[], []];
         }
 
         try {
-            $companyEntities = $companyModel->checkForDuplicateCompanies($parameters);
+            $companyEntities = $this->companyModel->checkForDuplicateCompanies($parameters);
         } catch (UniqueFieldNotFoundException) {
             return [[], []];
         }
 
         $companyData     = $parameters;
-        if (!empty($companyEntities)) {
+        if ([] !== $companyEntities) {
             $key               = array_key_last($companyEntities);
             $companyData['id'] = $companyEntities[$key]->getId();
         }
@@ -74,9 +84,9 @@ class IdentifyCompanyHelper
         return [$companyData, $companyEntities];
     }
 
-    private static function hasCompanyParameters(array $parameters, CompanyModel $companyModel): bool
+    private function hasCompanyParameters(array $parameters): bool
     {
-        $companyFields = $companyModel->fetchCompanyFields();
+        $companyFields = $this->companyModel->fetchCompanyFields();
         foreach ($parameters as $alias => $value) {
             foreach ($companyFields as $companyField) {
                 if ($companyField['alias'] === $alias) {
@@ -89,11 +99,11 @@ class IdentifyCompanyHelper
     }
 
     /**
-     * @param mixed[] $parameters
+     * @param array<string, mixed> $parameters
      *
      * @return mixed[]
      */
-    private static function normalizeParameters(array $parameters): array
+    private function normalizeParameters(array $parameters): array
     {
         if (isset($parameters['company'])) {
             $parameters['companyname'] = filter_var($parameters['company']);
@@ -109,30 +119,5 @@ class IdentifyCompanyHelper
         }
 
         return $parameters;
-    }
-
-    /**
-     * Checks if email address' domain has a DNS MX record. Returns the domain if found.
-     *
-     * @param string $email
-     */
-    protected static function domainExists($email): false|string
-    {
-        if (!strstr($email, '@')) { // not a valid email adress
-            return false;
-        }
-
-        [$user, $domain]     = explode('@', $email);
-        $arr                 = dns_get_record($domain, DNS_MX);
-
-        if (empty($arr)) {
-            return false;
-        }
-
-        if ($arr[0]['host'] === $domain) {
-            return $domain;
-        }
-
-        return false;
     }
 }

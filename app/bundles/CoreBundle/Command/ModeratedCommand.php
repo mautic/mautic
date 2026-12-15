@@ -10,33 +10,29 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Lock\Store\RedisStore;
 
 abstract class ModeratedCommand extends Command
 {
-    public const MODE_PID   = 'pid';
+    public const string MODE_PID   = 'pid';
 
-    public const MODE_FLOCK = 'flock';
+    public const string MODE_FLOCK = 'flock';
 
-    public const MODE_REDIS = 'redis';
+    public const string MODE_REDIS = 'redis';
 
-    /**
-     * @deprecated Symfony 4 Removed LockHandler and the replacement is the lock from the Lock component so there is no need for something custom
-     */
-    public const MODE_LOCK = 'file_lock';
+    protected string $moderationKey = '';
 
-    protected $moderationKey;
+    protected string $moderationMode = '';
 
-    protected $moderationMode;
+    protected ?string $runDirectory = null;
 
-    protected $runDirectory;
+    protected ?float $lockExpiration = null;
 
-    protected $lockExpiration;
+    protected ?string $lockFile = null;
 
-    protected $lockFile;
-
-    private ?\Symfony\Component\Lock\LockInterface $lock = null;
+    private ?LockInterface $lock = null;
 
     /**
      * @var OutputInterface
@@ -73,7 +69,7 @@ abstract class ModeratedCommand extends Command
             ->addOption('--force', '-f', InputOption::VALUE_NONE, 'Deprecated; use --bypass-locking instead.');
     }
 
-    protected function checkRunStatus(InputInterface $input, OutputInterface $output, $moderationKey = ''): bool
+    protected function checkRunStatus(InputInterface $input, OutputInterface $output, string $moderationKey = ''): bool
     {
         // Bypass locking
         if ((bool) $input->getOption('bypass-locking') || (bool) $input->getOption('force')) {
@@ -82,16 +78,10 @@ abstract class ModeratedCommand extends Command
 
         $this->output = $output;
 
-        $this->lockExpiration = $input->getOption('timeout');
-        if (null !== $this->lockExpiration) {
-            $this->lockExpiration = (float) $this->lockExpiration;
-        }
+        $timeout              = $input->getOption('timeout');
+        $this->lockExpiration = null !== $timeout ? (float) $timeout : null;
 
         $this->moderationMode = $input->getOption('lock_mode');
-        if (self::MODE_LOCK === $this->moderationMode) {
-            // File lock is deprecated in favor of Symfony's Lock component's lock
-            $this->moderationMode = 'flock';
-        }
         if (!in_array($this->moderationMode, [self::MODE_PID, self::MODE_FLOCK, self::MODE_REDIS])) {
             $output->writeln('<error>Unknown locking method specified.</error>');
 
@@ -153,7 +143,15 @@ abstract class ModeratedCommand extends Command
         );
 
         // Check if the PID is still running
-        $fp = fopen($this->lockFile, 'c+');
+        error_clear_last();
+        $fp = @fopen($this->lockFile, 'c+');
+        if (false === $fp) {
+            // This needs to throw an exception in order to not silently fail when there is an issue.
+            // Returning false here would report a permanent misconfiguration as ordinary lock
+            // contention, which every caller maps to a successful exit code.
+            throw new \RuntimeException(sprintf('%s could not be opened (%s). Check that the run directory is writable by the user running this command.', $this->lockFile, error_get_last()['message'] ?? 'reason unknown'));
+        }
+
         if (!flock($fp, LOCK_EX)) {
             $this->output->writeln("<error>Failed to lock {$this->lockFile}.</error>");
 
@@ -174,7 +172,7 @@ abstract class ModeratedCommand extends Command
         ftruncate($fp, 0);
         rewind($fp);
 
-        fputs($fp, (string) getmypid());
+        fwrite($fp, (string) getmypid());
         fflush($fp);
 
         flock($fp, LOCK_UN);

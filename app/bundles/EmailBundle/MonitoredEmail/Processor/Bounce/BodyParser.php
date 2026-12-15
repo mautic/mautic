@@ -8,7 +8,7 @@ use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Category;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Type;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Mapper\CategoryMapper;
 
-class BodyParser
+final class BodyParser
 {
     /**
      * @throws BounceNotFound
@@ -33,10 +33,8 @@ class BodyParser
 
     /**
      * @todo - refactor to get rid of the if/else statements
-     *
-     * @param string $knownEmail
      */
-    public function parse($body, $knownEmail = ''): array
+    public function parse($body, ?string $knownEmail = ''): array
     {
         // initialize the result array
         $result = [

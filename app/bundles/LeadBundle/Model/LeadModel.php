@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Model;
 
+use DateTime;
 use Doctrine\DBAL\Exception as DBALException;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -14,6 +15,8 @@ use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Form\RequestTrait;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -23,57 +26,67 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
+use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLead;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\DoNotContact as DNC;
 use Mautic\LeadBundle\Entity\FrequencyRule;
+use Mautic\LeadBundle\Entity\FrequencyRuleRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadCategory;
+use Mautic\LeadBundle\Entity\LeadCategoryRepository;
 use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\MergeRecordRepository;
 use Mautic\LeadBundle\Entity\OperatorListTrait;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
 use Mautic\LeadBundle\Entity\StagesChangeLog;
+use Mautic\LeadBundle\Entity\StagesChangeLogRepository;
 use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Event\CategoryChangeEvent;
 use Mautic\LeadBundle\Event\DoNotContactAddEvent;
 use Mautic\LeadBundle\Event\DoNotContactRemoveEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\Event\LeadPostBatchSaveEvent;
+use Mautic\LeadBundle\Event\LeadPreBatchSaveEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\Event\SaveBatchLeadsEvent;
 use Mautic\LeadBundle\Exception\ImportFailedException;
+use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Form\Type\LeadType;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Mautic\PointBundle\Entity\GroupContactScore;
-use Mautic\PointBundle\Entity\GroupContactScoreRepository;
 use Mautic\StageBundle\Entity\Stage;
+use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\Provider\UserProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Intl\Countries;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Lead>
@@ -84,12 +97,14 @@ class LeadModel extends FormModel
     use OperatorListTrait;
     use RequestTrait;
 
-    public const CHANNEL_FEATURE = 'contact_preference';
+    public static function getName(): string
+    {
+        return 'lead.lead';
+    }
 
-    /**
-     * @var array
-     */
-    protected $leadFields = [];
+    public const string CHANNEL_FEATURE = 'contact_preference';
+
+    protected iterable $leadFields = [];
 
     protected $leadTrackingId;
 
@@ -98,16 +113,15 @@ class LeadModel extends FormModel
      */
     protected $leadTrackingCookieGenerated = false;
 
-    /**
-     * @var array
-     */
-    protected $availableLeadFields = [];
+    protected array $availableLeadFields = [];
 
     private bool $repoSetup = false;
 
     private array $flattenedFields = [];
 
     private array $fieldsByGroup = [];
+
+    private DoNotContact $doNotContact;
 
     public function __construct(
         protected RequestStack $requestStack,
@@ -119,124 +133,68 @@ class LeadModel extends FormModel
         protected ListModel $leadListModel,
         protected FormFactoryInterface $formFactory,
         protected CompanyModel $companyModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
         protected CategoryModel $categoryModel,
         protected ChannelListHelper $channelListHelper,
         CoreParametersHelper $coreParametersHelper,
         protected EmailValidator $emailValidator,
         protected UserProvider $userProvider,
-        private ContactTracker $contactTracker,
-        private DeviceTracker $deviceTracker,
-        private IpAddressModel $ipAddressModel,
-        EntityManager $em,
+        private readonly ContactTracker $contactTracker,
+        private readonly DeviceTracker $deviceTracker,
+        private readonly IpAddressModel $ipAddressModel,
+        EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
         Translator $translator,
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
+        private readonly LeadRepository $leadRepository,
+        private readonly TagRepository $tagRepository,
+        private readonly FrequencyRuleRepository $frequencyRuleRepository,
+        private readonly StagesChangeLogRepository $stagesChangeLogRepository,
+        private readonly LeadCategoryRepository $leadCategoryRepository,
+        private readonly MergeRecordRepository $mergeRecordRepository,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly StageRepository $stageRepository,
+        private readonly UserRepository $userRepository,
+        private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly StatRepository $statRepository,
+        private readonly CompanyRepository $companyRepository,
+        private readonly FieldList $fieldList,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
+    /**
+     * Use to avoid circular dependency.
+     */
+    #[Required]
+    public function autowireLeadModel(
+        DoNotContact $doNotContact,
+    ): void {
+        $this->doNotContact = $doNotContact;
+    }
+
     public function getRepository(): LeadRepository
     {
-        /** @var LeadRepository $repo */
-        $repo = $this->em->getRepository(Lead::class);
-        $repo->setDispatcher($this->dispatcher);
-
         if (!$this->repoSetup) {
             $this->repoSetup = true;
 
             // set the point trigger model in order to get the color code for the lead
-            $fields = $this->leadFieldModel->getFieldList(true, false);
+            $fields = $this->fieldList->getFieldList(true, false);
 
             $socialFields = (!empty($fields['social'])) ? array_keys($fields['social']) : [];
-            $repo->setAvailableSocialFields($socialFields);
+            $this->leadRepository->setAvailableSocialFields($socialFields);
 
             $searchFields = [];
             foreach ($fields as $groupFields) {
                 $searchFields = array_merge($searchFields, array_keys($groupFields));
             }
-            $repo->setAvailableSearchFields($searchFields);
+            $this->leadRepository->setAvailableSearchFields($searchFields);
         }
 
-        return $repo;
-    }
-
-    /**
-     * Get the tags repository.
-     */
-    public function getTagRepository(): \Mautic\LeadBundle\Entity\TagRepository
-    {
-        return $this->em->getRepository(Tag::class);
-    }
-
-    public function getPointLogRepository(): \Mautic\LeadBundle\Entity\PointsChangeLogRepository
-    {
-        return $this->em->getRepository(PointsChangeLog::class);
-    }
-
-    /**
-     * Get the tags repository.
-     */
-    public function getUtmTagRepository(): \Mautic\LeadBundle\Entity\UtmTagRepository
-    {
-        return $this->em->getRepository(UtmTag::class);
-    }
-
-    /**
-     * Get the tags repository.
-     */
-    public function getDeviceRepository(): \Mautic\LeadBundle\Entity\LeadDeviceRepository
-    {
-        return $this->em->getRepository(\Mautic\LeadBundle\Entity\LeadDevice::class);
-    }
-
-    /**
-     * Get the lead event log repository.
-     */
-    public function getEventLogRepository(): \Mautic\LeadBundle\Entity\LeadEventLogRepository
-    {
-        return $this->em->getRepository(LeadEventLog::class);
-    }
-
-    /**
-     * Get the frequency rules repository.
-     */
-    public function getFrequencyRuleRepository(): \Mautic\LeadBundle\Entity\FrequencyRuleRepository
-    {
-        return $this->em->getRepository(FrequencyRule::class);
-    }
-
-    /**
-     * Get the Stages change log repository.
-     */
-    public function getStagesChangeLogRepository(): \Mautic\LeadBundle\Entity\StagesChangeLogRepository
-    {
-        return $this->em->getRepository(StagesChangeLog::class);
-    }
-
-    /**
-     * Get the lead categories repository.
-     */
-    public function getLeadCategoryRepository(): \Mautic\LeadBundle\Entity\LeadCategoryRepository
-    {
-        return $this->em->getRepository(LeadCategory::class);
-    }
-
-    public function getMergeRecordRepository(): \Mautic\LeadBundle\Entity\MergeRecordRepository
-    {
-        return $this->em->getRepository(\Mautic\LeadBundle\Entity\MergeRecord::class);
-    }
-
-    public function getLeadListRepository(): \Mautic\LeadBundle\Entity\LeadListRepository
-    {
-        return $this->em->getRepository(LeadList::class);
-    }
-
-    public function getGroupContactScoreRepository(): GroupContactScoreRepository
-    {
-        return $this->em->getRepository(GroupContactScore::class);
+        return $this->leadRepository;
     }
 
     public function getPermissionBase(): string
@@ -250,15 +208,14 @@ class LeadModel extends FormModel
     }
 
     /**
-     * @param Lead        $entity
+     * @param Lead|array<string, mixed>        $entity
      * @param string|null $action
-     * @param array       $options
      *
-     * @return \Symfony\Component\Form\FormInterface<Lead>
+     * @return FormInterface<Lead>
      *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Lead) {
             throw new MethodNotAllowedHttpException(['Lead'], 'Entity must be of class Lead()');
@@ -267,7 +224,7 @@ class LeadModel extends FormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(LeadType::class, $entity, $options);
+        return $this->formFactory->create(LeadType::class, $entity, $options);
     }
 
     /**
@@ -283,7 +240,7 @@ class LeadModel extends FormModel
 
         if (null === $entity) {
             // Check if this contact was merged into another and if so, return the new contact
-            if ($entity = $this->getMergeRecordRepository()->findMergedContact($id)) {
+            if ($entity = $this->mergeRecordRepository->findMergedContact($id)) {
                 // Hydrate fields with custom field data
                 $fields = $this->getRepository()->getFieldValues($entity->getId());
                 $entity->setFields($fields);
@@ -296,16 +253,17 @@ class LeadModel extends FormModel
     /**
      * @param array<mixed> $args
      *
-     * @return array|Paginator|mixed
+     * @return array|Paginator
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $entities   = parent::getEntities($args);
         $contactIds = $this->getContactIdsFromArgs($args);
-        for ($i = 0; $i < count($contactIds); ++$i) {
+        $counter = count($contactIds);
+        for ($i = 0; $i < $counter; ++$i) {
             $contactId = (int) $contactIds[$i];
             if (empty($entities[$contactId])) {
-                if ($entity = $this->getMergeRecordRepository()->findMergedContact($contactId)) {
+                if ($entity = $this->mergeRecordRepository->findMergedContact($contactId)) {
                     $entity->setPreviousId($contactId);
 
                     if (isset($entities[$entity->getId()])) {
@@ -326,57 +284,7 @@ class LeadModel extends FormModel
         return $entities;
     }
 
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Lead) {
-            throw new MethodNotAllowedHttpException(['Lead'], 'Entity must be of class Lead()');
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::LEAD_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::LEAD_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::LEAD_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::LEAD_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new LeadEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    protected function dispatchEventFromBatch(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$event instanceof Event) {
-            $event = new LeadEvent($entity, $isNew);
-            $event->setAlreadyProcessedInBatch(true);
-            $event->setEntityManager($this->em);
-        }
-
-        return $this->dispatchEvent($action, $entity, $isNew, $event);
-    }
-
-    protected function dispatchBatchEvent(string $action, array &$entitiesBatchParams, ?Event $event = null): ?Event
+    protected function dispatchBatchEvent(string $action, array $entitiesBatchParams, ?Event $event = null): ?Event
     {
         if (count($entitiesBatchParams) < 1) {
             throw new MethodNotAllowedHttpException(['Lead'], 'For the batch operation the array must be used');
@@ -387,42 +295,31 @@ class LeadModel extends FormModel
             }
         }
 
-        switch ($action) {
-            case 'pre_batch_save':
-                $name = LeadEvents::LEAD_PRE_BATCH_SAVE;
-                break;
-            case 'post_batch_save':
-                $name = LeadEvents::LEAD_POST_BATCH_SAVE;
-                break;
-            default:
-                return null;
+        [$eventClass, $entityEventClass] = match ($action) {
+            'pre_batch_save'  => [LeadPreBatchSaveEvent::class, EntityPreSave::class],
+            'post_batch_save' => [LeadPostBatchSaveEvent::class, EntityPostSave::class],
+            default           => [null, null],
+        };
+
+        if (null === $eventClass || !$this->dispatcher->hasListeners($eventClass)) {
+            return null;
         }
 
-        if ($this->dispatcher->hasListeners($name)) {
-            $leadEvents = [];
-            if (!$event instanceof Event) {
-                foreach ($entitiesBatchParams as $entityParam) {
-                    if (!$leadEvent = $entityParam['event']) {
-                        $leadEvent = new LeadEvent($entityParam['entity'], $entityParam['isNew']);
-                    }
-                    $leadEvent->setEntityManager($this->em);
-                    $leadEvents[] = $leadEvent;
-                }
-                $event = new SaveBatchLeadsEvent($leadEvents);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
+        $leadEvents = [];
+        foreach ($entitiesBatchParams as $entityParam) {
+            $leadEvents[] = $entityParam['event'] ?: new $entityEventClass($entityParam['entity'], $entityParam['isNew']);
         }
 
-        return null;
+        $event = new $eventClass($leadEvents);
+        $this->dispatcher->dispatch($event);
+
+        return $event;
     }
 
     /**
      * @param Lead $entity
-     * @param bool $unlock
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $companyFieldMatches = [];
         $fields              = $entity->getFields();
@@ -466,7 +363,7 @@ class LeadModel extends FormModel
         $changeLogEntity = null;
         if (isset($updatedFields['company'])) {
             $companyFieldMatches['company']            = $updatedFields['company'];
-            [$company, $leadAdded, $companyEntity]     = IdentifyCompanyHelper::identifyLeadsCompany($companyFieldMatches, $entity, $this->companyModel);
+            [$company, $leadAdded, $companyEntity]     = $this->identifyCompanyHelper->identifyLeadsCompany($companyFieldMatches, $entity);
             if ($leadAdded) {
                 $changeLogEntity = $entity->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
             }
@@ -484,10 +381,11 @@ class LeadModel extends FormModel
 
         if (!empty($company)) {
             // Save after the lead in for new leads created through the API and maybe other places
+            /** @var Company $companyEntity */
             $this->companyModel->addLeadToCompany($companyEntity, $entity);
             $this->setPrimaryCompany($companyEntity->getId(), $entity->getId());
         } elseif (array_key_exists('company', $updatedFields) && empty($updatedFields['company'])) {
-            $this->companyModel->getCompanyLeadRepository()->removeContactPrimaryCompany($entity->getId());
+            $this->companyLeadRepository->removeContactPrimaryCompany($entity->getId());
         }
 
         if (null !== $changeLogEntity) {
@@ -498,7 +396,7 @@ class LeadModel extends FormModel
     /**
      * @param Lead $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         // Delete custom avatar if one exists
         $imageDir = $this->pathsHelper->getSystemPath('images', true);
@@ -514,13 +412,11 @@ class LeadModel extends FormModel
     /**
      * Populates custom field values for updating the lead. Also retrieves social media data.
      *
-     * @param bool|false $overwriteWithBlank
-     * @param bool|true  $fetchSocialProfiles
-     * @param bool|false $bindWithForm        Send $data through the Lead form and only use valid data (should be used with request data)
+     * @param bool|false $bindWithForm Send $data through the Lead form and only use valid data (should be used with request data)
      *
      * @throws ImportFailedException
      */
-    public function setFieldValues(Lead $lead, array $data, $overwriteWithBlank = false, $fetchSocialProfiles = true, $bindWithForm = false): void
+    public function setFieldValues(Lead $lead, array $data, bool $overwriteWithBlank = false, bool $fetchSocialProfiles = true, bool $bindWithForm = false): void
     {
         if ($fetchSocialProfiles) {
             // @todo - add a catch to NOT do social gleaning if a lead is created via a form, etc as we do not want the user to experience the wait
@@ -541,12 +437,10 @@ class LeadModel extends FormModel
         }
 
         if (isset($data['stage'])) {
-            $stagesChangeLogRepo  = $this->getStagesChangeLogRepository();
-            $currentLeadStageId   = $stagesChangeLogRepo->getCurrentLeadStage($lead->getId());
+            $currentLeadStageId   = $this->stagesChangeLogRepository->getCurrentLeadStage($lead->getId());
             $currentLeadStageName = null;
             if ($currentLeadStageId) {
-                /** @var Stage|null $currentStage */
-                $currentStage = $this->em->getRepository(Stage::class)->findByIdOrName($currentLeadStageId);
+                $currentStage = $this->stageRepository->findByIdOrName($currentLeadStageId);
                 if ($currentStage) {
                     $currentLeadStageName = $currentStage->getName();
                 }
@@ -554,8 +448,7 @@ class LeadModel extends FormModel
 
             $newLeadStageIdOrName = is_object($data['stage']) ? $data['stage']->getId() : $data['stage'];
             if ((int) $newLeadStageIdOrName !== $currentLeadStageId && $newLeadStageIdOrName !== $currentLeadStageName) {
-                /** @var Stage|null $newStage */
-                $newStage = $this->em->getRepository(Stage::class)->findByIdOrName($newLeadStageIdOrName);
+                $newStage = $this->stageRepository->findByIdOrName($newLeadStageIdOrName);
                 if ($newStage) {
                     $lead->stageChangeLogEntry(
                         $newStage,
@@ -571,9 +464,9 @@ class LeadModel extends FormModel
         // save the field values
         $fieldValues = $lead->getFields();
 
-        if (empty($fieldValues) || $bindWithForm) {
+        if ($fieldValues === [] || $bindWithForm) {
             // Lead is new or they haven't been populated so let's build the fields now
-            if (empty($this->flattenedFields)) {
+            if ([] === $this->flattenedFields) {
                 /** @var Paginator<mixed[]> $paginator */
                 $paginator = $this->leadFieldModel->getEntities(
                     [
@@ -586,7 +479,7 @@ class LeadModel extends FormModel
                 $this->fieldsByGroup   = $this->organizeFieldsByGroup($this->flattenedFields);
             }
 
-            if (empty($fieldValues)) {
+            if ($fieldValues === []) {
                 $fieldValues = $this->fieldsByGroup;
             }
         }
@@ -595,7 +488,6 @@ class LeadModel extends FormModel
             // Cleanup the field values
             $form = $this->createForm(
                 new Lead(), // use empty lead to prevent binding errors
-                $this->formFactory,
                 null,
                 ['fields' => $this->flattenedFields, 'csrf_protection' => false, 'allow_extra_fields' => true]
             );
@@ -630,9 +522,7 @@ class LeadModel extends FormModel
             }
 
             foreach ($groupFields as $alias => &$field) {
-                if (!isset($field['value'])) {
-                    $field['value'] = null;
-                }
+                $field['value'] ??= null;
 
                 // Only update fields that are part of the passed $data array
                 if (array_key_exists($alias, $data)) {
@@ -661,7 +551,7 @@ class LeadModel extends FormModel
                                 && in_array($field['alias'], $socialFeatureSettings[$service]['leadFields'])
                             ) {
                                 // check to see if the data is available
-                                $key = array_search($field['alias'], $socialFeatureSettings[$service]['leadFields']);
+                                $key = array_search($field['alias'], $socialFeatureSettings[$service]['leadFields'], true);
                                 if (isset($details['profile'][$key])) {
                                     // Found!!
                                     $field['value'] = $details['profile'][$key];
@@ -681,7 +571,7 @@ class LeadModel extends FormModel
     /**
      * Disassociates a user from leads.
      */
-    public function disassociateOwner($userId): void
+    public function disassociateOwner(int $userId): void
     {
         $leads = $this->getRepository()->findByOwner($userId);
         foreach ($leads as $lead) {
@@ -692,16 +582,14 @@ class LeadModel extends FormModel
 
     /**
      * Get list of entities for autopopulate fields.
-     *
-     * @return array
      */
-    public function getLookupResults($type, $filter = '', $limit = 10, $start = 0)
+    public function getLookupResults(string $type, string|array|null $filter = '', int|string|null $limit = 10, int $start = 0): array
     {
         $results    = [];
 
         switch ($type) {
             case 'user':
-                $results = $this->em->getRepository(User::class)->getUserList($filter, $limit, $start, ['lead' => 'leads']);
+                $results = $this->userRepository->getUserList($filter, $limit, $start, ['lead' => 'leads']);
                 break;
             case 'contact':
                 $fetchResults = $this->getEntities(['start' => $start, 'limit' => $limit, 'filter' => $filter]);
@@ -727,9 +615,9 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getOwnerList()
+    public function getOwnerList(): array
     {
-        return $this->em->getRepository(User::class)->getUserList('', 0);
+        return $this->userRepository->getUserList('', 0);
     }
 
     /**
@@ -737,7 +625,7 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getLeadsByIp($ip)
+    public function getLeadsByIp(string $ip): array
     {
         return $this->getRepository()->getLeadsByIp($ip);
     }
@@ -747,7 +635,7 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getLeadsByIds(array $ids)
+    public function getLeadsByIds(array $ids): array
     {
         return $this->getEntities([
             'filter' => [
@@ -772,16 +660,16 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getLeadDetails($lead)
+    public function getLeadDetails(Lead|int $lead): array
     {
         if ($lead instanceof Lead) {
             $fields = $lead->getFields();
-            if (!empty($fields)) {
+            if ($fields !== []) {
                 return $fields;
             }
         }
 
-        $leadId = ($lead instanceof Lead) ? $lead->getId() : (int) $lead;
+        $leadId = ($lead instanceof Lead) ? $lead->getId() : $lead;
 
         return $this->getRepository()->getFieldValues($leadId);
     }
@@ -789,14 +677,14 @@ class LeadModel extends FormModel
     /**
      * Reorganizes a field list to be keyed by field's group then alias.
      */
-    public function organizeFieldsByGroup($fields): array
+    public function organizeFieldsByGroup(iterable $fields): array
     {
         $array = [];
 
         foreach ($fields as $field) {
             if ($field instanceof LeadField) {
                 $alias = $field->getAlias();
-                if ($field->isPublished() and 'Lead' === $field->getObject()) {
+                if ($field->isPublished() && 'Lead' === $field->getObject()) {
                     $group                                = $field->getGroup();
                     $array[$group][$alias]['id']          = $field->getId();
                     $array[$group][$alias]['group']       = $group;
@@ -807,7 +695,7 @@ class LeadModel extends FormModel
                 }
             } else {
                 $alias = $field['alias'];
-                if ($field['isPublished'] and 'lead' === $field['object']) {
+                if ($field['isPublished'] && 'lead' === $field['object']) {
                     $group                                = $field['group'];
                     $array[$group][$alias]['id']          = $field['id'];
                     $array[$group][$alias]['group']       = $group;
@@ -822,9 +710,7 @@ class LeadModel extends FormModel
         // make sure each group key is present
         $groups = ['core', 'social', 'personal', 'professional'];
         foreach ($groups as $g) {
-            if (!isset($array[$g])) {
-                $array[$g] = [];
-            }
+            $array[$g] ??= [];
         }
 
         return $array;
@@ -832,30 +718,26 @@ class LeadModel extends FormModel
 
     /**
      * Returns flat array for single lead.
-     *
-     * @return array
      */
-    public function getLead($leadId)
+    public function getLead(int $leadId): array
     {
         return $this->getRepository()->getLead($leadId);
     }
 
     /**
-     * @param bool $returnWithQueryFields
-     *
      * @return array{Lead, mixed[]}|Lead
      */
-    public function checkForDuplicateContact(array $queryFields, $returnWithQueryFields = false, $onlyPubliclyUpdateable = false)
+    public function checkForDuplicateContact(array $queryFields, bool $returnWithQueryFields = false, bool $onlyPubliclyUpdateable = false)
     {
         // Search for lead by request and/or update lead fields if some data were sent in the URL query
-        if (empty($this->availableLeadFields)) {
+        if ([] === $this->availableLeadFields) {
             $filter = ['isPublished' => true, 'object' => 'lead'];
 
             if ($onlyPubliclyUpdateable) {
                 $filter['isPubliclyUpdatable'] = true;
             }
 
-            $this->availableLeadFields = $this->leadFieldModel->getFieldList(
+            $this->availableLeadFields = $this->fieldList->getFieldList(
                 false,
                 false,
                 $filter
@@ -890,7 +772,7 @@ class LeadModel extends FormModel
         if (count($uniqueFieldData)) {
             $existingLeads = $this->getRepository()->getLeadsByUniqueFields($uniqueFieldData);
 
-            if (!empty($existingLeads)) {
+            if ($existingLeads !== []) {
                 $this->logger->debug("LEAD: Existing contact ID# {$existingLeads[0]->getId()} found through query identifiers.");
                 $lead = $existingLeads[0];
             }
@@ -901,18 +783,11 @@ class LeadModel extends FormModel
 
     /**
      * Get a list of segments this lead belongs to.
-     *
-     * @param bool $forLists
-     * @param bool $arrayHydration
-     * @param bool $isPublic
-     *
-     * @return mixed
+     * @return ($arrayHydration is true ? array<int, array<string, mixed>> : array<int, LeadList>)
      */
-    public function getLists(Lead $lead, $forLists = false, $arrayHydration = false, $isPublic = false, $isPreferenceCenter = false)
+    public function getLists(Lead $lead, bool $forLists = false, bool $arrayHydration = false, bool $isPublic = false, bool $isPreferenceCenter = false): array
     {
-        $repo = $this->em->getRepository(LeadList::class);
-
-        return $repo->getLeadLists($lead->getId(), $forLists, $arrayHydration, $isPublic, $isPreferenceCenter);
+        return $this->leadListRepository->getLeadLists($lead->getId(), $forLists, $arrayHydration, $isPublic, $isPreferenceCenter);
     }
 
     /**
@@ -920,11 +795,9 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getCompanies(Lead $lead)
+    public function getCompanies(Lead $lead): array
     {
-        $repo = $this->em->getRepository(CompanyLead::class);
-
-        return $repo->getCompaniesByLeadId($lead->getId());
+        return $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
     }
 
     /**
@@ -932,19 +805,16 @@ class LeadModel extends FormModel
      *
      * @param array|Lead|int $lead
      * @param array|LeadList $lists
-     * @param bool           $manuallyAdded
      */
-    public function addToLists($lead, $lists, $manuallyAdded = true): void
+    public function addToLists($lead, $lists, bool $manuallyAdded = true): void
     {
         $this->leadListModel->addLead($lead, $lists, $manuallyAdded);
     }
 
     /**
      * Remove lead from lists.
-     *
-     * @param bool $manuallyRemoved
      */
-    public function removeFromLists($lead, $lists, $manuallyRemoved = true): void
+    public function removeFromLists($lead, $lists, bool $manuallyRemoved = true): void
     {
         $this->leadListModel->removeLead($lead, $lists, $manuallyRemoved);
     }
@@ -952,41 +822,106 @@ class LeadModel extends FormModel
     /**
      * Add lead to Stage.
      *
-     * @param array|Lead  $lead
-     * @param array|Stage $stage
-     * @param bool        $manuallyAdded
+     * @param array|Lead $lead
+     * @param bool       $manuallyAdded
      */
-    public function addToStages($lead, $stage, $manuallyAdded = true): static
+    public function addToStages($lead, Stage $stage, $manuallyAdded = true): static
     {
+        $origin = is_string($manuallyAdded)
+            ? $manuallyAdded
+            : $this->translator->trans('mautic.stage.event.added.batch');
+
         if (!$lead instanceof Lead) {
             $leadId = (is_array($lead) && isset($lead['id'])) ? $lead['id'] : $lead;
             $lead   = $this->em->getReference(Lead::class, $leadId);
         }
+
+        $this->addToStage($lead, $stage, $origin);
+
+        return $this;
+    }
+
+    public function addToStage(Lead $lead, Stage $stage, string $origin): static
+    {
         $lead->setStage($stage);
         $lead->stageChangeLogEntry(
             $stage,
             $stage->getId().': '.$stage->getName(),
-            $this->translator->trans('mautic.stage.event.added.batch')
+            $origin
         );
 
         return $this;
     }
 
+    public function changeStage(Lead $lead, Stage $stage, string $origin): void
+    {
+        $currentStage = $lead->getStage();
+
+        if (null !== $currentStage) {
+            if ($currentStage->getId() === $stage->getId()) {
+                throw new \UnexpectedValueException($this->translator->trans('mautic.stage.campaign.event.already_in_stage'));
+            }
+
+            if ($currentStage->getWeight() > $stage->getWeight()) {
+                throw new \UnexpectedValueException($this->translator->trans('mautic.stage.campaign.event.stage_invalid'));
+            }
+        }
+
+        $this->addToStage($lead, $stage, $origin);
+        $this->saveEntity($lead);
+
+        $this->logger->info(
+            sprintf(
+                'LeadBundle: Lead %s changed stage from %s (%s) to %s (%s) by %s',
+                $lead->getId(),
+                $currentStage?->getName(),
+                $currentStage?->getId(),
+                $stage->getName(),
+                $stage->getId(),
+                $origin
+            )
+        );
+    }
+
     /**
      * Remove lead from Stage.
      *
-     * @param bool $manuallyRemoved
+     * @param array|Lead $lead
+     * @param bool       $manuallyRemoved
      */
-    public function removeFromStages($lead, $stage, $manuallyRemoved = true): static
+    public function removeFromStages($lead, Stage $stage, $manuallyRemoved = true): static
     {
-        $lead->setStage(null);
+        $origin = is_string($manuallyRemoved)
+            ? $manuallyRemoved
+            : $this->translator->trans('mautic.stage.event.removed.batch');
+
+        if (!$lead instanceof Lead) {
+            $leadId = (is_array($lead) && isset($lead['id'])) ? $lead['id'] : $lead;
+            $lead   = $this->em->getReference(Lead::class, $leadId);
+        }
+
+        $this->removeFromStage($lead, $stage, $origin);
+
+        return $this;
+    }
+
+    public function removeFromStage(Lead $lead, Stage $stage, string $origin): void
+    {
+        $lead->setStage();
         $lead->stageChangeLogEntry(
             $stage,
             $stage->getId().': '.$stage->getName(),
-            $this->translator->trans('mautic.stage.event.removed.batch')
+            $origin
         );
 
-        return $this;
+        $this->saveEntity($lead);
+
+        $this->logger->info(
+            sprintf(
+                'LeadBundle: Lead %s removed from stage',
+                $lead->getId(),
+            )
+        );
     }
 
     /**
@@ -994,17 +929,15 @@ class LeadModel extends FormModel
      *
      * @return array<mixed>
      */
-    public function getFrequencyRules(Lead $lead, $channel = null)
+    public function getFrequencyRules(Lead $lead, $channel = null): array
     {
         if (is_array($channel)) {
             $channel = key($channel);
         }
 
-        /** @var \Mautic\LeadBundle\Entity\FrequencyRuleRepository $frequencyRuleRepo */
-        $frequencyRuleRepo = $this->em->getRepository(FrequencyRule::class);
-        $frequencyRules    = $frequencyRuleRepo->getFrequencyRules($channel, $lead->getId());
+        $frequencyRules = $this->frequencyRuleRepository->getFrequencyRules($channel, $lead->getId());
 
-        if (empty($frequencyRules)) {
+        if ([] === $frequencyRules) {
             return [];
         }
 
@@ -1017,7 +950,7 @@ class LeadModel extends FormModel
      * @param array<string, mixed> $data
      * @param array<LeadList>      $leadLists
      */
-    public function setFrequencyRules(Lead $lead, array $data, array $leadLists, $persist = true): bool
+    public function setFrequencyRules(Lead $lead, array $data, array $leadLists, bool $persist = true): bool
     {
         // One query to get all the lead's current frequency rules and go ahead and create entities for them
         $frequencyRules = $lead->getFrequencyRules()->toArray();
@@ -1055,8 +988,8 @@ class LeadModel extends FormModel
             }
         }
 
-        if (!empty($entities)) {
-            $this->em->getRepository(FrequencyRule::class)->saveEntities($entities);
+        if ([] !== $entities) {
+            $this->frequencyRuleRepository->saveEntities($entities);
         }
 
         foreach ($data['lead_lists'] as $leadList) {
@@ -1066,7 +999,7 @@ class LeadModel extends FormModel
         }
         // Delete lists that were removed
         $deletedLists = array_diff(array_keys($leadLists), $data['lead_lists']);
-        if (!empty($deletedLists)) {
+        if ([] !== $deletedLists) {
             $this->removeFromLists($lead, $deletedLists);
         }
 
@@ -1078,22 +1011,22 @@ class LeadModel extends FormModel
         // Update categories relations as removed those are removed.
         $unsubscribedCategories = array_diff($leadCategories, $data['global_categories']);
 
-        if (!empty($unsubscribedCategories)) {
+        if ([] !== $unsubscribedCategories) {
             $this->unsubscribeCategories($unsubscribedCategories);
         }
 
         // Add non associated categories relations as removed.
-        $nonAssociatedCategories = $this->getLeadCategoryRepository()->getNonAssociatedCategoryIdsForAContact($lead, ['global', 'email']);
+        $nonAssociatedCategories = $this->leadCategoryRepository->getNonAssociatedCategoryIdsForAContact($lead, ['global', 'email']);
 
         $unsubscribeNewCategories = array_diff($nonAssociatedCategories, $data['global_categories']);
-        if (!empty($unsubscribeNewCategories)) {
+        if ([] !== $unsubscribeNewCategories) {
             $this->addToCategory($lead, $unsubscribeNewCategories, false);
         }
 
         // Delete channels that were removed
         $deleted = array_diff_key($frequencyRules, $entities);
-        if (!empty($deleted)) {
-            $this->em->getRepository(FrequencyRule::class)->deleteEntities($deleted);
+        if ([] !== $deleted) {
+            $this->frequencyRuleRepository->deleteEntities($deleted);
         }
 
         return true;
@@ -1115,7 +1048,7 @@ class LeadModel extends FormModel
             $dispatchEvent = false;
 
             /** @var ?LeadCategory $leadCategory */
-            $leadCategory = $this->getLeadCategoryRepository()->findOneBy(['lead' => $lead, 'category' => $category]);
+            $leadCategory = $this->leadCategoryRepository->findOneBy(['lead' => $lead, 'category' => $category]);
             if (null === $leadCategory) {
                 $dispatchEvent = true;
 
@@ -1136,14 +1069,14 @@ class LeadModel extends FormModel
             }
 
             if ($dispatchEvent) {
-                if ($this->dispatcher->hasListeners(LeadEvents::LEAD_CATEGORY_CHANGE)) {
-                    $this->dispatcher->dispatch(new CategoryChangeEvent($lead, $category), LeadEvents::LEAD_CATEGORY_CHANGE);
+                if ($this->dispatcher->hasListeners(CategoryChangeEvent::class)) {
+                    $this->dispatcher->dispatch(new CategoryChangeEvent($lead, $category));
                 }
             }
         }
 
-        if (!empty($results)) {
-            $this->getLeadCategoryRepository()->saveEntities($results);
+        if ([] !== $results) {
+            $this->leadCategoryRepository->saveEntities($results);
         }
 
         return $results;
@@ -1157,52 +1090,52 @@ class LeadModel extends FormModel
         $unsubscribedCats = [];
         foreach ($categories as $key => $category) {
             /** @var LeadCategory $category */
-            $category     = $this->getLeadCategoryRepository()->getEntity($key);
+            $category     = $this->leadCategoryRepository->getEntity($key);
             $category->setManuallyRemoved(true);
             $category->setManuallyAdded(false);
             $category->setDateAdded(new \DateTime());
 
             $unsubscribedCats[] = $category;
 
-            if ($this->dispatcher->hasListeners(LeadEvents::LEAD_CATEGORY_CHANGE)) {
-                $this->dispatcher->dispatch(new CategoryChangeEvent($category->getLead(), $category->getCategory(), false), LeadEvents::LEAD_CATEGORY_CHANGE);
+            if ($this->dispatcher->hasListeners(CategoryChangeEvent::class)) {
+                $this->dispatcher->dispatch(new CategoryChangeEvent($category->getLead(), $category->getCategory(), false));
             }
         }
 
-        if (!empty($unsubscribedCats)) {
-            $this->getLeadCategoryRepository()->saveEntities($unsubscribedCats);
+        if ([] !== $unsubscribedCats) {
+            $this->leadCategoryRepository->saveEntities($unsubscribedCats);
         }
     }
 
-    public function removeFromCategories($categories): void
+    public function removeFromCategories(array|LeadCategory $categories): void
     {
         $deleteCats = [];
         if (is_array($categories)) {
             foreach ($categories as $key => $category) {
                 /** @var LeadCategory $category */
-                $category     = $this->getLeadCategoryRepository()->getEntity($key);
+                $category     = $this->leadCategoryRepository->getEntity($key);
                 $deleteCats[] = $category;
 
-                if ($this->dispatcher->hasListeners(LeadEvents::LEAD_CATEGORY_CHANGE)) {
-                    $this->dispatcher->dispatch(new CategoryChangeEvent($category->getLead(), $category->getCategory(), false), LeadEvents::LEAD_CATEGORY_CHANGE);
+                if ($this->dispatcher->hasListeners(CategoryChangeEvent::class)) {
+                    $this->dispatcher->dispatch(new CategoryChangeEvent($category->getLead(), $category->getCategory(), false));
                 }
             }
         } elseif ($categories instanceof LeadCategory) {
             $deleteCats[] = $categories;
 
-            if ($this->dispatcher->hasListeners(LeadEvents::LEAD_CATEGORY_CHANGE)) {
-                $this->dispatcher->dispatch(new CategoryChangeEvent($categories->getLead(), $categories->getCategory(), false), LeadEvents::LEAD_CATEGORY_CHANGE);
+            if ($this->dispatcher->hasListeners(CategoryChangeEvent::class)) {
+                $this->dispatcher->dispatch(new CategoryChangeEvent($categories->getLead(), $categories->getCategory(), false));
             }
         }
 
-        if (!empty($deleteCats)) {
-            $this->getLeadCategoryRepository()->deleteEntities($deleteCats);
+        if ([] !== $deleteCats) {
+            $this->leadCategoryRepository->deleteEntities($deleteCats);
         }
     }
 
     public function getLeadCategories(Lead $lead): array
     {
-        $leadCategories   = $this->getLeadCategoryRepository()->getLeadCategories($lead);
+        $leadCategories   = $this->leadCategoryRepository->getLeadCategories($lead);
         $leadCategoryList = [];
         foreach ($leadCategories as $category) {
             $leadCategoryList[$category['id']] = $category['category_id'];
@@ -1218,7 +1151,7 @@ class LeadModel extends FormModel
      */
     public function getSubscribedAndNewCategoryIds(Lead $lead, array $types): array
     {
-        return $this->getLeadCategoryRepository()->getSubscribedAndNewCategoryIds($lead, $types);
+        return $this->leadCategoryRepository->getSubscribedAndNewCategoryIds($lead, $types);
     }
 
     /**
@@ -1226,7 +1159,7 @@ class LeadModel extends FormModel
      */
     public function getUnsubscribedLeadCategoriesIds(Lead $lead): array
     {
-        $leadCategories   = $this->getLeadCategoryRepository()->getUnsubscribedLeadCategories($lead);
+        $leadCategories   = $this->leadCategoryRepository->getUnsubscribedLeadCategories($lead);
         $leadCategoryList = [];
         foreach ($leadCategories as $category) {
             $leadCategoryList[$category['id']] = $category['category_id'];
@@ -1243,7 +1176,7 @@ class LeadModel extends FormModel
      * @param string[]|string|null         $tags
      * @param ?int                         $importId
      */
-    public function import(array $fields, array $data, $owner = null, $list = null, $tags = null, bool $persist = true, ?LeadEventLog $eventLog = null, $importId = null, bool $skipIfExists = false): bool
+    public function import(array $fields, array $data, $owner = null, $list = null, $tags = null, bool $persist = true, ?LeadEventLog $eventLog = null, $importId = null, bool $skipIfExists = false, bool $createNew = true): bool
     {
         $fields    = array_flip($fields);
 
@@ -1260,6 +1193,10 @@ class LeadModel extends FormModel
         $lead ??= $this->checkForDuplicateContact($fieldData);
         $merged = (bool) $lead->getId();
 
+        if (!$createNew && !$merged) {
+            throw new \Exception($this->translator->trans('mautic.lead.import.creating_contacts_disabled'));
+        }
+
         if ($merged) {
             $granted = $this->security->hasEntityAccess(
                 'lead:leads:editown',
@@ -1271,7 +1208,7 @@ class LeadModel extends FormModel
         }
 
         if (!$granted) {
-            throw new \Exception($this->translator->trans('mautic.lead.import.error.unauthorized', ['%username%' => $this->userHelper->getUser()->getUsername()]));
+            throw new \Exception($this->translator->trans('mautic.lead.import.error.unauthorized', ['%username%' => $this->userHelper->getUser()->getUserIdentifier()]));
         }
 
         if (!empty($fields['dateAdded']) && !empty($data[$fields['dateAdded']])) {
@@ -1299,8 +1236,7 @@ class LeadModel extends FormModel
         unset($fieldData['dateIdentified']);
 
         if (!empty($fields['createdByUser']) && !empty($data[$fields['createdByUser']])) {
-            $userRepo      = $this->em->getRepository(User::class);
-            $createdByUser = $userRepo->findByIdentifier($data[$fields['createdByUser']]);
+            $createdByUser = $this->userRepository->findByIdentifier($data[$fields['createdByUser']]);
             if (null !== $createdByUser) {
                 $lead->setCreatedBy($createdByUser);
             }
@@ -1308,8 +1244,7 @@ class LeadModel extends FormModel
         unset($fieldData['createdByUser']);
 
         if (!empty($fields['modifiedByUser']) && !empty($data[$fields['modifiedByUser']])) {
-            $userRepo       = $this->em->getRepository(User::class);
-            $modifiedByUser = $userRepo->findByIdentifier($data[$fields['modifiedByUser']]);
+            $modifiedByUser = $this->userRepository->findByIdentifier($data[$fields['modifiedByUser']]);
             if (null !== $modifiedByUser) {
                 $lead->setModifiedBy($modifiedByUser);
             }
@@ -1348,13 +1283,14 @@ class LeadModel extends FormModel
         }
 
         if (!empty($fields['stage']) && !empty($data[$fields['stage']])) {
+            /** @var array<string, Stage> $stages */
             static $stages = [];
             $stageName     = $data[$fields['stage']];
             if (!array_key_exists($stageName, $stages)) {
                 // Set stage for contact
-                $stage = $this->em->getRepository(Stage::class)->getStageByName($stageName);
+                $stage = $this->stageRepository->getStageByName($stageName);
 
-                if (empty($stage)) {
+                if (null === $stage) {
                     $stage = new Stage();
                     $stage->setName($stageName);
                     $stages[$stageName] = $stage;
@@ -1395,10 +1331,10 @@ class LeadModel extends FormModel
                 $lead->addUpdatedField('email', $data[$fields['email']]);
                 if ($doNotEmail) {
                     $event = new DoNotContactAddEvent($lead, 'email', $reason, DNC::MANUAL);
-                    $this->dispatcher->dispatch($event, DoNotContactAddEvent::ADD_DONOT_CONTACT);
+                    $this->dispatcher->dispatch($event);
                 } else {
                     $event = new DoNotContactRemoveEvent($lead, 'email');
-                    $this->dispatcher->dispatch($event, DoNotContactRemoveEvent::REMOVE_DONOT_CONTACT);
+                    $this->dispatcher->dispatch($event);
                 }
             }
         }
@@ -1431,7 +1367,7 @@ class LeadModel extends FormModel
             $this->modifyTags($lead, $tags, null, false);
         }
 
-        if (empty($this->leadFields)) {
+        if ($this->leadFields === []) {
             $this->leadFields = $this->leadFieldModel->getEntities(
                 [
                     'filter' => [
@@ -1463,7 +1399,7 @@ class LeadModel extends FormModel
                 continue;
             }
 
-            if ('company' === $leadField['alias'] && !empty($companyData)) {
+            if ('company' === $leadField['alias'] && [] !== $companyData) {
                 $company = $this->companyModel->importCompany(array_flip($companyFields), $companyData);
             }
 
@@ -1547,20 +1483,19 @@ class LeadModel extends FormModel
 
     /**
      * Update a leads tags.
-     *
-     * @param bool|false $removeOrphans
      */
-    public function setTags(Lead $lead, array $tags, $removeOrphans = false): void
+    public function setTags(Lead $lead, array $tags, bool $removeOrphans = false): void
     {
-        /** @var Tag[] $currentTags */
         $currentTags  = $lead->getTags();
-        $leadModified = $tagsDeleted = false;
+        $leadModified = false;
+        $tagsDeleted = false;
 
         foreach ($currentTags as $tag) {
             if (!in_array($tag->getId(), $tags)) {
                 // Tag has been removed
                 $lead->removeTag($tag);
-                $leadModified = $tagsDeleted = true;
+                $leadModified = true;
+                $tagsDeleted = true;
             } else {
                 // Remove tag so that what's left are new tags
                 $key = array_search($tag->getId(), $tags);
@@ -1568,7 +1503,7 @@ class LeadModel extends FormModel
             }
         }
 
-        if (!empty($tags)) {
+        if ([] !== $tags) {
             foreach ($tags as $tag) {
                 if (is_numeric($tag)) {
                     // Existing tag being added to this lead
@@ -1577,7 +1512,7 @@ class LeadModel extends FormModel
                     );
                 } else {
                     $lead->addTag(
-                        $this->getTagRepository()->getTagByNameOrCreateNewOne($tag)
+                        $this->tagRepository->getTagByNameOrCreateNewOne($tag)
                     );
                 }
             }
@@ -1589,7 +1524,7 @@ class LeadModel extends FormModel
 
             // Delete orphaned tags
             if ($tagsDeleted && $removeOrphans) {
-                $this->getTagRepository()->deleteOrphans();
+                $this->tagRepository->deleteOrphans();
             }
         }
     }
@@ -1606,6 +1541,8 @@ class LeadModel extends FormModel
 
     /**
      * Add leads UTM tags via API.
+     *
+     * @param array<string, mixed> $params
      */
     public function addUTMTags(Lead $lead, array $params): void
     {
@@ -1617,7 +1554,7 @@ class LeadModel extends FormModel
         if (isset($params['query']) && !is_array($params['query'])) {
             // assume it's a query string; convert it to array
             parse_str($params['query'], $queryResult);
-            if (!empty($queryResult)) {
+            if ([] !== $queryResult) {
                 $params['query'] = $queryResult;
             } else {
                 // Something wrong with, remove it
@@ -1695,7 +1632,7 @@ class LeadModel extends FormModel
      *
      * @param bool            $persist    True if tags modified
      * @param string[]|string $tags       can be CSV string
-     * @param string[]        $removeTags
+     * @param string[]|null        $removeTags
      */
     public function modifyTags(Lead $lead, $tags, ?array $removeTags = null, bool $persist = true): bool
     {
@@ -1712,7 +1649,7 @@ class LeadModel extends FormModel
             $tags = explode(',', $tags);
         }
 
-        if (empty($tags) && empty($removeTags)) {
+        if ([] === $tags && empty($removeTags)) {
             return false;
         }
 
@@ -1726,7 +1663,7 @@ class LeadModel extends FormModel
         $tags = array_filter($tags, fn (string $tag): bool => '' !== $tag);
 
         // See which tags already exist
-        $foundTags = $this->getTagRepository()->getTagsByName($tags);
+        $foundTags = $this->tagRepository->getTagsByName($tags);
         foreach ($tags as $tag) {
             if (str_starts_with($tag, '-')) {
                 // Tag to be removed
@@ -1766,7 +1703,7 @@ class LeadModel extends FormModel
             $removeTags = array_filter($removeTags, fn (string $tag): bool => '' !== $tag);
 
             // See which tags really exist
-            $foundRemoveTags = $this->getTagRepository()->getTagsByName($removeTags);
+            $foundRemoveTags = $this->tagRepository->getTagsByName($removeTags);
 
             foreach ($removeTags as $tag) {
                 // Tag to be removed
@@ -1794,10 +1731,10 @@ class LeadModel extends FormModel
     public function modifyCompanies(Lead $lead, array $companies): void
     {
         // See which companies belong to the lead already
-        $leadCompanies = $this->companyModel->getCompanyLeadRepository()->getCompaniesByLeadId($lead->getId());
+        $leadCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
 
         $requestedCompanies = new Collection($companies);
-        $currentCompanies   = (new Collection($leadCompanies))->keyBy('company_id');
+        $currentCompanies   = new Collection($leadCompanies)->keyBy('company_id');
 
         // Add companies that are not in the array of found companies
         $addCompanies = $requestedCompanies->reject(
@@ -1826,19 +1763,17 @@ class LeadModel extends FormModel
      */
     public function getTagList(): array
     {
-        return $this->getTagRepository()->getSimpleList(null, [], 'tag', 'id');
+        return $this->tagRepository->getSimpleList(null, [], 'tag', 'id');
     }
 
     /**
      * Get bar chart data of contacts.
      *
-     * @param string    $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param \DateTime $dateFrom
-     * @param \DateTime $dateTo
-     * @param string    $dateFormat
-     * @param bool      $canViewOthers
+     * @param string               $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getLeadsLineChartData($unit, $dateFrom, $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getLeadsLineChartData($unit, ?\DateTime $dateFrom, ?\DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $flag        = null;
         $topLists    = null;
@@ -1914,18 +1849,15 @@ class LeadModel extends FormModel
     /**
      * Get pie chart data of dwell times.
      *
-     * @param string $dateFrom
-     * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
+     * @param array<string, mixed> $filters
      */
-    public function getAnonymousVsIdentifiedPieChartData($dateFrom, $dateTo, $filters = [], $canViewOthers = true): array
+    public function getAnonymousVsIdentifiedPieChartData(\DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $chart = new PieChart();
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
 
         if (!$canViewOthers) {
-            $filter['owner_id'] = $this->userHelper->getUser()->getId();
+            $filters['owner_id'] = $this->userHelper->getUser()->getId();
         }
 
         $identified = $query->count('leads', 'date_identified', 'date_added', $filters);
@@ -1943,12 +1875,11 @@ class LeadModel extends FormModel
      * @param \DateTime $dateFrom
      * @param \DateTime $dateTo
      * @param mixed[]   $filters
-     * @param bool      $canViewOthers
      */
-    public function getLeadMapData($dateFrom, $dateTo, $filters = [], $canViewOthers = true): array
+    public function getLeadMapData($dateFrom, $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         if (!$canViewOthers) {
-            $filter['owner_id'] = $this->userHelper->getUser()->getId();
+            $filters['owner_id'] = $this->userHelper->getUser()->getId();
         }
 
         $q = $this->em->getConnection()->createQueryBuilder();
@@ -1999,12 +1930,10 @@ class LeadModel extends FormModel
     /**
      * Get a list of top (by leads owned) users.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
      */
-    public function getTopOwners($limit = 10, $dateFrom = null, $dateTo = null, $filters = []): array
+    public function getTopOwners(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(t.id) AS leads, t.owner_id, u.first_name, u.last_name')
@@ -2025,12 +1954,10 @@ class LeadModel extends FormModel
     /**
      * Get a list of top (by leads owned) users.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
      */
-    public function getTopCreators($limit = 10, $dateFrom = null, $dateTo = null, $filters = []): array
+    public function getTopCreators(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(t.id) AS leads, t.created_by, t.created_by_user')
@@ -2051,13 +1978,12 @@ class LeadModel extends FormModel
     /**
      * Get a list of leads in a date range.
      *
-     * @param int   $limit
-     * @param array $filters
+     * @param array<string, mixed> $options
      */
-    public function getLeadList($limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $filters = [], array $options = []): array
+    public function getLeadList(int $limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, array $filters = [], array $options = []): array
     {
-        if (!empty($options['canViewOthers'])) {
-            $filter['owner_id'] = $this->userHelper->getUser()->getId();
+        if (empty($options['canViewOthers'])) {
+            $filters['owner_id'] = $this->userHelper->getUser()->getId();
         }
 
         $q = $this->em->getConnection()->createQueryBuilder();
@@ -2097,8 +2023,7 @@ class LeadModel extends FormModel
     public function getEngagements(?Lead $lead = null, ?array $filters = null, ?array $orderBy = null, int $page = 1, int $limit = 25, bool $forTimeline = true): array
     {
         $event = $this->dispatcher->dispatch(
-            new LeadTimelineEvent($lead, $filters, $orderBy, $page, $limit, $forTimeline, $this->coreParametersHelper->get('site_url')),
-            LeadEvents::TIMELINE_ON_GENERATE
+            new LeadTimelineEvent($lead, $filters, $orderBy, $page, $limit, $forTimeline, $this->coreParametersHelper->get('site_url'))
         );
 
         $payload = [
@@ -2115,30 +2040,25 @@ class LeadModel extends FormModel
         return ($forTimeline) ? $payload : [$payload, $event->getSerializerGroups()];
     }
 
-    /**
-     * @return array
-     */
-    public function getEngagementTypes()
+    public function getEngagementTypes(): array
     {
         $event = new LeadTimelineEvent();
         $event->fetchTypesOnly();
 
-        $this->dispatcher->dispatch($event, LeadEvents::TIMELINE_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         return $event->getEventTypes();
     }
 
     /**
      * Get engagement counts by time unit.
-     *
-     * @param string $unit
      */
-    public function getEngagementCount(Lead $lead, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, $unit = 'm', ?ChartQuery $chartQuery = null): array
+    public function getEngagementCount(Lead $lead, ?DateTime $dateFrom = null, ?DateTime $dateTo = null, string $unit = 'm', ?ChartQuery $chartQuery = null): array
     {
         $event = new LeadTimelineEvent($lead);
         $event->setCountOnly($dateFrom, $dateTo, $unit, $chartQuery);
 
-        $this->dispatcher->dispatch($event, LeadEvents::TIMELINE_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         return $event->getEventCounter();
     }
@@ -2155,9 +2075,9 @@ class LeadModel extends FormModel
             return false;
         }
 
-        $companyLead = $this->companyModel->getCompanyLeadRepository()->getCompaniesByLeadId($lead->getId(), $company->getId());
+        $companyLead = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId(), $company->getId());
 
-        if (empty($companyLead)) {
+        if ([] === $companyLead) {
             $this->companyModel->addLeadToCompany($company, $lead);
 
             return true;
@@ -2172,7 +2092,7 @@ class LeadModel extends FormModel
 
         $channels = [];
         foreach ($allChannels as $channel) {
-            if (DNC::IS_CONTACTABLE === $this->isContactable($lead, $channel)) {
+            if (DNC::IS_CONTACTABLE === $this->doNotContact->isContactable($lead, $channel)) {
                 $channels[$channel] = $channel;
             }
         }
@@ -2189,7 +2109,7 @@ class LeadModel extends FormModel
 
         $channels = [];
         foreach ($allChannels as $channel) {
-            if (DNC::IS_CONTACTABLE !== $this->isContactable($lead, $channel)) {
+            if (DNC::IS_CONTACTABLE !== $this->doNotContact->isContactable($lead, $channel)) {
                 $channels[$channel] = $channel;
             }
         }
@@ -2202,13 +2122,10 @@ class LeadModel extends FormModel
         return $this->channelListHelper->getFeatureChannels(self::CHANNEL_FEATURE, true);
     }
 
-    /**
-     * @return array
-     */
-    public function getPreferredChannel(Lead $lead)
+    public function getPreferredChannel(Lead $lead): array
     {
-        $preferredChannel = $this->getFrequencyRuleRepository()->getPreferredChannel($lead->getId());
-        if (!empty($preferredChannel)) {
+        $preferredChannel = $this->frequencyRuleRepository->getPreferredChannel($lead->getId());
+        if ([] !== $preferredChannel) {
             return $preferredChannel[0];
         }
 
@@ -2221,11 +2138,12 @@ class LeadModel extends FormModel
     public function setPrimaryCompany($companyId, $leadId): array
     {
         $companyArray      = [];
-        $oldPrimaryCompany = $newPrimaryCompany = false;
+        $oldPrimaryCompany = false;
+        $newPrimaryCompany = false;
 
         $lead = $this->getEntity($leadId);
 
-        $companyLeads = $this->companyModel->getCompanyLeadRepository()->getEntitiesByLead($lead);
+        $companyLeads = $this->companyLeadRepository->getEntitiesByLead($lead);
 
         /** @var CompanyLead $companyLead */
         foreach ($companyLeads as $companyLead) {
@@ -2247,20 +2165,20 @@ class LeadModel extends FormModel
         }
 
         if (!$newPrimaryCompany) {
-            $latestCompany = $this->companyModel->getCompanyLeadRepository()->getLatestCompanyForLead($leadId);
-            if (!empty($latestCompany)) {
+            $latestCompany = $this->companyLeadRepository->getLatestCompanyForLead($leadId);
+            if ($latestCompany !== []) {
                 $lead->addUpdatedField('company', $latestCompany['companyname'])
                     ->setDateModified(new \DateTime());
             }
         }
 
-        if (!empty($companyArray)) {
-            $this->em->getRepository(Lead::class)->saveEntity($lead);
-            $this->companyModel->getCompanyLeadRepository()->saveEntities($companyArray, false);
+        if ([] !== $companyArray) {
+            $this->leadRepository->saveEntity($lead);
+            $this->companyLeadRepository->saveEntities($companyArray, false);
         }
 
         // Clear CompanyLead entities from Doctrine memory
-        $this->companyModel->getCompanyLeadRepository()->detachEntities($companyLeads);
+        $this->companyLeadRepository->detachEntities($companyLeads);
 
         return ['oldPrimary' => $oldPrimaryCompany, 'newPrimary' => $companyId];
     }
@@ -2269,7 +2187,7 @@ class LeadModel extends FormModel
     {
         $success          = false;
         $entities         = [];
-        $contactCompanies = $this->companyModel->getCompanyLeadRepository()->getCompaniesByLeadId($lead->getId());
+        $contactCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
 
         foreach ($contactCompanies as $contactCompany) {
             $company  = $this->companyModel->getEntity($contactCompany['company_id']);
@@ -2280,8 +2198,8 @@ class LeadModel extends FormModel
             $success    = true;
         }
 
-        if (!empty($entities)) {
-            $this->companyModel->getRepository()->saveEntities($entities);
+        if ([] !== $entities) {
+            $this->companyRepository->saveEntities($entities);
         }
 
         return $success;
@@ -2320,10 +2238,7 @@ class LeadModel extends FormModel
         }
     }
 
-    /**
-     * @param bool $persist
-     */
-    protected function createNewContact(IpAddress $ip, $persist = true): Lead
+    protected function createNewContact(IpAddress $ip, bool $persist = true): Lead
     {
         // let's create a lead
         $lead = new Lead();
@@ -2348,42 +2263,6 @@ class LeadModel extends FormModel
         return $lead;
     }
 
-    /**
-     * @deprecated 2.12.0 to be removed in 3.0; use Mautic\LeadBundle\Model\DoNotContact instead
-     *
-     * @param string $channel
-     *
-     * @return int
-     *
-     * @see DNC This method can return boolean false, so be
-     *                                             sure to always compare the return value against
-     *                                             the class constants of DoNotContact
-     */
-    public function isContactable(Lead $lead, $channel)
-    {
-        if (is_array($channel)) {
-            $channel = key($channel);
-        }
-
-        /** @var \Mautic\LeadBundle\Entity\DoNotContactRepository $dncRepo */
-        $dncRepo = $this->em->getRepository(DNC::class);
-
-        $dncEntries = $dncRepo->getEntriesByLeadAndChannel($lead, $channel);
-
-        // If the lead has no entries in the DNC table, we're good to go
-        if (empty($dncEntries)) {
-            return DNC::IS_CONTACTABLE;
-        }
-
-        foreach ($dncEntries as $dnc) {
-            if (DNC::IS_CONTACTABLE !== $dnc->getReason()) {
-                return $dnc->getReason();
-            }
-        }
-
-        return DNC::IS_CONTACTABLE;
-    }
-
     public function getAvailableLeadFields(): array
     {
         return $this->availableLeadFields;
@@ -2394,16 +2273,13 @@ class LeadModel extends FormModel
      */
     public function getLeadEmailStats(Lead $lead): array
     {
-        /** @var StatRepository $statRepository */
-        $statRepository = $this->em->getRepository(Stat::class);
-
-        return $statRepository->getStatsSummaryForContacts([$lead->getId()])[$lead->getId()];
+        return $this->statRepository->getStatsSummaryForContacts([$lead->getId()])[$lead->getId()];
     }
 
     public function removeTagFromLead(int $leadId, int $tagId): void
     {
         $lead = $this->getEntity($leadId);
-        $tag  = $this->getTagRepository()->find($tagId);
+        $tag  = $this->tagRepository->find($tagId);
 
         if ($lead && $tag) {
             $lead->removeTag($tag);
@@ -2412,7 +2288,7 @@ class LeadModel extends FormModel
     }
 
     /**
-     * @param mixed[] $args
+     * @param array<string, mixed> $args
      *
      * @return int[]
      */
@@ -2451,7 +2327,7 @@ class LeadModel extends FormModel
                 }
                 $allowedValues = is_array($field['properties'])
                     ? $field['properties']
-                    : \Mautic\CoreBundle\Helper\Serializer::decode($field['properties']);
+                    : Serializer::decode($field['properties']);
 
                 $flattenedAllowedValues = array_map(fn (array $item): string => html_entity_decode($item['value'], ENT_QUOTES), $allowedValues['list']);
 

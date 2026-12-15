@@ -3,41 +3,76 @@
 namespace Mautic\LeadBundle\Model;
 
 use Mautic\CampaignBundle\Entity\Event as CampaignEvent;
+use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\FormBundle\Entity\Action;
+use Mautic\FormBundle\Entity\ActionRepository;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Entity\TagRepository;
-use Mautic\LeadBundle\Event\TagEvent;
-use Mautic\LeadBundle\Event\TagMergeEvent;
+use Mautic\LeadBundle\Event\TagPostMergeEvent;
+use Mautic\LeadBundle\Event\TagPreMergeEvent;
 use Mautic\LeadBundle\Form\Type\TagEntityType;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\PointBundle\Entity\TriggerEvent;
+use Mautic\PointBundle\Entity\TriggerEventRepository;
 use Mautic\ReportBundle\Entity\Report;
-use Symfony\Component\Form\FormFactoryInterface;
+use Mautic\ReportBundle\Entity\ReportRepository;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Tag>
  */
 class TagModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'lead.tag';
+    }
+
+    private ReportRepository $reportRepository;
+
+    private LeadListRepository $leadListRepository;
+
+    private TriggerEventRepository $triggerEventRepository;
+
+    private ActionRepository $actionRepository;
+
+    private EventRepository $eventRepository;
+
+    private TagRepository $tagRepository;
+
+    #[Required]
+    public function autowireTagModel(
+        TagRepository $tagRepository,
+        EventRepository $eventRepository,
+        ActionRepository $actionRepository,
+        TriggerEventRepository $triggerEventRepository,
+        LeadListRepository $leadListRepository,
+        ReportRepository $reportRepository,
+    ): void {
+        $this->tagRepository = $tagRepository;
+        $this->eventRepository = $eventRepository;
+        $this->actionRepository = $actionRepository;
+        $this->triggerEventRepository = $triggerEventRepository;
+        $this->leadListRepository = $leadListRepository;
+        $this->reportRepository = $reportRepository;
+    }
+
     /**
      * @var array<int, string>
      */
-    private const TAG_PROPERTY_KEYS = [
+    private const array TAG_PROPERTY_KEYS = [
         'add_tags',
         'remove_tags',
         'tags',
     ];
 
-    /**
-     * @return TagRepository
-     */
-    public function getRepository()
+    public function getRepository(): TagRepository
     {
-        return $this->em->getRepository(Tag::class);
+        return $this->tagRepository;
     }
 
     public function getPermissionBase(): string
@@ -60,10 +95,9 @@ class TagModel extends FormModel
     }
 
     /**
-     * @param Tag   $entity
-     * @param array $options
+     * @param Tag|array<string, mixed>   $entity
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Tag) {
             throw new MethodNotAllowedHttpException(['Tag']);
@@ -73,47 +107,7 @@ class TagModel extends FormModel
             $options['action'] = $action;
         }
 
-        return $formFactory->create(TagEntityType::class, $entity, $options);
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Tag) {
-            throw new MethodNotAllowedHttpException(['Tag']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::TAG_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::TAG_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::TAG_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::TAG_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new TagEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
+        return $this->formFactory->create(TagEntityType::class, $entity, $options);
     }
 
     public function tagMerge(Tag $primaryTag, Tag $secondaryTag): Tag
@@ -124,21 +118,20 @@ class TagModel extends FormModel
             return $primaryTag;
         }
 
-        $event = new TagMergeEvent($primaryTag, $secondaryTag);
         $this->em->beginTransaction();
 
         try {
-            $this->dispatcher->dispatch($event, LeadEvents::TAG_PRE_MERGE);
+            $this->dispatcher->dispatch(new TagPreMergeEvent($primaryTag, $secondaryTag));
             $this->replaceLeadTagAssociations($primaryTag, $secondaryTag);
             $this->replaceMergedTagReferences($primaryTag, $secondaryTag);
             $this->saveEntity($primaryTag, false);
             $this->deleteEntity($secondaryTag);
-            $this->dispatcher->dispatch($event, LeadEvents::TAG_POST_MERGE);
+            $this->dispatcher->dispatch(new TagPostMergeEvent($primaryTag, $secondaryTag));
             $this->em->commit();
-        } catch (\Throwable $exception) {
+        } catch (\Throwable $throwable) {
             $this->em->rollback();
 
-            throw $exception;
+            throw $throwable;
         }
 
         return $primaryTag;
@@ -168,19 +161,19 @@ class TagModel extends FormModel
         $secondaryTagId = (int) $secondaryTag->getId();
 
         $this->replaceTagPropertiesInEntities(
-            $this->em->getRepository(CampaignEvent::class)->findBy(['type' => ['lead.changetags', 'lead.tags']]),
+            $this->eventRepository->findBy(['type' => ['lead.changetags', 'lead.tags']]),
             $primaryTag,
             $secondaryTag,
         );
 
         $this->replaceTagPropertiesInEntities(
-            $this->em->getRepository(Action::class)->findBy(['type' => 'lead.changetags']),
+            $this->actionRepository->findBy(['type' => 'lead.changetags']),
             $primaryTag,
             $secondaryTag,
         );
 
         $this->replaceTagPropertiesInEntities(
-            $this->em->getRepository(TriggerEvent::class)->findBy(['type' => 'lead.changetags']),
+            $this->triggerEventRepository->findBy(['type' => 'lead.changetags']),
             $primaryTag,
             $secondaryTag,
         );
@@ -214,7 +207,7 @@ class TagModel extends FormModel
     private function replaceTagFiltersInSegments(int $primaryTagId, int $secondaryTagId): void
     {
         /** @var LeadList $segment */
-        foreach ($this->em->getRepository(LeadList::class)->createQueryBuilder('l')
+        foreach ($this->leadListRepository->createQueryBuilder('l')
             ->where('l.filters LIKE :tagFilter')
             ->setParameter('tagFilter', '%"tags"%')
             ->getQuery()
@@ -234,7 +227,7 @@ class TagModel extends FormModel
     private function replaceTagFiltersInReports(int $primaryTagId, int $secondaryTagId): void
     {
         /** @var Report $report */
-        foreach ($this->em->getRepository(Report::class)->createQueryBuilder('r')
+        foreach ($this->reportRepository->createQueryBuilder('r')
             ->where('r.filters LIKE :tagFilter')
             ->setParameter('tagFilter', '%tag"%')
             ->getQuery()

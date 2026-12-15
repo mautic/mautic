@@ -7,7 +7,8 @@ namespace MauticPlugin\MauticFocusBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\ProjectBundle\Entity\Project;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
-use PHPUnit\Framework\Assert;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class FocusControllerTest extends MauticMysqlTestCase
 {
@@ -26,7 +27,7 @@ final class FocusControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/focus/edit/'.$focus->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/focus/edit/'.$focus->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['focus[projects]']->setValue((string) $project->getId());
 
@@ -36,6 +37,24 @@ final class FocusControllerTest extends MauticMysqlTestCase
 
         $savedFocus = $this->em->find(Focus::class, $focus->getId());
         $this->assertInstanceOf(Focus::class, $savedFocus);
-        Assert::assertSame($project->getId(), $savedFocus->getProjects()->first()->getId());
+        $this->assertSame($project->getId(), $savedFocus->getProjects()->first()->getId());
+    }
+
+    public function testFocusIndexRendersStyleQuickFilterGroup(): void
+    {
+        $this->client->request('GET', '/s/focus');
+
+        $this->assertResponseIsSuccessful();
+        $quickFilters = $this->getQuickFiltersCrawler();
+        $this->assertCount(4, $quickFilters->filter('[data-conflict-group="mautic.focus.quick_filters.style"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:bar"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:modal"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:notification"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:fullpage"]'));
+    }
+
+    private function getQuickFiltersCrawler(): Crawler
+    {
+        return new Crawler($this->client->getCrawler()->filter('[data-quick-filter]')->attr('data-bs-content'));
     }
 }

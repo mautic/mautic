@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticFullContactBundle\Services;
 
 /**
@@ -8,26 +10,22 @@ namespace MauticPlugin\MauticFullContactBundle\Services;
  * @author   Keith Casey <contrib@caseysoftware.com>
  * @license  http://www.apache.org/licenses/LICENSE-2.0 Apache
  */
-class FullContact_Name extends FullContact_Base
+final class FullContact_Name extends FullContact_Base
 {
     /**
      * Supported lookup methods.
-     *
-     * @var array
      */
-    protected $_supportedMethods = ['normalizer', 'deducer', 'similarity', 'stats', 'parser'];
+    protected array $_supportedMethods = ['normalizer', 'deducer', 'similarity', 'stats', 'parser'];
 
-    protected $_resourceUri      = '';
+    protected string $_resourceUri      = '';
 
     /**
      * This takes a name and breaks it into its individual parts.
      *
      * @param string $name
      * @param string $casing -> valid values are uppercase, lowercase, titlecase
-     *
-     * @return mixed
      */
-    public function normalizer($name, $casing = 'titlecase')
+    public function normalizer($name, string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/normalizer.json';
         $this->_execute(['q' => $name, 'method' => 'normalizer', 'casing' => $casing]);
@@ -41,10 +39,8 @@ class FullContact_Name extends FullContact_Base
      *
      * @param string $type   -> valid values are email and username
      * @param string $casing -> valid values are uppercase, lowercase, titlecase
-     *
-     * @return mixed
      */
-    public function deducer($value, $type = 'email', $casing = 'titlecase')
+    public function deducer($value, string $type = 'email', string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/deducer.json';
         $this->_execute([$type => $value, 'method' => 'deducer', 'casing' => $casing]);
@@ -57,11 +53,8 @@ class FullContact_Name extends FullContact_Base
      *
      * @param string $name1
      * @param string $name2
-     * @param string $casing
-     *
-     * @return mixed
      */
-    public function similarity($name1, $name2, $casing = 'titlecase')
+    public function similarity($name1, $name2, string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/similarity.json';
         $this->_execute(['q1' => $name1, 'q2' => $name2, 'method' => 'similarity', 'casing' => $casing]);
@@ -69,7 +62,7 @@ class FullContact_Name extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function stats($value, $type = 'givenName', $casing = 'titlecase')
+    public function stats($value, string $type = 'givenName', string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/stats.json';
         $this->_execute([$type => $value, 'method' => 'stats', 'casing' => $casing]);
@@ -77,7 +70,7 @@ class FullContact_Name extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function parser($name, $casing = 'titlecase')
+    public function parser($name, string $casing = 'titlecase'): ?\stdClass
     {
         $this->_resourceUri = '/name/parser.json';
         $this->_execute(['q' => $name, 'method' => 'parser', 'casing' => $casing]);

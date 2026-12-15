@@ -9,10 +9,12 @@ use Mautic\CoreBundle\Event\DetermineWinnerEvent;
 use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\EventListener\DetermineWinnerSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DetermineWinnerSubscriberTest extends TestCase
 {
     /**
@@ -126,8 +128,8 @@ final class DetermineWinnerSubscriberTest extends TestCase
         $abTestResults = $event->getAbTestResults();
 
         // Check for lowest bounce rates
-        self::assertSame([1], $abTestResults['winners']);
-        self::assertEquals($expectedData, $abTestResults['support']['data'][$translation]);
+        $this->assertSame([1], $abTestResults['winners']);
+        $this->assertEquals($expectedData, $abTestResults['support']['data'][$translation]);
     }
 
     public function testOnDetermineDwellTimeWinner(): void
@@ -185,7 +187,7 @@ final class DetermineWinnerSubscriberTest extends TestCase
 
         $abTestResults = $event->getAbTestResults();
 
-        $this->assertEquals($abTestResults['winners'], [2]);
+        $this->assertEquals([2], $abTestResults['winners']);
         $this->assertEquals($abTestResults['support']['data'][$translation], $expectedData);
     }
 }

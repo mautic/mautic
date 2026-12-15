@@ -4,34 +4,33 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\EventListener;
 
+use Mautic\IntegrationsBundle\Controller\ConfigController;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\PluginBundle\Controller\PluginController;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Controller\ControllerResolverInterface;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
-class ControllerSubscriber implements EventSubscriberInterface
+final readonly class ControllerSubscriber
 {
     public function __construct(
-        private readonly IntegrationsHelper $integrationsHelper,
-        private readonly ControllerResolverInterface $resolver,
+        private IntegrationsHelper $integrationsHelper,
+        private ControllerResolverInterface $resolver,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::CONTROLLER => ['onKernelController', 0],
-        ];
-    }
-
-    public function onKernelController(\Symfony\Component\HttpKernel\Event\ControllerEvent $event): void
+    #[AsEventListener(
+        event: KernelEvents::CONTROLLER,
+    )]
+    public function onKernelController(ControllerEvent $event): void
     {
         $request = $event->getRequest();
 
-        if ('Mautic\PluginBundle\Controller\PluginController::configAction' === $request->get('_controller')) {
-            $integrationName = $request->get('name');
-            $page            = $request->get('page');
+        if (PluginController::class.'::configAction' === ($request->attributes->all()['_controller'] ?? $request->query->all()['_controller'] ?? $request->request->all()['_controller'] ?? null)) {
+            $integrationName = $request->attributes->all()['name'] ?? $request->query->all()['name'] ?? $request->request->all()['name'] ?? null;
+            $page            = $request->attributes->all()['page'] ?? $request->query->all()['page'] ?? $request->request->all()['page'] ?? null;
 
             try {
                 $this->integrationsHelper->getIntegration($integrationName);
@@ -39,7 +38,7 @@ class ControllerSubscriber implements EventSubscriberInterface
                     [
                         'integration'   => $integrationName,
                         'page'          => $page,
-                        '_controller'   => 'Mautic\IntegrationsBundle\Controller\ConfigController::editAction',
+                        '_controller'   => ConfigController::class.'::editAction',
                         '_route_params' => [
                             'integration' => $integrationName,
                             'page'        => $page,

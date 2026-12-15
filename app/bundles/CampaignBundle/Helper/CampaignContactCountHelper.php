@@ -9,14 +9,14 @@ use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 
-class CampaignContactCountHelper
+final readonly class CampaignContactCountHelper
 {
-    private const CACHE_TTL = 43200;
+    private const int CACHE_TTL = 43200;
 
     public function __construct(
-        private readonly CacheProviderInterface $cacheProvider,
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly LeadRepository $campaignLeadRepository,
+        private CacheProviderInterface $cacheProvider,
+        private CoreParametersHelper $coreParametersHelper,
+        private LeadRepository $campaignLeadRepository,
     ) {
     }
 
@@ -27,7 +27,8 @@ class CampaignContactCountHelper
      */
     public function getContactCounts(array $campaignIds): array
     {
-        $contactCounts = $campaignIdsForCountFromDb = [];
+        $contactCounts = [];
+        $campaignIdsForCountFromDb = [];
         foreach ($campaignIds as $campaignId) {
             $cacheKey = $this->generateCacheKey($campaignId);
             if ($this->cacheProvider->hasItem($cacheKey)) {
@@ -37,7 +38,7 @@ class CampaignContactCountHelper
             }
         }
 
-        if (empty($campaignIdsForCountFromDb)) {
+        if ([] === $campaignIdsForCountFromDb) {
             return $contactCounts;
         }
 
@@ -48,7 +49,7 @@ class CampaignContactCountHelper
 
             $contactCountDetail = [
                 'contactCount'   => (int) $count['contact_count'],
-                'countFetchedAt' => (new DateTimeHelper())->getUtcDateTime()->format(DATE_ATOM),
+                'countFetchedAt' => new DateTimeHelper()->getUtcDateTime()->format(DATE_ATOM),
             ];
             $contactCounts[$campaignId] = $contactCountDetail;
             $this->setContactCountInCache($campaignId, $contactCountDetail);
@@ -58,7 +59,7 @@ class CampaignContactCountHelper
     }
 
     /**
-     * @param mixed[] $contactCountDetail
+     * @param array<string, int>|array<string, string> $contactCountDetail
      */
     private function setContactCountInCache(int $campaignId, array $contactCountDetail): void
     {

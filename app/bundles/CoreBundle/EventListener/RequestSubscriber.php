@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\EventListener;
 
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,22 +15,18 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
-class RequestSubscriber implements EventSubscriberInterface
+final readonly class RequestSubscriber
 {
     public function __construct(
-        private readonly CsrfTokenManagerInterface $tokenManager,
-        private readonly TranslatorInterface $translator,
-        private readonly Environment $twig,
+        private CsrfTokenManagerInterface $tokenManager,
+        private TranslatorInterface $translator,
+        private Environment $twig,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::REQUEST => ['validateCsrfTokenForAjaxPost', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: KernelEvents::REQUEST,
+    )]
     public function validateCsrfTokenForAjaxPost(RequestEvent $event): void
     {
         $request = $event->getRequest();

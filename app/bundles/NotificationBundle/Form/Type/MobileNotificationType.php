@@ -2,7 +2,7 @@
 
 namespace Mautic\NotificationBundle\Form\Type;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CategoryBundle\Form\Type\CategoryListType;
 use Mautic\CoreBundle\Form\DataTransformer\IdToEntityModelTransformer;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
@@ -27,10 +27,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 /**
  * @extends AbstractType<Notification>
  */
-class MobileNotificationType extends AbstractType
+final class MobileNotificationType extends AbstractType
 {
     public function __construct(
-        private readonly EntityManager $entityManager,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -39,12 +39,15 @@ class MobileNotificationType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['content' => 'html', 'customHtml' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('notification.notification', $options));
 
+        /** @var Notification $notification */
+        $notification = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
             [
                 'label'      => 'mautic.notification.form.internal.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -54,7 +57,7 @@ class MobileNotificationType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.notification.form.internal.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => false,
             ]
@@ -65,7 +68,7 @@ class MobileNotificationType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.notification.form.mobile.heading',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -75,7 +78,7 @@ class MobileNotificationType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.notification.form.message',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class' => 'form-control',
                     'rows'  => 6,
@@ -88,12 +91,13 @@ class MobileNotificationType extends AbstractType
             UrlType::class,
             [
                 'label'      => 'mautic.notification.form.mobile.url',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.notification.form.mobile.url.tooltip',
                 ],
                 'required' => false,
+                'default_protocol' => 'http',
             ]
         );
 
@@ -102,7 +106,7 @@ class MobileNotificationType extends AbstractType
             EmailUtmTagsType::class,
             [
                 'label'      => 'mautic.email.utm_tags',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.email.utm_tags.tooltip',
@@ -129,7 +133,7 @@ class MobileNotificationType extends AbstractType
             LocaleType::class,
             [
                 'label'      => 'mautic.core.language',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class' => 'form-control',
                 ],
@@ -150,7 +154,7 @@ class MobileNotificationType extends AbstractType
             MobileNotificationListType::class,
             [
                 'label'      => 'mautic.core.form.translation_parent',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -159,9 +163,9 @@ class MobileNotificationType extends AbstractType
                 'multiple'       => false,
                 'placeholder'    => 'mautic.core.form.translation_parent.empty',
                 'top_level'      => 'translation',
-                'ignore_ids'     => [(int) $options['data']->getId()],
+                'ignore_ids'     => [(int) $notification->getId()],
                 'mapped'         => false,
-                'data'           => ($options['data']->getTranslationParent()) ? $options['data']->getTranslationParent()->getId() : null,
+                'data'           => ($notification->getTranslationParent()) ? $notification->getTranslationParent()->getId() : null,
             ]
         );
 

@@ -8,8 +8,12 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
+use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\InactiveExecutioner;
+use Mautic\CampaignBundle\Executioner\Result\Counter;
+use Mautic\CampaignBundle\Executioner\TestInactiveExecutioner;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -26,8 +30,7 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->inactiveExecutioner = self::getContainer()->get('mautic.campaign.executioner.inactive');
-        $this->assertInstanceOf(InactiveExecutioner::class, $this->inactiveExecutioner);
+        $this->inactiveExecutioner = $this->getService(TestInactiveExecutioner::class);
     }
 
     public function testDecisionRedirectionToAlreadyExecutedAction(): void
@@ -74,11 +77,13 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
-        $targetActionLogsAfter = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $targetActionLogsAfter = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $targetAction,
             'lead'  => $contact,
         ], ['rotation' => 'ASC']);
@@ -139,12 +144,14 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
         // Verify redirection worked by checking if redirect action was executed
-        $redirectActionLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $redirectActionLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $redirectAction,
             'lead'  => $contact,
         ]);
@@ -166,8 +173,12 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $originalDecision->setParent($parentEvent);
 
         // Create negative child for the original decision (should NOT be executed)
-        $originalNegativeAction = $this->createActionEvent($campaign,
-            'Original Negative Action', $originalDecision, 'no');
+        $originalNegativeAction = $this->createActionEvent(
+            $campaign,
+            'Original Negative Action',
+            $originalDecision,
+            'no'
+        );
         $originalDecision->addChild($originalNegativeAction);
 
         // Create target condition that we redirect to
@@ -193,27 +204,32 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $counter = $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
         // Verify that the redirect condition was executed
-        $redirectConditionLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $redirectConditionLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $redirectCondition,
             'lead'  => $contact,
         ]);
 
         // Verify that the original decision's negative action was NOT executed
-        $originalNegativeActionLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $originalNegativeActionLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $originalNegativeAction,
             'lead'  => $contact,
         ]);
 
         // Assertions - verify basic redirection to condition works
         $this->assertGreaterThan(0, count($redirectConditionLogs), 'Expected redirect condition to be executed');
-        $this->assertCount(0, $originalNegativeActionLogs,
-            'Original decision negative action should NOT be executed');
-        $this->assertInstanceOf(\Mautic\CampaignBundle\Executioner\Result\Counter::class, $counter);
+        $this->assertCount(
+            0,
+            $originalNegativeActionLogs,
+            'Original decision negative action should NOT be executed'
+        );
+        $this->assertInstanceOf(Counter::class, $counter);
 
         // Verify execution counters
         $this->assertGreaterThan(0, $counter->getTotalEvaluated(), 'Expected contacts to be evaluated');
@@ -279,7 +295,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         // Validate first decision (should redirect to first redirect action)
         $this->inactiveExecutioner->validate($firstDecision->getId(), $limiter, $output);
@@ -288,12 +306,12 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->inactiveExecutioner->validate($secondDecision->getId(), $limiter, $output);
 
         // Verify both redirections worked
-        $firstRedirectLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $firstRedirectLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $firstRedirectAction,
             'lead'  => $contact,
         ]);
 
-        $secondRedirectLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $secondRedirectLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $secondRedirectAction,
             'lead'  => $contact,
         ]);
@@ -302,12 +320,12 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->assertGreaterThan(0, count($secondRedirectLogs), 'Expected logs for second redirect action');
 
         // Verify original negative actions were NOT executed
-        $firstNegativeLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $firstNegativeLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $firstNegativeAction,
             'lead'  => $contact,
         ]);
 
-        $secondNegativeLogs = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $secondNegativeLogs = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $secondNegativeAction,
             'lead'  => $contact,
         ]);
@@ -352,21 +370,23 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($parentEventLog);
         $this->em->flush();
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
         $this->inactiveExecutioner->validate($deletedDecision->getId(), $limiter, new BufferedOutput());
         $this->em->clear();
 
-        $logsAfterFirstRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $logsAfterFirstRun = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $redirectEmailAction,
             'lead'  => $contact,
         ], ['rotation' => 'ASC']);
 
         $this->assertCount(1, $logsAfterFirstRun, 'Redirect target should execute once on first inactive run');
 
-        $decisionLogsAfterFirstRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $decisionLogsAfterFirstRun = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $deletedDecision,
             'lead'  => $contact,
         ]);
@@ -375,7 +395,7 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->inactiveExecutioner->validate($deletedDecision->getId(), new ContactLimiter(100, 0, 0, 0, [$contact->getId()]), new BufferedOutput());
         $this->em->clear();
 
-        $logsAfterSecondRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $logsAfterSecondRun = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $redirectEmailAction,
             'lead'  => $contact,
         ], ['rotation' => 'ASC']);
@@ -386,13 +406,13 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
             'Redirect target must not be re-executed on subsequent inactive runs'
         );
 
-        $decisionLogsAfterSecondRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+        $decisionLogsAfterSecondRun = $this->getService(LeadEventLogRepository::class)->findBy([
             'event' => $deletedDecision,
             'lead'  => $contact,
         ]);
         $this->assertCount(1, $decisionLogsAfterSecondRun, 'Deleted decision should be recorded as executed once');
 
-        $campaignLeadAfter = $this->em->getRepository(CampaignLead::class)->findOneBy([
+        $campaignLeadAfter = $this->getService(LeadRepository::class)->findOneBy([
             'campaign' => $campaign,
             'lead'     => $contact,
         ]);
@@ -461,8 +481,12 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         return $event;
     }
 
-    private function createActionEvent(Campaign $campaign, string $name, ?Event $parent = null,
-        ?string $decisionPath = null): Event
+    private function createActionEvent(
+        Campaign $campaign,
+        string $name,
+        ?Event $parent = null,
+        ?string $decisionPath = null
+    ): Event
     {
         $event = new Event();
         $event->setCampaign($campaign);

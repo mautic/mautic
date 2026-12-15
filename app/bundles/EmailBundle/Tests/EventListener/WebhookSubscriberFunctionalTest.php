@@ -7,7 +7,7 @@ namespace Mautic\EmailBundle\Tests\EventListener;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -15,8 +15,8 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
+use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 use Mautic\WebhookBundle\Model\WebhookModel;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 
 final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
@@ -34,15 +34,15 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $webHookQueues = $this->triggerWebHooks();
 
         $payloadData = $this->getWebHookPayload($webHookQueues[0]);
-        Assert::assertArrayHasKey('content', $payloadData);
-        Assert::assertArrayHasKey('tokens', $payloadData);
+        $this->assertArrayHasKey('content', $payloadData);
+        $this->assertArrayHasKey('tokens', $payloadData);
         $this->assertHasEmailDetailData($payloadData);
 
         $payloadData = $this->getWebHookPayload($webHookQueues[1]);
-        Assert::assertArrayHasKey('stat', $payloadData);
+        $this->assertArrayHasKey('stat', $payloadData);
 
         $statData = $payloadData['stat'];
-        Assert::assertIsArray($statData);
+        $this->assertIsArray($statData);
         $this->assertHasEmailDetailData($statData);
     }
 
@@ -51,15 +51,15 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $webHookQueues = $this->triggerWebHooks();
 
         $payloadData = $this->getWebHookPayload($webHookQueues[0]);
-        Assert::assertArrayNotHasKey('content', $payloadData);
-        Assert::assertArrayNotHasKey('tokens', $payloadData);
+        $this->assertArrayNotHasKey('content', $payloadData);
+        $this->assertArrayNotHasKey('tokens', $payloadData);
         $this->assertNotHasEmailDetailData($payloadData);
 
         $payloadData = $this->getWebHookPayload($webHookQueues[1]);
-        Assert::assertArrayHasKey('stat', $payloadData);
+        $this->assertArrayHasKey('stat', $payloadData);
 
         $statData = $payloadData['stat'];
-        Assert::assertIsArray($statData);
+        $this->assertIsArray($statData);
         $this->assertNotHasEmailDetailData($statData);
     }
 
@@ -109,16 +109,15 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        /** @var EmailModel $emailModel */
-        $emailModel = static::getContainer()->get('mautic.email.model.email');
+        $emailModel = $this->getService(EmailModel::class);
         $emailModel->sendEmailToLists($email);
 
-        $stat = $this->em->getRepository(Stat::class)->findOneBy([]);
+        $stat = $this->getService(StatRepository::class)->findOneBy([]);
         $emailModel->hitEmail($stat, new Request(), false, true, new \DateTimeImmutable());
 
-        $webHookQueues = $this->em->getRepository(WebhookQueue::class)->findAll();
+        $webHookQueues = $this->getService(WebhookQueueRepository::class)->findAll();
 
-        Assert::assertCount(2, $webHookQueues);
+        $this->assertCount(2, $webHookQueues);
 
         return $webHookQueues;
     }
@@ -129,10 +128,10 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
     private function getWebHookPayload(WebhookQueue $webhookQueue): array
     {
         $payload = $webhookQueue->getPayload();
-        Assert::assertJson($payload);
+        $this->assertJson($payload);
 
         $payloadData = json_decode($payload, true);
-        Assert::assertIsArray($payloadData);
+        $this->assertIsArray($payloadData);
 
         return $payloadData;
     }
@@ -142,12 +141,12 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function assertHasEmailDetailData(array $data): void
     {
-        Assert::assertArrayHasKey('email', $data);
+        $this->assertArrayHasKey('email', $data);
 
         $emailData = $data['email'];
-        Assert::assertIsArray($emailData);
-        Assert::assertArrayHasKey('customHtml', $emailData);
-        Assert::assertArrayHasKey('plainText', $emailData);
+        $this->assertIsArray($emailData);
+        $this->assertArrayHasKey('customHtml', $emailData);
+        $this->assertArrayHasKey('plainText', $emailData);
     }
 
     /**
@@ -155,11 +154,11 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function assertNotHasEmailDetailData(array $data): void
     {
-        Assert::assertArrayHasKey('email', $data);
+        $this->assertArrayHasKey('email', $data);
 
         $emailData = $data['email'];
-        Assert::assertIsArray($emailData);
-        Assert::assertArrayNotHasKey('customHtml', $emailData);
-        Assert::assertArrayNotHasKey('plainText', $emailData);
+        $this->assertIsArray($emailData);
+        $this->assertArrayNotHasKey('customHtml', $emailData);
+        $this->assertArrayNotHasKey('plainText', $emailData);
     }
 }

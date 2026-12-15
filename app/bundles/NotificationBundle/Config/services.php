@@ -3,7 +3,12 @@
 declare(strict_types=1);
 
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
+use Mautic\NotificationBundle\Api\OneSignalApi;
+use Mautic\NotificationBundle\EventListener\CampaignSubscriber;
+use Mautic\NotificationBundle\Integration\OneSignalIntegration;
+use Mautic\NotificationBundle\Security\Permissions\NotificationPermissions;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return function (ContainerConfigurator $configurator): void {
     $services = $configurator->services()
@@ -17,11 +22,13 @@ return function (ContainerConfigurator $configurator): void {
     $services->load('Mautic\\NotificationBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
 
-    $services->load('Mautic\\NotificationBundle\\Entity\\', '../Entity/*Repository.php')
-        ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
+    $services->load('Mautic\\NotificationBundle\\Entity\\', '../Entity/*Repository.php');
 
-    $services->alias('mautic.notification.model.notification', Mautic\NotificationBundle\Model\NotificationModel::class);
-    $services->alias('mautic.notification.repository.stat', Mautic\NotificationBundle\Entity\StatRepository::class);
-    $services->alias('mautic.helper.notification', Mautic\NotificationBundle\Helper\NotificationHelper::class);
-    $services->alias('notification_helper', Mautic\NotificationBundle\Helper\NotificationHelper::class);
+    $services->set(CampaignSubscriber::class)
+        ->arg('$notificationApi', service(OneSignalApi::class));
+
+    // resolved dynamically by Mautic\PluginBundle\Helper\IntegrationHelper via "mautic.integration.{name}" service id
+    $services->alias('mautic.integration.onesignal', OneSignalIntegration::class);
+
+    $services->set(NotificationPermissions::class);
 };

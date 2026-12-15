@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\DashboardBundle\Tests\Controller;
 
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\DashboardBundle\Entity\Widget;
@@ -13,17 +14,69 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function dataUploadedDashboardIsPreviewed(): iterable
+    {
+        yield 'plain file name' => ['Automation test dashboard preview'];
+        yield 'file name with an earlier .json occurrence' => ['Automation.json test dashboard preview'];
+    }
+
+    #[DataProvider('dataUploadedDashboardIsPreviewed')]
+    public function testUploadedDashboardIsPreviewed(string $dashboardNamePrefix): void
+    {
+        $dashboardName       = $dashboardNamePrefix.' '.bin2hex(random_bytes(6));
+        $dashboardFileName   = $dashboardName.'.json';
+        $temporaryDirectory  = sys_get_temp_dir().'/mautic-dashboard-'.bin2hex(random_bytes(6));
+        $this->assertTrue(mkdir($temporaryDirectory));
+        $filePath = $temporaryDirectory.'/'.$dashboardFileName;
+        file_put_contents($filePath, json_encode([
+            'name'    => $dashboardName,
+            'widgets' => [],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/dashboard/import');
+            $this->assertResponseIsSuccessful();
+            $this->assertSelectorExists('form[name="dashboard_upload"]');
+            $form = $crawler->selectButton('Upload')->form();
+            $fileField = $form['dashboard_upload[file]'];
+            $this->assertInstanceOf(FileFormField::class, $fileField);
+            $fileField->upload($filePath);
+            $this->client->submit($form);
+
+            $this->assertResponseIsSuccessful();
+            $this->assertSelectorExists('.list-group-item.active');
+            $this->assertSelectorTextContains('.list-group-item.active', $dashboardName);
+        } finally {
+            $uploadedDashboard = $this->getService(PathsHelper::class)->getSystemPath('dashboard.user').'/'.$dashboardFileName;
+            if (file_exists($uploadedDashboard)) {
+                unlink($uploadedDashboard);
+            }
+            if (file_exists($filePath)) {
+                unlink($filePath);
+            }
+            if (is_dir($temporaryDirectory)) {
+                rmdir($temporaryDirectory);
+            }
+        }
+    }
+
     public function testWidgetWithReport(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy([]);
+        $user = $this->getService(UserRepository::class)->findOneBy([]);
 
         $report = new Report();
         $report->setName('Lead and points');
@@ -51,25 +104,25 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         $content = $response->getContent();
-        Assert::assertJson($content);
+        $this->assertJson($content);
 
         $data = json_decode($content, true);
-        Assert::assertIsArray($data);
-        Assert::assertArrayHasKey('success', $data);
-        Assert::assertSame(1, $data['success']);
-        Assert::assertArrayHasKey('widgetId', $data);
-        Assert::assertSame((string) $widget->getId(), $data['widgetId']);
-        Assert::assertArrayHasKey('widgetWidth', $data);
-        Assert::assertSame($widget->getWidth(), $data['widgetWidth']);
-        Assert::assertArrayHasKey('widgetHeight', $data);
-        Assert::assertSame($widget->getHeight(), $data['widgetHeight']);
-        Assert::assertArrayHasKey('widgetHtml', $data);
-        Assert::assertStringContainsString('View Full Report', (string) $data['widgetHtml']);
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('success', $data);
+        $this->assertSame(1, $data['success']);
+        $this->assertArrayHasKey('widgetId', $data);
+        $this->assertSame((string) $widget->getId(), $data['widgetId']);
+        $this->assertArrayHasKey('widgetWidth', $data);
+        $this->assertSame($widget->getWidth(), $data['widgetWidth']);
+        $this->assertArrayHasKey('widgetHeight', $data);
+        $this->assertSame($widget->getHeight(), $data['widgetHeight']);
+        $this->assertArrayHasKey('widgetHtml', $data);
+        $this->assertStringContainsString('View Full Report', (string) $data['widgetHtml']);
     }
 
     public function testWidgetWithBestHours(): void
     {
-        $user    = $this->em->getRepository(User::class)->findOneBy([]);
+        $user    = $this->getService(UserRepository::class)->findOneBy([]);
         $segment = $this->createSegment('A', 'a');
         $widget  = new Widget();
         $widget->setName('Best email read hours');
@@ -88,25 +141,25 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $content = $this->client->getResponse()->getContent();
-        Assert::assertJson($content);
+        $this->assertJson($content);
 
         $data = json_decode($content, true);
-        Assert::assertIsArray($data);
-        Assert::assertArrayHasKey('success', $data);
-        Assert::assertSame(1, $data['success']);
-        Assert::assertArrayHasKey('widgetId', $data);
-        Assert::assertSame((string) $widget->getId(), $data['widgetId']);
-        Assert::assertArrayHasKey('widgetWidth', $data);
-        Assert::assertSame($widget->getWidth(), $data['widgetWidth']);
-        Assert::assertArrayHasKey('widgetHeight', $data);
-        Assert::assertSame($widget->getHeight(), $data['widgetHeight']);
-        Assert::assertArrayHasKey('widgetHtml', $data);
-        Assert::assertStringContainsString('Best email read hours', (string) $data['widgetHtml']);
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('success', $data);
+        $this->assertSame(1, $data['success']);
+        $this->assertArrayHasKey('widgetId', $data);
+        $this->assertSame((string) $widget->getId(), $data['widgetId']);
+        $this->assertArrayHasKey('widgetWidth', $data);
+        $this->assertSame($widget->getWidth(), $data['widgetWidth']);
+        $this->assertArrayHasKey('widgetHeight', $data);
+        $this->assertSame($widget->getHeight(), $data['widgetHeight']);
+        $this->assertArrayHasKey('widgetHtml', $data);
+        $this->assertStringContainsString('Best email read hours', (string) $data['widgetHtml']);
     }
 
     public function testWidgetWithSegmentBuildTime(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy([]);
+        $user = $this->getService(UserRepository::class)->findOneBy([]);
         $this->assertInstanceOf(User::class, $user);
         $this->createSegment('A', 'a', 3, $user);
         $this->createSegment('B', 'b', 60, $user);
@@ -132,13 +185,13 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         $content = $response->getContent();
-        Assert::assertJson($content);
+        $this->assertJson($content);
 
         $data = json_decode($content, true);
-        Assert::assertIsArray($data);
-        Assert::assertArrayHasKey('success', $data);
-        Assert::assertSame(1, $data['success']);
-        Assert::assertArrayHasKey('widgetHtml', $data);
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('success', $data);
+        $this->assertSame(1, $data['success']);
+        $this->assertArrayHasKey('widgetHtml', $data);
         $tableArray = $this->widgetHtmlWithTableToArray($data['widgetHtml']);
 
         $this->assertSame([
@@ -151,7 +204,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testAuditLogWidgetWithDeletedContact(): void
     {
-        $user   = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user   = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $widget = new Widget();
         $widget->setName('Recent activity');
         $widget->setType('recent.activity');
@@ -163,17 +216,22 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $contact = new Lead();
         $contact->setFirstName('John');
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get('mautic.lead.model.lead');
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
         $contactModel->deleteEntity($contact);
         $this->em->clear();
         $this->client->xmlHttpRequest(Request::METHOD_GET, "/s/dashboard/widget/{$widget->getId()}");
         $this->assertResponseIsSuccessful();
         $printResponse = fn (): string => print_r(json_decode($this->client->getResponse()->getContent(), true), true);
-        Assert::assertStringContainsString('created', $printResponse());
-        Assert::assertStringContainsString('deleted', $printResponse());
+        $this->assertStringContainsString('created', $printResponse());
+        $this->assertStringContainsString('deleted', $printResponse());
+    }
+
+    public function testEditActionReturnsNotFoundForMissingWidget(): void
+    {
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/dashboard/edit/999999');
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
     private function createSegment(string $name, string $alias, float $lastBuildTime = 0, ?User $user = null): LeadList
@@ -209,7 +267,7 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testUpcomingEmailsWidget(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
 
         $widget = new Widget();
         $widget->setName('Upcoming Emails');
@@ -243,9 +301,9 @@ final class DashboardControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        $this->client->request('GET', "/s/dashboard/widget/{$widget->getId()}", [], [], $this->createAjaxHeaders());
+        $this->client->request(Request::METHOD_GET, "/s/dashboard/widget/{$widget->getId()}", [], [], $this->createAjaxHeaders());
 
         self::assertResponseIsSuccessful();
-        Assert::assertStringContainsString('TestFN TestLN', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('TestFN TestLN', (string) $this->client->getResponse()->getContent());
     }
 }

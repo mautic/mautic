@@ -8,10 +8,11 @@ use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\EmailBundle\Form\Type\FormSubmitActionUserEmailType;
 use Mautic\UserBundle\Form\Type\UserListType;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
-final class FormSubmitActionUserEmailTypeTest extends \PHPUnit\Framework\TestCase
+final class FormSubmitActionUserEmailTypeTest extends TestCase
 {
     private MockObject&FormBuilderInterface $formBuilder;
 
@@ -32,7 +33,7 @@ final class FormSubmitActionUserEmailTypeTest extends \PHPUnit\Framework\TestCas
         $matcher = $this->exactly(2);
 
         $this->formBuilder->expects($matcher)
-            ->method('add')->willReturnCallback(function (...$parameters) use ($matcher): MockObject&\Symfony\Component\Form\FormBuilderInterface {
+            ->method('add')->willReturnCallback(function (...$parameters) use ($matcher): MockObject&FormBuilderInterface {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame('useremail', $parameters[0]);
                     $this->assertSame(EmailSendType::class, $parameters[1]);
@@ -50,16 +51,14 @@ final class FormSubmitActionUserEmailTypeTest extends \PHPUnit\Framework\TestCas
                     $this->assertSame(UserListType::class, $parameters[1]);
                     $this->assertEquals([
                         'label'      => 'mautic.email.form.users',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => [
                             'class'   => 'form-control',
                             'tooltip' => 'mautic.core.help.autocomplete',
                         ],
                         'required'    => true,
                         'constraints' => new NotBlank(
-                            [
-                                'message' => 'mautic.core.value.required',
-                            ]
+                            message: 'mautic.core.value.required'
                         ),
                     ], $parameters[2]);
                 }

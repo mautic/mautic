@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\EventListener;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Collector\FieldCollector;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
 {
-    private const CUSTOM_FIELD_ALIAS = 'test_select_field';
+    private const string CUSTOM_FIELD_ALIAS = 'test_select_field';
 
     protected $useCleanupRollback = false;
 
@@ -47,7 +48,7 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(1, $crawler->filter('select option[value="option3"]'), 'Option 3 should be present');
         $this->assertCount(1, $crawler->filter('select option[value="option4"]'), 'Option 4 should be present');
 
-        $fieldCollector = $this->getContainer()->get(\Mautic\FormBundle\Collector\FieldCollector::class);
+        $fieldCollector = $this->getService(FieldCollector::class);
         $fieldCollector->reset(); // clear field cache to ensure fresh data. Happens naturally between requests in real usage.
 
         // Step 4: Edit custom field and remove one option
@@ -89,7 +90,7 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/fields/contact/new', $fieldPayload);
+        $this->client->request(Request::METHOD_POST, '/api/fields/contact/new', $fieldPayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
@@ -107,7 +108,6 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Test Select',
                     'alias'        => 'test_select',
                     'type'         => 'select',
-                    'leadField'    => self::CUSTOM_FIELD_ALIAS,
                     'mappedObject' => 'contact',
                     'mappedField'  => self::CUSTOM_FIELD_ALIAS,
                     'properties'   => [
@@ -123,7 +123,7 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
             'postAction' => 'return',
         ];
 
-        $this->client->request('POST', '/api/forms/new', $formPayload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $formPayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
@@ -151,7 +151,7 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
                 </html>',
         ];
 
-        $this->client->request('POST', '/api/pages/new', $pagePayload);
+        $this->client->request(Request::METHOD_POST, '/api/pages/new', $pagePayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
     }
@@ -170,7 +170,7 @@ final class CustomFieldSubscriberFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('PATCH', "/api/fields/contact/{$customFieldId}/edit", $updatePayload);
+        $this->client->request(Request::METHOD_PATCH, "/api/fields/contact/{$customFieldId}/edit", $updatePayload);
         $clientResponse = $this->client->getResponse();
         $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
     }

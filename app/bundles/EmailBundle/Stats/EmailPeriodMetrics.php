@@ -6,17 +6,17 @@ namespace Mautic\EmailBundle\Stats;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Query\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 
-class EmailPeriodMetrics
+final readonly class EmailPeriodMetrics
 {
-    private const CAMPAIGN_EVENT_SOURCE = 'campaign.event';
+    private const string CAMPAIGN_EVENT_SOURCE = 'campaign.event';
 
-    private const EMAIL_SOURCE          = 'email';
+    private const string EMAIL_SOURCE          = 'email';
 
     public function __construct(
-        private readonly Connection $connection,
+        private Connection $connection,
     ) {
     }
 

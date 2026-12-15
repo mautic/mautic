@@ -2,13 +2,14 @@
 
 namespace Mautic\LeadBundle\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
+use Mautic\UserBundle\Entity\User;
 
-class LoadLeadListData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadLeadListData extends Fixture implements OrderedFixtureInterface
 {
     public function __construct(
         private readonly ListModel $segmentModel,
@@ -17,7 +18,7 @@ class LoadLeadListData extends AbstractFixture implements OrderedFixtureInterfac
 
     public function load(ObjectManager $manager): void
     {
-        $adminUser = $this->getReference('admin-user');
+        $adminUser = $this->getReference('admin-user', User::class);
 
         $list = new LeadList();
         $list->setName('United States');
@@ -43,10 +44,7 @@ class LoadLeadListData extends AbstractFixture implements OrderedFixtureInterfac
         $this->segmentModel->rebuildListLeads($list);
     }
 
-    /**
-     * @return int
-     */
-    public function getOrder()
+    public function getOrder(): int
     {
         return 5;
     }

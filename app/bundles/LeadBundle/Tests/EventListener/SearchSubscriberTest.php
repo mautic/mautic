@@ -4,25 +4,26 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
-use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
-use Doctrine\DBAL\Query\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\GlobalSearch;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
 use Mautic\CoreBundle\Test\Doctrine\MockedConnectionTrait;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
 use Mautic\LeadBundle\EventListener\SearchSubscriber;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SearchSubscriberTest extends TestCase
 {
     use MockedConnectionTrait;
@@ -34,9 +35,9 @@ final class SearchSubscriberTest extends TestCase
     {
         $contactRepository = $this->createMock(LeadRepository::class);
         $emailRepository   = $this->createStub(EmailRepository::class);
+
         $connection        = $this->getMockedConnection();
-        $mockPlatform      = $this->createMock(AbstractPlatform::class);
-        $leadModel         = $this->createMock(LeadModel::class);
+        $leadModel         = $this->createStub(LeadModel::class);
         $companyModel      = $this->createStub(CompanyModel::class);
         $listModel         = $this->createStub(ListModel::class);
         $translator        = $this->createMock(TranslatorInterface::class);
@@ -46,7 +47,7 @@ final class SearchSubscriberTest extends TestCase
 
         $contactRepository->method('applySearchQueryRelationship')
             ->willReturnCallback(
-                function (QueryBuilder $q, array $tables, $innerJoinTables, $whereExpression = null, $having = null): void {
+                function (QueryBuilder $q, array $tables, bool $innerJoinTables, $whereExpression = null, $having = null): void {
                     // the following code is taken from LeadRepository class
                     $primaryTable = $tables[0];
                     unset($tables[0]);
@@ -73,20 +74,11 @@ final class SearchSubscriberTest extends TestCase
                 }
             );
 
-        $connection->method('getExpressionBuilder')
+        $connection->method('createExpressionBuilder')
             ->willReturn(new ExpressionBuilder($connection));
-
-        $mockPlatform->method('getName')
-            ->willReturn('mysql');
 
         $contactRepository->method('getEntity')
             ->willReturn(null);
-
-        $contactRepository->method('createQueryBuilder')
-            ->willReturn(new QueryBuilder($connection));
-
-        $leadModel->method('getRepository')
-            ->willReturn($contactRepository);
 
         $translator
             ->method('trans')
@@ -102,11 +94,12 @@ final class SearchSubscriberTest extends TestCase
             $translator,
             $security,
             $twig,
-            $globalSearch
+            $globalSearch,
+            $contactRepository
         );
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber($subscriber);
+        AttributeEventListenerRegistrar::register($dispatcher, $subscriber);
 
         $alias = 'mytestalias';
 
@@ -115,7 +108,7 @@ final class SearchSubscriberTest extends TestCase
 
         // test email read
         $event = new LeadBuildSearchEvent('1', 'email_read', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_email_stats es ON l.id = es.lead_id WHERE (es.email_id = ?) AND (es.is_read = ?) GROUP BY l.id', $sql);
 
@@ -124,7 +117,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'email_sent', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_email_stats es ON l.id = es.lead_id WHERE es.email_id = ? GROUP BY l.id', $sql);
 
@@ -133,7 +126,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'email_pending', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_message_queue mq ON l.id = mq.lead_id WHERE (mq.channel_id = ?) AND (mq.channel = ?) AND (mq.status = ?) GROUP BY l.id', $sql);
 
@@ -142,7 +135,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'email_queued', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_message_queue mq ON l.id = mq.lead_id WHERE (mq.channel_id = ?) AND (mq.channel = ?) AND (mq.status IN (?, ?)) GROUP BY l.id', $sql);
 
@@ -151,7 +144,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'sms_sent', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_sms_message_stats ss ON l.id = ss.lead_id WHERE ss.sms_id = ? GROUP BY l.id', $sql);
 
@@ -160,7 +153,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'web_sent', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_push_notification_stats ns ON l.id = ns.lead_id INNER JOIN test_push_notifications pn ON pn.id = ns.notification_id WHERE (pn.id = ?) AND (pn.mobile = ?) GROUP BY l.id', $sql);
 
@@ -169,7 +162,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'mobile_sent', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_push_notification_stats ns ON l.id = ns.lead_id INNER JOIN test_push_notifications pn ON pn.id = ns.notification_id WHERE (pn.id = ?) AND (pn.mobile = ?) GROUP BY l.id', $sql);
 
@@ -178,7 +171,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'import_id', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_lead_event_log lel ON l.id = lel.lead_id WHERE (lel.object_id = ?) AND (lel.object = ?) GROUP BY l.id', $sql);
 
@@ -187,7 +180,7 @@ final class SearchSubscriberTest extends TestCase
         $qb->from('lead', 'l');
 
         $event = new LeadBuildSearchEvent('1', 'import_action', $alias, false, $qb);
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
+        $dispatcher->dispatch($event);
         $sql = preg_replace('/:\w+/', '?', $event->getQueryBuilder()->getSQL());
         $this->assertSame('SELECT  FROM lead l INNER JOIN test_lead_event_log lel ON l.id = lel.lead_id WHERE lel.action = ? GROUP BY l.id', $sql);
     }

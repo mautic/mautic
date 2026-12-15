@@ -1,28 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\EventListener;
 
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\UserBundle\Event\LoginEvent;
-use Mautic\UserBundle\UserEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class SecuritySubscriber implements EventSubscriberInterface
+final readonly class SecuritySubscriber
 {
     public function __construct(
-        private readonly IpLookupHelper $ipLookupHelper,
-        private readonly AuditLogModel $auditLogModel,
+        private IpLookupHelper $ipLookupHelper,
+        private AuditLogModel $auditLogModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            UserEvents::USER_LOGIN => ['onSecurityInteractiveLogin', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LoginEvent::class,
+    )]
     public function onSecurityInteractiveLogin(LoginEvent $event): void
     {
         $userId   = (int) $event->getUser()->getId();

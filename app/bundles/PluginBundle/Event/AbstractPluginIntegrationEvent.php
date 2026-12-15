@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PluginBundle\Event;
 
 use Mautic\PluginBundle\Integration\AbstractIntegration;
@@ -24,10 +26,8 @@ abstract class AbstractPluginIntegrationEvent extends Event
 
     /**
      * Get the integration object.
-     *
-     * @return AbstractIntegration
      */
-    public function getIntegration()
+    public function getIntegration(): AbstractIntegration
     {
         return $this->integration;
     }

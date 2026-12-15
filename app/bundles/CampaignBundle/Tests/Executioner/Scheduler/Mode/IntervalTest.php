@@ -11,50 +11,47 @@ use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
 use Mautic\CampaignBundle\Executioner\Scheduler\Mode\Interval;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
-final class IntervalTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class IntervalTest extends TestCase
 {
+    private const string TEST_DATETIME = '2021-11-08 17:00:00';
+
     /**
      * @param array<int> $restrictedDays
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideBatchReschedulingData')]
+    #[DataProvider('provideBatchReschedulingData')]
     public function testBatchRescheduling(\DateTime $expectedScheduleDate, \DateTime $scheduledOnDate, string $localTimezone = 'UTC', ?\DateTime $specifiedHour = null, ?\DateTime $startTime = null, ?\DateTime $endTime = null, array $restrictedDays = []): void
     {
-        $contact1 = $this->createMock(Lead::class);
-        $contact1->method('getId')
-            ->willReturn(1);
-        $contact1->method('getTimezone')
-            ->willReturn($localTimezone);
+        $contact1 = new Lead();
+        $contact1->setId(1);
+        $contact1->setTimezone($localTimezone);
+        /** @var ArrayCollection<int, Lead> $contacts */
         $contacts = new ArrayCollection([$contact1]);
 
-        $campaign = $this->createMock(Campaign::class);
-        $campaign->method('getId')
-            ->willReturn(1);
+        $campaign = new Campaign();
+        ReflectionHelper::setEntityId($campaign, 1);
 
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getCampaign')
-            ->willReturn($campaign);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setCampaign($campaign);
         if ($startTime) {
-            $event->method('getTriggerRestrictedStartHour')
-                ->willReturn($startTime);
+            $event->setTriggerRestrictedStartHour($startTime);
         }
         if ($endTime) {
-            $event->method('getTriggerRestrictedStopHour')
-                ->willReturn($endTime);
+            $event->setTriggerRestrictedStopHour($endTime);
         }
         if ($specifiedHour) {
-            $event->method('getTriggerHour')
-                ->willReturn($specifiedHour);
+            $event->setTriggerHour($specifiedHour->format('Y-m-d H:i:s'));
         }
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn($restrictedDays);
+        $event->setTriggerRestrictedDaysOfWeek($restrictedDays);
 
         $interval = $this->getInterval();
         $grouped  = $interval->groupContactsByDate($event, $contacts, $scheduledOnDate);
@@ -62,138 +59,121 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
         $firstGroup    = reset($grouped);
         $executionDate = $firstGroup->getExecutionDate();
 
-        Assert::assertSame($expectedScheduleDate->format('Y-m-d H:i'), $executionDate->format('Y-m-d H:i'));
+        $this->assertSame($expectedScheduleDate->format('Y-m-d H:i'), $executionDate->format('Y-m-d H:i'));
     }
 
     /**
-     * @return array<string, array<mixed>>
+     * @return \Iterator<string, array<mixed>>
      */
-    public static function provideBatchReschedulingData(): array
+    public static function provideBatchReschedulingData(): \Iterator
     {
-        return [
-            'test on specified hour'                     => [new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')],
-            'test on previous day specified hour'        => [new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-17 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')],
-            'test on next day specified hour'            => [new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-19 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')],
-            'test on start time'                         => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time'                  => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time previous day'     => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time next day'         => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time'                   => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time previous day'      => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time next day'          => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')],
-            'test on end time'                           => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time'                    => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time previous day'       => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time next day'           => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time'                     => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time previous day'        => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time next day'            => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')],
-            'test in time range'                         => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')],
-            'test on before time range'                  => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on before time range previous day'     => [new \DateTime('2018-10-18 10:00'), new \DateTime('2018-10-18 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on before time range next day'         => [new \DateTime('2018-10-20 10:00'), new \DateTime('2018-10-20 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on after end time range'               => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on after end time range previous day'  => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on after end time range next day'      => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on allowed day'                        => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 8:00'), 'UTC', null, null, null, [0]],
-            'test on restricted days'                    => [new \DateTime('2018-10-24 08:00'), new \DateTime('2018-10-21 08:00'), 'UTC', null, null, null, [3, 5]],
-            'test on all restricted days'                => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), 'UTC', null, null, null, []],
-            'test in between wrong start/end time order' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 8:00')],
-            'test combination of rules'                  => [new \DateTime('2018-10-26 08:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00'), [5, 6]],
-            'test valid timezone'                        => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 09:00'), 'America/New_York', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')],
-            'test invalid timezone'                      => [new \DateTime('2018-10-19 09:00'), new \DateTime('2018-10-19 13:00'), 'UTC2', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')],
-        ];
+        yield 'test on specified hour' => [new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')];
+        yield 'test on previous day specified hour' => [new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-17 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')];
+        yield 'test on next day specified hour' => [new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-19 16:00'), 'UTC', new \DateTime('2018-10-18 16:00')];
+        yield 'test on start time' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time previous day' => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time next day' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time' => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time previous day' => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time next day' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on end time' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time previous day' => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time next day' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time' => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time previous day' => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time next day' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test in time range' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on before time range' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on before time range previous day' => [new \DateTime('2018-10-18 10:00'), new \DateTime('2018-10-18 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on before time range next day' => [new \DateTime('2018-10-20 10:00'), new \DateTime('2018-10-20 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on after end time range' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time range previous day' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-18 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time range next day' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on allowed day' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 8:00'), 'UTC', null, null, null, [0]];
+        yield 'test on restricted days' => [new \DateTime('2018-10-24 08:00'), new \DateTime('2018-10-21 08:00'), 'UTC', null, null, null, [3, 5]];
+        yield 'test on all restricted days' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), 'UTC', null, null, null, []];
+        yield 'test in between wrong start/end time order' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-19 10:00'), 'UTC', null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 8:00')];
+        yield 'test combination of rules' => [new \DateTime('2018-10-26 08:00'), new \DateTime('2018-10-20 12:00'), 'UTC', null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00'), [5, 6]];
+        yield 'test valid timezone' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 09:00'), 'America/New_York', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test invalid timezone' => [new \DateTime('2018-10-19 09:00'), new \DateTime('2018-10-19 13:00'), 'UTC2', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')];
     }
 
     /**
      * @param array<int> $restrictedDays
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideReschedulingData')]
+    #[DataProvider('provideReschedulingData')]
     public function testRescheduling(\DateTime $expectedScheduleDate, \DateTime $scheduledOnDate, ?\DateTime $specifiedHour = null, ?\DateTime $startTime = null, ?\DateTime $endTime = null, array $restrictedDays = [], int $triggerInterval = 0, string $intervalUnit = 'H'): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn($restrictedDays);
-        $event->method('getTriggerInterval')
-            ->willReturn($triggerInterval);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn($intervalUnit);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerRestrictedDaysOfWeek($restrictedDays);
+        $event->setTriggerInterval($triggerInterval);
+        $event->setTriggerIntervalUnit($intervalUnit);
         if ($startTime) {
-            $event->method('getTriggerRestrictedStartHour')
-                ->willReturn($startTime);
+            $event->setTriggerRestrictedStartHour($startTime);
         }
         if ($endTime) {
-            $event->method('getTriggerRestrictedStopHour')
-                ->willReturn($endTime);
+            $event->setTriggerRestrictedStopHour($endTime);
         }
         if ($specifiedHour) {
-            $event->method('getTriggerHour')
-                ->willReturn($specifiedHour);
+            $event->setTriggerHour($specifiedHour->format('Y-m-d H:i:s'));
         }
 
         $interval         = $this->getInterval();
         $scheduledForDate = $interval->getExecutionDateTime($event, $scheduledOnDate, $scheduledOnDate);
 
-        Assert::assertSame($expectedScheduleDate->format('Y-m-d H:i'), $scheduledForDate->format('Y-m-d H:i'));
+        $this->assertSame($expectedScheduleDate->format('Y-m-d H:i'), $scheduledForDate->format('Y-m-d H:i'));
     }
 
     /**
-     * @return array<string, array<mixed>>
+     * @return \Iterator<string, array<mixed>>
      */
-    public static function ProvidereschedulingData(): array
+    public static function ProvidereschedulingData(): \Iterator
     {
-        return [
-            'test on specified hour'                     => [new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00')],
-            'test on previous day specified hour'        => [new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-18 16:00')],
-            'test on next day specified hour'            => [new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-18 16:00')],
-            'test on start time'                         => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time'                  => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time previous day'     => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on before start time next day'         => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time'                   => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time previous day'      => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on after start time next day'          => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 10:00')],
-            'test on end time'                           => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time'                    => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time previous day'       => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on before end time next day'           => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time'                     => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time previous day'        => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test on after end time next day'            => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, null, new \DateTime('2018-10-19 10:00')],
-            'test in time range'                         => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')],
-            'test on before time range'                  => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on before time range previous day'     => [new \DateTime('2018-10-18 10:00'), new \DateTime('2018-10-18 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on before time range next day'         => [new \DateTime('2018-10-20 10:00'), new \DateTime('2018-10-20 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')],
-            'test on after end time range'               => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on after end time range previous day'  => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on after end time range next day'      => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')],
-            'test on allowed day'                        => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 8:00'), null, null, null, [0]],
-            'test on restricted days'                    => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), null, null, null, [3, 5]],
-            'test on all restricted days'                => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), null, null, null, []],
-            'test in between wrong start/end time order' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 8:00')],
-            'test combination of rules'                  => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00'), [5, 6]],
-        ];
+        yield 'test on specified hour' => [new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00'), new \DateTime('2018-10-18 16:00')];
+        yield 'test on previous day specified hour' => [new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-17 16:00'), new \DateTime('2018-10-18 16:00')];
+        yield 'test on next day specified hour' => [new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-19 16:00'), new \DateTime('2018-10-18 16:00')];
+        yield 'test on start time' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time previous day' => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before start time next day' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time' => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time previous day' => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after start time next day' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on end time' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time' => [new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 8:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time previous day' => [new \DateTime('2018-10-18 08:00'), new \DateTime('2018-10-18 8:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on before end time next day' => [new \DateTime('2018-10-20 08:00'), new \DateTime('2018-10-20 8:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time' => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time previous day' => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time next day' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, null, new \DateTime('2018-10-19 10:00')];
+        yield 'test in time range' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on before time range' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on before time range previous day' => [new \DateTime('2018-10-18 10:00'), new \DateTime('2018-10-18 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on before time range next day' => [new \DateTime('2018-10-20 10:00'), new \DateTime('2018-10-20 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 11:00')];
+        yield 'test on after end time range' => [new \DateTime('2018-10-19 12:00'), new \DateTime('2018-10-19 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time range previous day' => [new \DateTime('2018-10-18 12:00'), new \DateTime('2018-10-18 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on after end time range next day' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00')];
+        yield 'test on allowed day' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 8:00'), null, null, null, [0]];
+        yield 'test on restricted days' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), null, null, null, [3, 5]];
+        yield 'test on all restricted days' => [new \DateTime('2018-10-21 08:00'), new \DateTime('2018-10-21 08:00'), null, null, null, []];
+        yield 'test in between wrong start/end time order' => [new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 10:00'), null, new \DateTime('2018-10-19 10:00'), new \DateTime('2018-10-19 8:00')];
+        yield 'test combination of rules' => [new \DateTime('2018-10-20 12:00'), new \DateTime('2018-10-20 12:00'), null, new \DateTime('2018-10-19 08:00'), new \DateTime('2018-10-19 10:00'), [5, 6]];
     }
 
     public function testGetExecutionDateTimeThrowsNotSchedulableException(): void
     {
         $scheduledOnDate = new \DateTime('now');
 
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
-        $event->method('getTriggerInterval')
-            ->willReturn(10);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('z');
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerRestrictedDaysOfWeek([]);
+        $event->setTriggerInterval(10);
+        $event->setTriggerIntervalUnit('z');
 
         $interval = $this->getInterval();
 
@@ -203,23 +183,15 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
 
     public function testContactsAreGrouped(): void
     {
-        $campaign = $this->createMock(Campaign::class);
-        $campaign->method('getId')
-            ->willReturn(1);
+        $campaign = new Campaign();
+        ReflectionHelper::setEntityId($campaign, 1);
 
-        $event = $this->createMock(Event::class);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerHour')
-            ->willReturn(
-                new \DateTime('1970-01-01 06:00:00')
-            );
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
-        $event->method('getCampaign')
-            ->willReturn($campaign);
-        $event->method('getId')
-            ->willReturn(1);
+        $event = new Event();
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerHour('1970-01-01 06:00:00');
+        $event->setTriggerRestrictedDaysOfWeek([]);
+        $event->setCampaign($campaign);
+        ReflectionHelper::setEntityId($event, 1);
 
         $interval = $this->getInterval();
         $contact1 = new Lead();
@@ -294,185 +266,142 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
 
     public function testValidateExecutionDateTimeWhenIsContactSpecificExecutionDateRequiredIsTrue(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('d');
-        $event->method('getTriggerInterval')
-            ->willReturn(1);
-        $event->method('getTriggerHour')
-            ->willReturn(new \DateTime('now'));
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
-        $lead = $this->createMock(Lead::class);
-        $lead->method('getTimezone')
-            ->willReturn('UTC');
-        $log = $this->createMock(LeadEventLog::class);
-        $log->method('getEvent')
-            ->willReturn($event);
-        $log->method('getDateTriggered')
-            ->willReturn(new \DateTime('now'));
-        $log->method('getLead')
-            ->willReturn($lead);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('d');
+        $event->setTriggerInterval(1);
+        $event->setTriggerHour(self::TEST_DATETIME);
+        $event->setTriggerRestrictedDaysOfWeek([]);
+
+        $event->setCampaign(new Campaign());
+
+        $lead = new Lead();
+        $lead->setTimezone('UTC');
+
+        $log = new LeadEventLog();
+        $log->setEvent($event);
+        $log->setDateTriggered(clone $expectedDateTime);
+        $log->setLead($lead);
 
         $interval = $this->getInterval();
 
-        Assert::assertTrue($interval->isContactSpecificExecutionDateRequired($event));
-        Assert::assertSame($expectedDateTime->modify('+1 day')->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
+        $this->assertTrue($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertSame($expectedDateTime->modify('+1 day')->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
     }
 
     public function testValidateExecutionDateTimeWhenIsContactSpecificExecutionDateRequiredIsFalse(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('S');
-        $event->method('getTriggerInterval')
-            ->willReturn(0);
-        $event->method('getTriggerHour')
-            ->willReturn(new \DateTime('now'));
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('S');
+        $event->setTriggerInterval(0);
+        $event->setTriggerHour(self::TEST_DATETIME);
+        $event->setTriggerRestrictedDaysOfWeek([]);
 
-        $lead = $this->createMock(Lead::class);
-        $lead->method('getTimezone')
-            ->willReturn('UTC');
+        $event->setCampaign(new Campaign());
 
-        $log = $this->createMock(LeadEventLog::class);
-        $log->method('getEvent')
-            ->willReturn($event);
-        $log->method('getDateTriggered')
-            ->willReturn(new \DateTime('now'));
-        $log->method('getLead')
-            ->willReturn($lead);
+        $lead = new Lead();
+        $lead->setTimezone('UTC');
+
+        $log = new LeadEventLog();
+        $log->setEvent($event);
+        $log->setDateTriggered(clone $expectedDateTime);
+        $log->setLead($lead);
 
         $interval = $this->getInterval();
 
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event));
-        Assert::assertSame($expectedDateTime->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertSame($expectedDateTime->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
     }
 
     public function testIsContactSpecificExecutionDateRequiredIsFalseWhenNotCorrectTriggerMode(): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_DATE);
-        $event2 = $this->createMock(Event::class);
-        $event2->method('getId')
-            ->willReturn(2);
-        $event2->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_IMMEDIATE);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_DATE);
+        $event2 = new Event();
+        ReflectionHelper::setEntityId($event2, 2);
+        $event2->setTriggerMode(Event::TRIGGER_MODE_IMMEDIATE);
 
         $interval = $this->getInterval();
 
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event));
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event2));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event2));
     }
 
     public function testIsContactSpecificExecutionDateRequiredIsFalseWhenNotCorrectIntervalUnit(): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('i');
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('i');
 
-        $event2 = $this->createMock(Event::class);
-        $event2->method('getId')
-            ->willReturn(1);
-        $event2->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event2->method('getTriggerIntervalUnit')
-            ->willReturn('h');
+        $event2 = new Event();
+        ReflectionHelper::setEntityId($event2, 1);
+        $event2->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event2->setTriggerIntervalUnit('h');
 
-        $event3 = $this->createMock(Event::class);
-        $event3->method('getId')
-            ->willReturn(1);
-        $event3->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event3->method('getTriggerIntervalUnit')
-            ->willReturn('s');
+        $event3 = new Event();
+        ReflectionHelper::setEntityId($event3, 1);
+        $event3->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event3->setTriggerIntervalUnit('s');
 
         $interval = $this->getInterval();
 
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event));
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event2));
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event3));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event2));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event3));
     }
 
     public function testIsContactSpecificExecutionDateRequiredIsTrueWithValidTriggerHour(): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('d');
-        $event->method('getTriggerHour')
-            ->willReturn(new \DateTime('now'));
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('d');
+        $event->setTriggerHour('now');
 
         $interval = $this->getInterval();
 
-        Assert::assertTrue($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertTrue($interval->isContactSpecificExecutionDateRequired($event));
     }
 
     public function testIsContactSpecificExecutionDateRequiredIsTrueWithDayOfWeekRestrictions(): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('d');
-        $event->method('getTriggerHour')
-            ->willReturn(null);
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([0, 1, 2]);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('d');
+        $event->setTriggerHour(null);
+        $event->setTriggerRestrictedDaysOfWeek([0, 1, 2]);
 
         $interval = $this->getInterval();
 
-        Assert::assertTrue($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertTrue($interval->isContactSpecificExecutionDateRequired($event));
     }
 
     public function testIsContactSpecificExecutionDateRequiredIsTrueWithStartAndStopHours(): void
     {
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('d');
-        $event->method('getTriggerHour')
-            ->willReturn(null);
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
-        $event->method('getTriggerRestrictedStartHour')
-            ->willReturn(new \DateTime('now'));
-        $event->method('getTriggerRestrictedStopHour')
-            ->willReturn(new \DateTime('now'));
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('d');
+        $event->setTriggerHour(null);
+        $event->setTriggerRestrictedDaysOfWeek([]);
+        $event->setTriggerRestrictedStartHour(new \DateTime('now'));
+        $event->setTriggerRestrictedStopHour(new \DateTime('now'));
 
         $interval = $this->getInterval();
 
-        Assert::assertTrue($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertTrue($interval->isContactSpecificExecutionDateRequired($event));
     }
 
     private function getInterval(): Interval
@@ -486,31 +415,21 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
 
     public function testExecutionDateIsValidatedAsExpectedWithStartHourAndDaylightSavingsTimeChange(): void
     {
-        $campaign = $this->createMock(Campaign::class);
-        $campaign->method('getId')
-                 ->willReturn(1);
+        $campaign = new Campaign();
+        ReflectionHelper::setEntityId($campaign, 1);
 
-        $event = $this->createMock(Event::class);
-        $event->method('getTriggerMode')
-              ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerInterval')
-              ->willReturn(15);
-        $event->method('getTriggerIntervalUnit')
-              ->willReturn('D');
-        $event->method('getTriggerRestrictedStartHour')
-              ->willReturn(new \DateTime('1970-01-01 08:00:00'));
-        $event->method('getTriggerRestrictedStopHour')
-              ->willReturn(new \DateTime('1970-01-01 20:00:00'));
-        $event->method('getTriggerRestrictedDaysOfWeek')
-              ->willReturn([]);
-        $event->method('getCampaign')
-              ->willReturn($campaign);
+        $event = new Event();
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerInterval(15);
+        $event->setTriggerIntervalUnit('D');
+        $event->setTriggerRestrictedStartHour(new \DateTime('1970-01-01 08:00:00'));
+        $event->setTriggerRestrictedStopHour(new \DateTime('1970-01-01 20:00:00'));
+        $event->setTriggerRestrictedDaysOfWeek([]);
+        $event->setCampaign($campaign);
 
-        $contact1 = $this->createMock(Lead::class);
-        $contact1->method('getId')
-                 ->willReturn(1);
-        $contact1->method('getTimezone')
-                 ->willReturn('America/New_York');
+        $contact1 = new Lead();
+        $contact1->setId(1);
+        $contact1->setTimezone('America/New_York');
 
         $log = new LeadEventLog();
         $log->setCampaign($campaign);
@@ -530,67 +449,49 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
 
     public function testValidateExecutionDateTimeWhenForExactHour(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('i');
-        $event->method('getTriggerInterval')
-            ->willReturn(0);
-        $event->method('getTriggerHour')
-            ->willReturn(new \DateTime('now'));
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('i');
+        $event->setTriggerInterval(0);
+        $event->setTriggerHour(self::TEST_DATETIME);
+        $event->setTriggerRestrictedDaysOfWeek([]);
 
-        $lead = $this->createMock(Lead::class);
-        $lead->method('getTimezone')
-            ->willReturn('UTC');
+        $event->setCampaign(new Campaign());
 
-        $log = $this->createMock(LeadEventLog::class);
-        $log->method('getEvent')
-            ->willReturn($event);
-        $log->method('getDateTriggered')
-            ->willReturn(new \DateTime('now'));
-        $log->method('getLead')
-            ->willReturn($lead);
+        $lead = new Lead();
+        $lead->setTimezone('UTC');
+
+        $log = new LeadEventLog();
+        $log->setEvent($event);
+        $log->setDateTriggered(clone $expectedDateTime);
+        $log->setLead($lead);
 
         $interval = $this->getInterval();
 
-        Assert::assertSame($expectedDateTime->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
+        $this->assertSame($expectedDateTime->format('Y-m-d H:i'), $interval->validateExecutionDateTime($log, $compareFromDateTime)->format('Y-m-d H:i'));
     }
 
     public function testIsContactSpecificExecutionDateRequiredShouldReturnFalseForNegativePathAction(): void
     {
-        $parentEvent = $this->createMock(Event::class);
-        $parentEvent->method('getEventType')
-            ->willReturn(Event::TYPE_DECISION);
-        $event = $this->createMock(Event::class);
-        $event->method('getId')
-            ->willReturn(1);
-        $event->method('getTriggerMode')
-            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
-        $event->method('getTriggerIntervalUnit')
-            ->willReturn('i');
-        $event->method('getTriggerInterval')
-            ->willReturn(5);
-        $event->method('getDecisionPath')
-            ->willReturn(Event::PATH_INACTION);
-        $event->method('getEventType')
-            ->willReturn(Event::TYPE_ACTION);
-        $event->method('getTriggerHour')
-            ->willReturn(new \DateTime('now'));
-        $event->method('getTriggerRestrictedDaysOfWeek')
-            ->willReturn([]);
-        $event->method('getParent')
-            ->willReturn($parentEvent);
+        $parentEvent = new Event();
+        $parentEvent->setEventType(Event::TYPE_DECISION);
+        $event = new Event();
+        ReflectionHelper::setEntityId($event, 1);
+        $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $event->setTriggerIntervalUnit('i');
+        $event->setTriggerInterval(5);
+        $event->setDecisionPath(Event::PATH_INACTION);
+        $event->setEventType(Event::TYPE_ACTION);
+        $event->setTriggerHour('now');
+        $event->setTriggerRestrictedDaysOfWeek([]);
+        $event->setParent($parentEvent);
 
         $interval = $this->getInterval();
 
-        Assert::assertFalse($interval->isContactSpecificExecutionDateRequired($event));
+        $this->assertFalse($interval->isContactSpecificExecutionDateRequired($event));
     }
 }

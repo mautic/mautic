@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\StatsBundle\Aggregate\Collection\Stats;
 
-class DayStat implements StatInterface
+final class DayStat implements StatInterface
 {
     /**
      * @var HourStat[]
@@ -13,24 +15,20 @@ class DayStat implements StatInterface
      * @param string $day "2019-11-07" format
      */
     public function __construct(
-        private $day,
+        private readonly string $day,
     ) {
     }
 
     /**
      * @param int $hour
      *
-     * @return HourStat
-     *
      * @throws \Exception
      */
-    public function getHour($hour)
+    public function getHour($hour): HourStat
     {
-        $key = (new \DateTime("{$this->day} {$hour}:00:00"))->format('Y-m-d H');
+        $key = new \DateTime("{$this->day} {$hour}:00:00")->format('Y-m-d H');
 
-        if (!isset($this->stats[$key])) {
-            $this->stats[$key] = new HourStat($key);
-        }
+        $this->stats[$key] ??= new HourStat($key);
 
         return $this->stats[$key];
     }
@@ -43,10 +41,7 @@ class DayStat implements StatInterface
         return $this->stats;
     }
 
-    /**
-     * @return int
-     */
-    public function getSum(): int|float
+    public function getSum(): int
     {
         $sum = 0;
         foreach ($this->stats as $stat) {

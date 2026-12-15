@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CampaignBundle\Helper\EventEntityReferences;
+use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportAnalyzeEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
@@ -12,41 +14,45 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\PluginBundle\Model\PluginModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
-final class SegmentImportExportSubscriber implements EventSubscriberInterface
+final class SegmentImportExportSubscriber
 {
     use ImportExportTrait;
 
+    /**
+     * The segments being exported, as segment filters can refer to each other.
+     *
+     * @var array<int, true>
+     */
+    private array $exporting = [];
+
     public function __construct(
-        private ListModel $leadListModel,
-        private EntityManagerInterface $entityManager,
-        private AuditLogModel $auditLogModel,
-        private PluginModel $pluginModel,
-        private EventDispatcherInterface $dispatcher,
-        private FieldModel $fieldModel,
-        private IpLookupHelper $ipLookupHelper,
-        private DenormalizerInterface $serializer,
+        private readonly ListModel $leadListModel,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly AuditLogModel $auditLogModel,
+        private readonly PluginModel $pluginModel,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly FieldModel $fieldModel,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly ImportEntityDenormalizer $serializer,
+        private readonly EventEntityReferences $eventEntityReferences,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onSegmentExport', 0],
-            EntityImportEvent::class        => ['onSegmentImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onSegmentExport(EntityExportEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName()) {
@@ -55,9 +61,22 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
 
         $leadListId = $event->getEntityId();
         $leadList   = $this->leadListModel->getEntity($leadListId);
-        if (!$leadList) {
+        if (!$leadList instanceof LeadList || isset($this->exporting[$leadListId])) {
             return;
         }
+
+        $this->exporting[$leadListId] = true;
+
+        try {
+            $this->exportSegment($event, $leadList);
+        } finally {
+            unset($this->exporting[$leadListId]);
+        }
+    }
+
+    private function exportSegment(EntityExportEvent $event, LeadList $leadList): void
+    {
+        $leadListId  = (int) $leadList->getId();
         $segmentData = [
             'id'                   => $leadListId,
             'name'                 => $leadList->getName(),
@@ -74,6 +93,29 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         $filters        = $leadList->getFilters();
         $data           = [];
 
+        if ($linkedUuids = $this->getLinkedUuids($filters)) {
+            $segmentData['linked_uuids'] = $linkedUuids;
+        }
+
+        if ($tagNames = $this->getTagNames($filters)) {
+            $segmentData['linked_names'][EventEntityReferences::TAG_ID] = $tagNames;
+        }
+
+        // Takes along the segments, emails and assets the filters refer to, so the import can point the filters to them
+        foreach ($this->eventEntityReferences->getSegmentFilterExportedIds($filters) as $entityName => $entityIds) {
+            foreach ($entityIds as $entityId) {
+                $subEvent = new EntityExportEvent($entityName, $entityId);
+                $this->dispatcher->dispatch($subEvent);
+                $this->mergeExportData($data, $subEvent);
+                $event->addDependencies($subEvent->getDependencies());
+
+                $event->addDependencyEntity(LeadList::ENTITY_NAME, [
+                    LeadList::ENTITY_NAME => $leadListId,
+                    $entityName           => $entityId,
+                ]);
+            }
+        }
+
         foreach ($filters as $filter) {
             if (isset($filter['object']) && in_array($filter['object'], ['lead', 'company'], true)) {
                 foreach ($customFields as $field) {
@@ -83,7 +125,7 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
                         $this->mergeExportData($data, $subEvent);
 
                         $event->addDependencyEntity(LeadList::ENTITY_NAME, [
-                            LeadList::ENTITY_NAME   => (int) $leadListId,
+                            LeadList::ENTITY_NAME   => $leadListId,
                             LeadField::ENTITY_NAME  => (int) $field->getId(),
                         ]);
                     }
@@ -97,6 +139,58 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         $this->logAction('export', $leadListId, $segmentData);
     }
 
+    /**
+     * The UUIDs of the campaigns and stages the filters refer to, so the import can find them on the target instance.
+     *
+     * @param array<int, array<string, mixed>> $filters
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function getLinkedUuids(array $filters): array
+    {
+        $uuids = [];
+
+        foreach ($this->eventEntityReferences->getSegmentFilterLinkedIds($filters) as $kind => $ids) {
+            foreach ($ids as $id) {
+                $entity = $this->entityManager->find(EventEntityReferences::LINKED[$kind], $id);
+
+                if ($entity instanceof UuidInterface && $entity->getUuid()) {
+                    $uuids[$kind][$id] = $entity->getUuid();
+                }
+            }
+        }
+
+        return $uuids;
+    }
+
+    /**
+     * Filters refer to tags by ID, so the import finds or creates them by name.
+     *
+     * @param array<int, array<string, mixed>> $filters
+     *
+     * @return array<int, string>
+     */
+    private function getTagNames(array $filters): array
+    {
+        $names = [];
+
+        foreach ($this->eventEntityReferences->getSegmentFilterTagIds($filters) as $id) {
+            $tag = $this->entityManager->find(Tag::class, $id);
+
+            $name = $tag instanceof Tag ? $tag->getTag() : null;
+
+            // A tag can be named "0"
+            if (is_string($name) && '' !== $name) {
+                $names[$id] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onSegmentImport(EntityImportEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -109,10 +203,13 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         ];
 
         foreach ($event->getEntityData() as $element) {
-            $segment = $this->entityManager->getRepository(LeadList::class)->findOneBy(['uuid' => $element['uuid']]);
+            $segment = $this->leadListRepository->findOneBy(['uuid' => $element['uuid']]);
             $isNew   = !$segment;
 
             $segment ??= new LeadList();
+
+            // The campaign import points the filters to the entities on this instance once they are all imported
+            unset($element['linked_uuids'], $element['linked_names']);
 
             $this->serializer->denormalize(
                 $element,
@@ -139,6 +236,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName()) {
@@ -151,9 +251,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
             return;
         }
         foreach ($summary['ids'] as $id) {
-            $entity = $this->entityManager->getRepository(LeadList::class)->find($id);
+            $entity = $this->leadListRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof LeadList) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => LeadList::class]);
             }
@@ -162,6 +262,9 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         if (LeadList::ENTITY_NAME !== $event->getEntityName() || empty($event->getEntityData())) {

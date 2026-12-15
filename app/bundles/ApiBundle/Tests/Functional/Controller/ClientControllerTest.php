@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Mautic\ApiBundle\Tests\Functional\Controller;
 
 use Mautic\ApiBundle\Entity\oAuth2\Client;
+use Mautic\ApiBundle\Entity\oAuth2\ClientRepository;
+use Mautic\CoreBundle\Entity\AuditLog;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ClientControllerTest extends MauticMysqlTestCase
 {
-    private const TOTAL_COUNT = 6;
+    private const int TOTAL_COUNT = 6;
 
-    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[RunInSeparateProcess]
     public function testIndexActionForPager(): void
     {
         $this->createApiClients();
@@ -24,6 +29,26 @@ final class ClientControllerTest extends MauticMysqlTestCase
         // Test pagination with varying limits
         $this->requestCredentialsPage(5);
         $this->assertPaginationDetails(2);
+    }
+
+    public function testDeleteActionLogsTheDeletedClientId(): void
+    {
+        $client = new Client();
+        $client->setName('client to delete');
+        $client->setRedirectUris(['https://example.com/delete']);
+        $this->em->persist($client);
+        $this->em->flush();
+        $clientId = $client->getId();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_POST, '/s/credentials/delete/'.$clientId);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNull($this->getContainer()->get(ClientRepository::class)->find($clientId));
+
+        $auditLog = $this->getContainer()->get(AuditLogRepository::class)->findOneBy(['bundle' => 'api', 'object' => 'client', 'action' => 'delete']);
+        $this->assertInstanceOf(AuditLog::class, $auditLog);
+        $this->assertSame($clientId, $auditLog->getObjectId());
     }
 
     private function createApiClients(): void
@@ -63,7 +88,7 @@ final class ClientControllerTest extends MauticMysqlTestCase
         $content = $this->client->getResponse()->getContent();
         $this->assertResponseIsSuccessful();
 
-        $translator = static::getContainer()->get('translator');
+        $translator = $this->getService(TranslatorInterface::class);
 
         // Check for total item count in pagination
         $this->assertStringContainsString(

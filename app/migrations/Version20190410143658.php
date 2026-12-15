@@ -6,7 +6,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\SkipMigration;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
 
-class Version20190410143658 extends AbstractMauticMigration
+final class Version20190410143658 extends AbstractMauticMigration
 {
     /**
      * @throws \Doctrine\DBAL\Schema\SchemaException
@@ -38,27 +38,19 @@ class Version20190410143658 extends AbstractMauticMigration
     }
 
     /**
-     * @param string $tableName
-     *
      * @return string
      */
-    private function getOldIndexName($tableName)
+    private function getOldIndexName(string $tableName)
     {
         return $this->generatePropertyName($tableName, 'idx', ['lead_id']);
     }
 
-    /**
-     * @return string
-     */
-    private function getNewIndexName()
+    private function getNewIndexName(): string
     {
         return "{$this->prefix}leadid_reason_channel";
     }
 
-    /**
-     * @return string
-     */
-    private function getTableName()
+    private function getTableName(): string
     {
         return "{$this->prefix}lead_donotcontact";
     }

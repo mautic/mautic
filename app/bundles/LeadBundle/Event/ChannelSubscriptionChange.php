@@ -1,19 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class ChannelSubscriptionChange extends Event
+final class ChannelSubscriptionChange extends Event
 {
-    /**
-     * @param string $channel
-     */
     public function __construct(
         private readonly Lead $lead,
-        private $channel,
+        private readonly string $channel,
         private readonly int $oldStatus,
         private readonly int $newStatus,
     ) {
@@ -24,10 +23,7 @@ class ChannelSubscriptionChange extends Event
         return $this->lead;
     }
 
-    /**
-     * @return string
-     */
-    public function getChannel()
+    public function getChannel(): string
     {
         return $this->channel;
     }

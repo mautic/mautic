@@ -2,25 +2,29 @@
 
 namespace Mautic\ApiBundle\EventListener;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use FOS\OAuthServerBundle\Event\OAuthEvent;
 use Mautic\ApiBundle\Entity\oAuth2\Client;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class PreAuthorizationEventListener
+final readonly class PreAuthorizationEventListener
 {
     public function __construct(
-        private readonly EntityManager $em,
-        private readonly CorePermissions $mauticSecurity,
-        private readonly TranslatorInterface $translator,
+        private EntityManagerInterface $em,
+        private UserRepository $userRepository,
+        private CorePermissions $mauticSecurity,
+        private TranslatorInterface $translator,
     ) {
     }
 
     /**
      * @throws AccessDeniedException
      */
+    #[AsEventListener(event: OAuthEvent::PRE_AUTHORIZATION_PROCESS)]
     public function onPreAuthorizationProcess(OAuthEvent $event): void
     {
         if ($user = $this->getUser($event)) {
@@ -38,6 +42,7 @@ class PreAuthorizationEventListener
         }
     }
 
+    #[AsEventListener(event: OAuthEvent::POST_AUTHORIZATION_PROCESS)]
     public function onPostAuthorizationProcess(OAuthEvent $event): void
     {
         $client = $event->getClient();
@@ -54,8 +59,8 @@ class PreAuthorizationEventListener
     /**
      * @return mixed
      */
-    protected function getUser(OAuthEvent $event)
+    private function getUser(OAuthEvent $event)
     {
-        return $this->em->getRepository(\Mautic\UserBundle\Entity\User::class)->findOneByUsername($event->getUser()->getUserIdentifier());
+        return $this->userRepository->findOneByUsername($event->getUser()->getUserIdentifier());
     }
 }

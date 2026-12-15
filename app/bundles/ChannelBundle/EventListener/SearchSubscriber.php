@@ -5,27 +5,22 @@ declare(strict_types=1);
 namespace Mautic\ChannelBundle\EventListener;
 
 use Mautic\ChannelBundle\Model\MessageModel;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\DTO\GlobalSearchFilterDTO;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
 use Mautic\CoreBundle\Service\GlobalSearch;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class SearchSubscriber implements EventSubscriberInterface
+final readonly class SearchSubscriber
 {
     public function __construct(
-        private readonly MessageModel $model,
-        private readonly GlobalSearch $globalSearch,
+        private MessageModel $model,
+        private GlobalSearch $globalSearch,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::GLOBAL_SEARCH => ['onGlobalSearch', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: GlobalSearchEvent::class,
+    )]
     public function onGlobalSearch(GlobalSearchEvent $event): void
     {
         $results = $this->globalSearch->performSearch(
@@ -34,7 +29,7 @@ class SearchSubscriber implements EventSubscriberInterface
             '@MauticChannel/SubscribedEvents/Search/global.html.twig'
         );
 
-        if (!empty($results)) {
+        if ([] !== $results) {
             $event->addResults('mautic.messages.header', $results);
         }
     }

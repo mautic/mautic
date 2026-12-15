@@ -15,21 +15,27 @@ use Doctrine\Common\Collections\Criteria;
 use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\SkipModifiedInterface;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Form\Validator\Constraints\UniqueCustomField;
-use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\NotificationBundle\Entity\PushID;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\GroupContactScore;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Serializer\Attribute\Groups;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: LeadRepository::class)]
+#[ORM\Table(name: 'leads')]
+#[ORM\Index(name: 'lead_date_added', columns: ['date_added'])]
+#[ORM\Index(name: 'lead_date_modified', columns: ['date_modified'])]
+#[ORM\Index(name: 'date_identified', columns: ['date_identified'])]
+#[ORM\Index(name: 'last_active', columns: ['last_active'])]
+#[ORM\HasLifecycleCallbacks]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     shortName: 'Contacts',
     operations: [
@@ -50,101 +56,115 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface, SkipModifiedInterface
+#[UniqueCustomField(object: 'lead')]
+class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface, SkipModifiedInterface, IdentifierInterface
 {
     use CustomFieldEntityTrait;
 
-    public const FIELD_ALIAS     = '';
+    public const string FIELD_ALIAS     = '';
 
-    public const POINTS_ADD      = 'plus';
+    public const string POINTS_ADD      = 'plus';
 
-    public const POINTS_SUBTRACT = 'minus';
+    public const string POINTS_SUBTRACT = 'minus';
 
-    public const POINTS_MULTIPLY = 'times';
+    public const string POINTS_MULTIPLY = 'times';
 
-    public const POINTS_DIVIDE   = 'divide';
+    public const string POINTS_DIVIDE   = 'divide';
 
-    public const POINTS_SET      = 'set';
+    public const string POINTS_SET      = 'set';
 
-    public const DEFAULT_ALIAS   = 'l';
+    public const string DEFAULT_ALIAS   = 'l';
 
     /**
      * Used to determine social identity.
-     *
-     * @var array
      */
-    private $availableSocialFields = [];
+    private array $availableSocialFields = [];
 
     /**
-     * @var string
+     * @var int|string
      */
     #[Groups(['contact:read', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $title;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $title = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $firstname;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $firstname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $lastname;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $lastname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $company;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $company = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $position;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $position = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $email;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $email = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $phone;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $phone = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $mobile;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $mobile = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $address1;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $address1 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $address2;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $address2 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $city;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $city = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $state;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $state = null;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $zipcode;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $zipcode = null;
 
     /**
      * @var string|null
      */
     #[Groups(['contact:read', 'contact:write'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $timezone;
 
     #[Groups(['contact:read', 'contact:write'])]
-    private $country;
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    private ?string $country = null;
 
-    /**
-     * @var User|null
-     */
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $owner;
+    #[ORM\ManyToOne(targetEntity: User::class, fetch: 'LAZY')]
+    #[ORM\JoinColumn(name: 'owner_id', onDelete: 'SET NULL')]
+    private ?User $owner = null;
 
     /**
      * @var int
      */
     #[Groups(['contact:read', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\Column(type: 'integer')]
     private $points = 0;
 
-    /**
-     * @var array
-     */
-    private $pointChanges = [];
+    private array $pointChanges = [];
 
     /**
      * @var int|null
@@ -154,6 +174,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @var Collection<int, PointsChangeLog>
      */
+    #[ORM\OneToMany(targetEntity: PointsChangeLog::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
+    #[ORM\OrderBy(value: ['dateAdded' => 'DESC'])]
     private $pointsChangeLog;
 
     private ?int $actualPoints = null;
@@ -161,75 +183,83 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @var Collection<int, CompanyChangeLog>
      */
+    #[ORM\OneToMany(targetEntity: CompanyChangeLog::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
+    #[ORM\OrderBy(value: ['dateAdded' => 'DESC'])]
     private $companyChangeLog;
 
     /**
      * @var Collection<string, DoNotContact>
      */
+    #[ORM\OneToMany(targetEntity: DoNotContact::class, mappedBy: 'lead', cascade: ['persist', 'detach'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
     private $doNotContact;
 
     /**
      * @var Collection<string, IpAddress>
      */
+    #[ORM\ManyToMany(targetEntity: IpAddress::class, cascade: ['detach', 'persist'], indexBy: 'ipAddress')]
+    #[ORM\JoinTable(name: 'lead_ips_xref')]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'ip_id', onDelete: 'CASCADE')]
     private $ipAddresses;
 
     /**
      * @var Collection<int, PushID>
      */
+    #[ORM\OneToMany(targetEntity: PushID::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
     private $pushIds;
 
     /**
      * @var ArrayCollection<int, LeadEventLog>
      */
+    #[ORM\OneToMany(targetEntity: LeadEventLog::class, mappedBy: 'lead', cascade: ['persist', 'detach'], fetch: 'EXTRA_LAZY')]
     private $eventLog;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['contact:read'])]
+    #[ORM\Column(name: 'last_active', type: 'datetime', nullable: true)]
     private $lastActive;
 
     /**
      * @var array
      */
+    #[ORM\Column(type: 'array', nullable: true)]
     private $internal = [];
 
     /**
      * @var array
      */
+    #[ORM\Column(name: 'social_cache', type: 'array', nullable: true)]
     private $socialCache = [];
 
     /**
      * Used to populate trigger color.
-     *
-     * @var string
      */
-    private $color;
+    private ?string $color = null;
 
-    /**
-     * @var LeadManipulator
-     */
-    private $manipulator;
+    private ?LeadManipulator $manipulator = null;
 
-    /**
-     * @var bool
-     */
-    private $newlyCreated = false;
+    private bool $newlyCreated = false;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['contact:read'])]
+    #[ORM\Column(name: 'date_identified', type: 'datetime', nullable: true)]
     private $dateIdentified;
 
     /**
      * @var Collection<int, LeadNote>
      */
+    #[ORM\OneToMany(targetEntity: LeadNote::class, mappedBy: 'lead', cascade: ['detach'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
+    #[ORM\OrderBy(value: ['dateAdded' => 'DESC'])]
     private $notes;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'preferred_profile_image', type: 'string', length: 191, nullable: true)]
     private $preferredProfileImage = 'gravatar';
 
     /**
@@ -241,44 +271,57 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
      * @var Collection<string, Tag>
      */
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
+    #[ORM\ManyToMany(targetEntity: Tag::class, cascade: ['persist', 'detach'], fetch: 'LAZY', indexBy: 'tag')]
+    #[ORM\JoinTable(name: 'lead_tags_xref')]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'tag_id', nullable: false)]
+    #[ORM\OrderBy(value: ['tag' => 'ASC'])]
     private $tags;
 
-    /**
-     * @var Stage|null
-     */
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
-    private $stage;
+    #[ORM\ManyToOne(targetEntity: Stage::class, cascade: ['persist', 'detach'])]
+    #[ORM\JoinColumn(name: 'stage_id', onDelete: 'SET NULL')]
+    private ?Stage $stage = null;
 
     /**
      * @var Collection<int, StagesChangeLog>
      */
+    #[ORM\OneToMany(targetEntity: StagesChangeLog::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
+    #[ORM\OrderBy(value: ['dateAdded' => 'DESC'])]
     private $stageChangeLog;
 
     /**
      * @var Collection<int, UtmTag>
      */
+    #[ORM\OneToMany(targetEntity: UtmTag::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true)]
     private $utmtags;
 
     /**
      * @var Collection<int, FrequencyRule>
      */
+    #[ORM\OneToMany(targetEntity: FrequencyRule::class, mappedBy: 'lead', cascade: ['all'], fetch: 'EXTRA_LAZY', orphanRemoval: true, indexBy: 'channel')]
+    #[ORM\OrderBy(value: ['dateAdded' => 'DESC'])]
     private $frequencyRules;
 
     /**
      * @var ArrayCollection<int,GroupContactScore>
      */
+    #[ORM\OneToMany(targetEntity: GroupContactScore::class, mappedBy: 'contact', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private $groupScores;
 
     private int $previousId = 0;
 
-    private $primaryCompany;
+    private ?array $primaryCompany = null;
 
     /**
      * Used to determine order of preferred channels.
-     *
-     * @var array
      */
-    private $channelRules = [];
+    private ?array $channelRules = null;
+
+    /**
+     * @var string[]
+     */
+    private array $primaryIdentifierOrder = ['name', 'company', 'email', 'social', 'ip'];
 
     public function __construct()
     {
@@ -292,186 +335,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         $this->frequencyRules   = new ArrayCollection();
         $this->companyChangeLog = new ArrayCollection();
         $this->groupScores      = new ArrayCollection();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('leads')
-            ->setCustomRepositoryClass(LeadRepository::class)
-            ->addLifecycleEvent('checkDateIdentified', 'preUpdate')
-            ->addLifecycleEvent('checkDateIdentified', 'prePersist')
-            ->addLifecycleEvent('checkAttributionDate', 'preUpdate')
-            ->addLifecycleEvent('checkAttributionDate', 'prePersist')
-            ->addLifecycleEvent('checkDateAdded', 'prePersist')
-            ->addIndex(['date_added'], 'lead_date_added')
-            ->addIndex(['date_modified'], 'lead_date_modified')
-            ->addIndex(['date_identified'], 'date_identified');
-
-        $builder->addBigIntIdField();
-
-        $builder->createManyToOne('owner', User::class)
-            ->fetchLazy()
-            ->addJoinColumn('owner_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->createField('points', 'integer')
-            ->build();
-
-        $builder->createOneToMany('pointsChangeLog', 'PointsChangeLog')
-            ->orphanRemoval()
-            ->setOrderBy(['dateAdded' => 'DESC'])
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('companyChangeLog', 'CompanyChangeLog')
-            ->orphanRemoval()
-            ->setOrderBy(['dateAdded' => 'DESC'])
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('doNotContact', DoNotContact::class)
-            ->orphanRemoval()
-            ->mappedBy('lead')
-            ->cascadePersist()
-            ->cascadeDetach()
-            ->cascadeMerge()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createManyToMany('ipAddresses', IpAddress::class)
-            ->setJoinTable('lead_ips_xref')
-            ->addInverseJoinColumn('ip_id', 'id', true, false, 'CASCADE')
-            ->addJoinColumn('lead_id', 'id', false, false, 'CASCADE')
-            ->setIndexBy('ipAddress')
-            ->cascadeDetach()
-            ->cascadeMerge()
-            ->cascadePersist()
-            ->build();
-
-        $builder->createOneToMany('pushIds', PushID::class)
-            ->orphanRemoval()
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('eventLog', LeadEventLog::class)
-            ->mappedBy('lead')
-            ->cascadePersist()
-            ->cascadeMerge()
-            ->cascadeDetach()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createField('lastActive', 'datetime')
-            ->columnName('last_active')
-            ->nullable()
-            ->build();
-
-        $builder->createField('internal', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->createField('socialCache', 'array')
-            ->columnName('social_cache')
-            ->nullable()
-            ->build();
-
-        $builder->createField('dateIdentified', 'datetime')
-            ->columnName('date_identified')
-            ->nullable()
-            ->build();
-
-        $builder->createOneToMany('notes', 'LeadNote')
-            ->orphanRemoval()
-            ->setOrderBy(['dateAdded' => 'DESC'])
-            ->mappedBy('lead')
-            ->cascadeDetach()
-            ->cascadeMerge()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createField('preferredProfileImage', 'string')
-            ->columnName('preferred_profile_image')
-            ->nullable()
-            ->build();
-
-        $builder->createManyToMany('tags', Tag::class)
-            ->setJoinTable('lead_tags_xref')
-            ->addInverseJoinColumn('tag_id', 'id', false)
-            ->addJoinColumn('lead_id', 'id', false, false, 'CASCADE')
-            ->setOrderBy(['tag' => 'ASC'])
-            ->setIndexBy('tag')
-            ->fetchLazy()
-            ->cascadeMerge()
-            ->cascadePersist()
-            ->cascadeDetach()
-            ->build();
-
-        $builder->createManyToOne('stage', Stage::class)
-            ->cascadePersist()
-            ->cascadeMerge()
-            ->cascadeDetach()
-            ->addJoinColumn('stage_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->createOneToMany('stageChangeLog', 'StagesChangeLog')
-            ->orphanRemoval()
-            ->setOrderBy(['dateAdded' => 'DESC'])
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('utmtags', UtmTag::class)
-            ->orphanRemoval()
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('frequencyRules', FrequencyRule::class)
-            ->orphanRemoval()
-            ->setIndexBy('channel')
-            ->setOrderBy(['dateAdded' => 'DESC'])
-            ->mappedBy('lead')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('groupScores', GroupContactScore::class)
-            ->mappedBy('contact')
-            ->cascadeAll()
-            ->fetchExtraLazy()
-            ->build();
-
-        self::loadFixedFieldMetadata(
-            $builder,
-            [
-                'title',
-                'firstname',
-                'lastname',
-                'company',
-                'position',
-                'email',
-                'phone',
-                'mobile',
-                'address1',
-                'address2',
-                'city',
-                'state',
-                'zipcode',
-                'timezone',
-                'country',
-            ],
-            FieldModel::$coreFields
-        );
+        $this->notes            = new ArrayCollection();
+        $this->utmtags          = new ArrayCollection();
     }
 
     /**
@@ -529,11 +394,6 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
             ->build();
     }
 
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addConstraint(new UniqueCustomField(['object' => 'lead']));
-    }
-
     public static function getDefaultIdentifierFields(): array
     {
         return [
@@ -546,14 +406,14 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * @param string     $prop
-     * @param mixed      $val
-     * @param mixed|null $oldValue
      */
-    protected function isChanged($prop, $val, $oldValue = null)
+    protected function isChanged($prop, mixed $val, mixed $oldValue = null): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $oldValue ?? $this->{$getter}();
         if ('owner' == $prop) {
+            /** @var User|null $current */
+            /** @var User|null $val */
             if ($current && !$val) {
                 $this->changes['owner'] = [$current->getId(), $val];
             } elseif (!$current && $val) {
@@ -562,6 +422,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
                 $this->changes['owner'] = [$current->getId(), $val->getId()];
             }
         } elseif ('ipAddresses' == $prop) {
+            /** @var IpAddress $val */
             $this->changes['ipAddresses'] = ['', $val->getIpAddress()]; // Kept for BC. Not a good way to track changes on a collection
 
             if (empty($this->changes['ipAddressList'])) {
@@ -594,9 +455,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
                 }
             }
         } elseif ('frequencyRules' == $prop) {
-            if (!isset($this->changes['frequencyRules'])) {
-                $this->changes['frequencyRules'] = [];
-            }
+            $this->changes['frequencyRules'] ??= [];
 
             if ($val instanceof FrequencyRule) {
                 $channel = $val->getChannel();
@@ -606,6 +465,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
                 $this->changes['frequencyRules']['removed'][] = $val;
             }
         } elseif ('stage' == $prop) {
+            /** @var Stage|null $current */
+            /** @var Stage|null $val */
             if ($current && !$val) {
                 $this->changes['stage'] = [$current->getId(), $val];
             } elseif (!$current && $val) {
@@ -625,10 +486,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return get_object_vars($this);
     }
 
-    /**
-     * @param int $id
-     */
-    public function setId($id): static
+    public function setId(int $id): static
     {
         $this->id = (string) $id;
 
@@ -648,10 +506,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return User|null
-     */
-    public function getOwner()
+    public function getOwner(): ?User
     {
         return $this->owner;
     }
@@ -663,7 +518,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
      */
     public function getPermissionUser()
     {
-        return $this->getOwner() ?? $this->getCreatedBy();
+        return $this->owner ?? $this->getCreatedBy();
     }
 
     public function addIpAddress(IpAddress $ipAddress): self
@@ -687,34 +542,27 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     }
 
     /**
-     * @return Collection
+     * @return Collection<string, IpAddress>
      */
-    public function getIpAddresses()
+    public function getIpAddresses(): Collection
     {
         return $this->ipAddresses;
     }
 
     /**
      * Get full name.
-     *
-     * @param bool $lastFirst
-     *
-     * @return string
      */
-    public function getName($lastFirst = false)
+    public function getName(bool $lastFirst = false): string
     {
-        $firstName = $this->getFirstname();
-        $lastName  = $this->getLastname();
-
         $fullName = '';
-        if ($lastFirst && $firstName && $lastName) {
-            $fullName = $lastName.', '.$firstName;
-        } elseif ($firstName && $lastName) {
-            $fullName = $firstName.' '.$lastName;
-        } elseif ($firstName) {
-            $fullName = $firstName;
-        } elseif ($lastName) {
-            $fullName = $lastName;
+        if ($lastFirst && $this->firstname && $this->lastname) {
+            $fullName = $this->lastname.', '.$this->firstname;
+        } elseif ($this->firstname && $this->lastname) {
+            $fullName = $this->firstname.' '.$this->lastname;
+        } elseif ($this->firstname) {
+            $fullName = $this->firstname;
+        } elseif ($this->lastname) {
+            $fullName = $this->lastname;
         }
 
         return $fullName;
@@ -739,40 +587,55 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Get the primary identifier for the lead.
      *
-     * @param bool $lastFirst
-     *
      * @return string
      */
-    public function getPrimaryIdentifier($lastFirst = false)
+    public function getPrimaryIdentifier(bool $lastFirst = false)
     {
-        if ($name = $this->getName($lastFirst)) {
-            return $name;
-        }
-        if ($this->getCompany()) {
-            return $this->getCompany();
-        }
-        if ($this->getEmail()) {
-            return $this->getEmail();
-        }
-        if ($socialIdentity = $this->getFirstSocialIdentity()) {
-            return $socialIdentity;
-        }
-        if (count($ips = $this->getIpAddresses())) {
-            return $ips->first()->getIpAddress();
+        foreach ($this->primaryIdentifierOrder as $identifier) {
+            $value = match ($identifier) {
+                'name'    => $this->getName($lastFirst),
+                'company' => $this->company,
+                'email'   => $this->email,
+                'social'  => $this->getFirstSocialIdentity(),
+                'ip'      => count($this->ipAddresses) ? $this->ipAddresses->first()->getIpAddress() : null,
+                default   => $this->getCustomFieldIdentifier($identifier),
+            };
+
+            if ($value) {
+                return $value;
+            }
         }
 
         return 'mautic.lead.lead.anonymous';
     }
 
     /**
-     * Get the secondary identifier for the lead; mainly company.
-     *
-     * @return string
+     * @param string[] $order Any of 'name', 'company', 'email', 'social', 'ip' or a field alias
      */
-    public function getSecondaryIdentifier()
+    public function setPrimaryIdentifierOrder(array $order): void
     {
-        if ($this->getCompany()) {
-            return $this->getCompany();
+        $this->primaryIdentifierOrder = $order;
+    }
+
+    private function getCustomFieldIdentifier(string $alias): ?string
+    {
+        try {
+            $value = $this->getFieldValue($alias);
+        } catch (\InvalidArgumentException) {
+            // CommonEntity::__call throws for a property alias without getter
+            return null;
+        }
+
+        return is_string($value) || is_int($value) || is_float($value) ? (string) $value : null;
+    }
+
+    /**
+     * Get the secondary identifier for the lead; mainly company.
+     */
+    public function getSecondaryIdentifier(): string
+    {
+        if ($this->company) {
+            return $this->company;
         }
 
         return '';
@@ -785,16 +648,16 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     {
         $location = '';
 
-        if ($this->getCity()) {
-            $location .= $this->getCity().', ';
+        if ($this->city) {
+            $location .= $this->city.', ';
         }
 
-        if ($this->getState()) {
-            $location .= $this->getState().', ';
+        if ($this->state) {
+            $location .= $this->state.', ';
         }
 
-        if ($this->getCountry()) {
-            $location .= $this->getCountry().', ';
+        if ($this->country) {
+            $location .= $this->country.', ';
         }
 
         return rtrim($location, ', ');
@@ -803,13 +666,10 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Point changes are tracked and will be persisted as a direct DB query to avoid PHP memory overwrites with concurrent requests
      * The risk in this is that the $changes['points'] may not be accurate but at least no points are lost.
-     *
-     * @param int    $points
-     * @param string $operator
      */
-    public function adjustPoints($points, $operator = self::POINTS_ADD): static
+    public function adjustPoints(int $points, string $operator = self::POINTS_ADD): static
     {
-        if (!$points = (int) $points) {
+        if (0 === $points) {
             return $this;
         }
 
@@ -843,9 +703,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
         // Keep track of point changes to make a direct DB query
         // Ignoring Aunt Sally here (PEMDAS)
-        if (!isset($this->pointChanges[$operator])) {
-            $this->pointChanges[$operator] = 0;
-        }
+        $this->pointChanges[$operator] ??= 0;
         $this->pointChanges[$operator] += $points;
 
         $this->isChanged('points', (int) $this->updatedPoints, (int) $oldPoints);
@@ -853,18 +711,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getPointChanges()
+    public function getPointChanges(): array
     {
         return $this->pointChanges;
     }
 
-    /**
-     * @param int $points
-     */
-    public function setPoints($points): static
+    public function setPoints(?int $points): static
     {
         $this->isChanged('points', $points);
         $this->points = (int) $points;
@@ -904,7 +756,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Creates a points change entry.
      */
-    public function addPointsChangeLogEntry(string $type, string $name, string $action, int $pointChanges, IpAddress $ip, ?Group $group = null): void
+    public function addPointsChangeLogEntry(string $type, string $name, string $action, int $pointChanges, ?IpAddress $ip, ?Group $group = null): void
     {
         if (0 === $pointChanges) {
             // No need to record no change
@@ -936,7 +788,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Creates a points change entry.
      */
-    public function stageChangeLogEntry(Stage $stage, $name, $action): void
+    public function stageChangeLogEntry(Stage $stage, ?string $name, $action): void
     {
         // create a new points change event
         $event = new StagesChangeLog();
@@ -961,7 +813,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<int, StagesChangeLog>
      */
-    public function getStageChangeLog()
+    public function getStageChangeLog(): Collection
     {
         return $this->stageChangeLog;
     }
@@ -972,14 +824,14 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     }
 
     /**
-     * @return Collection
+     * @return Collection<int, PointsChangeLog>
      */
-    public function getPointsChangeLog()
+    public function getPointsChangeLog(): Collection
     {
         return $this->pointsChangeLog;
     }
 
-    public function addCompanyChangeLogEntry($type, $name, $action, $company = null): ?CompanyChangeLog
+    public function addCompanyChangeLogEntry(?string $type, ?string $name, $action, $company = null): ?CompanyChangeLog
     {
         if (!$company) {
             // No need to record a null delta
@@ -1007,18 +859,14 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     }
 
     /**
-     * @return ArrayCollection<int,CompanyChangeLog>
+     * @return Collection<int,CompanyChangeLog>
      */
-    public function getCompanyChangeLog()
+    public function getCompanyChangeLog(): Collection
     {
         return $this->companyChangeLog;
     }
 
-    /**
-     * @param bool $enabled
-     * @param bool $mobile
-     */
-    public function addPushIDEntry($identifier, $enabled = true, $mobile = false): static
+    public function addPushIDEntry($identifier, bool $enabled = true, bool $mobile = false): static
     {
         $entity = new PushID();
 
@@ -1060,7 +908,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<int, PushID>
      */
-    public function getPushIDs()
+    public function getPushIDs(): Collection
     {
         return $this->pushIds;
     }
@@ -1133,12 +981,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
      *
      * @return array<mixed>
      */
-    public function getInternal()
+    public function getInternal(): array
     {
         return $this->internal;
     }
 
-    public function setSocialCache($cache): void
+    public function setSocialCache(array $cache): void
     {
         $this->socialCache = $cache;
     }
@@ -1146,34 +994,29 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return array<mixed>
      */
-    public function getSocialCache()
+    public function getSocialCache(): array
     {
         return $this->socialCache;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getColor()
+    public function getColor(): ?string
     {
         return $this->color;
     }
 
-    /**
-     * @param mixed $color
-     */
-    public function setColor($color): void
+    public function setColor(string $color): void
     {
         $this->color = $color;
     }
 
     public function isAnonymous(): bool
     {
-        return !($this->getName()
-            || $this->getFirstname()
-            || $this->getLastname()
-            || $this->getCompany()
-            || $this->getEmail()
+        return !(
+            $this->getName()
+            || $this->firstname
+            || $this->lastname
+            || $this->company
+            || $this->email
             || $this->getFirstSocialIdentity()
         );
     }
@@ -1183,10 +1026,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return null == $this->dateIdentified && false === $this->isAnonymous();
     }
 
-    /**
-     * @return bool
-     */
-    protected function getFirstSocialIdentity()
+    protected function getFirstSocialIdentity(): mixed
     {
         if (isset($this->fields['social'])) {
             foreach ($this->fields['social'] as $social) {
@@ -1194,7 +1034,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
                     return $social['value'];
                 }
             }
-        } elseif (!empty($this->updatedFields)) {
+        } elseif ([] !== $this->updatedFields) {
             foreach ($this->availableSocialFields as $social) {
                 if (!empty($this->updatedFields[$social])) {
                     return $this->updatedFields[$social];
@@ -1212,18 +1052,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return LeadManipulator|null
-     */
-    public function getManipulator()
+    public function getManipulator(): ?LeadManipulator
     {
         return $this->manipulator;
     }
 
-    /**
-     * @return bool
-     */
-    public function isNewlyCreated()
+    public function isNewlyCreated(): bool
     {
         return $this->newlyCreated;
     }
@@ -1231,7 +1065,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @param bool $newlyCreated Created
      */
-    public function setNewlyCreated($newlyCreated): void
+    public function setNewlyCreated(bool $newlyCreated): void
     {
         $this->newlyCreated = $newlyCreated;
     }
@@ -1239,15 +1073,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<int, LeadNote>
      */
-    public function getNotes()
+    public function getNotes(): Collection
     {
         return $this->notes;
     }
 
-    /**
-     * @param string $source
-     */
-    public function setPreferredProfileImage($source): void
+    public function setPreferredProfileImage(?string $source): void
     {
         $this->preferredProfileImage = $source;
     }
@@ -1268,10 +1099,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->dateIdentified;
     }
 
-    /**
-     * @param mixed $dateIdentified
-     */
-    public function setDateIdentified($dateIdentified): void
+    public function setDateIdentified(?\DateTimeInterface $dateIdentified): void
     {
         $this->isChanged('dateIdentified', $dateIdentified);
         $this->dateIdentified = $dateIdentified;
@@ -1285,10 +1113,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->lastActive;
     }
 
-    /**
-     * @param mixed $lastActive
-     */
-    public function setLastActive($lastActive): void
+    public function setLastActive(?\DateTimeInterface $lastActive): void
     {
         $this->changes['dateLastActive'] = [$this->lastActive, $lastActive];
         $this->lastActive                = $lastActive;
@@ -1316,7 +1141,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<string, Tag>
      */
-    public function getTags()
+    public function getTags(): Collection
     {
         return $this->tags;
     }
@@ -1331,12 +1156,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<int, UtmTag>
      */
-    public function getUtmTags()
+    public function getUtmTags(): Collection
     {
         return $this->utmtags;
     }
 
-    public function setUtmTags($utmTags): static
+    public function setUtmTags(UtmTag $utmTags): static
     {
         $this->isChanged('utmtags', $utmTags);
         $this->utmtags[] = $utmTags;
@@ -1358,10 +1183,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return Stage|null
-     */
-    public function getStage()
+    public function getStage(): ?Stage
     {
         return $this->stage;
     }
@@ -1369,7 +1191,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @param FrequencyRule[] $frequencyRules
      */
-    public function setFrequencyRules($frequencyRules): static
+    public function setFrequencyRules(array $frequencyRules): static
     {
         $this->frequencyRules = new ArrayCollection($frequencyRules);
 
@@ -1379,7 +1201,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * @return Collection<int, FrequencyRule>
      */
-    public function getFrequencyRules()
+    public function getFrequencyRules(): Collection
     {
         return $this->frequencyRules;
     }
@@ -1407,13 +1229,15 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * If there is an attribution amount but no date, insert today's date.
      */
+    #[ORM\PreUpdate]
+    #[ORM\PrePersist]
     public function checkAttributionDate(): void
     {
         $attribution     = $this->getFieldValue('attribution');
         $attributionDate = $this->getFieldValue('attribution_date');
 
         if (!empty($attribution) && empty($attributionDate)) {
-            $this->addUpdatedField('attribution_date', (new \DateTime())->format('Y-m-d'));
+            $this->addUpdatedField('attribution_date', new \DateTime()->format('Y-m-d'));
         } elseif (empty($attribution) && !empty($attributionDate)) {
             $this->addUpdatedField('attribution_date', null);
         }
@@ -1422,6 +1246,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Set date identified.
      */
+    #[ORM\PreUpdate]
+    #[ORM\PrePersist]
     public function checkDateIdentified(): void
     {
         if ($this->wasAnonymous()) {
@@ -1433,6 +1259,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Set date added if not already set.
      */
+    #[ORM\PrePersist]
     public function checkDateAdded(): void
     {
         if (null === $this->getDateAdded()) {
@@ -1440,36 +1267,24 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         }
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPrimaryCompany()
+    public function getPrimaryCompany(): ?array
     {
         return $this->primaryCompany;
     }
 
-    /**
-     * @param mixed $primaryCompany
-     */
-    public function setPrimaryCompany($primaryCompany): static
+    public function setPrimaryCompany(?array $primaryCompany): static
     {
         $this->primaryCompany = $primaryCompany;
 
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getTitle()
+    public function getTitle(): ?string
     {
         return $this->title;
     }
 
-    /**
-     * @param mixed $title
-     */
-    public function setTitle($title): static
+    public function setTitle(?string $title): static
     {
         $this->isChanged('title', $title);
         $this->title = $title;
@@ -1477,18 +1292,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getFirstname()
+    public function getFirstname(): ?string
     {
         return $this->firstname;
     }
 
-    /**
-     * @param mixed $firstname
-     */
-    public function setFirstname($firstname): static
+    public function setFirstname(?string $firstname): static
     {
         $this->isChanged('firstname', $firstname);
         $this->firstname = $firstname;
@@ -1496,18 +1305,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLastname()
+    public function getLastname(): ?string
     {
         return $this->lastname;
     }
 
-    /**
-     * @param mixed $lastname
-     */
-    public function setLastname($lastname): static
+    public function setLastname(?string $lastname): static
     {
         $this->isChanged('lastname', $lastname);
         $this->lastname = $lastname;
@@ -1515,18 +1318,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPosition()
+    public function getPosition(): ?string
     {
         return $this->position;
     }
 
-    /**
-     * @param mixed $position
-     */
-    public function setPosition($position): static
+    public function setPosition(?string $position): static
     {
         $this->isChanged('position', $position);
         $this->position = $position;
@@ -1534,18 +1331,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPhone()
+    public function getPhone(): ?string
     {
         return $this->phone;
     }
 
-    /**
-     * @param mixed $phone
-     */
-    public function setPhone($phone): static
+    public function setPhone(?string $phone): static
     {
         $this->isChanged('phone', $phone);
         $this->phone = $phone;
@@ -1553,18 +1344,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getMobile()
+    public function getMobile(): ?string
     {
         return $this->mobile;
     }
 
-    /**
-     * @param mixed $mobile
-     */
-    public function setMobile($mobile): static
+    public function setMobile(?string $mobile): static
     {
         $this->isChanged('mobile', $mobile);
         $this->mobile = $mobile;
@@ -1572,26 +1357,17 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getLeadPhoneNumber()
+    public function getLeadPhoneNumber(): ?string
     {
-        return $this->getMobile() ?: $this->getPhone();
+        return $this->mobile ?: $this->phone;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getAddress1()
+    public function getAddress1(): ?string
     {
         return $this->address1;
     }
 
-    /**
-     * @param mixed $address1
-     */
-    public function setAddress1($address1): static
+    public function setAddress1(?string $address1): static
     {
         $this->isChanged('address1', $address1);
         $this->address1 = $address1;
@@ -1599,18 +1375,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getAddress2()
+    public function getAddress2(): ?string
     {
         return $this->address2;
     }
 
-    /**
-     * @param mixed $address2
-     */
-    public function setAddress2($address2): static
+    public function setAddress2(?string $address2): static
     {
         $this->isChanged('address2', $address2);
         $this->address2 = $address2;
@@ -1618,18 +1388,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCity()
+    public function getCity(): ?string
     {
         return $this->city;
     }
 
-    /**
-     * @param mixed $city
-     */
-    public function setCity($city): static
+    public function setCity(?string $city): static
     {
         $this->isChanged('city', $city);
         $this->city = $city;
@@ -1637,18 +1401,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getState()
+    public function getState(): ?string
     {
         return $this->state;
     }
 
-    /**
-     * @param mixed $state
-     */
-    public function setState($state): static
+    public function setState(?string $state): static
     {
         $this->isChanged('state', $state);
         $this->state = $state;
@@ -1656,18 +1414,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getZipcode()
+    public function getZipcode(): ?string
     {
         return $this->zipcode;
     }
 
-    /**
-     * @param mixed $zipcode
-     */
-    public function setZipcode($zipcode): static
+    public function setZipcode(?string $zipcode): static
     {
         $this->isChanged('zipcode', $zipcode);
         $this->zipcode = $zipcode;
@@ -1683,10 +1435,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->timezone;
     }
 
-    /**
-     * @param string $timezone
-     */
-    public function setTimezone($timezone): static
+    public function setTimezone(?string $timezone): static
     {
         $this->isChanged('timezone', $timezone);
         $this->timezone = $timezone;
@@ -1694,18 +1443,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCountry()
+    public function getCountry(): ?string
     {
         return $this->country;
     }
 
-    /**
-     * @param mixed $country
-     */
-    public function setCountry($country): static
+    public function setCountry(?string $country): static
     {
         $this->isChanged('country', $country);
         $this->country = $country;
@@ -1713,18 +1456,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCompany()
+    public function getCompany(): ?string
     {
         return $this->company;
     }
 
-    /**
-     * @param mixed $company
-     */
-    public function setCompany($company): static
+    public function setCompany(?string $company): static
     {
         $this->isChanged('company', $company);
         $this->company = $company;
@@ -1732,18 +1469,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getEmail()
+    public function getEmail(): ?string
     {
         return $this->email;
     }
 
-    /**
-     * @param mixed $email
-     */
-    public function setEmail($email): static
+    public function setEmail(?string $email): static
     {
         $this->isChanged('email', $email);
         $this->email = $email;
@@ -1756,11 +1487,11 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
      *
      * @return array<mixed>
      */
-    public function getChannelRules()
+    public function getChannelRules(): array
     {
         if (null === $this->channelRules) {
-            $frequencyRules = $this->getFrequencyRules()->toArray();
-            $dnc            = $this->getDoNotContact();
+            $frequencyRules = $this->frequencyRules->toArray();
+            $dnc            = $this->doNotContact;
             $dncChannels    = [];
             /** @var DoNotContact $record */
             foreach ($dnc as $record) {
@@ -1782,6 +1513,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * Used mostly when batching to generate preferred channels without hydrating associations one at a time.
+     *
+     * @param FrequencyRule[] $frequencyRules
      *
      * @return array<mixed, array<'dnc'|'frequency', mixed>>
      */
@@ -1888,7 +1621,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     }
 
     /**
-     * @return ArrayCollection<int,GroupContactScore>
+     * @return Collection<int,GroupContactScore>
      */
     public function getGroupScores(): Collection
     {
@@ -1907,14 +1640,14 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     }
 
     /**
-     * @param ArrayCollection<int,GroupContactScore> $groupScores
+     * @param Collection<int, GroupContactScore> $groupScores
      */
-    public function setGroupScores($groupScores): void
+    public function setGroupScores(Collection $groupScores): void
     {
         $this->groupScores = $groupScores;
     }
 
-    public function addGroupScore(GroupContactScore $groupContactScore): Lead
+    public function addGroupScore(GroupContactScore $groupContactScore): self
     {
         $this->groupScores[] = $groupContactScore;
 

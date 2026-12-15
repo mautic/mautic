@@ -18,15 +18,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * Preview settings form used for pages and emails in detail view page.
  */
-class ContentPreviewSettingsType extends AbstractType
+final class ContentPreviewSettingsType extends AbstractType
 {
-    public const TYPE_EMAIL = 'email';
+    public const string TYPE_EMAIL = 'email';
 
-    public const TYPE_PAGE  = 'page';
+    public const string TYPE_PAGE  = 'page';
 
-    private const CHOICE_TYPE_TRANSLATION = 'translation';
+    private const string CHOICE_TYPE_TRANSLATION = 'translation';
 
-    private const CHOICE_TYPE_VARIANT     = 'variant';
+    private const string CHOICE_TYPE_VARIANT     = 'variant';
 
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -69,6 +69,26 @@ class ContentPreviewSettingsType extends AbstractType
                     ],
                 ]
             );
+
+            $builder->add(
+                'company',
+                LookupType::class,
+                [
+                    'attr' => [
+                        'class'                => 'form-control',
+                        'data-callback'        => 'activatePreviewCompanyLookupField',
+                        'data-toggle'          => 'field-lookup',
+                        'data-lookup-callback' => 'updatePreviewCompanyLookupListFilter',
+                        'data-chosen-lookup'   => 'lead:companyList',
+                        'placeholder'          => $this->translator->trans(
+                            'mautic.lead.list.form.startTyping'
+                        ),
+                        'data-no-record-message' => $this->translator->trans(
+                            'mautic.core.form.nomatches'
+                        ),
+                    ],
+                ]
+            );
         }
     }
 
@@ -89,7 +109,7 @@ class ContentPreviewSettingsType extends AbstractType
     }
 
     /**
-     * @param mixed[] $variants
+     * @param array<string, mixed> $variants
      */
     private function addTranslationOrVariantChoicesElement(
         FormBuilderInterface $builder,

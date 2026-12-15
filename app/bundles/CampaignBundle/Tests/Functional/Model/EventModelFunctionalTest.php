@@ -11,8 +11,6 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 
 final class EventModelFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     public function testDeleteEvents(): void
     {
         // Create a campaign.
@@ -23,7 +21,8 @@ final class EventModelFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($campaign);
         $this->em->flush();
 
-        $currentEvents = $deletedEvents = [];
+        $currentEvents = [];
+        $deletedEvents = [];
         // Create Events
         foreach (range(1, 5) as $item) {
             $event = new Event();
@@ -45,8 +44,7 @@ final class EventModelFunctionalTest extends MauticMysqlTestCase
         }
 
         // delete them
-        /** @var EventModel $eventModel */
-        $eventModel = self::getContainer()->get('mautic.campaign.model.event');
+        $eventModel = $this->getService(EventModel::class);
         $eventModel->deleteEvents($currentEvents, $deletedEvents);
 
         $this->em->clear();

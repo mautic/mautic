@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\WebhookBundle\Notificator;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\MissingIdentifierField;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\EmailBundle\Helper\MailHelper;
@@ -16,16 +17,16 @@ use Mautic\WebhookBundle\Event\WebhookNotificationEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
-class WebhookNotificationSender
+final readonly class WebhookNotificationSender
 {
     public function __construct(
-        private readonly Environment $twig,
-        private readonly NotificationModel $notificationModel,
-        private readonly EntityManager $entityManager,
-        private readonly MailHelper $mailer,
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly UserRepository $userRepository,
-        private readonly EventDispatcherInterface $dispatcher,
+        private Environment $twig,
+        private NotificationModel $notificationModel,
+        private EntityManagerInterface $entityManager,
+        private MailHelper $mailer,
+        private CoreParametersHelper $coreParametersHelper,
+        private UserRepository $userRepository,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -61,16 +62,18 @@ class WebhookNotificationSender
     }
 
     /**
-     * @return array<string,mixed>
+     * @return array{toUsers: list<User>, ccUser: User|null}
      *
-     * @throws \Doctrine\ORM\Exception\ORMException
+     * @throws ORMException
      */
     private function getToAndCCUsers(Webhook $webhook): array
     {
         try {
-            $owner = $toUser = $this->entityManager->getReference(User::class, $webhook->getCreatedBy());
+            $owner = $this->entityManager->getReference(User::class, $webhook->getCreatedBy());
+            $toUser = $owner;
         } catch (MissingIdentifierField) {
-            $owner = $toUser = null;
+            $owner = null;
+            $toUser = null;
         }
 
         $ccToUser = null;

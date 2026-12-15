@@ -4,24 +4,46 @@ namespace Mautic\UserBundle\Model;
 
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
+use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
-use Mautic\UserBundle\Event\RoleEvent;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Form\Type\RoleType;
-use Mautic\UserBundle\UserEvents;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\PreconditionRequiredHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Role>
  */
-class RoleModel extends FormModel implements GlobalSearchInterface
+final class RoleModel extends FormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'user.role';
+    }
+
+    private UserRepository $userRepository;
+
+    private PermissionRepository $permissionRepository;
+
+    private RoleRepository $roleRepository;
+
+    #[Required]
+    public function autowireRoleModel(
+        RoleRepository $roleRepository,
+        PermissionRepository $permissionRepository,
+        UserRepository $userRepository,
+    ): void {
+        $this->roleRepository = $roleRepository;
+        $this->permissionRepository = $permissionRepository;
+        $this->userRepository = $userRepository;
+    }
+
     public function getRepository(): RoleRepository
     {
-        return $this->em->getRepository(Role::class);
+        return $this->roleRepository;
     }
 
     public function getPermissionBase(): string
@@ -30,9 +52,11 @@ class RoleModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Role $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
@@ -42,7 +66,7 @@ class RoleModel extends FormModel implements GlobalSearchInterface
 
         if (!$isNew) {
             // delete all existing
-            $this->em->getRepository(\Mautic\UserBundle\Entity\Permission::class)->purgeRolePermissions($entity);
+            $this->permissionRepository->purgeRolePermissions($entity);
         }
 
         parent::saveEntity($entity, $unlock);
@@ -51,16 +75,16 @@ class RoleModel extends FormModel implements GlobalSearchInterface
     /**
      * Generate the role's permissions.
      *
-     * @param array $rawPermissions (i.e. from request)
+     * @param array<string, mixed>|null $rawPermissions (i.e. from request)
      */
-    public function setRolePermissions(Role &$entity, $rawPermissions): void
+    public function setRolePermissions(Role $entity, ?array $rawPermissions): void
     {
         if (!is_array($rawPermissions)) {
             return;
         }
 
         // set permissions if applicable and if the user is not an admin
-        $permissions = (!$entity->isAdmin() && !empty($rawPermissions)) ?
+        $permissions = (!$entity->isAdmin() && [] !== $rawPermissions) ?
             $this->security->generatePermissions($rawPermissions) :
             [];
 
@@ -72,15 +96,17 @@ class RoleModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param Role $entity
+     *
      * @throws PreconditionRequiredHttpException
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
         }
 
-        $users = $this->em->getRepository(\Mautic\UserBundle\Entity\User::class)->findByRole($entity);
+        $users = $this->userRepository->findByRole($entity);
         if (count($users)) {
             throw new PreconditionRequiredHttpException($this->translator->trans('mautic.user.role.error.deletenotallowed', ['%name%' => $entity->getName()], 'flashes'));
         }
@@ -88,7 +114,10 @@ class RoleModel extends FormModel implements GlobalSearchInterface
         parent::deleteEntity($entity);
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    /**
+     * @param Role|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Role) {
             throw new MethodNotAllowedHttpException(['Role']);
@@ -98,7 +127,7 @@ class RoleModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(RoleType::class, $entity, $options);
+        return $this->formFactory->create(RoleType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?Role
@@ -110,42 +139,16 @@ class RoleModel extends FormModel implements GlobalSearchInterface
         return parent::getEntity($id);
     }
 
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
+    public function cloneEntity(Role $source): Role
     {
-        if (!$entity instanceof Role) {
-            throw new MethodNotAllowedHttpException(['Role'], 'Entity must be of class Role()');
-        }
+        $clone = new Role();
+        $clone->setName($this->translator->trans('mautic.user.role.clone.prefix', ['%name%' => $source->getName()], 'messages'));
+        $clone->setDescription($source->getDescription());
+        $clone->setIsAdmin($source->isAdmin());
 
-        switch ($action) {
-            case 'pre_save':
-                $name = UserEvents::ROLE_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = UserEvents::ROLE_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = UserEvents::ROLE_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = UserEvents::ROLE_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
+        $rawPermissions = $source->getRawPermissions() ?? [];
+        $clone->setRawPermissions($rawPermissions);
 
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new RoleEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
+        return $clone;
     }
 }

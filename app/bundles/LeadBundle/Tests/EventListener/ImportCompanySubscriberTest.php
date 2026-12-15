@@ -16,12 +16,13 @@ use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Model\CompanyModel;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Form;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Translation\Translator;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
+final class ImportCompanySubscriberTest extends TestCase
 {
     public function testOnImportInitForUknownObject(): void
     {
@@ -33,7 +34,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         );
         $event = new ImportInitEvent('unicorn');
         $subscriber->onImportInit($event);
-        Assert::assertFalse($event->objectSupported);
+        $this->assertFalse($event->objectSupported);
     }
 
     public function testOnImportInitForContactsObjectWithoutPermissions(): void
@@ -48,7 +49,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
                 /**
                  * @param string $requestedPermission
                  */
-                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, $allowUnknown = false): bool
+                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, bool $allowUnknown = false): bool
                 {
                     Assert::assertSame('lead:imports:create', $requestedPermission);
 
@@ -75,7 +76,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
                 /**
                  * @param string $requestedPermission
                  */
-                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, $allowUnknown = false): bool
+                public function isGranted($requestedPermission, $mode = 'MATCH_ALL', $userEntity = null, bool $allowUnknown = false): bool
                 {
                     Assert::assertSame('lead:imports:create', $requestedPermission);
 
@@ -87,11 +88,11 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         );
         $event = new ImportInitEvent('companies');
         $subscriber->onImportInit($event);
-        Assert::assertTrue($event->objectSupported);
-        Assert::assertSame('company', $event->objectSingular);
-        Assert::assertSame('mautic.lead.lead.companies', $event->objectName);
-        Assert::assertSame('#mautic_company_index', $event->activeLink);
-        Assert::assertSame('mautic_company_index', $event->indexRoute);
+        $this->assertTrue($event->objectSupported);
+        $this->assertSame('company', $event->objectSingular);
+        $this->assertSame('mautic.lead.lead.companies', $event->objectName);
+        $this->assertSame('#mautic_company_index', $event->activeLink);
+        $this->assertSame('mautic_company_index', $event->indexRoute);
     }
 
     public function testOnFieldMappingForUnknownObject(): void
@@ -104,7 +105,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         );
         $event = new ImportMappingEvent('unicorn');
         $subscriber->onFieldMapping($event);
-        Assert::assertFalse($event->objectSupported);
+        $this->assertFalse($event->objectSupported);
     }
 
     public function testOnFieldMapping(): void
@@ -131,21 +132,18 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         );
         $event = new ImportMappingEvent('companies');
         $subscriber->onFieldMapping($event);
-        Assert::assertTrue($event->objectSupported);
-        Assert::assertSame(
-            [
-                'mautic.lead.company' => [
-                    'some fields',
-                ],
-                'mautic.lead.special_fields' => [
-                    'dateAdded'      => 'mautic.lead.import.label.dateAdded',
-                    'createdByUser'  => 'mautic.lead.import.label.createdByUser',
-                    'dateModified'   => 'mautic.lead.import.label.dateModified',
-                    'modifiedByUser' => 'mautic.lead.import.label.modifiedByUser',
-                ],
+        $this->assertTrue($event->objectSupported);
+        $this->assertSame([
+            'mautic.lead.company' => [
+                'some fields',
             ],
-            $event->fields
-        );
+            'mautic.lead.special_fields' => [
+                'dateAdded'      => 'mautic.lead.import.label.dateAdded',
+                'createdByUser'  => 'mautic.lead.import.label.createdByUser',
+                'dateModified'   => 'mautic.lead.import.label.dateModified',
+                'modifiedByUser' => 'mautic.lead.import.label.modifiedByUser',
+            ],
+        ], $event->fields);
     }
 
     public function testOnImportProcessForUnknownObject(): void
@@ -174,7 +172,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
                 {
                 }
 
-                public function import(array $fields, array $data, $owner = null, bool $skipIfExists = false): bool
+                public function import(array $fields, array $data, $owner = null, bool $skipIfExists = false, bool $createNew = true): bool
                 {
                     return true;
                 }
@@ -185,7 +183,7 @@ final class ImportCompanySubscriberTest extends \PHPUnit\Framework\TestCase
         $import->setObject('company');
         $event = new ImportProcessEvent($import, new LeadEventLog(), []);
         $subscriber->onImportProcess($event);
-        Assert::assertTrue($event->wasMerged());
+        $this->assertTrue($event->wasMerged());
     }
 
     public function testImportCompanySubscriberDoesHaveTranslatorInitialized(): void

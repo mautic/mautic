@@ -9,12 +9,12 @@ use Symfony\Component\Form\DataTransformerInterface;
 /**
  * @implements DataTransformerInterface<array<string|int|float|array<string|int|float>>|string|int|float, array<string|int|float|array<string|int|float>>|string|int|float>
  */
-class EscapeTransformer implements DataTransformerInterface
+final readonly class EscapeTransformer implements DataTransformerInterface
 {
     /**
      * @var string[]
      */
-    private readonly array $allowedParameters;
+    private array $allowedParameters;
 
     public function __construct(array $allowedParameters)
     {
@@ -50,11 +50,9 @@ class EscapeTransformer implements DataTransformerInterface
     }
 
     /**
-     * @param mixed $value
-     *
      * @return mixed
      */
-    private function unescape($value)
+    private function unescape(mixed $value)
     {
         if (!is_string($value)) {
             return $value;
@@ -64,11 +62,9 @@ class EscapeTransformer implements DataTransformerInterface
     }
 
     /**
-     * @param mixed $value
-     *
      * @return mixed
      */
-    private function escape($value)
+    private function escape(mixed $value)
     {
         if (!is_string($value)) {
             return $value;

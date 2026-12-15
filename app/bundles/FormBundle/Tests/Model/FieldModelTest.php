@@ -4,51 +4,30 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Model;
 
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\FormBundle\Entity\FieldRepository;
 use Mautic\FormBundle\Model\FieldModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FieldModelTest extends TestCase
 {
     public function testGenerateAlias(): void
     {
-        $connection = $this->createMock(Connection::class);
-
-        $platform = new class() {
-            public function getReservedKeywordsList(): object
-            {
-                return new class() {
-                    public function isKeyword(): bool
-                    {
-                        return false;
-                    }
-                };
-            }
-
-            public function isKeyword(): bool
-            {
-                return false;
-            }
-        };
-
-        $connection->method('getDatabasePlatform')
-            ->willReturn($platform);
-
         $leadFieldModel = $this->createStub(\Mautic\LeadBundle\Model\FieldModel::class);
-        $entityManager  = $this->createMock(EntityManager::class);
+        $entityManager  = $this->createStub(EntityManager::class);
         $schemaHelper   = $this->createStub(ColumnSchemaHelper::class);
         $fieldModel     = new FieldModel(
-            $leadFieldModel,
             $entityManager,
             $this->createStub(CorePermissions::class),
             $this->createStub(EventDispatcherInterface::class),
@@ -57,13 +36,13 @@ final class FieldModelTest extends TestCase
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
             $this->createStub(CoreParametersHelper::class),
-            $this->createStub(RequestStack::class),
-            $schemaHelper
         );
-
-        $entityManager
-            ->method('getConnection')
-            ->willReturn($connection);
+        $fieldModel->autowireFieldModel(
+            $leadFieldModel,
+            $this->createStub(RequestStack::class),
+            $schemaHelper,
+            $this->createStub(FieldRepository::class)
+        );
 
         $aliases = [
             'existed_alias',

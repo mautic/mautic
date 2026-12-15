@@ -1,16 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PageBundle\Event;
 
 use Mautic\CoreBundle\Event\BuilderEvent;
 use Mautic\PageBundle\Entity\Page;
 
-class PageBuilderEvent extends BuilderEvent
+/**
+ * @extends BuilderEvent<Page>
+ */
+final class PageBuilderEvent extends BuilderEvent
 {
-    /**
-     * @return Page|null
-     */
-    public function getPage()
+    public function getPage(): ?Page
     {
         return $this->entity;
     }

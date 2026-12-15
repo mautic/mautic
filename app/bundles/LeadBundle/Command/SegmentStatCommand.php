@@ -8,12 +8,17 @@ use Mautic\CoreBundle\Command\ModeratedCommand;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\LeadBundle\Event\GetStatDataEvent;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
+#[AsCommand(
+    name: 'mautic:segments:stat',
+    description: 'Gather Segment Statistics'
+)]
 final class SegmentStatCommand extends ModeratedCommand
 {
     public function __construct(
@@ -22,15 +27,6 @@ final class SegmentStatCommand extends ModeratedCommand
         CoreParametersHelper $coreParametersHelper,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
-    }
-
-    protected function configure(): void
-    {
-        $this
-            ->setName('mautic:segments:stat')
-            ->setDescription('Gather Segment Statistics');
-
-        parent::configure();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -42,7 +38,8 @@ final class SegmentStatCommand extends ModeratedCommand
         if (empty($event->getResults())) {
             $io->write('There is no segment to show!!');
         } else {
-            $io->table([
+            $io->table(
+                [
                 'Title',
                 'Id',
                 'IsPublished',

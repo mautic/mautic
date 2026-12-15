@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Tests\Unit\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\IntegrationsBundle\Entity\FieldChangeRepository;
 use Mautic\IntegrationsBundle\Entity\ObjectMappingRepository;
+use Mautic\IntegrationsBundle\Event\InternalCompanyFieldChangesEvent;
+use Mautic\IntegrationsBundle\Event\InternalContactFieldChangesEvent;
 use Mautic\IntegrationsBundle\EventListener\LeadSubscriber;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\SyncIntegrationsHelper;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Value\EncodedValueDAO;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
@@ -17,14 +20,12 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\IntegrationsBundle\Sync\VariableExpresser\VariableExpresserHelperInterface;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\CompanyEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\LeadEvents;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class LeadSubscriberTest extends TestCase
 {
     /**
@@ -48,7 +49,7 @@ final class LeadSubscriberTest extends TestCase
     private MockObject $syncIntegrationsHelper;
 
     /**
-     * @var MockObject&CompanyEvent
+     * @var MockObject&EntityPostSave
      */
     private MockObject $companyEvent;
 
@@ -67,7 +68,7 @@ final class LeadSubscriberTest extends TestCase
         $this->objectMappingRepository      = $this->createMock(ObjectMappingRepository::class);
         $this->variableExpresserHelper      = $this->createMock(VariableExpresserHelperInterface::class);
         $this->syncIntegrationsHelper       = $this->createMock(SyncIntegrationsHelper::class);
-        $this->companyEvent                 = $this->createMock(CompanyEvent::class);
+        $this->companyEvent                 = $this->createMock(EntityPostSave::class);
         $this->eventDispatcherInterfaceMock = $this->createMock(EventDispatcherInterface::class);
         $this->subscriber                   = new LeadSubscriber(
             $this->fieldChangeRepository,
@@ -78,70 +79,41 @@ final class LeadSubscriberTest extends TestCase
         );
     }
 
-    public function testGetSubscribedEvents(): void
-    {
-        Assert::assertSame(
-            [
-                LeadEvents::LEAD_POST_SAVE      => ['onLeadPostSave', 0],
-                LeadEvents::LEAD_POST_DELETE    => ['onLeadPostDelete', 255],
-                LeadEvents::COMPANY_POST_SAVE   => ['onCompanyPostSave', 0],
-                LeadEvents::COMPANY_POST_DELETE => ['onCompanyPostDelete', 255],
-                LeadEvents::LEAD_COMPANY_CHANGE => ['onLeadCompanyChange', 128],
-            ],
-            LeadSubscriber::getSubscribedEvents()
-        );
-    }
-
     public function testOnLeadPostSaveAnonymousLead(): void
     {
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(true);
-        $lead->expects($this->never())
-            ->method('getChanges');
+        $lead = new Lead();
 
         $this->syncIntegrationsHelper->expects($this->never())
             ->method('hasObjectSyncEnabled');
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     public function testOnLeadPostSaveLeadObjectSyncNotEnabled(): void
     {
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(false);
-        $lead->expects($this->never())
-            ->method('getChanges');
+        $lead = new Lead();
+        $lead->setEmail('john@example.com');
 
         $this->syncIntegrationsHelper->expects($this->once())
             ->method('hasObjectSyncEnabled')
             ->with(Contact::NAME)
             ->willReturn(false);
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     public function testOnLeadPostSaveNoAction(): void
     {
-        $fieldChanges = [];
-
-        $lead = $this->createMock(Lead::class);
-        $lead->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(false);
-        $lead->expects($this->once())
-            ->method('getChanges')
-            ->willReturn($fieldChanges);
+        $lead = new Lead();
+        $lead->setEmail('john@example.com');
+        $lead->resetChanges();
 
         $this->syncIntegrationsHelper->expects($this->once())
             ->method('hasObjectSyncEnabled')
             ->with(Contact::NAME)
             ->willReturn(true);
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     /**
@@ -172,12 +144,12 @@ final class LeadSubscriberTest extends TestCase
 
         $this->handleRecordFieldChanges($fieldChanges['fields'], $objectId, Lead::class);
 
-        $this->eventDispatcherInterfaceMock
+        $this->eventDispatcherInterfaceMock->expects($this->once())
             ->method('hasListeners')
-            ->with(IntegrationEvents::INTEGRATION_BEFORE_CONTACT_FIELD_CHANGES)
+            ->with(InternalContactFieldChangesEvent::class)
             ->willReturn(true);
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     /**
@@ -207,11 +179,12 @@ final class LeadSubscriberTest extends TestCase
         $this->handleRecordFieldChanges($fieldChanges['fields'], $objectId, Lead::class);
 
         $this->eventDispatcherInterfaceMock
+            ->expects($this->once())
             ->method('hasListeners')
-            ->with(IntegrationEvents::INTEGRATION_BEFORE_CONTACT_FIELD_CHANGES)
+            ->with(InternalContactFieldChangesEvent::class)
             ->willReturn(true);
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     /**
@@ -240,12 +213,12 @@ final class LeadSubscriberTest extends TestCase
 
         $this->handleRecordFieldChanges($fieldChanges['fields'], $objectId, Lead::class);
 
-        $this->eventDispatcherInterfaceMock
+        $this->eventDispatcherInterfaceMock->expects($this->once())
             ->method('hasListeners')
-            ->with(IntegrationEvents::INTEGRATION_BEFORE_CONTACT_FIELD_CHANGES)
+            ->with(InternalContactFieldChangesEvent::class)
             ->willReturn(true);
 
-        $this->subscriber->onLeadPostSave(new LeadEvent($lead));
+        $this->subscriber->onLeadPostSave(new EntityPostSave($lead));
     }
 
     public function testOnLeadPostDelete(): void
@@ -257,13 +230,13 @@ final class LeadSubscriberTest extends TestCase
 
         $this->fieldChangeRepository->expects($this->once())
             ->method('deleteEntitiesForObject')
-            ->with((int) $deletedId, Lead::class);
+            ->with($deletedId, Lead::class);
 
         $this->objectMappingRepository->expects($this->once())
             ->method('deleteEntitiesForObject')
-            ->with((int) $deletedId, MauticSyncDataExchange::OBJECT_CONTACT);
+            ->with($deletedId, MauticSyncDataExchange::OBJECT_CONTACT);
 
-        $this->subscriber->onLeadPostDelete(new LeadEvent($lead));
+        $this->subscriber->onLeadPostDelete(new EntityPostDelete($lead));
     }
 
     public function testOnLeadPostDeleteForAnonymousLeads(): void
@@ -278,7 +251,7 @@ final class LeadSubscriberTest extends TestCase
         $this->objectMappingRepository->expects($this->never())
             ->method('deleteEntitiesForObject');
 
-        $this->subscriber->onLeadPostDelete(new LeadEvent($lead));
+        $this->subscriber->onLeadPostDelete(new EntityPostDelete($lead));
     }
 
     public function testOnCompanyPostSaveSyncNotEnabled(): void
@@ -288,8 +261,11 @@ final class LeadSubscriberTest extends TestCase
             ->with(MauticSyncDataExchange::OBJECT_COMPANY)
             ->willReturn(false);
 
-        $this->companyEvent->expects($this->never())
-            ->method('getCompany');
+        $this->companyEvent->expects($this->once())
+            ->method('getEntity')
+            ->willReturn($this->createCompanyMock(['fields' => ['fieldName' => ['oldValue', 'newValue']]], 1));
+
+        $this->expectNoFieldChangesRecorded();
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
     }
@@ -301,13 +277,15 @@ final class LeadSubscriberTest extends TestCase
         $company = $this->createCompanyMock($fieldChanges, 1);
 
         $this->companyEvent->expects($this->once())
-            ->method('getCompany')
+            ->method('getEntity')
             ->willReturn($company);
 
         $this->syncIntegrationsHelper->expects($this->once())
             ->method('hasObjectSyncEnabled')
             ->with(MauticSyncDataExchange::OBJECT_COMPANY)
             ->willReturn(true);
+
+        $this->expectNoFieldChangesRecorded();
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
     }
@@ -334,7 +312,7 @@ final class LeadSubscriberTest extends TestCase
         $company = $this->createCompanyMock($fieldChanges, $objectId);
 
         $this->companyEvent->expects($this->once())
-            ->method('getCompany')
+            ->method('getEntity')
             ->willReturn($company);
 
         $this->syncIntegrationsHelper->expects($this->once())
@@ -344,9 +322,9 @@ final class LeadSubscriberTest extends TestCase
 
         $this->handleRecordFieldChanges($fieldChanges['fields'], $objectId, Company::class);
 
-        $this->eventDispatcherInterfaceMock
+        $this->eventDispatcherInterfaceMock->expects($this->once())
             ->method('hasListeners')
-            ->with(IntegrationEvents::INTEGRATION_BEFORE_COMPANY_FIELD_CHANGES)
+            ->with(InternalCompanyFieldChangesEvent::class)
             ->willReturn(true);
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
@@ -370,7 +348,7 @@ final class LeadSubscriberTest extends TestCase
         $company = $this->createCompanyMock($fieldChanges, $objectId);
 
         $this->companyEvent->expects($this->once())
-            ->method('getCompany')
+            ->method('getEntity')
             ->willReturn($company);
 
         $this->syncIntegrationsHelper->expects($this->once())
@@ -382,9 +360,9 @@ final class LeadSubscriberTest extends TestCase
 
         $this->handleRecordFieldChanges($fieldChanges['fields'], $objectId, Company::class);
 
-        $this->eventDispatcherInterfaceMock
+        $this->eventDispatcherInterfaceMock->expects($this->once())
             ->method('hasListeners')
-            ->with(IntegrationEvents::INTEGRATION_BEFORE_COMPANY_FIELD_CHANGES)
+            ->with(InternalCompanyFieldChangesEvent::class)
             ->willReturn(true);
 
         $this->subscriber->onCompanyPostSave($this->companyEvent);
@@ -396,19 +374,20 @@ final class LeadSubscriberTest extends TestCase
         $lead            = new Company();
         $lead->deletedId = $deletedId;
 
-        $this->companyEvent->expects($this->exactly(2))
-            ->method('getCompany')
+        $event = $this->createMock(EntityPostDelete::class);
+        $event->expects($this->once())
+            ->method('getEntity')
             ->willReturn($lead);
 
         $this->fieldChangeRepository->expects($this->once())
             ->method('deleteEntitiesForObject')
-            ->with((int) $deletedId, Company::class);
+            ->with($deletedId, Company::class);
 
         $this->objectMappingRepository->expects($this->once())
             ->method('deleteEntitiesForObject')
-            ->with((int) $deletedId, MauticSyncDataExchange::OBJECT_COMPANY);
+            ->with($deletedId, MauticSyncDataExchange::OBJECT_COMPANY);
 
-        $this->subscriber->onCompanyPostDelete($this->companyEvent);
+        $this->subscriber->onCompanyPostDelete($event);
     }
 
     /**
@@ -419,7 +398,7 @@ final class LeadSubscriberTest extends TestCase
         $integrationName     = 'testIntegration';
         $enabledIntegrations = [$integrationName];
 
-        $this->syncIntegrationsHelper
+        $this->syncIntegrationsHelper->expects($this->once())
             ->method('getEnabledIntegrations')
             ->willReturn($enabledIntegrations);
 
@@ -453,7 +432,7 @@ final class LeadSubscriberTest extends TestCase
     }
 
     /**
-     * @param mixed[] $fieldChanges
+     * @param array<string, array<string, string[]>>|array<string, int[]> $fieldChanges
      */
     private function createLeadMock(array $fieldChanges, int $objectId): Lead
     {
@@ -473,7 +452,7 @@ final class LeadSubscriberTest extends TestCase
                 return false;
             }
 
-            public function getChanges($includePast = false): array
+            public function getChanges(bool $includePast = false): array
             {
                 return $this->fieldChanges;
             }
@@ -485,8 +464,18 @@ final class LeadSubscriberTest extends TestCase
         };
     }
 
+    private function expectNoFieldChangesRecorded(): void
+    {
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('deleteEntitiesForObjectByColumnName');
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('saveEntities');
+        $this->fieldChangeRepository->expects($this->never())
+            ->method('detachEntities');
+    }
+
     /**
-     * @param mixed[] $fieldChanges
+     * @param array<string, array<string, string[]>>|array<string, int[]> $fieldChanges
      */
     private function createCompanyMock(array $fieldChanges, int $objectId): Company
     {
@@ -500,7 +489,7 @@ final class LeadSubscriberTest extends TestCase
             ) {
             }
 
-            public function getChanges($includePast = false): array
+            public function getChanges(bool $includePast = false): array
             {
                 return $this->fieldChanges;
             }

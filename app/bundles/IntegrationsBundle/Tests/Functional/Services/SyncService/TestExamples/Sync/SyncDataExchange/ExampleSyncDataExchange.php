@@ -15,14 +15,11 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\SyncDataExchangeInterface;
 use Mautic\IntegrationsBundle\Sync\ValueNormalizer\ValueNormalizer;
 use Mautic\IntegrationsBundle\Tests\Functional\Services\SyncService\TestExamples\Integration\ExampleIntegration;
 
-class ExampleSyncDataExchange implements SyncDataExchangeInterface
+final class ExampleSyncDataExchange implements SyncDataExchangeInterface
 {
-    public const OBJECT_LEAD = 'integration_lead';
+    public const string OBJECT_LEAD = 'integration_lead';
 
-    /**
-     * @var array
-     */
-    public const FIELDS = [
+    public const array FIELDS = [
         'id'            => [
             'label' => 'ID',
             'type'  => NormalizedValueDAO::INT_TYPE,
@@ -45,6 +42,9 @@ class ExampleSyncDataExchange implements SyncDataExchangeInterface
         ],
     ];
 
+    /**
+     * @var array<string, mixed[]>
+     */
     private array $payload = ['create' => [], 'update' => []];
 
     private readonly ValueNormalizer $valueNormalizer;
@@ -214,6 +214,9 @@ class ExampleSyncDataExchange implements SyncDataExchangeInterface
         return $syncReport;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getOrderPayload(): array
     {
         return $this->payload;

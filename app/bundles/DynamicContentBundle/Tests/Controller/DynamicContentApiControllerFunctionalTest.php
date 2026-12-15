@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace Mautic\DynamicContentBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
-use Mautic\CoreBundle\Test\IsolatedTestTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Entity\DynamicContentLeadData;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-#[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
-#[\PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]
 final class DynamicContentApiControllerFunctionalTest extends MauticMysqlTestCase
 {
-    use IsolatedTestTrait;
-
+    // the /dwc endpoint defines the global MAUTIC_NON_TRACKABLE_REQUEST constant
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testDwcGetEndpointForNoSlotNorContact(): void
     {
         $this->client->request(Request::METHOD_GET, '/dwc/slot-a');
@@ -28,6 +27,8 @@ final class DynamicContentApiControllerFunctionalTest extends MauticMysqlTestCas
         self::assertResponseStatusCodeSame(Response::HTTP_NO_CONTENT, $this->client->getResponse()->getContent());
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testDwcGetEndpointForASlotAndContact(): void
     {
         $contact = new Lead();
@@ -63,7 +64,7 @@ final class DynamicContentApiControllerFunctionalTest extends MauticMysqlTestCas
         self::assertResponseIsSuccessful($this->client->getResponse()->getContent());
 
         $responseArray = json_decode($this->client->getResponse()->getContent(), true);
-        Assert::assertSame('<some>content</some>', $responseArray['content']);
+        $this->assertSame('<some>content</some>', $responseArray['content']);
     }
 
     public function testCreateDwc(): void

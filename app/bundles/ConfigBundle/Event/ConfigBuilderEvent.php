@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ConfigBundle\Event;
 
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class ConfigBuilderEvent extends Event
+final class ConfigBuilderEvent extends Event
 {
     /**
      * @var mixed[]
@@ -23,7 +25,12 @@ class ConfigBuilderEvent extends Event
     /**
      * @var string[]
      */
-    protected array $encodedFields = [];
+    private array $encodedFields = [];
+
+    /**
+     * @var mixed[]
+     */
+    private array $allBundles = [];
 
     public function __construct(
         private readonly BundleHelper $bundleHelper,
@@ -32,6 +39,8 @@ class ConfigBuilderEvent extends Event
 
     /**
      * Set new form to the forms array.
+     *
+     * @param array<string, mixed> $form
      */
     public function addForm(array $form): static
     {
@@ -70,6 +79,8 @@ class ConfigBuilderEvent extends Event
 
     /**
      * Returns the formThemes array.
+     *
+     * @return string[]
      */
     public function getFormThemes(): array
     {
@@ -78,22 +89,14 @@ class ConfigBuilderEvent extends Event
 
     /**
      * Get default parameters from config defined in bundles.
-     *
-     * @return array
      */
-    public function getParametersFromConfig($bundle)
+    public function getParametersFromConfig(string $bundle): array
     {
-        static $allBundles;
-
-        if (empty($allBundles)) {
-            $allBundles = $this->bundleHelper->getMauticBundles(true);
+        if ([] === $this->allBundles) {
+            $this->allBundles = $this->bundleHelper->getMauticBundles(true);
         }
 
-        if (isset($allBundles[$bundle]) && $allBundles[$bundle]['config']['parameters']) {
-            return $allBundles[$bundle]['config']['parameters'];
-        }
-
-        return [];
+        return $this->allBundles[$bundle]['config']['parameters'] ?? [];
     }
 
     public function addFileFields($fields): static
@@ -103,6 +106,9 @@ class ConfigBuilderEvent extends Event
         return $this;
     }
 
+    /**
+     * @return string[]
+     */
     public function getFileFields(): array
     {
         return $this->encodedFields;

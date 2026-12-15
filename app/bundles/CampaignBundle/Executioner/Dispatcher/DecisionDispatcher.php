@@ -2,27 +2,23 @@
 
 namespace Mautic\CampaignBundle\Executioner\Dispatcher;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\DecisionEvent;
 use Mautic\CampaignBundle\Event\DecisionResultsEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\DecisionAccessor;
 use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class DecisionDispatcher
+final readonly class DecisionDispatcher
 {
     public function __construct(
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly LegacyEventDispatcher $legacyDispatcher,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
-    /**
-     * @param mixed $passthrough
-     */
-    public function dispatchRealTimeEvent(DecisionAccessor $config, LeadEventLog $log, $passthrough): DecisionEvent
+    public function dispatchRealTimeEvent(DecisionAccessor $config, LeadEventLog $log, mixed $passthrough): DecisionEvent
     {
         $event = new DecisionEvent($config, $log, $passthrough);
         $this->dispatcher->dispatch($event, $config->getEventName());
@@ -35,20 +31,21 @@ class DecisionDispatcher
         $event = new DecisionEvent($config, $log);
 
         $this->dispatcher->dispatch($event, CampaignEvents::ON_EVENT_DECISION_EVALUATION);
-        $this->legacyDispatcher->dispatchDecisionEvent($event);
 
         return $event;
     }
 
-    public function dispatchDecisionResultsEvent(DecisionAccessor $config, ArrayCollection $logs, EvaluatedContacts $evaluatedContacts): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    public function dispatchDecisionResultsEvent(DecisionAccessor $config, Collection $logs, EvaluatedContacts $evaluatedContacts): void
     {
         if (!$logs->count()) {
             return;
         }
 
         $this->dispatcher->dispatch(
-            new DecisionResultsEvent($config, $logs, $evaluatedContacts),
-            CampaignEvents::ON_EVENT_DECISION_EVALUATION_RESULTS
+            new DecisionResultsEvent($config, $logs, $evaluatedContacts)
         );
     }
 }

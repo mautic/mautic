@@ -1,10 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\IpLookup;
 
-/**
- * Interface IpLookupFormInterface.
- */
 interface IpLookupFormInterface
 {
     /**
@@ -14,8 +13,6 @@ interface IpLookupFormInterface
 
     /**
      * Return array of themes to include in form rendering.
-     *
-     * @return array
      */
-    public function getConfigFormThemes();
+    public function getConfigFormThemes(): array;
 }

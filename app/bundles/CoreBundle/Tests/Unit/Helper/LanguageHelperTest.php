@@ -6,15 +6,18 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class LanguageHelperTest extends TestCase
 {
     /**
@@ -47,7 +50,7 @@ final class LanguageHelperTest extends TestCase
         $this->pathsHelper = $this->createMock(PathsHelper::class);
         $this->pathsHelper->method('getSystemPath')
             ->willReturnCallback(
-                function ($path) {
+                function (string $path) {
                     switch ($path) {
                         case 'translations_root':
                             return $this->translationsPath;
@@ -99,7 +102,7 @@ final class LanguageHelperTest extends TestCase
         $this->client->expects($this->once())
             ->method('get')
             ->with('https://languages.test', [
-                \GuzzleHttp\RequestOptions::TIMEOUT => 10,
+                RequestOptions::TIMEOUT => 10,
             ])
             ->willReturn($response);
 
@@ -113,13 +116,35 @@ final class LanguageHelperTest extends TestCase
         @unlink($langFile);
     }
 
+    public function testUnexpectedStatusCodeIsLogged(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnCallback(
+            fn (string $name): string => 'translations_list_url' === $name ? 'https://languages.test' : ''
+        );
+
+        $body = json_encode(['languages' => [['name' => 'Spanish', 'locale' => 'es']]]);
+        $this->client->method('get')->willReturn(new Response(203, [], $body));
+
+        $logger = $this->createMock(Logger::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->with('An unexpected 203 code was returned while attempting to fetch the language.  The message received was: '.$body);
+
+        $helper = new LanguageHelper($this->pathsHelper, $logger, $this->coreParametersHelper, $this->client, $this->createStub(TranslatorInterface::class));
+
+        $this->assertSame(
+            ['error' => true, 'message' => 'mautic.core.language.helper.error.fetching.languages'],
+            $helper->fetchLanguages(true, true)
+        );
+    }
+
     public function testLanguageIsFetched(): void
     {
         $languages = ['languages' => ['es' => []]];
         $langFile  = $this->tmpPath.'/../languageList.txt';
         file_put_contents($langFile, json_encode($languages));
 
-        $this->coreParametersHelper->method('get')
+        $this->coreParametersHelper->expects($this->once())->method('get')
             ->with('translations_fetch_url')
             ->willReturn('https://languages.test/');
 
@@ -136,6 +161,23 @@ final class LanguageHelperTest extends TestCase
 
         $this->assertFileExists($this->tmpPath.'/es.zip');
         @unlink($this->tmpPath.'/es.zip');
+    }
+
+    public function testFetchPackageWithNullLanguageCodeReturnsInvalidLanguageError(): void
+    {
+        $languages = ['languages' => ['es' => []]];
+        $langFile  = $this->tmpPath.'/../languageList.txt';
+        file_put_contents($langFile, json_encode($languages));
+
+        $this->client->expects($this->never())
+            ->method('get');
+
+        $error = $this->getHelper()->fetchPackage(null);
+        @unlink($langFile);
+
+        $this->assertTrue($error['error']);
+        $this->assertSame('mautic.core.language.helper.invalid.language', $error['message']);
+        $this->assertSame('', $error['vars']['%language%']);
     }
 
     public function testSupportedLanguagesAreReturned(): void

@@ -2,51 +2,40 @@
 
 namespace Mautic\CategoryBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CategoryBundle\CategoryEvents;
 use Mautic\CategoryBundle\Event\CategoryTypesEvent;
+use Mautic\CategoryBundle\Helper\CategorySearchScopeProvider;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
-use Mautic\CoreBundle\Factory\ModelFactory;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class CategoryController extends AbstractFormController
+final class CategoryController extends AbstractFormController
 {
-    public function __construct(
-        private readonly FormFactoryInterface $formFactory,
-        ManagerRegistry $doctrine,
-        ModelFactory $modelFactory,
-        UserHelper $userHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        RequestStack $requestStack,
-        CorePermissions $security,
-    ) {
-        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private CategoryModel $categoryModel;
+
+    #[Required]
+    public function autowireCategoryController(
+        CategoryModel $categoryModel,
+    ): void {
+        $this->categoryModel = $categoryModel;
     }
 
-    /**
-     * @param int    $objectId
-     * @param string $objectModel
-     */
-    public function executeCategoryAction(Request $request, $bundle, $objectAction, $objectId = 0, $objectModel = ''): Response
+    #[Route(
+        path: '/s/categories/{bundle}/{objectAction}/{objectId}',
+        name: 'mautic_category_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['bundle' => 'category', 'objectId' => 0],
+    )]
+    public function executeCategoryAction(Request $request, $bundle, $objectAction, int|string $objectId = 0, string $objectModel = ''): Response
     {
         if (method_exists($this, $objectAction.'Action')) {
             return $this->forward(
-                static::class.'::'.$objectAction.'Action',
+                self::class.'::'.$objectAction.'Action',
                 [
                     'bundle'      => $bundle,
                     'objectId'    => $objectId,
@@ -60,14 +49,23 @@ class CategoryController extends AbstractFormController
     }
 
     /**
-     * @param int $page
+     * @param string $bundle
      */
-    public function indexAction(Request $request, $bundle, $page = 1): Response
+    #[Route(
+        path: '/s/categories/{bundle}/{page}',
+        name: 'mautic_category_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['bundle' => 'category', 'page' => 0],
+    )]
+    public function indexAction(Request $request, CategorySearchScopeProvider $categorySearchScopeProvider, $bundle, int $page = 1): Response
     {
         $session = $request->getSession();
 
-        $search = $request->query->get('search', $session->get('mautic.category.filter', ''));
-        $bundle = $request->query->get('bundle', $session->get('mautic.category.type', $bundle));
+        $categoryFilter = (string) $session->get('mautic.category.filter', '');
+        $search = $request->query->get('search', $categoryFilter);
+
+        $categoryType = (string) $session->get('mautic.category.type', $bundle);
+        $bundle = $request->query->get('bundle', $categoryType);
 
         if ($bundle) {
             $session->set('mautic.category.type', $bundle);
@@ -79,11 +77,7 @@ class CategoryController extends AbstractFormController
         }
 
         $session->set('mautic.category.filter', $search);
-
-        // set some permissions
-        $categoryModel  = $this->getModel('category');
-        \assert($categoryModel instanceof CategoryModel);
-        $permissionBase = $categoryModel->getPermissionBase($bundle);
+        $permissionBase = $this->categoryModel->getPermissionBase($bundle);
         $permissions    = $this->security->isGranted(
             [
                 $permissionBase.':view',
@@ -127,7 +121,7 @@ class CategoryController extends AbstractFormController
         $orderBy    = $request->getSession()->get('mautic.category.orderby', 'c.title');
         $orderByDir = $request->getSession()->get('mautic.category.orderbydir', 'DESC');
 
-        $entities = $categoryModel->getEntities(
+        $entities = $this->categoryModel->getEntities(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -153,7 +147,7 @@ class CategoryController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_'.$bundle.'category_index',
                         'mauticContent' => 'category',
@@ -164,26 +158,26 @@ class CategoryController extends AbstractFormController
 
         $categoryTypes = ['category' => $this->translator->trans('mautic.core.select')];
 
-        $dispatcher = $this->dispatcher;
-        if ($dispatcher->hasListeners(CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD)) {
+        if ($this->dispatcher->hasListeners(CategoryTypesEvent::class)) {
             $event = new CategoryTypesEvent();
-            $dispatcher->dispatch($event, CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD);
+            $this->dispatcher->dispatch($event);
             $categoryTypes = array_merge($categoryTypes, $event->getCategoryTypes());
         }
 
         // set what page currently on so that we can return here after form submission/cancellation
         $session->set('mautic.category.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView(
             [
                 'returnUrl'      => $this->generateUrl('mautic_category_index', $viewParams),
                 'viewParameters' => [
-                    'bundle'         => $bundle,
-                    'permissionBase' => $permissionBase,
-                    'searchValue'    => $search,
-                    'items'          => $entities,
+                    'bundle'          => $bundle,
+                    'permissionBase'  => $permissionBase,
+                    'searchValue'     => $search,
+                    'searchScopes'    => $categorySearchScopeProvider->getScopes(),
+                    'items'           => $entities,
                     'page'           => $page,
                     'limit'          => $limit,
                     'permissions'    => $permissions,
@@ -205,17 +199,16 @@ class CategoryController extends AbstractFormController
      */
     public function newAction(Request $request, $bundle): JsonResponse|Response
     {
-        $model = $this->getModel('category');
-        \assert($model instanceof CategoryModel);
         $session    = $request->getSession();
-        $entity     = $model->getEntity();
+        $entity     = $this->categoryModel->getEntity();
         $success    = 0;
-        $cancelled  = $valid  = false;
+        $cancelled  = false;
+        $valid  = false;
         $method     = $request->getMethod();
         $inForm     = $this->getInFormValue($request, $method);
 
         // not found
-        if (!$this->security->isGranted($model->getPermissionBase($bundle).':create')) {
+        if (!$this->security->isGranted($this->categoryModel->getPermissionBase($bundle).':create')) {
             return $this->modalAccessDenied();
         }
         // Create the form
@@ -223,7 +216,7 @@ class CategoryController extends AbstractFormController
             'objectAction' => 'new',
             'bundle'       => $bundle,
         ]);
-        $form = $model->createForm($entity, $this->formFactory, $action, ['bundle' => $bundle, 'show_bundle_select' => 'category' === $bundle]);
+        $form = $this->categoryModel->createForm($entity, $action, ['bundle' => $bundle, 'show_bundle_select' => 'category' === $bundle]);
         $form['inForm']->setData($inForm);
         // /Check for a submitted form and process it
         if (Request::METHOD_POST === $method) {
@@ -233,7 +226,7 @@ class CategoryController extends AbstractFormController
                     $success = 1;
 
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->categoryModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage('mautic.category.notice.created', [
                         '%name%' => $entity->getTitle(),
@@ -265,7 +258,7 @@ class CategoryController extends AbstractFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $this->generateUrl('mautic_category_index', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_'.$bundle.'category_index',
                     'mauticContent' => 'category',
@@ -299,23 +292,23 @@ class CategoryController extends AbstractFormController
     /**
      * Generates edit form and processes post data.
      */
-    public function editAction(Request $request, $bundle, $objectId, $ignorePost = false): JsonResponse|Response
+    public function editAction(Request $request, ?string $bundle, $objectId, bool $ignorePost = false): JsonResponse|Response
     {
         $session = $request->getSession();
-        $model   = $this->getModel('category');
-        \assert($model instanceof CategoryModel);
-        $entity    = $model->getEntity($objectId);
-        $success   = $closeModal   = 0;
-        $cancelled = $valid = false;
+        $entity    = $this->categoryModel->getEntity($objectId);
+        $success   = 0;
+        $closeModal   = 0;
+        $cancelled = false;
+        $valid = false;
         $method    = $request->getMethod();
         $inForm    = $this->getInFormValue($request, $method);
         $response  = null;
         // not found
         if (null === $entity) {
             $closeModal = true;
-        } elseif (!$this->security->isGranted($model->getPermissionBase($bundle).':edit')) {
+        } elseif (!$this->security->isGranted($this->categoryModel->getPermissionBase($bundle).':edit')) {
             $response = $this->modalAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->categoryModel->isLocked($entity)) {
             $flashMsg = $this->isLocked([], $entity, 'category', true);
             $this->addFlashMessage($flashMsg['msg'], $flashMsg['msgVars'], FlashBag::LEVEL_ERROR);
 
@@ -338,7 +331,7 @@ class CategoryController extends AbstractFormController
                 'bundle'       => $bundle,
             ]
         );
-        $form = $model->createForm($entity, $this->formFactory, $action, ['bundle' => $bundle]);
+        $form = $this->categoryModel->createForm($entity, $action, ['bundle' => $bundle]);
         $form['inForm']->setData($inForm);
 
         // /Check for a submitted form and process it
@@ -349,7 +342,7 @@ class CategoryController extends AbstractFormController
                     $success = 1;
 
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->categoryModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage(
                         'mautic.category.notice.updated',
@@ -368,18 +361,18 @@ class CategoryController extends AbstractFormController
                                 'bundle'       => $bundle,
                             ]
                         );
-                        $form = $model->createForm($entity, $this->formFactory, $action, ['bundle' => $bundle]);
+                        $form = $this->categoryModel->createForm($entity, $action, ['bundle' => $bundle]);
                     }
                 }
             } else {
                 $success = 1;
 
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->categoryModel->unlockEntity($entity);
             }
         } else {
             // lock the entity
-            $model->lockEntity($entity);
+            $this->categoryModel->lockEntity($entity);
         }
 
         $closeModal = ($closeModal || $cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked()));
@@ -405,7 +398,7 @@ class CategoryController extends AbstractFormController
                     [
                         'returnUrl'       => $this->generateUrl('mautic_category_index', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                        'contentTemplate' => self::class.'::indexAction',
                         'passthroughVars' => [
                             'activeLink'    => '#mautic_'.$bundle.'category_index',
                             'mauticContent' => 'category',
@@ -438,10 +431,8 @@ class CategoryController extends AbstractFormController
 
     /**
      * Deletes the entity.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $bundle, $objectId)
+    public function deleteAction(Request $request, ?string $bundle, $objectId): Response
     {
         $session    = $request->getSession();
         $page       = $session->get('mautic.category.page', 1);
@@ -455,7 +446,7 @@ class CategoryController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParams,
-            'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_'.$bundle.'category_index',
                 'mauticContent' => 'category',
@@ -463,9 +454,7 @@ class CategoryController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model  = $this->getModel('category');
-            \assert($model instanceof CategoryModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->categoryModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -473,14 +462,14 @@ class CategoryController extends AbstractFormController
                     'msg'     => 'mautic.category.error.notfound',
                     'msgVars' => ['%id%' => $objectId],
                 ];
-            } elseif (!$this->security->isGranted($model->getPermissionBase($bundle).':delete')) {
+            } elseif (!$this->security->isGranted($this->categoryModel->getPermissionBase($bundle).':delete')) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($entity)) {
+            } elseif ($this->categoryModel->isLocked($entity)) {
                 return $this->isLocked($postActionVars, $entity, 'category.category');
             }
 
             try {
-                $model->deleteEntity($entity);
+                $this->categoryModel->deleteEntity($entity);
 
                 $flashes[] = [
                     'type'    => 'notice',
@@ -509,10 +498,8 @@ class CategoryController extends AbstractFormController
 
     /**
      * Deletes a group of entities.
-     *
-     * @param string $bundle
      */
-    public function batchDeleteAction(Request $request, $bundle): Response
+    public function batchDeleteAction(Request $request, ?string $bundle): Response
     {
         $session    = $request->getSession();
         $page       = $session->get('mautic.category.page', 1);
@@ -526,7 +513,7 @@ class CategoryController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParams,
-            'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_'.$bundle.'category_index',
                 'mauticContent' => 'category',
@@ -534,15 +521,13 @@ class CategoryController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('category');
-            \assert($model instanceof CategoryModel);
             $ids       = json_decode($request->query->get('ids', '{}'));
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks and delete
             $deletedExceptions = [];
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->categoryModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -550,14 +535,14 @@ class CategoryController extends AbstractFormController
                         'msg'     => 'mautic.category.error.notfound',
                         'msgVars' => ['%id%' => $objectId],
                     ];
-                } elseif (!$this->security->isGranted($model->getPermissionBase($bundle).':delete')) {
+                } elseif (!$this->security->isGranted($this->categoryModel->getPermissionBase($bundle).':delete')) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->categoryModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'category', true);
                 } else {
                     try {
                         // Delete everything we are able to
-                        $model->deleteEntity($entity);
+                        $this->categoryModel->deleteEntity($entity);
                         $deleteIds[] = $objectId;
                     } catch (DeleteEntityDependencyException $exception) {
                         $deletedExceptions[] = $exception;
@@ -565,7 +550,7 @@ class CategoryController extends AbstractFormController
                 }
             }
 
-            if (!empty($deleteIds)) {
+            if ([] !== $deleteIds) {
                 $flashes[] = [
                     'type'    => 'notice',
                     'msg'     => 'mautic.category.notice.batch_deleted',
@@ -594,7 +579,7 @@ class CategoryController extends AbstractFormController
 
     private function getInFormValue(Request $request, string $method): int
     {
-        $inForm = $request->get('inForm', 0);
+        $inForm = $request->attributes->all()['inForm'] ?? $request->query->all()['inForm'] ?? $request->request->all()['inForm'] ?? 0;
         if (Request::METHOD_POST === $method) {
             $category_form = $request->request->all()['category_form'] ?? [];
             $inForm        = $category_form['inForm'] ?? 0;

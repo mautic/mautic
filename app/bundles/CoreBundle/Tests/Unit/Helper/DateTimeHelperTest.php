@@ -6,11 +6,15 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Loader\ParameterLoader;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(DateTimeHelper::class)]
-final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(DateTimeHelper::class)]
+final class DateTimeHelperTest extends TestCase
 {
-    #[\PHPUnit\Framework\Attributes\TestDox('The guessTimezoneFromOffset returns correct values')]
+    #[TestDox('The guessTimezoneFromOffset returns correct values')]
     public function testGuessTimezoneFromOffset(): void
     {
         $helper   = new DateTimeHelper();
@@ -64,11 +68,33 @@ final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
 
     public function testGetLocalTimezoneOffset(): void
     {
-        $timezone = (new ParameterLoader())->getParameterBag()->get('default_timezone');
+        $timezone = new ParameterLoader()->getParameterBag()->get('default_timezone');
         $helper   = new DateTimeHelper('now', DateTimeHelper::FORMAT_DB, $timezone);
         $date     = new \DateTime();
         $date->setTimezone(new \DateTimeZone($timezone));
         $this->assertSame($date->format('P'), $helper->getLocalTimezoneOffset());
+    }
+
+    public function testLocalTimezoneUsesCurrentPhpTimezone(): void
+    {
+        $originalTimezone = date_default_timezone_get();
+        $reflection       = new \ReflectionClass(DateTimeHelper::class);
+        $property         = $reflection->getProperty('defaultLocalTimezone');
+        $originalLocalTimezone = $property->getValue();
+
+        try {
+            date_default_timezone_set('America/Sao_Paulo');
+            $helper = new DateTimeHelper(new \DateTimeImmutable('2026-10-05 00:07:30', new \DateTimeZone('UTC')));
+
+            date_default_timezone_set('Europe/Lisbon');
+            DateTimeHelper::setLocalTimezone('Europe/Lisbon');
+            $helper->setDateTime($helper->getDateTime(), DateTimeHelper::FORMAT_DB, 'local');
+
+            $this->assertSame('2026-10-05 01:07:30', $helper->getLocalDateTime()->format(DateTimeHelper::FORMAT_DB));
+        } finally {
+            $property->setValue(null, $originalLocalTimezone);
+            date_default_timezone_set($originalTimezone);
+        }
     }
 
     public function testGetDiff(): void
@@ -78,7 +104,6 @@ final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
 
         // Test default behavior with 'now' as compare and no format
         $interval = $dateTimeHelper->getDiff();
-        $this->assertInstanceOf(\DateInterval::class, $interval);
 
         // Test with custom compare date and no format
         $customDate = new \DateTime('2023-01-02 12:00:00', new \DateTimeZone('UTC'));
@@ -242,12 +267,11 @@ final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($originalDate, $originalDateTime->format(DateTimeHelper::FORMAT_DB));
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('setTimeIfMissingDataProvider')]
+    #[DataProvider('setTimeIfMissingDataProvider')]
     public function testSetTimeIfMissing(string $input, string $defaultTime, string $timezone, string $expectedOutput, string $expectedTimezone): void
     {
         $result = DateTimeHelper::setTimeIfMissing($input, $defaultTime, $timezone);
 
-        $this->assertInstanceOf(\DateTimeImmutable::class, $result);
         $this->assertSame($expectedOutput, $result->format('Y-m-d H:i:s'));
         $this->assertSame($expectedTimezone, $result->getTimezone()->getName());
     }
@@ -319,5 +343,35 @@ final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
         yield 'with America/New_York timezone' => [
             '2025-01-31', '00:00:00', 'America/New_York', '2025-01-31 00:00:00', 'America/New_York',
         ];
+    }
+
+    public function testSetDateTimeDoesNotMutateCallerDateTime(): void
+    {
+        $originalTimezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
+
+        try {
+            $input = new \DateTime('2026-12-15 19:00:00', new \DateTimeZone('Europe/Berlin'));
+            $helper = new DateTimeHelper();
+            // System "local" timezone for DateTimeHelper comes from default_timezone (often UTC).
+            $helper->setDateTime($input, DateTimeHelper::FORMAT_DB, 'local');
+            $helper->toLocalString();
+
+            $this->assertSame('Europe/Berlin', $input->getTimezone()->getName());
+            $this->assertSame('2026-12-15 19:00:00', $input->format('Y-m-d H:i:s'));
+        } finally {
+            date_default_timezone_set($originalTimezone);
+        }
+    }
+
+    public function testToLocalStringDoesNotMutateInternalDateTimeTimezone(): void
+    {
+        $helper = new DateTimeHelper('2026-12-15 19:00:00', DateTimeHelper::FORMAT_DB, 'Europe/Berlin');
+        $before = $helper->getDateTime()->getTimezone()->getName();
+        $helper->toLocalString();
+        $after = $helper->getDateTime()->getTimezone()->getName();
+
+        $this->assertSame($before, $after);
+        $this->assertSame('Europe/Berlin', $after);
     }
 }

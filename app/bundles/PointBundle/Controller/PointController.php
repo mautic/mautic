@@ -3,17 +3,47 @@
 namespace Mautic\PointBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AbstractFormController;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\PointBundle\Entity\Point;
+use Mautic\PointBundle\Helper\PointSearchScopeProvider;
 use Mautic\PointBundle\Model\PointModel;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class PointController extends AbstractFormController
+final class PointController extends AbstractFormController
 {
-    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, int $page = 1): Response
+    use CategoryListFiltersTrait;
+
+    private PointModel $pointModel;
+
+    #[Required]
+    public function autowirePointController(
+        PointModel $pointModel,
+    ): void {
+        $this->pointModel = $pointModel;
+    }
+
+    #[Route(
+        path: '/s/points/{objectAction}/{objectId}',
+        name: 'mautic_point_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/points/{page}',
+        name: 'mautic_point_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, PointSearchScopeProvider $pointSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted([
@@ -32,15 +62,21 @@ class PointController extends AbstractFormController
 
         $pageHelper = $pageHelperFactory->make('mautic.point', $page);
 
-        $limit      = $pageHelper->getLimit();
-        $start      = $pageHelper->getStart();
-        $search     = $request->get('search', $request->getSession()->get('mautic.point.filter', ''));
-        $filter     = ['string' => $search, 'force' => []];
+        $limit           = $pageHelper->getLimit();
+        $start           = $pageHelper->getStart();
+        $search          = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.point.filter', '');
+        $filter          = ['string' => $search, 'force' => []];
+        $categoryFilters = $this->applyCategoryListFilter(
+            $request,
+            'mautic.point.list_filters',
+            'point',
+            'cat.id',
+            $filter
+        );
+
         $orderBy    = $request->getSession()->get('mautic.point.orderby', 'p.name');
         $orderByDir = $request->getSession()->get('mautic.point.orderbydir', 'ASC');
-        $pointModel = $this->getModel('point');
-        \assert($pointModel instanceof PointModel);
-        $points     = $pointModel->getEntities([
+        $points     = $this->pointModel->getEntities([
             'start'      => $start,
             'limit'      => $limit,
             'filter'     => $filter,
@@ -59,7 +95,7 @@ class PointController extends AbstractFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\PointBundle\Controller\PointController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_point_index',
                     'mauticContent' => 'point',
@@ -70,17 +106,19 @@ class PointController extends AbstractFormController
         $pageHelper->rememberPage($page);
 
         // get the list of actions
-        $actions = $pointModel->getPointActions();
+        $actions = $this->pointModel->getPointActions();
 
         return $this->delegateView([
             'viewParameters' => [
-                'searchValue' => $search,
-                'items'       => $points,
+                'searchValue'  => $search,
+                'searchScopes' => $pointSearchScopeProvider->getScopes(),
+                'filters'      => $categoryFilters['filters'],
+                'items'        => $points,
                 'actions'     => $actions['actions'],
                 'page'        => $page,
                 'limit'       => $limit,
                 'permissions' => $permissions,
-                'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
             ],
             'contentTemplate' => '@MauticPoint/Point/list.html.twig',
             'passthroughVars' => [
@@ -95,17 +133,12 @@ class PointController extends AbstractFormController
      * Generates new form and processes post data.
      *
      * @param Point $entity
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
      */
-    public function newAction(Request $request, FormFactoryInterface $formFactory, $entity = null)
+    public function newAction(Request $request, ?object $entity = null): Response
     {
-        $model = $this->getModel('point');
-        \assert($model instanceof PointModel);
-
         if (!$entity instanceof Point) {
             /** @var Point $entity */
-            $entity = $model->getEntity();
+            $entity = $this->pointModel->getEntity();
         }
 
         if (!$this->security->isGranted('point:points:create')) {
@@ -118,8 +151,8 @@ class PointController extends AbstractFormController
         $point      = $request->request->all()['point'] ?? [];
         $actionType = 'POST' === $method ? ($point['type'] ?? '') : '';
         $action     = $this->generateUrl('mautic_point_action', ['objectAction' => 'new']);
-        $actions    = $model->getPointActions();
-        $form       = $model->createForm($entity, $formFactory, $action, [
+        $actions    = $this->pointModel->getPointActions();
+        $form       = $this->pointModel->createForm($entity, $action, [
             'pointActions' => $actions,
             'actionType'   => $actionType,
         ]);
@@ -132,7 +165,7 @@ class PointController extends AbstractFormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity);
+                    $this->pointModel->saveEntity($entity);
 
                     $this->addFlashMessage('mautic.core.notice.created', [
                         '%name%'      => $entity->getName(),
@@ -145,15 +178,15 @@ class PointController extends AbstractFormController
 
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $returnUrl = $this->generateUrl('mautic_point_index', $viewParameters);
-                        $template  = 'Mautic\PointBundle\Controller\PointController::indexAction';
+                        $template  = self::class.'::indexAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
-                        return $this->editAction($request, $formFactory, $entity->getId(), true);
+                        return $this->editAction($request, $entity->getId(), true);
                     }
                 }
             } else {
                 $returnUrl = $this->generateUrl('mautic_point_index', $viewParameters);
-                $template  = 'Mautic\PointBundle\Controller\PointController::indexAction';
+                $template  = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -176,7 +209,7 @@ class PointController extends AbstractFormController
 
         return $this->delegateView([
             'viewParameters' => [
-                'tmpl'       => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'       => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'     => $entity,
                 'form'       => $form->createView(),
                 'actions'    => $actions['actions'],
@@ -186,7 +219,9 @@ class PointController extends AbstractFormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_point_index',
                 'mauticContent' => 'point',
-                'route'         => $this->generateUrl('mautic_point_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_point_action',
+                    [
                     'objectAction' => (!empty($valid) ? 'edit' : 'new'), // valid means a new form was applied
                     'objectId'     => $entity->getId(),
                 ]
@@ -198,16 +233,11 @@ class PointController extends AbstractFormController
     /**
      * Generates edit form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @param int $objectId
      */
-    public function editAction(Request $request, FormFactoryInterface $formFactory, $objectId, $ignorePost = false)
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
-        $model = $this->getModel('point');
-        \assert($model instanceof PointModel);
-        $entity = $model->getEntity($objectId);
+        $entity = $this->pointModel->getEntity($objectId);
 
         // set the page we came from
         $page = $request->getSession()->get('mautic.point.page', 1);
@@ -220,7 +250,7 @@ class PointController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'Mautic\PointBundle\Controller\PointController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_point_index',
                 'mauticContent' => 'point',
@@ -243,7 +273,7 @@ class PointController extends AbstractFormController
         }
         if (!$this->security->isGranted('point:points:edit')) {
             $this->throwAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->pointModel->isLocked($entity)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $entity, 'point');
         }
@@ -253,8 +283,8 @@ class PointController extends AbstractFormController
         $actionType = 'POST' === $method ? ($point['type'] ?? '') : $entity->getType();
 
         $action  = $this->generateUrl('mautic_point_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $actions = $model->getPointActions();
-        $form    = $model->createForm($entity, $formFactory, $action, [
+        $actions = $this->pointModel->getPointActions();
+        $form    = $this->pointModel->createForm($entity, $action, [
             'pointActions' => $actions,
             'actionType'   => $actionType,
         ]);
@@ -266,7 +296,7 @@ class PointController extends AbstractFormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->pointModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage('mautic.core.notice.updated', [
                         '%name%'      => $entity->getName(),
@@ -279,15 +309,15 @@ class PointController extends AbstractFormController
 
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $returnUrl = $this->generateUrl('mautic_point_index', $viewParameters);
-                        $template  = 'Mautic\PointBundle\Controller\PointController::indexAction';
+                        $template  = self::class.'::indexAction';
                     }
                 }
             } else {
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->pointModel->unlockEntity($entity);
 
                 $returnUrl = $this->generateUrl('mautic_point_index', $viewParameters);
-                $template  = 'Mautic\PointBundle\Controller\PointController::indexAction';
+                $template  = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -301,7 +331,7 @@ class PointController extends AbstractFormController
             }
         } else {
             // lock the entity
-            $model->lockEntity($entity);
+            $this->pointModel->lockEntity($entity);
         }
 
         $themes = ['@MauticPoint/FormTheme/Action/_pointaction_properties_row.html.twig'];
@@ -311,7 +341,7 @@ class PointController extends AbstractFormController
 
         return $this->delegateView([
             'viewParameters' => [
-                'tmpl'       => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'       => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'     => $entity,
                 'form'       => $form->createView(),
                 'actions'    => $actions['actions'],
@@ -321,7 +351,9 @@ class PointController extends AbstractFormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_point_index',
                 'mauticContent' => 'point',
-                'route'         => $this->generateUrl('mautic_point_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_point_action',
+                    [
                     'objectAction' => 'edit',
                     'objectId'     => $entity->getId(),
                 ]
@@ -331,16 +363,11 @@ class PointController extends AbstractFormController
     }
 
     /**
-     * Clone an entity.
-     *
      * @param int $objectId
-     *
-     * @return array|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
      */
-    public function cloneAction(Request $request, FormFactoryInterface $formFactory, $objectId)
+    public function cloneAction(Request $request, $objectId): Response
     {
-        $model  = $this->getModel('point');
-        $entity = $model->getEntity($objectId);
+        $entity = $this->pointModel->getEntity($objectId);
 
         if (null != $entity) {
             if (!$this->security->isGranted('point:points:create')) {
@@ -351,17 +378,15 @@ class PointController extends AbstractFormController
             $entity->setIsPublished(false);
         }
 
-        return $this->newAction($request, $formFactory, $entity);
+        return $this->newAction($request, $entity);
     }
 
     /**
      * Deletes the entity.
      *
      * @param int $objectId
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         $page      = $request->getSession()->get('mautic.point.page', 1);
         $returnUrl = $this->generateUrl('mautic_point_index', ['page' => $page]);
@@ -370,7 +395,7 @@ class PointController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\PointController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_point_index',
                 'mauticContent' => 'point',
@@ -378,9 +403,7 @@ class PointController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('point');
-            \assert($model instanceof PointModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->pointModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -390,11 +413,11 @@ class PointController extends AbstractFormController
                 ];
             } elseif (!$this->security->isGranted('point:points:delete')) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($entity)) {
+            } elseif ($this->pointModel->isLocked($entity)) {
                 return $this->isLocked($postActionVars, $entity, 'point');
             }
 
-            $model->deleteEntity($entity);
+            $this->pointModel->deleteEntity($entity);
 
             $identifier = $this->translator->trans($entity->getName());
             $flashes[]  = [
@@ -426,7 +449,7 @@ class PointController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\PointController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_point_index',
                 'mauticContent' => 'point',
@@ -434,14 +457,12 @@ class PointController extends AbstractFormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('point');
-            \assert($model instanceof PointModel);
             $ids       = json_decode($request->query->get('ids', '{}'));
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->pointModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -451,7 +472,7 @@ class PointController extends AbstractFormController
                     ];
                 } elseif (!$this->security->isGranted('point:points:delete')) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->pointModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'point', true);
                 } else {
                     $deleteIds[] = $objectId;
@@ -459,8 +480,8 @@ class PointController extends AbstractFormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ([] !== $deleteIds) {
+                $entities = $this->pointModel->deleteEntities($deleteIds);
 
                 $flashes[] = [
                     'type'    => 'notice',

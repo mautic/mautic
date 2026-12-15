@@ -8,11 +8,12 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserInvite;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PublicControllerTest extends MauticMysqlTestCase
 {
-    private const PASSWORD_RESET_URI = '/passwordreset';
+    private const string PASSWORD_RESET_URI = '/passwordreset';
 
     protected function setUp(): void
     {
@@ -44,6 +45,16 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $responseData = $clientResponse->getContent();
         $this->assertStringContainsString('Enter either your username or email to reset your password. Instructions to reset your password will be sent to the email in your profile.', (string) $responseData);
+    }
+
+    public function testPasswordResetConfirmationHasOneStrengthMeter(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/passwordresetconfirm');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(2, $crawler->filter('input[type="password"]'));
+        $this->assertCount(1, $crawler->filter('input[type="password"][data-password-strength]'));
+        $this->assertCount(4, $crawler->filter('.password-strength__segment'));
     }
 
     public function testPasswordResetAction(): void
@@ -102,7 +113,7 @@ final class PublicControllerTest extends MauticMysqlTestCase
 
     public function testInviteShowsErrorWhenInvitedEmailAlreadyExists(): void
     {
-        $user = $this->em->getRepository(User::class)->find(1);
+        $user = $this->getService(UserRepository::class)->find(1);
         $this->assertInstanceOf(User::class, $user);
 
         [, $token] = $this->createInvite($user->getEmail(), 'existing-user-invite-token');
@@ -120,12 +131,12 @@ final class PublicControllerTest extends MauticMysqlTestCase
      */
     private function createInvite(string $email, string $token): array
     {
-        $role = (new Role())
+        $role = new Role()
             ->setName('Invite role '.$token)
             ->setIsPublished(true);
         $tokenVerifier = $token.'-verifier';
 
-        $invite = (new UserInvite($role))
+        $invite = new UserInvite($role)
             ->setEmail($email)
             ->setTokenSelector($token)
             ->setTokenVerifierHash(password_hash($tokenVerifier, PASSWORD_DEFAULT))

@@ -20,9 +20,12 @@ trait TranslationModelTrait
      */
     public function getTranslatedEntity(TranslationEntityInterface $entity, Lead|array|null $lead = null, ?Request $request = null): array
     {
+        /** @var TranslationEntityInterface $translationParent */
+        /** @var array<TranslationEntityInterface> $translationChildren */
         [$translationParent, $translationChildren] = $entity->getTranslations();
 
-        $leadPreference = $chosenLanguage = null;
+        $leadPreference = null;
+        $chosenLanguage = null;
 
         if (count($translationChildren)) {
             if ($translationParent) {
@@ -41,9 +44,7 @@ trait TranslationModelTrait
             $translationList = [];
             foreach ($translations as $id => $language) {
                 $core = $this->getTranslationLocaleCore($language);
-                if (!isset($translationList[$core])) {
-                    $translationList[$core] = [];
-                }
+                $translationList[$core] ??= [];
                 $translationList[$core][$language] = $id;
             }
 
@@ -73,9 +74,7 @@ trait TranslationModelTrait
                         // change - to _
                         $language = str_replace('-', '_', $language);
 
-                        if (!isset($languageList[$language])) {
-                            $languageList[$language] = $language;
-                        }
+                        $languageList[$language] ??= $language;
                     }
                 }
             }
@@ -133,7 +132,7 @@ trait TranslationModelTrait
     protected function getTranslationLocaleCore(string $locale): string
     {
         if (str_contains($locale, '_')) {
-            $locale = substr($locale, 0, 2);
+            return substr($locale, 0, 2);
         }
 
         return $locale;

@@ -4,15 +4,16 @@ namespace Mautic\WebhookBundle\Helper;
 
 use Doctrine\Common\Collections\Collection;
 use GuzzleHttp\Client;
+use GuzzleHttp\RequestOptions;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\AbstractFormFieldHelper;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\WebhookBundle\Event\WebhookRequestEvent;
-use Mautic\WebhookBundle\WebhookEvents;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class CampaignHelper
+final class CampaignHelper
 {
     /**
      * Cached contact values in format [contact_id => [key1 => val1, key2 => val1]].
@@ -20,14 +21,16 @@ class CampaignHelper
     private array $contactsValues = [];
 
     public function __construct(
-        protected Client $client,
-        protected CompanyModel $companyModel,
+        private readonly Client $client,
         private readonly EventDispatcherInterface $dispatcher,
+        private readonly CompanyRepository $companyRepository,
     ) {
     }
 
     /**
      * Prepares the neccessary data transformations and then makes the HTTP request.
+     *
+     * @param array<string, mixed> $config
      */
     public function fireWebhook(array $config, Lead $contact): void
     {
@@ -36,7 +39,7 @@ class CampaignHelper
         $url     = rawurldecode(TokenHelper::findLeadTokens($config['url'], $this->getContactValues($contact), true));
 
         $webhookRequestEvent = new WebhookRequestEvent($contact, $url, $headers, $payload);
-        $this->dispatcher->dispatch($webhookRequestEvent, WebhookEvents::WEBHOOK_ON_REQUEST);
+        $this->dispatcher->dispatch($webhookRequestEvent);
 
         $this->makeRequest(
             $webhookRequestEvent->getUrl(),
@@ -49,6 +52,8 @@ class CampaignHelper
 
     /**
      * Gets the payload fields from the config and if there are tokens it translates them to contact values.
+     *
+     * @param array<string, mixed> $config
      */
     private function getPayload(array $config, Lead $contact): array
     {
@@ -60,6 +65,8 @@ class CampaignHelper
 
     /**
      * Gets the payload fields from the config and if there are tokens it translates them to contact values.
+     *
+     * @param array<string, mixed> $config
      */
     private function getHeaders(array $config, Lead $contact): array
     {
@@ -70,7 +77,8 @@ class CampaignHelper
     }
 
     /**
-     * @param int $timeout
+     * @param int                  $timeout
+     * @param array<string, mixed> $headers
      *
      * @throws \InvalidArgumentException
      * @throws \OutOfRangeException
@@ -81,8 +89,8 @@ class CampaignHelper
             case 'get':
                 $payload  = $url.(parse_url($url, PHP_URL_QUERY) ? '&' : '?').http_build_query($payload);
                 $response = $this->client->get($payload, [
-                    \GuzzleHttp\RequestOptions::HEADERS => $headers,
-                    \GuzzleHttp\RequestOptions::TIMEOUT => $timeout,
+                    RequestOptions::HEADERS => $headers,
+                    RequestOptions::TIMEOUT => $timeout,
                 ]);
                 break;
             case 'post':
@@ -90,20 +98,20 @@ class CampaignHelper
             case 'patch':
                 $headers  = array_change_key_case($headers);
                 $options  = [
-                    \GuzzleHttp\RequestOptions::HEADERS     => $headers,
-                    \GuzzleHttp\RequestOptions::TIMEOUT     => $timeout,
+                    RequestOptions::HEADERS     => $headers,
+                    RequestOptions::TIMEOUT     => $timeout,
                 ];
                 if (array_key_exists('content-type', $headers) && 'application/json' === strtolower($headers['content-type'])) {
-                    $options[\GuzzleHttp\RequestOptions::BODY] = json_encode($payload);
+                    $options[RequestOptions::BODY] = json_encode($payload);
                 } else {
-                    $options[\GuzzleHttp\RequestOptions::FORM_PARAMS] = $payload;
+                    $options[RequestOptions::FORM_PARAMS] = $payload;
                 }
                 $response = $this->client->request($method, $url, $options);
                 break;
             case 'delete':
                 $response = $this->client->delete($url, [
-                    \GuzzleHttp\RequestOptions::HEADERS => $headers,
-                    \GuzzleHttp\RequestOptions::TIMEOUT => $timeout,
+                    RequestOptions::HEADERS => $headers,
+                    RequestOptions::TIMEOUT => $timeout,
                 ]);
                 break;
             default:
@@ -117,6 +125,8 @@ class CampaignHelper
 
     /**
      * Translates tokens to values.
+     *
+     * @param int[]|string[] $rawTokens
      */
     private function getTokenValues(array $rawTokens, Lead $contact): array
     {
@@ -132,20 +142,21 @@ class CampaignHelper
 
     /**
      * Gets array of contact values.
-     *
-     * @return array
      */
-    private function getContactValues(Lead $contact)
+    private function getContactValues(Lead $contact): array
     {
         if (empty($this->contactsValues[$contact->getId()])) {
             $this->contactsValues[$contact->getId()]              = $contact->getProfileFields();
             $this->contactsValues[$contact->getId()]['ipAddress'] = $this->ipAddressesToCsv($contact->getIpAddresses());
-            $this->contactsValues[$contact->getId()]['companies'] = $this->companyModel->getRepository()->getCompaniesByLeadId($contact->getId());
+            $this->contactsValues[$contact->getId()]['companies'] = $this->companyRepository->getCompaniesByLeadId($contact->getId());
         }
 
         return $this->contactsValues[$contact->getId()];
     }
 
+    /**
+     * @param Collection<string, IpAddress> $ipAddresses
+     */
     private function ipAddressesToCsv(Collection $ipAddresses): string
     {
         $addresses = [];

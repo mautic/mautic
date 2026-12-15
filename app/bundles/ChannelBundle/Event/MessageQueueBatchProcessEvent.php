@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ChannelBundle\Event;
 
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class MessageQueueBatchProcessEvent extends Event
+final class MessageQueueBatchProcessEvent extends Event
 {
     /**
      * @param MessageQueue[] $messages
@@ -17,7 +19,7 @@ class MessageQueueBatchProcessEvent extends Event
     ) {
     }
 
-    public function checkContext($channel): bool
+    public function checkContext(string $channel): bool
     {
         return $channel === $this->channel;
     }

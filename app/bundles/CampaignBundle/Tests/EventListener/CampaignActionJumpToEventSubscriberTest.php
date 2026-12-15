@@ -50,7 +50,7 @@ final class CampaignActionJumpToEventSubscriberTest extends TestCase
             /**
              * @return Event[]
              */
-            public function getEntities(array $args = []): array
+            public function getEntities(array $args = []): iterable
             {
                 Assert::assertSame(
                     [
@@ -120,20 +120,20 @@ final class CampaignActionJumpToEventSubscriberTest extends TestCase
         $event->setProperties(['jumpToEvent' => 123]);
         $event->setCampaign($campaign);
 
-        $pendingEvent = new PendingEvent(new ActionAccessor([]), $event, new ArrayCollection([$leadLog->getId() => $leadLog]));
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
+        $logs = new ArrayCollection([$leadLog->getId() => $leadLog]);
+
+        $pendingEvent = new PendingEvent(new ActionAccessor([]), $event, $logs);
 
         $subscriber->onJumpToEvent($pendingEvent);
 
-        Assert::assertCount(1, $pendingEvent->getSuccessful());
-        Assert::assertCount(0, $pendingEvent->getFailures());
+        $this->assertCount(1, $pendingEvent->getSuccessful());
+        $this->assertCount(0, $pendingEvent->getFailures());
 
-        Assert::AssertSame(
-            [
-                'failed' => 1,
-                'reason' => 'mautic.campaign.campaign.jump_to_event.target_not_exist',
-            ],
-            $leadLog->getMetadata()
-        );
+        $this->AssertSame([
+            'failed' => 1,
+            'reason' => 'mautic.campaign.campaign.jump_to_event.target_not_exist',
+        ], $leadLog->getMetadata());
     }
 
     public function testOnJumpToEventWhenEventExists(): void
@@ -168,7 +168,7 @@ final class CampaignActionJumpToEventSubscriberTest extends TestCase
             /**
              * @return Event[]
              */
-            public function getEntities(array $args = []): array
+            public function getEntities(array $args = []): iterable
             {
                 Assert::assertSame(
                     [
@@ -207,7 +207,7 @@ final class CampaignActionJumpToEventSubscriberTest extends TestCase
             {
             }
 
-            public function executeForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null, $isInactiveEvent = false): void
+            public function executeForContacts(Event $event, ArrayCollection $contacts, ?Counter $counter = null, bool $isInactiveEvent = false): void
             {
                 Assert::assertSame(222, $event->getId());
                 Assert::assertCount(1, $contacts);
@@ -261,12 +261,15 @@ final class CampaignActionJumpToEventSubscriberTest extends TestCase
         $event->setProperties(['jumpToEvent' => 123]);
         $event->setCampaign($campaign);
 
-        $pendingEvent = new PendingEvent(new ActionAccessor([]), $event, new ArrayCollection([$leadLog->getId() => $leadLog]));
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
+        $logs = new ArrayCollection([$leadLog->getId() => $leadLog]);
+
+        $pendingEvent = new PendingEvent(new ActionAccessor([]), $event, $logs);
 
         $subscriber->onJumpToEvent($pendingEvent);
 
-        Assert::assertCount(1, $pendingEvent->getSuccessful());
-        Assert::assertCount(0, $pendingEvent->getFailures());
-        Assert::AssertSame([], $leadLog->getMetadata());
+        $this->assertCount(1, $pendingEvent->getSuccessful());
+        $this->assertCount(0, $pendingEvent->getFailures());
+        $this->AssertSame([], $leadLog->getMetadata());
     }
 }

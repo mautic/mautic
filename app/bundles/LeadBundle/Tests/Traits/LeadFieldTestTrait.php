@@ -24,8 +24,7 @@ trait LeadFieldTestTrait
             $field->setProperties($fieldDetails['properties']);
         }
 
-        $fieldModel = self::getContainer()->get('mautic.lead.model.field');
-        \assert($fieldModel instanceof FieldModel);
+        $fieldModel = self::getContainer()->get(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 }

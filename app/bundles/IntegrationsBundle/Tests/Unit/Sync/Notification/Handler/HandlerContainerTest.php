@@ -23,30 +23,27 @@ final class HandlerContainerTest extends TestCase
     {
         $this->expectException(HandlerNotSupportedException::class);
 
-        $handler = new HandlerContainer();
-
         $mockHandler = $this->createMock(HandlerInterface::class);
-        $mockHandler->method('getIntegration')
+        $mockHandler->expects($this->atLeast(2))->method('getIntegration')
             ->willReturn('foo');
-        $mockHandler->method('getSupportedObject')
+        $mockHandler->expects($this->once())->method('getSupportedObject')
             ->willReturn('bogus');
 
-        $handler->registerHandler($mockHandler);
+        $handler = new HandlerContainer([$mockHandler]);
 
         $handler->getHandler('foo', 'bar');
     }
 
     public function testHandlerIsRegistered(): void
     {
-        $handler = new HandlerContainer();
-
         $mockHandler = $this->createMock(HandlerInterface::class);
-        $mockHandler->method('getIntegration')
+        $mockHandler->expects($this->atLeast(2))->method('getIntegration')
             ->willReturn('foo');
-        $mockHandler->method('getSupportedObject')
+
+        $mockHandler->expects($this->once())->method('getSupportedObject')
             ->willReturn('bar');
 
-        $handler->registerHandler($mockHandler);
+        $handler = new HandlerContainer([$mockHandler]);
 
         $returnedHandler = $handler->getHandler('foo', 'bar');
 

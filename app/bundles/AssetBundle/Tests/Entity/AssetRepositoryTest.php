@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\AssetBundle\Tests\Entity;
 
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\AssetRepository;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class AssetRepositoryTest extends TestCase
 {
     use RepositoryConfiguratorTrait;
@@ -26,12 +29,12 @@ final class AssetRepositoryTest extends TestCase
             'mautic.asset.asset.searchcommand.ispending' => 'is:pending',
             default                                      => $id,
         });
-        $repository->setTranslator($translator);
+        $repository->autowireCommonRepository($translator);
 
         return $repository;
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataExpirationFilters')]
+    #[DataProvider('dataExpirationFilters')]
     public function testAddSearchCommandWhereClauseHandlesExpirationFilters(string $command, string $expected): void
     {
         $repository = $this->getRepository();
@@ -42,8 +45,8 @@ final class AssetRepositoryTest extends TestCase
 
         [$expr, $params] = $method->invoke($repository, $qb, $filter);
 
-        self::assertSame($expected, (string) $expr);
-        self::assertSame(['par1' => true], $params);
+        $this->assertSame($expected, (string) $expr);
+        $this->assertSame(['par1' => true], $params);
     }
 
     /**
@@ -59,7 +62,7 @@ final class AssetRepositoryTest extends TestCase
     {
         $repository = $this->getRepository();
         $commands   = $repository->getSearchCommands();
-        self::assertContains('mautic.asset.asset.searchcommand.isexpired', $commands);
-        self::assertContains('mautic.asset.asset.searchcommand.ispending', $commands);
+        $this->assertContains('mautic.asset.asset.searchcommand.isexpired', $commands);
+        $this->assertContains('mautic.asset.asset.searchcommand.ispending', $commands);
     }
 }

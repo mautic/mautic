@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ChannelBundle\PreferenceBuilder;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 
-class ChannelPreferences
+final class ChannelPreferences
 {
     /**
      * @var ArrayCollection[]
@@ -25,9 +28,7 @@ class ChannelPreferences
     {
         $priority = (int) $priority;
 
-        if (!isset($this->organizedByPriority[$priority])) {
-            $this->organizedByPriority[$priority] = new ArrayCollection();
-        }
+        $this->organizedByPriority[$priority] ??= new ArrayCollection();
 
         return $this;
     }
@@ -68,9 +69,9 @@ class ChannelPreferences
     /**
      * @param int $priority
      *
-     * @return ArrayCollection<int, LeadEventLog>
+     * @return Collection<int, LeadEventLog>
      */
-    public function getLogsByPriority($priority)
+    public function getLogsByPriority($priority): Collection
     {
         $priority = (int) $priority;
 

@@ -6,20 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-class TrustMiddleware implements HttpKernelInterface, PrioritizedMiddlewareInterface
+final class TrustMiddleware implements HttpKernelInterface, PrioritizedMiddlewareInterface
 {
     use ConfigAwareTrait;
 
-    public const PRIORITY = 0;
+    public const int PRIORITY = 0;
 
-    /**
-     * @var HttpKernelInterface
-     */
-    private $app;
-
-    public function __construct(HttpKernelInterface $app)
+    public function __construct(
+        private readonly HttpKernelInterface $app
+    )
     {
-        $this->app = $app;
     }
 
     public function getPriority(): int

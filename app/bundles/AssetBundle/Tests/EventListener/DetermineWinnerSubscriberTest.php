@@ -4,20 +4,23 @@ declare(strict_types=1);
 
 namespace Mautic\AssetBundle\Tests\EventListener;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Mautic\AssetBundle\Entity\DownloadRepository;
 use Mautic\AssetBundle\EventListener\DetermineWinnerSubscriber;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\PageBundle\Entity\Page;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DetermineWinnerSubscriberTest extends TestCase
 {
     /**
-     * @var MockObject&EntityManagerInterface
+     * @var MockObject&DownloadRepository
      */
-    private MockObject $em;
+    private MockObject $downloadRepository;
 
     /**
      * @var MockObject&TranslatorInterface
@@ -30,18 +33,17 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->em         = $this->createMock(EntityManagerInterface::class);
-        $this->translator = $this->createMock(TranslatorInterface::class);
-        $this->subscriber = new DetermineWinnerSubscriber($this->em, $this->translator);
+        $this->downloadRepository = $this->createMock(DownloadRepository::class);
+        $this->translator         = $this->createMock(TranslatorInterface::class);
+        $this->subscriber         = new DetermineWinnerSubscriber($this->downloadRepository, $this->translator);
     }
 
     public function testOnDetermineDownloadRateWinner(): void
     {
-        $parentMock    = $this->createMock(Page::class);
-        $childMock     = $this->createMock(Page::class);
-        $children      = [2 => $childMock];
-        $repoMock      = $this->createMock(DownloadRepository::class);
-        $parameters    = ['parent' => $parentMock, 'children' => $children];
+        $parent        = new Page();
+        $child         = new Page();
+        $children      = [2 => $child];
+        $parameters    = ['parent' => $parent, 'children' => $children];
         $event         = new DetermineWinnerEvent($parameters);
         $startDate     = new \DateTime();
 
@@ -66,31 +68,13 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->translator->method('trans')
             ->willReturnOnConsecutiveCalls($transDownloads, $transHits);
 
-        $this->em->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($repoMock);
+        ReflectionHelper::setEntityId($parent, 1);
 
-        $parentMock
-            ->method('isPublished')
-            ->willReturn(true);
+        ReflectionHelper::setEntityId($child, 2);
 
-        $childMock
-            ->method('isPublished')
-            ->willReturn(true);
+        $parent->setVariantStartDate($startDate);
 
-        $parentMock
-            ->method('getId')
-            ->willReturn(1);
-
-        $childMock
-            ->method('getId')
-            ->willReturn(2);
-
-        $parentMock->expects($this->once())
-            ->method('getVariantStartDate')
-            ->willReturn($startDate);
-
-        $repoMock->expects($this->once())
+        $this->downloadRepository->expects($this->once())
             ->method('getDownloadCountsByPage')
             ->with([1, 2], $startDate)
             ->willReturn($counts);
@@ -104,7 +88,7 @@ final class DetermineWinnerSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $abTestResults = $event->getAbTestResults();
 
-        $this->assertEquals($abTestResults['winners'], [1]);
+        $this->assertEquals([1], $abTestResults['winners']);
         $this->assertEquals($abTestResults['support']['data'], $expectedData);
     }
 }

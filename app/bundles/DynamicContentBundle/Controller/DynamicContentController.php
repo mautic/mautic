@@ -2,20 +2,40 @@
 
 namespace Mautic\DynamicContentBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
+use Mautic\DynamicContentBundle\Helper\DynamicContentSearchScopeProvider;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
-use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\TrackableModel;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class DynamicContentController extends FormController
+final class DynamicContentController extends AbstractFormController
 {
+    use CategoryListFiltersTrait;
+
+    private TrackableModel $trackableModel;
+
+    private AuditLogModel $auditLogModel;
+
+    private DynamicContentModel $dynamicContentModel;
+
+    #[Required]
+    public function autowireDynamicContentController(
+        AuditLogModel $auditLogModel,
+        DynamicContentModel $dynamicContentModel,
+        TrackableModel $trackableModel,
+    ): void {
+        $this->auditLogModel = $auditLogModel;
+        $this->dynamicContentModel = $dynamicContentModel;
+        $this->trackableModel = $trackableModel;
+    }
+
     protected function getPermissions(): array
     {
         return (array) $this->security->isGranted(
@@ -34,10 +54,25 @@ class DynamicContentController extends FormController
         );
     }
 
-    public function indexAction(Request $request, $page = 1): Response
+    #[Route(
+        path: '/s/dwc/{objectAction}/{objectId}',
+        name: 'mautic_dynamicContent_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
     {
-        $model = $this->getModel('dynamicContent');
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
 
+    #[Route(
+        path: '/s/dwc/{page}',
+        name: 'mautic_dynamicContent_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, DynamicContentSearchScopeProvider $dynamicContentSearchScopeProvider, int $page = 1): Response
+    {
         $permissions = $this->getPermissions();
 
         if (!$permissions['dynamiccontent:dynamiccontents:viewown'] && !$permissions['dynamiccontent:dynamiccontents:viewother']) {
@@ -53,7 +88,7 @@ class DynamicContentController extends FormController
         }
 
         // fetch
-        $search = $request->get('search', $request->getSession()->get('mautic.dynamicContent.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.dynamicContent.filter', '');
         $request->getSession()->set('mautic.dynamicContent.filter', $search);
 
         $filter = [
@@ -64,10 +99,12 @@ class DynamicContentController extends FormController
             ],
         ];
 
+        $categoryFilters = $this->applyCategoryListFilter($request, 'mautic.dynamicContent.list_filters', 'dynamicContent', 'c.id', $filter);
+
         $orderBy    = $request->getSession()->get('mautic.dynamicContent.orderby', 'e.name');
         $orderByDir = $request->getSession()->get('mautic.dynamicContent.orderbydir', 'DESC');
 
-        $entities = $model->getEntities(
+        $entities = $this->dynamicContentModel->getEntities(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -80,12 +117,7 @@ class DynamicContentController extends FormController
         // set what page currently on so that we can return here after form submission/cancellation
         $request->getSession()->set('mautic.dynamicContent.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
-
-        // retrieve a list of categories
-        $pageModel  = $this->getModel('page');
-        \assert($pageModel instanceof PageModel);
-        $categories = $pageModel->getLookupResults('category', '', 0);
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView(
             [
@@ -96,20 +128,25 @@ class DynamicContentController extends FormController
                     'route'         => $this->generateUrl('mautic_dynamicContent_index', ['page' => $page]),
                 ],
                 'viewParameters' => [
-                    'searchValue' => $search,
-                    'items'       => $entities,
-                    'categories'  => $categories,
+                    'searchValue'  => $search,
+                    'searchScopes' => $dynamicContentSearchScopeProvider->getScopes(),
+                    'filters'      => $categoryFilters['filters'],
+                    'items'        => $entities,
+                    'categories'   => $categoryFilters['categories'],
                     'page'        => $page,
                     'limit'       => $limit,
                     'permissions' => $permissions,
-                    'model'       => $model,
+                    'model'       => $this->dynamicContentModel,
                     'tmpl'        => $tmpl,
                 ],
             ]
         );
     }
 
-    public function newAction(Request $request, $entity = null)
+    /**
+     * @param DynamicContent $entity
+     */
+    public function newAction(Request $request, ?object $entity = null): Response
     {
         if (!$this->security->isGranted('dynamiccontent:dynamiccontents:create')) {
             $this->throwAccessDenied();
@@ -118,9 +155,6 @@ class DynamicContentController extends FormController
         if (!$entity instanceof DynamicContent) {
             $entity = new DynamicContent();
         }
-
-        $model = $this->getModel('dynamicContent');
-        \assert($model instanceof DynamicContentModel);
         $method       = $request->getMethod();
         $page         = $request->getSession()->get('mautic.dynamicContent.page', 1);
         $retUrl       = $this->generateUrl('mautic_dynamicContent_index', ['page' => $page]);
@@ -128,15 +162,15 @@ class DynamicContentController extends FormController
         $dwc          = $request->request->all()['dwc'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($dwc['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
-        $form         = $model->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
+        $form         = $this->dynamicContentModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         if (Request::METHOD_POST === $method) {
             $valid = false;
 
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
-                    $model->saveEntity($entity);
+                    $this->dynamicContentModel->saveEntity($entity);
 
                     $this->addFlashMessage(
                         'mautic.core.notice.created',
@@ -159,7 +193,7 @@ class DynamicContentController extends FormController
                             'objectId'     => $entity->getId(),
                         ];
                         $retUrl   = $this->generateUrl('mautic_dynamicContent_action', $viewParameters);
-                        $template = 'Mautic\DynamicContentBundle\Controller\DynamicContentController::viewAction';
+                        $template = self::class.'::viewAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
                         return $this->editAction($request, $entity->getId(), true);
@@ -168,7 +202,7 @@ class DynamicContentController extends FormController
             } else {
                 $viewParameters = ['page' => $page];
                 $retUrl         = $this->generateUrl('mautic_dynamicContent_index', $viewParameters);
-                $template       = 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             $passthrough = [
@@ -220,23 +254,17 @@ class DynamicContentController extends FormController
 
     /**
      * Generate's edit form and processes post data.
-     *
-     * @param bool|false $ignorePost
-     *
-     * @return array|JsonResponse|RedirectResponse|Response
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false)
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
-        /** @var DynamicContentModel $model */
-        $model  = $this->getModel('dynamicContent');
-        $entity = $model->getEntity($objectId);
+        $entity = $this->dynamicContentModel->getEntity($objectId);
         $page   = $request->getSession()->get('mautic.dynamicContent.page', 1);
         $retUrl = $this->generateUrl('mautic_dynamicContent_index', ['page' => $page]);
 
         $postActionVars = [
             'returnUrl'       => $retUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_dynamicContent_index',
                 'mauticContent' => 'dynamicContent',
@@ -261,7 +289,7 @@ class DynamicContentController extends FormController
         }
         if (!$this->security->hasEntityAccess(true, 'dynamiccontent:dynamiccontents:editother', $entity->getCreatedBy())) {
             $this->throwAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->dynamicContentModel->isLocked($entity)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $entity, 'dynamicContent');
         }
@@ -271,9 +299,9 @@ class DynamicContentController extends FormController
         $dwc          = $request->request->all()['dwc'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($dwc['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
 
-        $form = $model->createForm($entity, $this->formFactory, $action, ['update_select' => $updateSelect]);
+        $form = $this->dynamicContentModel->createForm($entity, $action, ['update_select' => $updateSelect]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $method) {
@@ -282,7 +310,7 @@ class DynamicContentController extends FormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->dynamicContentModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage(
                         'mautic.core.notice.updated',
@@ -301,7 +329,7 @@ class DynamicContentController extends FormController
                 }
             } else {
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->dynamicContentModel->unlockEntity($entity);
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -309,7 +337,7 @@ class DynamicContentController extends FormController
             }
         } else {
             // lock the entity
-            $model->lockEntity($entity);
+            $this->dynamicContentModel->lockEntity($entity);
         }
 
         return $this->delegateView(
@@ -335,10 +363,7 @@ class DynamicContentController extends FormController
      */
     public function viewAction(Request $request, $objectId): Response
     {
-        $model = $this->getModel('dynamicContent');
-        \assert($model instanceof DynamicContentModel);
-        $security = $this->security;
-        $entity   = $model->getEntity($objectId);
+        $entity = $this->dynamicContentModel->getEntity($objectId);
 
         // set the page we came from
         $page = $request->getSession()->get('mautic.dynamicContent.page', 1);
@@ -351,7 +376,7 @@ class DynamicContentController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_dynamicContent_index',
                         'mauticContent' => 'dynamicContent',
@@ -366,7 +391,7 @@ class DynamicContentController extends FormController
                 ]
             );
         }
-        if (!$security->hasEntityAccess(
+        if (!$this->security->hasEntityAccess(
             'dynamiccontent:dynamiccontents:viewown',
             'dynamiccontent:dynamiccontents:viewother',
             $entity->getCreatedBy()
@@ -378,27 +403,20 @@ class DynamicContentController extends FormController
         /** @var DynamicContent $translationParent */
         /** @var DynamicContent[] $translationChildren */
         [$translationParent, $translationChildren] = $entity->getTranslations();
-
-        // Audit Log
-        $auditLogModel = $this->getModel('core.auditlog');
-        \assert($auditLogModel instanceof AuditLogModel);
-        $logs          = $auditLogModel->getLogForObject('dynamicContent', $entity->getId(), $entity->getDateAdded());
+        $logs          = $this->auditLogModel->getLogForObject('dynamicContent', $entity->getId(), $entity->getDateAdded());
 
         // Init the date range filter form
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_dynamicContent_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        $entityViews     = $model->getHitsLineChartData(
+        $entityViews     = $this->dynamicContentModel->getHitsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
             null,
             ['dynamic_content_id' => $entity->getId(), 'flag' => 'total_and_unique']
         );
-
-        $trackableModel = $this->getModel('page.trackable');
-        \assert($trackableModel instanceof TrackableModel);
-        $trackables = $trackableModel->getTrackableList('dynamicContent', $entity->getId());
+        $trackables = $this->trackableModel->getTrackableList('dynamicContent', $entity->getId());
 
         return $this->delegateView(
             [
@@ -412,7 +430,7 @@ class DynamicContentController extends FormController
                     'entity'       => $entity,
                     'permissions'  => $this->getPermissions(),
                     'logs'         => $logs,
-                    'isEmbedded'   => $request->get('isEmbedded') ?: false,
+                    'isEmbedded'   => $request->attributes->all()['isEmbedded'] ?? $request->query->all()['isEmbedded'] ?? $request->request->all()['isEmbedded'] ?? null ?: false,
                     'translations' => [
                         'parent'   => $translationParent,
                         'children' => $translationChildren,
@@ -425,13 +443,9 @@ class DynamicContentController extends FormController
         );
     }
 
-    /**
-     * @return JsonResponse|RedirectResponse|Response
-     */
-    public function cloneAction(Request $request, $objectId)
+    public function cloneAction(Request $request, $objectId): Response
     {
-        $model  = $this->getModel('dynamicContent');
-        $entity = $model->getEntity($objectId);
+        $entity = $this->dynamicContentModel->getEntity($objectId);
 
         if (null != $entity) {
             if (!$this->security->isGranted('dynamiccontent:dynamiccontents:create')
@@ -452,10 +466,8 @@ class DynamicContentController extends FormController
 
     /**
      * Deletes the entity.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         $page      = $request->getSession()->get('mautic.dynamicContent.page', 1);
         $returnUrl = $this->generateUrl('mautic_dynamicContent_index', ['page' => $page]);
@@ -464,7 +476,7 @@ class DynamicContentController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_dynamicContent_index',
                 'mauticContent' => 'dynamicContent',
@@ -472,9 +484,7 @@ class DynamicContentController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model  = $this->getModel('dynamicContent');
-            \assert($model instanceof DynamicContentModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->dynamicContentModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -492,11 +502,11 @@ class DynamicContentController extends FormController
             )
             ) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($entity)) {
+            } elseif ($this->dynamicContentModel->isLocked($entity)) {
                 return $this->isLocked($postActionVars, $entity, 'notification');
             }
 
-            $model->deleteEntity($entity);
+            $this->dynamicContentModel->deleteEntity($entity);
 
             $flashes[] = [
                 'type'    => 'notice',
@@ -523,7 +533,7 @@ class DynamicContentController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_dynamicContent_index',
                 'mauticContent' => 'dynamicContent',
@@ -531,15 +541,13 @@ class DynamicContentController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('dynamicContent');
-            \assert($model instanceof DynamicContentModel);
             $ids = json_decode($request->query->get('ids', '{}'));
 
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->dynamicContentModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -554,7 +562,7 @@ class DynamicContentController extends FormController
                 )
                 ) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->dynamicContentModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'dynamicContent', true);
                 } else {
                     $deleteIds[] = $objectId;
@@ -562,8 +570,8 @@ class DynamicContentController extends FormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ([] !== $deleteIds) {
+                $entities = $this->dynamicContentModel->deleteEntities($deleteIds);
 
                 $flashes[] = [
                     'type'    => 'notice',

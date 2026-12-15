@@ -6,21 +6,21 @@ use Mautic\ConfigBundle\Mapper\Helper\RestrictionHelper as FieldHelper;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class RestrictionHelper
+final readonly class RestrictionHelper
 {
-    public const MODE_REMOVE = 'remove';
+    public const string MODE_REMOVE = 'remove';
 
-    public const MODE_MASK   = 'mask';
+    public const string MODE_MASK   = 'mask';
 
     /**
      * @var string[]
      */
-    private readonly array $restrictedFields;
+    private array $restrictedFields;
 
     public function __construct(
-        private readonly TranslatorInterface $translator,
+        private TranslatorInterface $translator,
         array $restrictedFields,
-        private readonly string $displayMode,
+        private string $displayMode,
     ) {
         $this->restrictedFields = FieldHelper::prepareRestrictions($restrictedFields);
     }
@@ -31,9 +31,7 @@ class RestrictionHelper
      */
     public function applyRestrictions(FormInterface $childType, FormInterface $parentType, ?array $restrictedFields = null): void
     {
-        if (null === $restrictedFields) {
-            $restrictedFields = $this->restrictedFields;
-        }
+        $restrictedFields ??= $this->restrictedFields;
 
         $fieldName = $childType->getName();
         if (array_key_exists($fieldName, $restrictedFields)) {

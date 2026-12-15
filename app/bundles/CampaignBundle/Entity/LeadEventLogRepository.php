@@ -3,27 +3,36 @@
 namespace Mautic\CampaignBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Cache\CacheException;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
+use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\Query\QueryException;
 use Mautic\CampaignBundle\DTO\EventLogStatsDto;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\LeadBundle\Entity\TimelineTrait;
+use Mautic\LeadBundle\Segment\Query\QueryBuilder;
 
 /**
  * @extends CommonRepository<LeadEventLog>
  */
-class LeadEventLogRepository extends CommonRepository
+final class LeadEventLogRepository extends CommonRepository
 {
     use TimelineTrait;
     use ContactLimiterTrait;
     use ReplicaConnectionTrait;
 
-    public const LOG_DELETE_BATCH_SIZE = 5000;
+    public const int LOG_DELETE_BATCH_SIZE = 5000;
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $alias = $this->getTableAlias();
         $q     = $this
@@ -58,16 +67,15 @@ class LeadEventLogRepository extends CommonRepository
     /**
      * Get a lead's page event log.
      *
-     * @param int|null $leadId
-     *
-     * @return array
+     * @param int|null             $leadId
+     * @param array<string, mixed> $options
      */
-    public function getLeadLogs($leadId = null, array $options = [])
+    public function getLeadLogs($leadId = null, array $options = []): array
     {
-        $query = $this->getEntityManager()
-                      ->getConnection()
-                      ->createQueryBuilder()
-                      ->select('ll.id as log_id,
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        // add() carries the MySQL index hint, which only Mautic's builder accepts
+
+        $query->select('ll.id as log_id,
                     ll.event_id,
                     ll.campaign_id,
                     ll.date_triggered as dateTriggered,
@@ -84,6 +92,7 @@ class LeadEventLogRepository extends CommonRepository
                     ll.channel,
                     ll.channel_id as channel_id,
                     ll.lead_id,
+                    ll.non_action_path_taken as nonActionPathTaken,
                     fl.reason as fail_reason,
                     e.deleted AS event_deleted_timestamp,
                     e.redirect_event_id,
@@ -111,7 +120,7 @@ class LeadEventLogRepository extends CommonRepository
                     $query->expr()->or(
                         $query->expr()->eq('ll.is_scheduled', ':scheduled'),
                         $query->expr()->and(
-                            $query->expr()->eq('ll.is_scheduled', 0),
+                            $query->expr()->eq('ll.is_scheduled', '0'),
                             $query->expr()->isNull('ll.date_triggered')
                         )
                     )
@@ -145,7 +154,7 @@ class LeadEventLogRepository extends CommonRepository
     {
         $leadIps = [];
 
-        $query = new \Mautic\LeadBundle\Segment\Query\QueryBuilder($this->_em->getConnection());
+        $query = new QueryBuilder($this->getEntityManager()->getConnection());
 
         $joinCondition = 'e.id = ll.event_id';
         if (isset($options['type'])) {
@@ -175,13 +184,15 @@ class LeadEventLogRepository extends CommonRepository
             ->andWhere('ll.trigger_date > NOW()');
 
         if (isset($options['lead'])) {
-            /** @var \Mautic\CoreBundle\Entity\IpAddress $ip */
-            foreach ($options['lead']->getIpAddresses() as $ip) {
+            /** @var \Mautic\LeadBundle\Entity\Lead $lead */
+            $lead = $options['lead'];
+            /** @var IpAddress $ip */
+            foreach ($lead->getIpAddresses() as $ip) {
                 $leadIps[] = $ip->getId();
             }
 
             $query->andWhere('ll.lead_id = :leadId')
-                ->setParameter('leadId', $options['lead']->getId());
+                ->setParameter('leadId', $lead->getId());
         }
 
         if (isset($options['eventType'])) {
@@ -204,7 +215,7 @@ class LeadEventLogRepository extends CommonRepository
 
         $query->orderBy('ll.trigger_date');
 
-        if (empty($options['canViewOthers']) && isset($this->currentUser)) {
+        if (empty($options['canViewOthers']) && $this->currentUser !== null) {
             $query->andWhere('c.created_by = :userId')
                 ->setParameter('userId', $this->currentUser->getId());
         }
@@ -213,18 +224,15 @@ class LeadEventLogRepository extends CommonRepository
     }
 
     /**
-     * @param int  $campaignId
-     * @param bool $excludeScheduled
-     * @param bool $excludeNegative
-     * @param bool $all
+     * @param int $campaignId
      *
-     * @throws \Doctrine\DBAL\Cache\CacheException
+     * @throws CacheException
      */
     public function getCampaignLogCounts(
         $campaignId,
-        $excludeScheduled = false,
-        $excludeNegative = true,
-        $all = false,
+        bool $excludeScheduled = false,
+        bool $excludeNegative = true,
+        bool $all = false,
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
         ?int $eventId = null,
@@ -232,7 +240,7 @@ class LeadEventLogRepository extends CommonRepository
     ): array {
         $join = $all ? 'leftJoin' : 'innerJoin';
 
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'o');
         $q->{$join}(
             'o',
@@ -242,12 +250,12 @@ class LeadEventLogRepository extends CommonRepository
         );
 
         $expr = $q->expr()->and(
-            $q->expr()->eq('o.campaign_id', (int) $campaignId)
+            $q->expr()->eq('o.campaign_id', (string) ((int) $campaignId))
         );
 
         if ($eventId) {
             $expr = $expr->with(
-                $q->expr()->eq('o.event_id', $eventId)
+                $q->expr()->eq('o.event_id', (string) $eventId)
             );
         }
 
@@ -280,8 +288,8 @@ class LeadEventLogRepository extends CommonRepository
             );
         if ($dateFrom && $dateTo) {
             $failedSq->andWhere('fe.date_added BETWEEN FROM_UNIXTIME(:dateFrom) AND FROM_UNIXTIME(:dateTo)')
-                ->setParameter('dateFrom', $dateFrom->getTimestamp(), \PDO::PARAM_INT)
-                ->setParameter('dateTo', $dateTo->getTimestamp(), \PDO::PARAM_INT);
+                ->setParameter('dateFrom', $dateFrom->getTimestamp(), ParameterType::INTEGER)
+                ->setParameter('dateTo', $dateTo->getTimestamp(), ParameterType::INTEGER);
         }
         $expr = $expr->with(
             sprintf('NOT EXISTS (%s)', $failedSq->getSQL())
@@ -293,12 +301,12 @@ class LeadEventLogRepository extends CommonRepository
 
         if ($dateFrom && $dateTo) {
             $q->andWhere('o.date_triggered BETWEEN FROM_UNIXTIME(:dateFrom) AND FROM_UNIXTIME(:dateTo)')
-                ->setParameter('dateFrom', $dateFrom->getTimestamp(), \PDO::PARAM_INT)
-                ->setParameter('dateTo', $dateTo->getTimestamp(), \PDO::PARAM_INT);
+                ->setParameter('dateFrom', $dateFrom->getTimestamp(), ParameterType::INTEGER)
+                ->setParameter('dateTo', $dateTo->getTimestamp(), ParameterType::INTEGER);
         }
 
-        if ($this->_em->getConnection()->getConfiguration()->getResultCache()) {
-            $results  = $this->_em->getConnection()->executeCacheQuery(
+        if ($this->getEntityManager()->getConnection()->getConfiguration()->getResultCache()) {
+            $results  = $this->getEntityManager()->getConnection()->executeCacheQuery(
                 $q->getSQL(),
                 $q->getParameters(),
                 $q->getParameterTypes(),
@@ -313,12 +321,10 @@ class LeadEventLogRepository extends CommonRepository
         // group by event id
         foreach ($results as $l) {
             if (!$excludeNegative) {
-                if (!isset($return[$l['event_id']])) {
-                    $return[$l['event_id']] = [
-                        0 => 0,
-                        1 => 0,
-                    ];
-                }
+                $return[$l['event_id']] ??= [
+                    0 => 0,
+                    1 => 0,
+                ];
 
                 $key                          = (int) $l['non_action_path_taken'] ? 0 : 1;
                 $return[$l['event_id']][$key] = (int) $l['lead_count'];
@@ -336,7 +342,7 @@ class LeadEventLogRepository extends CommonRepository
     public function updateLead($fromLeadId, $toLeadId): void
     {
         // First check to ensure the $toLead doesn't already exist
-        $results = $this->_em->getConnection()->createQueryBuilder()
+        $results = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('cl.event_id')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'cl')
             ->where('cl.lead_id = '.$toLeadId)
@@ -347,12 +353,12 @@ class LeadEventLogRepository extends CommonRepository
             $exists[] = $r['event_id'];
         }
 
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log')
             ->set('lead_id', (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId);
 
-        if (!empty($exists)) {
+        if ([] !== $exists) {
             $q->andWhere(
                 $q->expr()->notIn('event_id', ':ids')
             )
@@ -360,7 +366,7 @@ class LeadEventLogRepository extends CommonRepository
                 ->executeStatement();
 
             // Delete remaining leads as the new lead already belongs
-            $this->_em->getConnection()->createQueryBuilder()
+            $this->getEntityManager()->getConnection()->createQueryBuilder()
                 ->delete(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log')
                 ->where('lead_id = '.(int) $fromLeadId)
                 ->executeStatement();
@@ -369,6 +375,9 @@ class LeadEventLogRepository extends CommonRepository
         }
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     public function getChartQuery(array $options): array
     {
         $chartQuery = new ChartQuery($this->getReplicaConnection(), $options['dateFrom'], $options['dateTo']);
@@ -408,9 +417,11 @@ class LeadEventLogRepository extends CommonRepository
     /**
      * @param int $eventId
      *
-     * @throws \Doctrine\ORM\Query\QueryException
+     * @throws QueryException
+     *
+     * @return Collection<int, LeadEventLog>
      */
-    public function getScheduled($eventId, \DateTime $now, ContactLimiter $limiter): ArrayCollection
+    public function getScheduled($eventId, \DateTime $now, ContactLimiter $limiter): Collection
     {
         if ($limiter->hasCampaignLimit() && 0 === $limiter->getCampaignLimitRemaining()) {
             return new ArrayCollection();
@@ -429,12 +440,14 @@ class LeadEventLogRepository extends CommonRepository
                     $q->expr()->eq('IDENTITY(o.event)', ':eventId'),
                     $q->expr()->eq('o.isScheduled', ':true'),
                     $q->expr()->lte('o.triggerDate', ':now'),
+                    $q->expr()->eq('o.version', ':initialVersion'),
                     $q->expr()->eq('c.isPublished', 1)
                 )
             )
             ->setParameter('eventId', (int) $eventId)
             ->setParameter('now', $now)
-            ->setParameter('true', true, Types::BOOLEAN);
+            ->setParameter('true', true, Types::BOOLEAN)
+            ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION);
 
         $this->updateOrmQueryFromContactLimiter('o', $q, $limiter);
 
@@ -452,9 +465,10 @@ class LeadEventLogRepository extends CommonRepository
     }
 
     /**
-     * @throws \Doctrine\ORM\Query\QueryException
+     * @throws QueryException
+     * @return Collection<int, LeadEventLog>
      */
-    public function getScheduledByIds(array $ids): ArrayCollection
+    public function getScheduledByIds(array $ids): Collection
     {
         $this->getReplicaConnection();
         $q = $this->createQueryBuilder('o');
@@ -490,7 +504,7 @@ class LeadEventLogRepository extends CommonRepository
             $q->expr()->eq('l.campaign_id', ':campaignId'),
             $q->expr()->eq('l.is_scheduled', ':true'),
             $q->expr()->lte('l.trigger_date', ':now'),
-            $q->expr()->eq('c.is_published', 1)
+            $q->expr()->eq('c.is_published', '1')
         );
 
         $this->updateQueryFromContactLimiter('l', $q, $limiter, true);
@@ -501,7 +515,7 @@ class LeadEventLogRepository extends CommonRepository
             ->where($expr)
             ->setParameter('campaignId', (int) $campaignId)
             ->setParameter('now', $now->format('Y-m-d H:i:s'))
-            ->setParameter('true', true, \PDO::PARAM_BOOL)
+            ->setParameter('true', true, ParameterType::BOOLEAN)
             ->groupBy('l.event_id')
             ->executeQuery()
             ->fetchAllAssociative();
@@ -515,14 +529,14 @@ class LeadEventLogRepository extends CommonRepository
         return $events;
     }
 
-    public function getDatesExecuted($eventId, array $contactIds): array
+    public function getDatesExecuted(int $eventId, array $contactIds): array
     {
         $qb = $this->getReplicaConnection()->createQueryBuilder();
         $qb->select('log.lead_id, log.date_triggered, log.is_scheduled')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('log.event_id', $eventId),
+                    $qb->expr()->eq('log.event_id', (string) $eventId),
                     $qb->expr()->in('log.lead_id', ':contactIds')
                 )
             )
@@ -557,9 +571,8 @@ class LeadEventLogRepository extends CommonRepository
     /**
      * @param int $contactId
      * @param int $campaignId
-     * @param int $rotation
      */
-    public function hasBeenInCampaignRotation($contactId, $campaignId, $rotation): bool
+    public function hasBeenInCampaignRotation($contactId, $campaignId, int $rotation): bool
     {
         $qb = $this->getReplicaConnection()->createQueryBuilder();
         $qb->select('log.rotation')
@@ -573,25 +586,25 @@ class LeadEventLogRepository extends CommonRepository
             )
             ->setParameter('contactId', (int) $contactId)
             ->setParameter('campaignId', (int) $campaignId)
-            ->setParameter('rotation', (int) $rotation)
+            ->setParameter('rotation', $rotation)
             ->setMaxResults(1);
 
         $results = $qb->executeQuery()->fetchAllAssociative();
 
-        return !empty($results);
+        return $results !== [];
     }
 
     /**
      * @param string $message
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function unscheduleEvents(Lead $campaignMember, $message): void
     {
         $contactId  = $campaignMember->getLead()->getId();
         $campaignId = $campaignMember->getCampaign()->getId();
         $rotation   = $campaignMember->getRotation();
-        $dateAdded  = (new \DateTime('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        $dateAdded  = new \DateTime('now', new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         // Insert entries into the failed log so it's known why they were never executed
         $prefix = MAUTIC_TABLE_PREFIX;
         $sql    = <<<SQL
@@ -602,11 +615,11 @@ SQL;
 
         $connection = $this->getEntityManager()->getConnection();
         $stmt       = $connection->prepare($sql);
-        $stmt->bindValue('dateAdded', $dateAdded, \PDO::PARAM_STR);
-        $stmt->bindValue('message', $message, \PDO::PARAM_STR);
-        $stmt->bindValue('contactId', $contactId, \PDO::PARAM_INT);
-        $stmt->bindValue('campaignId', $campaignId, \PDO::PARAM_INT);
-        $stmt->bindValue('rotation', $rotation, \PDO::PARAM_INT);
+        $stmt->bindValue('dateAdded', $dateAdded, ParameterType::STRING);
+        $stmt->bindValue('message', $message, ParameterType::STRING);
+        $stmt->bindValue('contactId', $contactId, ParameterType::INTEGER);
+        $stmt->bindValue('campaignId', $campaignId, ParameterType::INTEGER);
+        $stmt->bindValue('rotation', $rotation, ParameterType::INTEGER);
         $stmt->executeStatement();
 
         // Now unschedule them
@@ -615,7 +628,7 @@ SQL;
             ->set('is_scheduled', 0)
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('is_scheduled', 1),
+                    $qb->expr()->eq('is_scheduled', '1'),
                     $qb->expr()->eq('lead_id', ':contactId'),
                     $qb->expr()->eq('campaign_id', ':campaignId'),
                     $qb->expr()->eq('rotation', ':rotation')
@@ -645,9 +658,9 @@ SQL;
     /**
      * Check if last lead/event failed.
      *
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NonUniqueResultException
      */
-    public function isLastFailed(int $leadId, int $eventId): bool
+    public function isLastFailed(int|string $leadId, int $eventId): bool
     {
         /** @var LeadEventLog $log */
         $log = $this->findOneBy(['lead' => $leadId, 'event' => $eventId], ['dateTriggered' => 'DESC']);

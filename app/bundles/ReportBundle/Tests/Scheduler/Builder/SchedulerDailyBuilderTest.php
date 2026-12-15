@@ -8,10 +8,11 @@ use Mautic\ReportBundle\Scheduler\Builder\SchedulerDailyBuilder;
 use Mautic\ReportBundle\Scheduler\Entity\SchedulerEntity;
 use Mautic\ReportBundle\Scheduler\Enum\SchedulerEnum;
 use Mautic\ReportBundle\Scheduler\Exception\InvalidSchedulerException;
+use PHPUnit\Framework\TestCase;
 use Recurr\Exception\InvalidArgument;
 use Recurr\Rule;
 
-final class SchedulerDailyBuilderTest extends \PHPUnit\Framework\TestCase
+final class SchedulerDailyBuilderTest extends TestCase
 {
     public function testBuilEvent(): void
     {
@@ -19,7 +20,7 @@ final class SchedulerDailyBuilderTest extends \PHPUnit\Framework\TestCase
 
         $schedulerEntity = new SchedulerEntity(true, SchedulerEnum::UNIT_DAILY, null, null);
 
-        $startDate = (new \DateTime())->setTime(0, 0)->modify('+1 day');
+        $startDate = new \DateTime()->setTime(0, 0)->modify('+1 day');
         $rule      = new Rule();
         $rule->setStartDate($startDate)
             ->setCount(1);

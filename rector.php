@@ -2,157 +2,104 @@
 
 declare(strict_types=1);
 
-use Mautic\CoreBundle\Entity\CommonRepository;
-use MauticRector\UnserializeToSerializerDecodeRector;
-use Rector\CodeQuality\Rector\ClassMethod\OptionalParametersAfterRequiredRector;
-use Rector\CodeQuality\Rector\FunctionLike\SimplifyUselessVariableRector;
 use Rector\Config\RectorConfig;
-use Rector\DeadCode\Rector\Cast\RecastingRemovalRector;
-use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
-use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromReturnNewRector;
-use Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector;
-use Rector\TypeDeclaration\Rector\Property\TypedPropertyFromAssignsRector;
+use Utils\Rector\UnserializeToSerializerDecodeRector;
 
 return RectorConfig::configure()
+    ->withParallel(timeoutSeconds: 300)
     ->withPaths([
         __DIR__.'/app/bundles',
         __DIR__.'/plugins',
+        __DIR__.'/app/middlewares',
+        // __DIR__.'/utils',
     ])
     ->withPreparedSets(
         deadCode: true,
+        codeQuality: true,
         typeDeclarations: true,
+        privatization: true,
         phpunitCodeQuality: true,
+        phpunitNarrowAsserts: true,
+        phpunitMockToStub: true,
+        symfonyCodeQuality: true,
     )
-    ->withPhpSets()
+    ->withPhpSets(php84: true)
+    // ->withImportNames(importShortClasses: false)
     ->withCache(__DIR__.'/var/cache/rector')
-    ->withTypeGuardedClasses([
-        // common controllers
-        Mautic\CoreBundle\Controller\AbstractStandardFormController::class,
-        Mautic\CoreBundle\Controller\CommonController::class,
-        Mautic\CoreBundle\Controller\AbstractFormController::class,
-        Mautic\ApiBundle\Controller\CommonApiController::class,
-        Mautic\ApiBundle\Controller\FetchCommonApiController::class,
-        Mautic\PluginBundle\Integration\AbstractIntegration::class,
-        Mautic\LeadBundle\Controller\Api\CustomFieldsApiControllerTrait::class,
-        // other objects
-        CommonRepository::class,
-        Mautic\CoreBundle\Security\Permissions\AbstractPermissions::class,
-        Mautic\PluginBundle\Integration\AbstractIntegration::class,
-        MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::class,
-    ])
     ->withRules([
+        Rector\PHPUnit\CodeQuality\Rector\ClassMethod\AssertClassToThisAssertRector::class,
         Rector\TypeDeclarationDocblocks\Rector\Property\MergePhpstanDocTagIntoNativeRector::class,
-
-        Rector\Instanceof_\Rector\Ternary\FlipNegatedTernaryInstanceofRector::class,
         Rector\TypeDeclarationDocblocks\Rector\ClassMethod\NarrowArrayCollectionUnionReturnDocblockRector::class,
-        TypedPropertyFromAssignsRector::class,
-        ClassPropertyAssignToConstructorPromotionRector::class,
-        SimplifyUselessVariableRector::class,
+        // custom rules
         UnserializeToSerializerDecodeRector::class,
-        Rector\CodeQuality\Rector\Catch_\ThrowWithPreviousExceptionRector::class,
+        Utils\Rector\AssertTrueResponseIsOkToAssertResponseIsSuccessfulRector::class,
+        Utils\Rector\ModelGetRepositoryToRepositoryServiceRector::class,
+        Utils\Rector\TestGetRepositoryToContainerGetRector::class,
+        Utils\Rector\RouteRequirementParamTypeRector::class,
     ])
-    ->reportUnusedSkips()
-    ->withCodingStyleLevel(3)
+    ->withComposerBased(phpunit: true, symfony: true)
     ->withSkip([
+        '*/Fixture/*',
+        '*/Source/*',
+
+        // SecurityController listens on kernel.request but a controller cannot expose a public non-action method;
+        // DashboardSubscriber base defines listener methods that subclasses override, and method attributes do not inherit to an override
+        Rector\Symfony\CodeQuality\Rector\Class_\EventSubscriberToAttributeRector::class => [
+            __DIR__.'/app/bundles/UserBundle/Controller/SecurityController.php',
+            __DIR__.'/app/bundles/DashboardBundle/EventListener/DashboardSubscriber.php',
+        ],
+
+        // widening the public return types to \DateTime|bool|null is out of scope for this bump
+        __DIR__.'/app/bundles/CoreBundle/Helper/DateTimeHelper.php',
+
+        // prefer implicit compare on object|null
+        Rector\CodeQuality\Rector\If_\ExplicitNullableObjectInstanceRector::class,
+
+        // removes empty #[AsEventListener] methods from anonymous listener classes used as test input
+        Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Test/AttributeEventListenerRegistrarTest.php',
+        ],
+
+        // a return type on the public getIpAddressFromRequest() would break plugins that override it
+        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
+        ],
+
+        // Rector\Symfony\CodeQuality\Rector\Class_\LoadValidatorMetadataToAttributeRector::class,
+        Utils\Rector\ModelGetRepositoryToRepositoryServiceRector::class => [
+            __DIR__.'/app/bundles/PageBundle/Form/Type/PreferenceCenterListType.php',
+        ],
+
+        // test fixtures
         __DIR__.'/plugins/*/node_modules/*',
-
-        Rector\TypeDeclaration\Rector\ClassMethod\ArrayParamTypeByMethodCallTypeRector::class => [
-            __DIR__.'/app/bundles/LeadBundle/Entity/CustomFieldEntityTrait.php',
-        ],
-
-        Rector\PHPUnit\CodeQuality\Rector\MethodCall\AssertEqualsToSameRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Twig/Helper/FormatterHelperTest.php',
-        ],
-
-        // waits for descission
-        Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector::class,
-        Rector\PHPUnit\CodeQuality\Rector\Class_\YieldDataProviderRector::class,
-
-        // fix in rector-dev
-        Rector\DeadCode\Rector\ClassMethod\RemoveReturnTagIncompatibleWithNativeTypeRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Entity/CommonRepository.php',
-        ],
-
-        Rector\Php71\Rector\FuncCall\RemoveExtraParametersRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Model/VariantModelTrait.php',
-        ],
-
-        // offer next
-        Rector\CodeQuality\Rector\If_\ArrayExplicitBoolCompareRector::class,
+        __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Helper/resource/',
 
         UnserializeToSerializerDecodeRector::class => [
             // tests
             __DIR__.'/app/bundles/UserBundle/Tests/Entity/UserTest.php',
-        ],
-        Rector\CodeQuality\Rector\FuncCall\SimplifyRegexPatternRector::class,
-        Rector\CodeQuality\Rector\FuncCall\CompactToVariablesRector::class,
-
-        // checking child classes
-        Rector\CodeQuality\Rector\Class_\CompleteDynamicPropertiesRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Controller/AbstractStandardFormController.php',
+            // reproduces what DBAL's own ArrayType did before DBAL 4 removed it: the objects
+            // have to be unserialized so that convertToPHPValue can drop the ones that would
+            // carry null bytes. Serializer::decode() refuses the whole value instead, which
+            // loses array fields that legitimately hold one.
+            __DIR__.'/app/bundles/CoreBundle/Doctrine/Type/ArrayType.php',
         ],
 
-        Rector\CodeQuality\Rector\If_\CombineIfRector::class,
-        Rector\CodeQuality\Rector\If_\ExplicitBoolCompareRector::class,
-
-        Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromGetRepositoryDocblockRector::class => [
-            // a getRepository() override
-            __DIR__.'/app/bundles/LeadBundle/Model/TagModel.php',
-            // list lead vs lead list diff
-            __DIR__.'/app/bundles/LeadBundle/Model/ListModel.php',
+        // streamed response above
+        Rector\CodeQuality\Rector\ClassMethod\ExplicitReturnNullRector::class => [
+            __DIR__.'/app/bundles/ReportBundle/Model/ReportModel.php',
         ],
 
-        Rector\Php81\Rector\FuncCall\NullToStrictStringFuncCallArgRector::class,
+        Rector\Privatization\Rector\ClassMethod\PrivatizeFinalClassMethodRector::class => [
+            __DIR__.'/app/bundles/PageBundle/Controller/AjaxController.php',
+            __DIR__.'/app/bundles/EmailBundle/Controller/AjaxController.php',
+            // protected methods are mocked in tests
+            __DIR__.'/app/bundles/PageBundle/Model/TrackableModel.php',
+            __DIR__.'/plugins/MauticCrmBundle/Integration/SalesforceIntegration.php',
+        ],
 
         // modified with reflection
         Rector\Php81\Rector\Property\ReadOnlyPropertyRector::class => [
-            __DIR__.'/app/bundles/EmailBundle/Entity/EmailDraft.php',
             __DIR__.'/app/bundles/EmailBundle/Helper/MailHelper.php',
-            __DIR__.'/app/bundles/CoreBundle/Twig/Helper/DateHelper.php',
         ],
-
-        // from upcoming PHP 8.1
-        Rector\CodingStyle\Rector\FuncCall\FunctionFirstClassCallableRector::class,
-
-        // too many changes
-        Rector\CodingStyle\Rector\Stmt\NewlineAfterStatementRector::class,
-        Rector\CodeQuality\Rector\If_\SimplifyIfElseToTernaryRector::class,
-
-        Rector\Renaming\Rector\FuncCall\RenameFunctionRector::class,
-
-        // Avoiding breaking BC breaks with forced return types in public methods
-        ReturnTypeFromReturnNewRector::class => [
-            __DIR__.'/app/bundles/IntegrationsBundle/Sync/SyncProcess/Direction/Integration/ObjectChangeGenerator.php',
-            __DIR__.'/app/bundles/IntegrationsBundle/Sync/SyncProcess/Direction/Internal/ObjectChangeGenerator.php',
-        ],
-
-        // lets handle later, once we have more type declaratoins
-        RecastingRemovalRector::class,
-
-        Rector\DeadCode\Rector\Property\RemoveUnusedPrivatePropertyRector::class => [
-            // test fixture
-            __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Doctrine/ArrayTypeTest.php',
-        ],
-
-        StringReturnTypeFromStrictStringReturnsRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Entity/FormEntity.php',
-        ],
-
-        Rector\CodeQuality\Rector\If_\ObjectExplicitBoolCompareRector::class,
-
-        // phpunit
-        Rector\PHPUnit\CodeQuality\Rector\Class_\AssertClassToThisAssertRector::class,
-        Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector::class,
-        // will be fixed
-        Rector\PHPUnit\CodeQuality\Rector\Expression\DecorateWillReturnMapWithExpectsMockRector::class,
-        Rector\PHPUnit\CodeQuality\Rector\MethodCall\CallbackSingleAssertToSimplerRector::class,
-        Rector\PHPUnit\CodeQuality\Rector\Class_\RemoveNeverUsedMockPropertyRector::class => [
-            __DIR__.'/app/bundles/LeadBundle/Tests/Entity/LeadListRepositoryTest.php',
-        ],
-        Rector\PHPUnit\CodeQuality\Rector\MethodCall\NarrowIdenticalWithConsecutiveRector::class => [
-            __DIR__.'/app/bundles/ReportBundle/Tests/Builder/MauticReportBuilderTest.php',
-        ],
-
-        // handle later with full PHP 8.0 upgrade
-        OptionalParametersAfterRequiredRector::class,
-    ]);
+    ])
+    ->reportUnusedSkips();

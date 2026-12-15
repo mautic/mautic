@@ -2,22 +2,23 @@
 
 namespace Mautic\LeadBundle\Form\Validator\Constraints;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Helper\FieldAliasHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Services\ContactSegmentFilterDictionary;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
+use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Throws an exception if the field alias is equal some segment filter keyword.
  * It would cause odd behavior with segment filters otherwise.
  */
-class FieldAliasKeywordValidator extends ConstraintValidator
+final class FieldAliasKeywordValidator extends ConstraintValidator
 {
-    public const RESTRICTED_ALIASES = [
+    public const array RESTRICTED_ALIASES = [
         'contact_id',
         'company_id',
         'notes',
@@ -35,7 +36,7 @@ class FieldAliasKeywordValidator extends ConstraintValidator
     public function __construct(
         private readonly ListModel $listModel,
         private readonly FieldAliasHelper $aliasHelper,
-        private readonly EntityManager $em,
+        private readonly EntityManagerInterface $em,
         private readonly TranslatorInterface $translator,
         private readonly ContactSegmentFilterDictionary $contactSegmentFilterDictionary,
     ) {
@@ -46,6 +47,10 @@ class FieldAliasKeywordValidator extends ConstraintValidator
      */
     public function validate($field, Constraint $constraint): void
     {
+        if (!$constraint instanceof FieldAliasKeyword) {
+            throw new UnexpectedTypeException($constraint, FieldAliasKeyword::class);
+        }
+
         $oldValue = $this->em->getUnitOfWork()->getOriginalEntityData($field);
         $this->aliasHelper->makeAliasUnique($field);
 

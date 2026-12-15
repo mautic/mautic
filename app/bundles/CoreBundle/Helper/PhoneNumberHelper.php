@@ -5,7 +5,7 @@ namespace Mautic\CoreBundle\Helper;
 use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberUtil;
 
-class PhoneNumberHelper
+final class PhoneNumberHelper
 {
     /**
      * @param int $format
@@ -48,9 +48,8 @@ class PhoneNumberHelper
 
     /**
      * @param string $number
-     * @param string $delimiter
      */
-    public function formatDelimitedNational($number, $delimiter = '-'): ?string
+    public function formatDelimitedNational($number, string $delimiter = '-'): ?string
     {
         $national = $this->format($number, PhoneNumberFormat::NATIONAL);
         $national = str_replace([') ', '-'], $delimiter, $national);

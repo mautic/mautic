@@ -6,7 +6,7 @@ use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSubscriber;
 use Mautic\StageBundle\Model\StageModel;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -20,22 +20,20 @@ class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'stages.in.time' => [],
     ];
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'stage:stages:viewown',
         'stage:stages:viewother',
     ];
 
     public function __construct(
-        protected StageModel $stageModel,
+        private readonly StageModel $stageModel,
     ) {
     }
 

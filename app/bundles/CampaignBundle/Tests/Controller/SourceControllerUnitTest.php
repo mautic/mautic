@@ -9,6 +9,7 @@ use Mautic\CampaignBundle\Form\Type\CampaignLeadSourceType;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Test\ReflectionHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -16,6 +17,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SourceControllerUnitTest extends TestCase
 {
     public function testNewActionBuildsBooleanModifiedSourceMap(): void
@@ -134,9 +136,8 @@ final class SourceControllerUnitTest extends TestCase
             ], JSON_THROW_ON_ERROR),
         ]);
 
-        $response = $controller->deleteAction($request, 1);
+        $response = $controller->deleteAction($request);
 
-        $this->assertInstanceOf(JsonResponse::class, $response);
         $payload = json_decode((string) $response->getContent(), true);
         $this->assertSame(1, $payload['success']);
         $this->assertSame(1, $payload['deleted']);
@@ -156,9 +157,8 @@ final class SourceControllerUnitTest extends TestCase
             'modifiedSources' => json_encode(['lists' => [12 => true]], JSON_THROW_ON_ERROR),
         ]);
 
-        $response = $controller->deleteAction($request, 1);
+        $response = $controller->deleteAction($request);
 
-        $this->assertInstanceOf(JsonResponse::class, $response);
         $payload = json_decode((string) $response->getContent(), true);
         $this->assertSame(['success' => 0], $payload);
     }
@@ -174,9 +174,8 @@ final class SourceControllerUnitTest extends TestCase
             ->onlyMethods(['getModel', 'generateUrl', 'isFormCancelled', 'isFormValid', 'renderView'])
             ->getMock();
 
-        $controller->method('getModel')
-            ->with('campaign')
-            ->willReturn($campaignModel);
+        $controller->autowireSourceController($campaignModel);
+
         $controller->method('isFormCancelled')
             ->willReturn(false);
         $controller->method('isFormValid')

@@ -19,7 +19,7 @@ final class FormAdjustmentEvent extends Event
         private readonly string $fieldAlias,
         private readonly string $fieldObject,
         private readonly string $operator,
-        private array $fieldDetails,
+        private readonly array $fieldDetails,
     ) {
     }
 
@@ -48,7 +48,7 @@ final class FormAdjustmentEvent extends Event
 
     public function operatorIsOneOf(string ...$operators): bool
     {
-        return in_array($this->getOperator(), $operators);
+        return in_array($this->operator, $operators);
     }
 
     public function fieldTypeIsOneOf(string ...$fieldTypes): bool

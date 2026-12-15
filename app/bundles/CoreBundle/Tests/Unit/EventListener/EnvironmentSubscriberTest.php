@@ -6,14 +6,17 @@ namespace Mautic\CoreBundle\Tests\Unit\EventListener;
 
 use Mautic\CoreBundle\EventListener\EnvironmentSubscriber;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use PHPUnit\Framework\Assert;
+use Mautic\CoreBundle\Test\ReflectionHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\KernelEvents;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EnvironmentSubscriberTest extends TestCase
 {
     private EnvironmentSubscriber $environmentSubscriber;
@@ -27,19 +30,6 @@ final class EnvironmentSubscriberTest extends TestCase
     {
         $this->coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
         $this->environmentSubscriber    = new EnvironmentSubscriber($this->coreParametersHelperMock);
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        Assert::assertSame(
-            [
-                KernelEvents::REQUEST => [
-                    ['onKernelRequestSetTimezone', 128],
-                    ['onKernelRequestSetLocale', 101],
-                ],
-            ],
-            $this->environmentSubscriber::getSubscribedEvents()
-        );
     }
 
     public function testSetLocaleThatDoesNotHavePreviousSession(): void
@@ -117,5 +107,26 @@ final class EnvironmentSubscriberTest extends TestCase
             ->with('_locale');
 
         $this->environmentSubscriber->onKernelRequestSetLocale($requestEventMock);
+    }
+
+    public function testTimezoneListenerRunsAfterSessionListener(): void
+    {
+        $sessionListenerPriority = AbstractSessionListener::getSubscribedEvents()[KernelEvents::REQUEST][1];
+
+        $timezonePriority = null;
+        foreach (ReflectionHelper::getAttributeListeners(EnvironmentSubscriber::class) as [$event, $method, $priority]) {
+            if (KernelEvents::REQUEST === $event && 'onKernelRequestSetTimezone' === $method) {
+                $timezonePriority = $priority;
+            }
+        }
+
+        $this->assertNotNull($timezonePriority, 'onKernelRequestSetTimezone must listen on the kernel.request event.');
+
+        // lower priority runs later; the session must be started before hasPreviousSession() is checked
+        $this->assertLessThan(
+            $sessionListenerPriority,
+            $timezonePriority,
+            "onKernelRequestSetTimezone must run after Symfony's session listener."
+        );
     }
 }

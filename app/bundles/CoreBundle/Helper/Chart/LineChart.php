@@ -5,15 +5,15 @@ namespace Mautic\CoreBundle\Helper\Chart;
 /**
  * Line chart requires the same data as Bar chart.
  */
-class LineChart extends AbstractChart implements ChartInterface
+final class LineChart extends AbstractChart implements ChartInterface
 {
     /**
      * Match date/time unit to a humanly readable label
      * {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}.
      *
-     * @var array
+     * @var array<string, string>
      */
-    protected $labelFormats = [
+    private array $labelFormats = [
         's' => 'H:i:s',
         'i' => 'H:i',
         'H' => 'M j ga',
@@ -28,16 +28,15 @@ class LineChart extends AbstractChart implements ChartInterface
     /**
      * Defines the basic chart values, generates the time axe labels from it.
      *
-     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string|null $unit     {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param \DateTime   $dateFrom
      * @param \DateTime   $dateTo
-     * @param string      $dateFormat
      */
     public function __construct(
         ?string $unit = null,
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
-        protected $dateFormat = null,
+        private readonly ?string $dateFormat = null,
     ) {
         $this->unit       = $unit ?? $this->getTimeUnitFromDateRange($dateFrom, $dateTo);
         $this->isTimeUnit = in_array($this->unit, ['H', 'i', 's']);
@@ -109,6 +108,8 @@ class LineChart extends AbstractChart implements ChartInterface
      * Generate unique color for the dataset.
      *
      * @param int $datasetId
+     *
+     * @return array<string, string>
      */
     public function generateColors($datasetId): array
     {

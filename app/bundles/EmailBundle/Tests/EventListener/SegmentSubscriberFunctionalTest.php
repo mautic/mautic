@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\LeadBundle\LeadEvents;
+use Mautic\LeadBundle\Event\ListBatchChangeEvent;
+use Mautic\LeadBundle\Event\ListChangeEvent;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class SegmentSubscriberFunctionalTest extends MauticMysqlTestCase
 {
     public function testLeadListChangeEventHasListeners(): void
     {
-        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
 
-        $this->assertTrue($dispatcher->hasListeners(LeadEvents::LEAD_LIST_CHANGE));
-        $this->assertTrue($dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE));
+        $this->assertTrue($dispatcher->hasListeners(ListChangeEvent::class));
+        $this->assertTrue($dispatcher->hasListeners(ListBatchChangeEvent::class));
     }
 }

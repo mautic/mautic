@@ -8,15 +8,16 @@ use Mautic\CoreBundle\Helper\ExitCode;
 use Mautic\CoreBundle\ProcessSignal\Exception\SignalCaughtException;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
-use Mautic\LeadBundle\Event\ContactExportSchedulerEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Mautic\LeadBundle\Model\ContactExportSchedulerModel;
+use Mautic\LeadBundle\Entity\ContactExportSchedulerRepository;
+use Mautic\LeadBundle\Event\ContactExportEmailSentEvent;
+use Mautic\LeadBundle\Event\ContactExportPrepareFileEvent;
+use Mautic\LeadBundle\Event\ContactExportSendEmailEvent;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[AsCommand(
     name: ContactScheduledExportCommand::COMMAND_NAME,
@@ -24,15 +25,15 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 )]
 class ContactScheduledExportCommand extends Command
 {
-    private const PICK_SCHEDULED_EXPORTS_LIMIT = 10;
+    private const int PICK_SCHEDULED_EXPORTS_LIMIT = 10;
 
-    public const COMMAND_NAME                  = 'mautic:contacts:scheduled_export';
+    public const string COMMAND_NAME                  = 'mautic:contacts:scheduled_export';
 
     public function __construct(
-        private readonly ContactExportSchedulerModel $contactExportSchedulerModel,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FormatterHelper $formatterHelper,
         private readonly ProcessSignalService $processSignalService,
+        private readonly ContactExportSchedulerRepository $contactExportSchedulerRepository,
     ) {
         parent::__construct();
     }
@@ -59,9 +60,9 @@ class ContactScheduledExportCommand extends Command
         $ids = $this->formatterHelper->simpleCsvToArray($input->getOption('ids'), 'int');
 
         if ([] !== $ids) {
-            $contactExportSchedulers = $this->contactExportSchedulerModel->getRepository()->findBy(['id' => $ids]);
+            $contactExportSchedulers = $this->contactExportSchedulerRepository->findBy(['id' => $ids]);
         } else {
-            $contactExportSchedulers = $this->contactExportSchedulerModel->getRepository()
+            $contactExportSchedulers = $this->contactExportSchedulerRepository
                 ->findBy([], [], self::PICK_SCHEDULED_EXPORTS_LIMIT);
         }
 
@@ -69,10 +70,17 @@ class ContactScheduledExportCommand extends Command
 
         try {
             foreach ($contactExportSchedulers as $contactExportScheduler) {
-                $contactExportSchedulerEvent = new ContactExportSchedulerEvent($contactExportScheduler);
-                $this->eventDispatcher->dispatch($contactExportSchedulerEvent, LeadEvents::CONTACT_EXPORT_PREPARE_FILE);
-                $this->eventDispatcher->dispatch($contactExportSchedulerEvent, LeadEvents::CONTACT_EXPORT_SEND_EMAIL);
-                $this->eventDispatcher->dispatch($contactExportSchedulerEvent, LeadEvents::POST_CONTACT_EXPORT_SEND_EMAIL);
+                $prepareFileEvent = new ContactExportPrepareFileEvent($contactExportScheduler);
+                $this->eventDispatcher->dispatch($prepareFileEvent);
+
+                $sendEmailEvent = new ContactExportSendEmailEvent($contactExportScheduler);
+                $sendEmailEvent->setFilePath($prepareFileEvent->getFilePath());
+                $this->eventDispatcher->dispatch($sendEmailEvent);
+
+                $emailSentEvent = new ContactExportEmailSentEvent($contactExportScheduler);
+                $emailSentEvent->setFilePath($prepareFileEvent->getFilePath());
+                $this->eventDispatcher->dispatch($emailSentEvent);
+
                 ++$count;
             }
 

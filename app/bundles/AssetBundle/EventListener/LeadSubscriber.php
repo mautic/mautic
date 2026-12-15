@@ -2,38 +2,33 @@
 
 namespace Mautic\AssetBundle\EventListener;
 
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\DownloadRepository;
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
 use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class LeadSubscriber implements EventSubscriberInterface
+final readonly class LeadSubscriber
 {
     public function __construct(
-        private readonly AssetModel $assetModel,
-        private readonly TranslatorInterface $translator,
-        private readonly RouterInterface $router,
-        private readonly DownloadRepository $downloadRepository,
+        private AssetModel $assetModel,
+        private TranslatorInterface $translator,
+        private RouterInterface $router,
+        private DownloadRepository $downloadRepository,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::TIMELINE_ON_GENERATE => ['onTimelineGenerate', 0],
-            LeadEvents::CURRENT_LEAD_CHANGED => ['onLeadChange', 0],
-            LeadEvents::LEAD_POST_MERGE      => ['onLeadMerge', 0],
-        ];
     }
 
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(LeadTimelineEvent $event): void
     {
         // Set available event types
@@ -56,7 +51,7 @@ class LeadSubscriber implements EventSubscriberInterface
             // Add the downloads to the event array
             foreach ($downloads['results'] as $download) {
                 $asset    = $download['asset_id'] ? $this->assetModel->getEntity($download['asset_id']) : null;
-                $hasAsset = $asset && $asset->getId();
+                $hasAsset = $asset instanceof Asset && $asset->getId();
 
                 $eventLabel = $hasAsset
                     ? [
@@ -85,17 +80,23 @@ class LeadSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadChangeEvent::class,
+    )]
     public function onLeadChange(LeadChangeEvent $event): void
     {
-        $this->assetModel->getDownloadRepository()->updateLeadByTrackingId(
+        $this->downloadRepository->updateLeadByTrackingId(
             $event->getNewLead()->getId(),
             $event->getNewTrackingId(),
             $event->getOldTrackingId()
         );
     }
 
+    #[AsEventListener(
+        event: LeadPostMergeEvent::class,
+    )]
     public function onLeadMerge(LeadMergeEvent $event): void
     {
-        $this->assetModel->getDownloadRepository()->updateLead($event->getLoser()->getId(), $event->getVictor()->getId());
+        $this->downloadRepository->updateLead($event->getLoser()->getId(), $event->getVictor()->getId());
     }
 }

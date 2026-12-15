@@ -6,12 +6,13 @@ namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 
 final class Version20220208032455 extends PreUpAssertionMigration
 {
     protected function preUpAssertions(): void
     {
-        $this->skipAssertion(function (Schema $schema) {
+        $this->skipAssertion(function (Schema $schema): bool {
             $sql         = sprintf('select id from %s%s limit 1', $this->prefix, 'forms');
             $recordCount = $this->connection->executeQuery($sql)->fetchOne();
 
@@ -35,9 +36,7 @@ final class Version20220208032455 extends PreUpAssertionMigration
             $fields       = $formField['fields'];
             $deleteFields = array_diff($columns, $fields);
 
-            $dropColumns   = array_map(function (string $column) {
-                return sprintf('DROP COLUMN %s', $column);
-            }, $deleteFields);
+            $dropColumns   = array_map(fn (string $column) => sprintf('DROP COLUMN %s', $column), $deleteFields);
 
             if ($dropColumns) {
                 $this->addSql(sprintf('ALTER TABLE %s %s', $tableName, implode(', ', $dropColumns)));
@@ -70,11 +69,15 @@ final class Version20220208032455 extends PreUpAssertionMigration
     private function getTableSchema(Schema $schema, string $tableName): array
     {
         try {
-            $columns = $schema->getTable($tableName)->getColumns();
+            // DBAL 4 returns the columns as a list, so they are keyed by name here
+            $columns = [];
+            foreach ($schema->getTable($tableName)->getColumns() as $column) {
+                $columns[AssetName::of($column)] = $column;
+            }
             unset($columns['submission_id'], $columns['form_id']);
 
             return array_keys($columns);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return [];
         }
     }

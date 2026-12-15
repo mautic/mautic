@@ -9,7 +9,7 @@ use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
 use Mautic\IntegrationsBundle\Mapping\MappedFieldInfoInterface;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\ObjectMappingDAO;
 
-class FieldMergerHelper
+final class FieldMergerHelper
 {
     /**
      * @var MappedFieldInfoInterface[]
@@ -41,9 +41,7 @@ class FieldMergerHelper
 
     private function removeNonExistentFieldMappings(string $object): void
     {
-        if (!isset($this->currentFieldMappings[$object])) {
-            $this->currentFieldMappings[$object] = [];
-        }
+        $this->currentFieldMappings[$object] ??= [];
 
         // Remove any fields that no longer exist
         $this->currentFieldMappings[$object] = array_intersect_key($this->currentFieldMappings[$object], $this->allFields);
@@ -131,13 +129,16 @@ class FieldMergerHelper
             $supportedDirections[] = ObjectMappingDAO::SYNC_TO_MAUTIC;
         }
 
-        if (empty($supportedDirections)) {
+        if ([] === $supportedDirections) {
             throw new InvalidFormOptionException('field "'.$field->getName().'" must allow at least 1 direction for sync');
         }
 
         return $supportedDirections;
     }
 
+    /**
+     * @param array<string, mixed> $fieldMapping
+     */
     private function getMergedSyncDirection(array $fieldMapping, string $object, string $fieldName): string
     {
         if (empty($fieldMapping['syncDirection'])) {
@@ -152,6 +153,9 @@ class FieldMergerHelper
         return reset($supportedDirections);
     }
 
+    /**
+     * @param array<string, mixed> $fieldMapping
+     */
     private function getMergedMappedField(array $fieldMapping, string $object, string $fieldName): string
     {
         if (empty($fieldMapping['mappedField'])) {

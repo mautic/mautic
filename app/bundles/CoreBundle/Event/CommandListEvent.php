@@ -1,22 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Event;
 
 use Symfony\Contracts\EventDispatcher\Event;
 
-class CommandListEvent extends Event
+final class CommandListEvent extends Event
 {
-    /**
-     * @var array
-     */
-    protected $commands = [];
+    private array $commands = [];
 
     /**
      * Returns the list of currently stored commands.
-     *
-     * @return mixed
      */
-    public function getCommands()
+    public function getCommands(): array
     {
         return $this->commands;
     }
@@ -27,7 +24,7 @@ class CommandListEvent extends Event
      * @param string $header   String name for section header
      * @param array  $commands Array of commands supported by the repository
      */
-    public function addCommands($header, array $commands): void
+    public function addCommands(string $header, array $commands): void
     {
         $this->commands[$header] = $commands;
     }

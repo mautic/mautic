@@ -5,7 +5,7 @@ namespace Mautic\CoreBundle\DependencyInjection\Builder\Metadata;
 use Illuminate\Support\Collection;
 use Mautic\CoreBundle\DependencyInjection\Builder\BundleMetadata;
 
-class ConfigMetadata
+final class ConfigMetadata
 {
     private array $ipLookupServices = [];
 
@@ -42,8 +42,6 @@ class ConfigMetadata
                     case 'ip_lookup_services':
                         $this->ipLookupServices = array_merge($this->ipLookupServices, $configGroup->toArray());
                         break;
-                    case 'services':
-                        return $this->prepareServices($configGroup);
                     case 'parameters':
                         return $this->prepareParameters($configGroup);
                 }
@@ -60,40 +58,10 @@ class ConfigMetadata
         return $this->ipLookupServices;
     }
 
-    private function prepareServices(Collection $serviceGroups): array
-    {
-        $serviceGroups->transform(
-            function ($serviceGroup) {
-                if (!is_array($serviceGroup)) {
-                    return $serviceGroup;
-                }
-
-                $serviceGroup = new Collection($serviceGroup);
-                $filtered     = $serviceGroup->reject(
-                    fn ($serviceDefinition): bool =>
-                        // Remove optional services (has argument optional = true) if the service class does not exist
-                        is_array($serviceDefinition)
-                        && isset($serviceDefinition['optional'])
-                        && true === $serviceDefinition['optional']
-                        && isset($serviceDefinition['class'])
-                        && false === class_exists($serviceDefinition['class'])
-                );
-
-                $filtered->transform(
-                    fn ($serviceDefinition) => $this->encodeParameters($serviceDefinition)
-                );
-
-                return $filtered->toArray();
-            }
-        );
-
-        return $serviceGroups->toArray();
-    }
-
     private function prepareParameters(Collection $parameters): array
     {
         $parameters->transform(
-            fn ($parameterValue) => $this->encodeParameters($parameterValue)
+            fn ($parameterValue): mixed => $this->encodeParameters($parameterValue)
         );
 
         return $parameters->toArray();
@@ -102,7 +70,7 @@ class ConfigMetadata
     /**
      *  Encodes percent signs so they are not compiled in the container.
      */
-    private function encodeParameters($valueToEncode)
+    private function encodeParameters(mixed $valueToEncode): mixed
     {
         if (is_array($valueToEncode)) {
             foreach ($valueToEncode as $key => $value) {

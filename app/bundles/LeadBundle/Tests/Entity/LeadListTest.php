@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Entity;
 
 use Mautic\LeadBundle\Entity\LeadList;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
-final class LeadListTest extends \PHPUnit\Framework\TestCase
+final class LeadListTest extends TestCase
 {
     public function testAddLegacyParamsWithEmptyFilters(): void
     {
@@ -156,14 +157,14 @@ final class LeadListTest extends \PHPUnit\Framework\TestCase
     /**
      * @param array<string, array<int, mixed>> $changes
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('setIsGlobalDataProvider')]
+    #[DataProvider('setIsGlobalDataProvider')]
     public function testSetIsGlobal(mixed $value, mixed $expected, array $changes): void
     {
         $segment = new LeadList();
         $segment->setIsGlobal($value);
 
-        Assert::assertSame($expected, $segment->getIsGlobal());
-        Assert::assertSame($changes, $segment->getChanges());
+        $this->assertSame($expected, $segment->getIsGlobal());
+        $this->assertSame($changes, $segment->getChanges());
     }
 
     /**
@@ -182,14 +183,14 @@ final class LeadListTest extends \PHPUnit\Framework\TestCase
     /**
      * @param array<string, array<int, mixed>> $changes
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('setIsPreferenceCenterDataProvider')]
+    #[DataProvider('setIsPreferenceCenterDataProvider')]
     public function testSetIsPreferenceCenter(mixed $value, mixed $expected, array $changes): void
     {
         $segment = new LeadList();
         $segment->setIsPreferenceCenter($value);
 
-        Assert::assertSame($expected, $segment->getIsPreferenceCenter());
-        Assert::assertSame($changes, $segment->getChanges());
+        $this->assertSame($expected, $segment->getIsPreferenceCenter());
+        $this->assertSame($changes, $segment->getChanges());
     }
 
     /**
@@ -260,6 +261,8 @@ final class LeadListTest extends \PHPUnit\Framework\TestCase
                     'display' => null,
                 ],
             ],
-            $entity->getFilters(), 'The first filter glue must be "and".');
+            $entity->getFilters(),
+            'The first filter glue must be "and".'
+        );
     }
 }

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests;
 
 use Doctrine\ORM\EntityManager;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
+use Mautic\CampaignBundle\Entity\EventRepository;
+use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\Membership\MembershipBuilder;
 use Mautic\CampaignBundle\Model\CampaignModel;
@@ -13,8 +16,8 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\FormBundle\Entity\FormRepository;
-use Mautic\FormBundle\Model\FormModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -62,18 +65,8 @@ abstract class CampaignTestAbstract extends TestCase
             ->method('getUserLists')
             ->willReturn([['id' => self::$mockId, 'name' => self::$mockName, 'alias' => self::$mockAlias]]);
 
-        $formModel = $this->getMockBuilder(FormModel::class)
-            ->disableOriginalConstructor()
-            ->setConstructorArgs([12 => $entityManager])
-            ->getMock();
-
-        $formModel
-            ->method('getRepository')
-            ->willReturn($formRepository);
-
         return new CampaignModel(
             $leadListModel,
-            $formModel,
             $this->createStub(EventCollector::class),
             $this->createStub(MembershipBuilder::class),
             $this->createStub(ContactTracker::class),
@@ -86,6 +79,11 @@ abstract class CampaignTestAbstract extends TestCase
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
             $this->createStub(CoreParametersHelper::class),
+            $this->createStub(CampaignRepository::class), // $campaignRepository
+            $this->createStub(EventRepository::class), // $eventRepository
+            $this->createStub(LeadRepository::class), // $leadRepository
+            $this->createStub(StatRepository::class), // $statRepository
+            $formRepository, // $formRepository
         );
     }
 }

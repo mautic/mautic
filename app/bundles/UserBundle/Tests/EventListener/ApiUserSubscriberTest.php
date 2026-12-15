@@ -11,7 +11,9 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\EventListener\ApiUserSubscriber;
 use Mautic\UserBundle\Security\Authentication\Token\Permissions\TokenPermissions;
 use Mautic\UserBundle\Security\Provider\UserProvider;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\BadgeInterface;
@@ -20,14 +22,17 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
 use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ApiUserSubscriberTest extends TestCase
 {
-    public function testSubscribedEvents(): void
+    public function testCheckPassportListenerRunsBeforeUserProviderListener(): void
     {
-        self::assertSame([
-            CheckPassportEvent::class              => ['onCheckPassport', 2048],
-            AuthenticationTokenCreatedEvent::class => 'onTokenCreated',
-        ], ApiUserSubscriber::getSubscribedEvents());
+        $attributes = new \ReflectionMethod(ApiUserSubscriber::class, 'onCheckPassport')->getAttributes(AsEventListener::class);
+        $this->assertCount(1, $attributes);
+
+        $listener = $attributes[0]->newInstance();
+        $this->assertSame(CheckPassportEvent::class, $listener->event);
+        $this->assertSame(2560, $listener->priority);
     }
 
     public function testIfAuthenticationHasNoUserInvolved(): void
@@ -37,7 +42,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('hasBadge')
             ->with(UserBadge::class)
             ->willReturn(false);
-        $passport->expects(self::never())
+        $passport->expects($this->never())
             ->method('getBadge');
 
         $event = $this->createMock(CheckPassportEvent::class);
@@ -46,10 +51,10 @@ final class ApiUserSubscriberTest extends TestCase
             ->willReturn($passport);
 
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -62,7 +67,7 @@ final class ApiUserSubscriberTest extends TestCase
         $userBadge->expects($this->once())
             ->method('getUserLoader')
             ->willReturn(function (): void {});
-        $userBadge->expects(self::never())
+        $userBadge->expects($this->never())
             ->method('setUserLoader');
 
         $passport = $this->createMock(Passport::class);
@@ -74,7 +79,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('getBadge')
             ->with(UserBadge::class)
             ->willReturn($userBadge);
-        $passport->expects(self::never())
+        $passport->expects($this->never())
             ->method('addBadge');
 
         $event = $this->createMock(CheckPassportEvent::class);
@@ -83,10 +88,10 @@ final class ApiUserSubscriberTest extends TestCase
             ->willReturn($passport);
 
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -99,11 +104,11 @@ final class ApiUserSubscriberTest extends TestCase
         $userBadge->expects($this->once())
             ->method('getUserLoader')
             ->willReturn(null);
-        $userBadge->expects(self::never())
+        $userBadge->expects($this->never())
             ->method('setUserLoader');
 
         $passport = $this->createMock(Passport::class);
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('hasBadge')
             ->willReturnCallback(static function (string $className): bool {
                 if (UserBadge::class === $className) {
@@ -120,7 +125,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('getBadge')
             ->with(UserBadge::class)
             ->willReturn($userBadge);
-        $passport->expects(self::never())
+        $passport->expects($this->never())
             ->method('addBadge');
 
         $event = $this->createMock(CheckPassportEvent::class);
@@ -129,10 +134,10 @@ final class ApiUserSubscriberTest extends TestCase
             ->willReturn($passport);
 
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -152,7 +157,7 @@ final class ApiUserSubscriberTest extends TestCase
         $accessTokenBadge->method('getAccessToken')->willReturn($accessToken);
 
         $passport = $this->createMock(Passport::class);
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('hasBadge')
             ->willReturnCallback(static function (string $className): bool {
                 if (UserBadge::class === $className) {
@@ -165,7 +170,7 @@ final class ApiUserSubscriberTest extends TestCase
 
                 self::fail('Unknown badge class '.$className);
             });
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('getBadge')
             ->willReturnCallback(function (string $className) use ($accessTokenBadge, $userBadge): BadgeInterface {
                 if (UserBadge::class === $className) {
@@ -179,7 +184,7 @@ final class ApiUserSubscriberTest extends TestCase
                 self::fail('Unknown badge requested '.$className);
             });
         // Not changing any badges.
-        $passport->expects(self::never())
+        $passport->expects($this->never())
             ->method('addBadge');
 
         $event = $this->createMock(CheckPassportEvent::class);
@@ -203,7 +208,7 @@ final class ApiUserSubscriberTest extends TestCase
             // After update to PHP 8.2 change return type to `null`.
             ->willReturnCallback(function (callable $userLoader) use ($userIdentifier): void {
                 $loaderResult = $userLoader($userIdentifier);
-                self::assertNull($loaderResult);
+                $this->assertNull($loaderResult);
             });
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -213,7 +218,9 @@ final class ApiUserSubscriberTest extends TestCase
     public function testIfOauthAuthenticationAndIdentifierIsUserFromLoader(): void
     {
         $userIdentifier = 'The user';
-        $userRoles      = ['role' => 'test'];
+        $user           = new User();
+        $user->setUsername('the-user');
+        $userRoles      = $user->getRoles();
         $userBadge      = $this->createMock(UserBadge::class);
         $userBadge->expects($this->once())
             ->method('getUserLoader')
@@ -224,7 +231,7 @@ final class ApiUserSubscriberTest extends TestCase
         $accessTokenBadge->method('getAccessToken')->willReturn($accessToken);
 
         $passport = $this->createMock(Passport::class);
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('hasBadge')
             ->willReturnCallback(static function (string $className): bool {
                 if (UserBadge::class === $className) {
@@ -237,7 +244,7 @@ final class ApiUserSubscriberTest extends TestCase
 
                 self::fail('Unknown badge class '.$className);
             });
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('getBadge')
             ->willReturnCallback(function (string $className) use ($accessTokenBadge, $userBadge): BadgeInterface {
                 if (UserBadge::class === $className) {
@@ -259,23 +266,20 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('getPassport')
             ->willReturn($passport);
 
-        $user = $this->createMock(User::class);
-        $user->method('getRoles')->willReturn($userRoles);
-
         $userProvider = $this->createMock(UserProvider::class);
         $userProvider->expects($this->once())
             ->method('loadUserByIdentifier')
             ->with($userIdentifier)
             ->willReturn($user);
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $userBadge->expects($this->once())
             ->method('setUserLoader')
             ->willReturnCallback(function (callable $userLoader) use ($userIdentifier): void {
                 $loaderResult = $userLoader($userIdentifier);
-                self::assertNotNull($loaderResult);
+                $this->assertNotNull($loaderResult);
             });
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -285,7 +289,9 @@ final class ApiUserSubscriberTest extends TestCase
     public function testIfOauthAuthenticationAndIdentifierIsFromTokenPermisions(): void
     {
         $userIdentifier = 'The user';
-        $userRoles      = ['role' => 'test'];
+        $user           = new User();
+        $user->setUsername('the-user');
+        $userRoles      = $user->getRoles();
         $userBadge      = $this->createMock(UserBadge::class);
         $userBadge->expects($this->once())
             ->method('getUserLoader')
@@ -296,7 +302,7 @@ final class ApiUserSubscriberTest extends TestCase
         $accessTokenBadge->method('getAccessToken')->willReturn($accessToken);
 
         $passport = $this->createMock(Passport::class);
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('hasBadge')
             ->willReturnCallback(static function (string $className): bool {
                 if (UserBadge::class === $className) {
@@ -309,7 +315,7 @@ final class ApiUserSubscriberTest extends TestCase
 
                 self::fail('Unknown badge class '.$className);
             });
-        $passport->expects(self::exactly(2))
+        $passport->expects($this->exactly(2))
             ->method('getBadge')
             ->willReturnCallback(function (string $className) use ($accessTokenBadge, $userBadge): BadgeInterface {
                 if (UserBadge::class === $className) {
@@ -330,9 +336,6 @@ final class ApiUserSubscriberTest extends TestCase
         $event->expects($this->once())
             ->method('getPassport')
             ->willReturn($passport);
-
-        $user = $this->createMock(User::class);
-        $user->method('getRoles')->willReturn($userRoles);
 
         $userProvider = $this->createMock(UserProvider::class);
         $userProvider->expects($this->once())
@@ -349,7 +352,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('setUserLoader')
             ->willReturnCallback(function (callable $userLoader) use ($userIdentifier): void {
                 $loaderResult = $userLoader($userIdentifier);
-                self::assertNotNull($loaderResult);
+                $this->assertNotNull($loaderResult);
             });
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -359,11 +362,11 @@ final class ApiUserSubscriberTest extends TestCase
     public function testTokenCreatedNotOauthToken(): void
     {
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
 
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $passport = $this->createMock(Passport::class);
@@ -376,7 +379,7 @@ final class ApiUserSubscriberTest extends TestCase
         $event->expects($this->once())
             ->method('getPassport')
             ->willReturn($passport);
-        $event->expects(self::never())
+        $event->expects($this->never())
             ->method('getAuthenticatedToken');
 
         $subscriber = new ApiUserSubscriber($userProvider, $tokenPermissions);
@@ -386,11 +389,11 @@ final class ApiUserSubscriberTest extends TestCase
     public function testTokenCreateOauthAlreadyHasAuthenticatedUser(): void
     {
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
 
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $accessTokenBadge = $this->createStub(AccessTokenBadge::class);
@@ -398,7 +401,7 @@ final class ApiUserSubscriberTest extends TestCase
         $authenticatedToken = $this->createMock(OAuthToken::class);
         $authenticatedToken->method('getUser')->willReturn($this->createStub(UserInterface::class));
         // No user was replaced.
-        $authenticatedToken->expects(self::never())
+        $authenticatedToken->expects($this->never())
             ->method('setUser');
 
         $passport = $this->createMock(Passport::class);
@@ -406,7 +409,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('hasBadge')
             ->with(AccessTokenBadge::class)
             ->willReturn(true);
-        $passport->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
+        $passport->expects($this->once())->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
 
         $event = $this->createMock(AuthenticationTokenCreatedEvent::class);
         $event->expects($this->once())
@@ -423,11 +426,11 @@ final class ApiUserSubscriberTest extends TestCase
     public function testTokenCreateOauthSetsAuthenticatedUser(): void
     {
         $userProvider = $this->createMock(UserProvider::class);
-        $userProvider->expects(self::never())
+        $userProvider->expects($this->never())
             ->method('loadUserByIdentifier');
 
         $tokenPermissions = $this->createMock(TokenPermissions::class);
-        $tokenPermissions->expects(self::never())
+        $tokenPermissions->expects($this->never())
             ->method('setActivePermissionsOnAuthToken');
 
         $user = $this->createStub(UserInterface::class);
@@ -450,7 +453,7 @@ final class ApiUserSubscriberTest extends TestCase
             ->method('hasBadge')
             ->with(AccessTokenBadge::class)
             ->willReturn(true);
-        $passport->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
+        $passport->expects($this->once())->method('getBadge')->with(AccessTokenBadge::class)->willReturn($accessTokenBadge);
 
         $event = $this->createMock(AuthenticationTokenCreatedEvent::class);
         $event->expects($this->once())

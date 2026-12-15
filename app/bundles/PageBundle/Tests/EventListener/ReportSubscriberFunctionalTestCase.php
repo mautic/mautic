@@ -8,10 +8,11 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\ReportBundle\Tests\Functional\AbstractReportSubscriberTestCase;
 
-class ReportSubscriberFunctionalTestCase extends AbstractReportSubscriberTestCase
+final class ReportSubscriberFunctionalTestCase extends AbstractReportSubscriberTestCase
 {
     public function testPageHitReportWithTimeSpent(): void
     {
+        $leads   = [];
         $leads[] = $this->createContact('test1@example.com');
         $leads[] = $this->createContact('test2@example.com');
         $leads[] = $this->createContact('test3@example.com');

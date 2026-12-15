@@ -13,7 +13,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 
-class PublishStateService
+final class PublishStateService
 {
     /**
      * @var array<int, PublishStateDateRange[]>
@@ -41,11 +41,11 @@ class PublishStateService
                 continue;
             }
             if ($range->getFromDate() <= $eventLogCreatedDate && $range->getToDate() >= $eventLogCreatedDate) {
-                $unpublishedSeconds += (int) $range->getToDate()->getTimestamp() - (int) $eventLogCreatedDate->getTimestamp();
+                $unpublishedSeconds += $range->getToDate()->getTimestamp() - $eventLogCreatedDate->getTimestamp();
                 continue;
             }
             if ($range->getFromDate() >= $eventLogCreatedDate) {
-                $unpublishedSeconds += (int) $range->getToDate()->getTimestamp() - (int) $range->getFromDate()->getTimestamp();
+                $unpublishedSeconds += $range->getToDate()->getTimestamp() - $range->getFromDate()->getTimestamp();
             }
         }
 
@@ -73,7 +73,7 @@ class PublishStateService
         $eventLogCreatedDateRanges        = $this->generatePublishStateDateRanges($campaign);
         $publishOnlyStates                = $this->filterRangesForState($eventLogCreatedDateRanges, true);
 
-        if (empty($publishOnlyStates)) {
+        if ([] === $publishOnlyStates) {
             return null; // The campaign has never been published
         }
 

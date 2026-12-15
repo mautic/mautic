@@ -2,15 +2,19 @@
 
 namespace Mautic\ApiBundle\Security\Voter;
 
+use Mautic\ApiBundle\Event\ApiPlatformPermissionContextEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class ApiPermissionVoter extends Voter
+final class ApiPermissionVoter extends Voter
 {
     public function __construct(
         private readonly CorePermissions $security,
+        private readonly EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -20,8 +24,18 @@ class ApiPermissionVoter extends Voter
         return str_contains($attribute, ':');
     }
 
-    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
+    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
+        $permissionContextEvent = new ApiPlatformPermissionContextEvent(
+            $attribute,
+            $attribute,
+            $subject,
+        );
+        $this->dispatcher->dispatch($permissionContextEvent);
+
+        $attribute = $permissionContextEvent->getPermission();
+        $subject   = $permissionContextEvent->getRequestObject();
+
         $user = $token->getUser();
 
         if (!$user instanceof UserInterface) {

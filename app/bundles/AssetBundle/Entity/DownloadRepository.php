@@ -4,10 +4,13 @@ namespace Mautic\AssetBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\NoResultException;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\PieChart;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\TimelineTrait;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * @extends CommonRepository<Download>
@@ -17,9 +20,10 @@ class DownloadRepository extends CommonRepository
     use TimelineTrait;
 
     /**
-     * Determine if the download is a unique download.
+     * Determine if the download is a unique download. A denied or missing file was not downloaded,
+     * so an earlier attempt like that doesn't make the next download a repeated one.
      */
-    public function isUniqueDownload($assetId, $trackingId): bool
+    public function isUniqueDownload(int $assetId, string $trackingId): bool
     {
         $q  = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q2 = $this->getEntityManager()->getConnection()->createQueryBuilder();
@@ -30,12 +34,15 @@ class DownloadRepository extends CommonRepository
         $q2->where(
             $q2->expr()->and(
                 $q2->expr()->eq('d.tracking_id', ':id'),
-                $q2->expr()->eq('d.asset_id', (int) $assetId)
+                $q2->expr()->eq('d.asset_id', (string) $assetId),
+                $q2->expr()->lt('d.code', (string) Response::HTTP_BAD_REQUEST)
             )
         );
 
         $q->select('u.is_unique')
-            ->from(sprintf('(SELECT (NOT EXISTS (%s)) is_unique)', $q2->getSQL()), 'u'
+            ->from(
+                sprintf('(SELECT (NOT EXISTS (%s)) is_unique)', $q2->getSQL()),
+                'u'
             )
             ->setParameter('id', $trackingId);
 
@@ -45,11 +52,10 @@ class DownloadRepository extends CommonRepository
     /**
      * Get a lead's page downloads.
      *
-     * @param int|null $leadId
-     *
-     * @return array
+     * @param int|null             $leadId
+     * @param array<string, mixed> $options
      */
-    public function getLeadDownloads($leadId = null, array $options = [])
+    public function getLeadDownloads($leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('a.id as asset_id, d.date_download as dateDownload, a.title, d.id as download_id, d.lead_id')
@@ -72,14 +78,10 @@ class DownloadRepository extends CommonRepository
     /**
      * Get list of assets ordered by it's download count.
      *
-     * @param QueryBuilder $query
-     * @param int          $limit
-     * @param int          $offset
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getMostDownloaded($query, $limit = 10, $offset = 0): array
+    public function getMostDownloaded(QueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query->select('a.title, a.id, count(ad.id) as downloads')
             ->groupBy('a.id, a.title')
@@ -93,14 +95,10 @@ class DownloadRepository extends CommonRepository
     /**
      * Get list of asset referrals ordered by it's count.
      *
-     * @param QueryBuilder $query
-     * @param int          $limit
-     * @param int          $offset
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getTopReferrers($query, $limit = 10, $offset = 0): array
+    public function getTopReferrers(QueryBuilder $query, int $limit = 10, int $offset = 0): array
     {
         $query->select('ad.referer, count(ad.referer) as downloads')
             ->groupBy('ad.referer')
@@ -114,12 +112,10 @@ class DownloadRepository extends CommonRepository
     /**
      * Get pie graph data for http statuses.
      *
-     * @param QueryBuilder $query
-     *
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
+     * @throws NoResultException
+     * @throws NonUniqueResultException
      */
-    public function getHttpStatuses($query): array
+    public function getHttpStatuses(QueryBuilder $query): array
     {
         $query->select('ad.code as status, count(ad.code) as count')
             ->groupBy('ad.code')
@@ -137,11 +133,13 @@ class DownloadRepository extends CommonRepository
     }
 
     /**
+     * @param int[]|int $pageId
+     *
      * @return array<mixed, array<string, mixed>>
      */
-    public function getDownloadCountsByPage($pageId, ?\DateTime $fromDate = null): array
+    public function getDownloadCountsByPage(int|array $pageId, ?\DateTimeInterface $fromDate = null): array
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(distinct(a.tracking_id)) as count, a.source_id as id, p.title as name, p.hits as total')
             ->from(MAUTIC_TABLE_PREFIX.'asset_downloads', 'a')
             ->join('a', MAUTIC_TABLE_PREFIX.'pages', 'p', 'a.source_id = p.id');
@@ -152,7 +150,7 @@ class DownloadRepository extends CommonRepository
                 ->groupBy('p.id, a.source_id, p.title, p.hits');
         } else {
             $q->where($q->expr()->eq('p.id', ':page'))
-                ->setParameter('page', (int) $pageId);
+                ->setParameter('page', $pageId);
         }
 
         $q->andWhere('a.source = "page"')
@@ -178,12 +176,14 @@ class DownloadRepository extends CommonRepository
      * Get download count by email by linking emails that have been associated with a page hit that has the
      * same tracking ID as an asset download tracking ID and thus assumed happened in the same session.
      *
+     * @param int[]|int $emailId
+     *
      * @return array<mixed, array<string, mixed>>
      */
-    public function getDownloadCountsByEmail($emailId, ?\DateTime $fromDate = null, ?\DateTime $toDate = null): array
+    public function getDownloadCountsByEmail(int|array $emailId, ?\DateTimeInterface $fromDate = null, ?\DateTime $toDate = null): array
     {
         // link email to page hit tracking id to download tracking id
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(distinct(a.tracking_id)) as count, e.id, e.subject as name, e.variant_sent_count as total')
             ->from(MAUTIC_TABLE_PREFIX.'asset_downloads', 'a')
             ->join('a', MAUTIC_TABLE_PREFIX.'emails', 'e', 'a.email_id = e.id');
@@ -194,7 +194,7 @@ class DownloadRepository extends CommonRepository
                 ->groupBy('e.id, e.subject, e.variant_sent_count');
         } else {
             $q->where($q->expr()->eq('e.id', ':email'))
-                ->setParameter('email', (int) $emailId);
+                ->setParameter('email', $emailId);
         }
 
         $q->andWhere('a.code = 200');
@@ -221,11 +221,11 @@ class DownloadRepository extends CommonRepository
         return $downloads;
     }
 
-    public function updateLeadByTrackingId($leadId, $newTrackingId, $oldTrackingId): void
+    public function updateLeadByTrackingId(int|string $leadId, ?string $newTrackingId, string $oldTrackingId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'asset_downloads')
-            ->set('lead_id', (int) $leadId)
+            ->set('lead_id', (string) $leadId)
             ->set('tracking_id', ':newTrackingId')
             ->where(
                 $q->expr()->eq('tracking_id', ':oldTrackingId')
@@ -240,12 +240,12 @@ class DownloadRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int $fromLeadId, int $toLeadId): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'asset_downloads')
-            ->set('lead_id', (int) $toLeadId)
-            ->where('lead_id = '.(int) $fromLeadId)
+            ->set('lead_id', (string) $toLeadId)
+            ->where('lead_id = '.$fromLeadId)
             ->executeStatement();
     }
 }

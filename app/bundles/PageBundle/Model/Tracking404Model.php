@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PageBundle\Model;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -8,12 +10,12 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
 use Symfony\Component\HttpFoundation\Request;
 
-class Tracking404Model
+final readonly class Tracking404Model
 {
     public function __construct(
-        private readonly CoreParametersHelper $coreParametersHelper,
-        private readonly ContactTracker $contactTracker,
-        private readonly PageModel $pageModel,
+        private CoreParametersHelper $coreParametersHelper,
+        private ContactTracker $contactTracker,
+        private PageModel $pageModel,
     ) {
     }
 

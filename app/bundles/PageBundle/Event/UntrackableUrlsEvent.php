@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PageBundle\Event;
 
 use Symfony\Contracts\EventDispatcher\Event;
 
-class UntrackableUrlsEvent extends Event
+final class UntrackableUrlsEvent extends Event
 {
     /**
      * @var string[]
@@ -18,10 +20,10 @@ class UntrackableUrlsEvent extends Event
     ];
 
     /**
-     * @param mixed $content
+     * @param string|string[]|null $content
      */
     public function __construct(
-        private $content,
+        private readonly string|array|null $content,
     ) {
     }
 
@@ -44,9 +46,9 @@ class UntrackableUrlsEvent extends Event
     }
 
     /**
-     * @return string
+     * @return string|string[]|null
      */
-    public function getContent()
+    public function getContent(): string|array|null
     {
         return $this->content;
     }

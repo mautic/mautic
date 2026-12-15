@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\ReportBundle\Tests;
 
-class Fixtures
+final class Fixtures
 {
     /**
-     * @return mixed[]
+     * @return array<string, \DateTime|mixed[]|string|int>
      */
     public static function getValidReportResult(): array
     {
         return [
-            'dateFrom'     => Fixtures::getDateFrom(),
-            'dateTo'       => Fixtures::getDateTo(),
+            'dateFrom'     => self::getDateFrom(),
+            'dateTo'       => self::getDateTo(),
             'totalResults' => '11',
             'data'         => self::getValidReportData(),
             'dataColumns'  => [
@@ -57,7 +57,7 @@ class Fixtures
     }
 
     /**
-     * @return mixed[]
+     * @return array<int, array<string, string>>
      */
     public static function getValidReportData(): array
     {
@@ -192,7 +192,7 @@ class Fixtures
     }
 
     /**
-     * @return mixed[]
+     * @return array<string, array<string, array<array<string, array<string, mixed>>, mixed>>>
      */
     public static function getReportBuilderEventData(): array
     {
@@ -251,13 +251,13 @@ class Fixtures
     }
 
     /**
-     * @return mixed[]
+     * @return array<string, \DateTime|mixed[]|string|int>
      */
     public static function getValidReportResultWithAggregatedColumns(): array
     {
         return [
-            'dateFrom'     => Fixtures::getDateFrom(),
-            'dateTo'       => Fixtures::getDateTo(),
+            'dateFrom'     => self::getDateFrom(),
+            'dateTo'       => self::getDateTo(),
             'totalResults' => '2',
             'data'         => self::getValidReportDataAggregatedColumns(),
             'dataColumns'  => [
@@ -301,7 +301,7 @@ class Fixtures
     }
 
     /**
-     * @return mixed[]
+     * @return array<int, array<string, string>>
      */
     public static function getValidReportDataAggregatedColumns(): array
     {
@@ -324,7 +324,7 @@ class Fixtures
     }
 
     /**
-     * @return array<float>
+     * @return array{'SUM es.is_read': int, 'AVG es.is_read': float, 'COUNT l.id': int}
      */
     public static function getValidReportDataAggregatedTotals(): array
     {
@@ -373,7 +373,7 @@ class Fixtures
      */
     public static function getValidReportResultWithNoGraphs(): array
     {
-        $validReportResult           = Fixtures::getValidReportResult();
+        $validReportResult           = self::getValidReportResult();
         $validReportResult['graphs'] = [];
 
         return $validReportResult;
@@ -385,8 +385,8 @@ class Fixtures
     public static function getValidReportResultWithGraphs(): array
     {
         return [
-            'dateFrom'     => Fixtures::getDateFrom(),
-            'dateTo'       => Fixtures::getDateTo(),
+            'dateFrom'     => self::getDateFrom(),
+            'dateTo'       => self::getDateTo(),
             'totalResults' => '2',
             'data'         => [
                 [

@@ -19,10 +19,11 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ReportBuilder\FullO
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ReportBuilder\PartialObjectReportBuilder;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MauticSyncDataExchangeTest extends TestCase
 {
     /**
@@ -138,7 +139,7 @@ final class MauticSyncDataExchangeTest extends TestCase
 
     public function testGetConflictedInternalObjectWithNoObjectId(): void
     {
-        $mappingManualDao     = new MappingManualDAO('IntegrationA');
+        $mappingManualDao     = new MappingManualDAO('IntegrationA', []);
         $integrationObjectDao = new ObjectDAO('Lead', 'some-SF-ID');
 
         $this->mappingHelper->expects($this->once())
@@ -152,13 +153,13 @@ final class MauticSyncDataExchangeTest extends TestCase
 
         $internalObjectDao = $this->mauticSyncDataExchange->getConflictedInternalObject($mappingManualDao, 'lead', $integrationObjectDao);
 
-        Assert::assertSame('lead', $internalObjectDao->getObject());
-        Assert::assertNull($internalObjectDao->getObjectId());
+        $this->assertSame('lead', $internalObjectDao->getObject());
+        $this->assertNull($internalObjectDao->getObjectId());
     }
 
     public function testGetConflictedInternalObjectWithObjectId(): void
     {
-        $mappingManualDao     = new MappingManualDAO('IntegrationA');
+        $mappingManualDao     = new MappingManualDAO('IntegrationA', []);
         $integrationObjectDao = new ObjectDAO('Lead', 'some-SF-ID');
         $fieldChange          = [
             'modified_at'  => '2020-08-25 17:20:00',
@@ -172,11 +173,11 @@ final class MauticSyncDataExchangeTest extends TestCase
             ->with($mappingManualDao, 'lead', $integrationObjectDao)
             ->willReturn(new ObjectDAO('lead', 123));
 
-        $this->mappingHelper->method('getMauticEntityClassName')
+        $this->mappingHelper->expects($this->once())->method('getMauticEntityClassName')
             ->with('lead')
             ->willReturn(Lead::class);
 
-        $this->fieldHelper->method('getFieldChangeObject')
+        $this->fieldHelper->expects($this->once())->method('getFieldChangeObject')
             ->with($fieldChange)
             ->willReturn(new FieldDAO('some-field-name', new NormalizedValueDAO('type', 'some-field-value')));
 
@@ -187,8 +188,8 @@ final class MauticSyncDataExchangeTest extends TestCase
 
         $internalObjectDao = $this->mauticSyncDataExchange->getConflictedInternalObject($mappingManualDao, 'lead', $integrationObjectDao);
 
-        Assert::assertSame('lead', $internalObjectDao->getObject());
-        Assert::assertSame(123, $internalObjectDao->getObjectId());
-        Assert::assertCount(1, $internalObjectDao->getFields());
+        $this->assertSame('lead', $internalObjectDao->getObject());
+        $this->assertSame(123, $internalObjectDao->getObjectId());
+        $this->assertCount(1, $internalObjectDao->getFields());
     }
 }

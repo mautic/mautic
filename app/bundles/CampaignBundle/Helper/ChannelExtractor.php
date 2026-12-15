@@ -6,7 +6,7 @@ use Mautic\CampaignBundle\Entity\ChannelInterface;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 
-class ChannelExtractor
+final class ChannelExtractor
 {
     public static function setChannel(ChannelInterface $entity, Event $event, AbstractEventAccessor $eventConfig): void
     {
@@ -37,7 +37,8 @@ class ChannelExtractor
     }
 
     /**
-     * @param string $channelIdField
+     * @param string               $channelIdField
+     * @param array<string, mixed> $properties
      */
     private static function getChannelId(array $properties, $channelIdField): ?int
     {

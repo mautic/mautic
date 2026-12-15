@@ -12,29 +12,23 @@ use Mautic\CampaignBundle\Form\Validator\Constraints\InfiniteLoopValidator;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Event\EntityValidateEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class CampaignActionChangeMembershipSubscriber implements EventSubscriberInterface
+final readonly class CampaignActionChangeMembershipSubscriber
 {
     public function __construct(
-        private readonly MembershipManager $membershipManager,
-        private readonly CampaignModel $campaignModel,
-        private readonly InfiniteLoopValidator $infiniteLoopValidator,
+        private MembershipManager $membershipManager,
+        private CampaignModel $campaignModel,
+        private InfiniteLoopValidator $infiniteLoopValidator,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD                    => ['addAction', 0],
-            CampaignEvents::ON_CAMPAIGN_ACTION_CHANGE_MEMBERSHIP => ['changeMembership', 0],
-            EntityValidateEvent::class                           => ['validateInfiniteLoop', 0],
-        ];
     }
 
     /**
      * Add change membership action.
      */
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function addAction(CampaignBuilderEvent $event): void
     {
         $event->addAction(
@@ -51,6 +45,9 @@ class CampaignActionChangeMembershipSubscriber implements EventSubscriberInterfa
         );
     }
 
+    #[AsEventListener(
+        event: CampaignEvents::ON_CAMPAIGN_ACTION_CHANGE_MEMBERSHIP,
+    )]
     public function changeMembership(PendingEvent $event): void
     {
         $properties          = $event->getEvent()->getProperties();
@@ -86,6 +83,9 @@ class CampaignActionChangeMembershipSubscriber implements EventSubscriberInterfa
         $event->passAll();
     }
 
+    #[AsEventListener(
+        event: EntityValidateEvent::class,
+    )]
     public function validateInfiniteLoop(EntityValidateEvent $event): void
     {
         $campaignEvent = $event->getEntity();
@@ -107,14 +107,11 @@ class CampaignActionChangeMembershipSubscriber implements EventSubscriberInterfa
         );
     }
 
-    /**
-     * @return array
-     */
-    private function getCampaigns(array $campaigns, Campaign $executingCampaign)
+    private function getCampaigns(array $campaigns, Campaign $executingCampaign): array
     {
         // Check for the keyword "this"
         $includeExecutingCampaign = false;
-        $key                      = array_search('this', $campaigns);
+        $key                      = array_search('this', $campaigns, true);
         if (false !== $key) {
             $includeExecutingCampaign = true;
             // Remove it from the list of IDs
@@ -122,7 +119,7 @@ class CampaignActionChangeMembershipSubscriber implements EventSubscriberInterfa
         }
 
         $campaignEntities = [];
-        if (!empty($campaigns)) {
+        if ([] !== $campaigns) {
             $campaignEntities = $this->campaignModel->getEntities(['ids' => $campaigns, 'ignore_paginator' => true]);
         }
 

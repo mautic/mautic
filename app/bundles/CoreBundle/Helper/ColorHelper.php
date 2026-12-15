@@ -5,27 +5,18 @@ namespace Mautic\CoreBundle\Helper;
 /**
  * Helper class for operations with colors.
  */
-class ColorHelper
+final class ColorHelper
 {
-    /**
-     * @var int
-     */
-    protected $red = 0;
+    private int|float $red = 0;
 
-    /**
-     * @var int
-     */
-    protected $green = 0;
+    private int|float $green = 0;
 
-    /**
-     * @var int
-     */
-    protected $blue = 0;
+    private int|float $blue = 0;
 
     /**
      * @param string $hex in format #xxxxxx or #xxx
      */
-    public function __construct($hex = null)
+    public function __construct(?string $hex = null)
     {
         if ($hex) {
             $this->setHex($hex);
@@ -67,6 +58,8 @@ class ColorHelper
 
     /**
      * Returns array of [R, G, B] of current state.
+     *
+     * @return array{int|float, int|float, int|float}
      */
     public function getColorArray(): array
     {
@@ -84,9 +77,9 @@ class ColorHelper
     /**
      * Returns array of [R, G, B] of current state with alpha.
      *
-     * @param float $alpha (0 - 1)
+     * @param float|int $alpha (0 - 1)
      */
-    public function toRgba($alpha = 1): string
+    public function toRgba(float|int $alpha = 1): string
     {
         return sprintf('rgba(%d,%d,%d,%g)', $this->red, $this->green, $this->blue, (float) $alpha);
     }

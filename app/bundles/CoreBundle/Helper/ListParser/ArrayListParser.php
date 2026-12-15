@@ -4,9 +4,9 @@ namespace Mautic\CoreBundle\Helper\ListParser;
 
 use Mautic\CoreBundle\Helper\ListParser\Exception\FormatNotSupportedException;
 
-class ArrayListParser implements ListParserInterface
+final class ArrayListParser implements ListParserInterface
 {
-    public function parse($list): array
+    public function parse(array|string|int|float|bool|null $list): array
     {
         if (!is_array($list)) {
             throw new FormatNotSupportedException();

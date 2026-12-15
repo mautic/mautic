@@ -4,25 +4,30 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests;
 
+use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\CsvHelper;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Tests\CommonMocks;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\ImportRepository;
+use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\ImportModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-abstract class StandardImportTestHelper extends CommonMocks
+abstract class StandardImportTestHelper extends TestCase
 {
     protected $eventEntities = [];
 
@@ -99,9 +104,11 @@ abstract class StandardImportTestHelper extends CommonMocks
         self::$largeCsvPath = $tmpFile;
     }
 
-    public function setUp(): void
+    protected function setUp(): void
     {
-        defined('MAUTIC_ENV') or define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         $this->eventEntities = [];
     }
@@ -109,7 +116,7 @@ abstract class StandardImportTestHelper extends CommonMocks
     /**
      * @return Import&MockObject
      */
-    protected function initImportEntity(?array $methods = null)
+    protected function initImportEntity(?array $methods = null): MockObject
     {
         /** @var Import&MockObject $entity */
         $entity = $this->getMockBuilder(Import::class)
@@ -138,10 +145,10 @@ abstract class StandardImportTestHelper extends CommonMocks
      */
     protected function initImportModel(bool $entityManagerOpen = true)
     {
-        $translator           = $this->getTranslatorMock();
-        $pathsHelper          = $this->getPathsHelperMock();
-        $this->entityManager  = $this->getEntityManagerMock();
-        $coreParametersHelper = $this->getCoreParametersHelperMock();
+        $translator           = $this->createStub(Translator::class);
+        $pathsHelper          = $this->createStub(PathsHelper::class);
+        $this->entityManager  = $this->createMock(EntityManager::class);
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
 
         /** @var MockObject&LeadEventLogRepository $logRepository */
         $logRepository = $this->createMock(LeadEventLogRepository::class);
@@ -150,13 +157,13 @@ abstract class StandardImportTestHelper extends CommonMocks
         $importRepository = $this->createMock(ImportRepository::class);
 
         $importRepository->method('getValue')
-            ->willReturn(true);
+            ->willReturn('some value');
 
         $this->entityManager
             ->method('getRepository')
             ->willReturnMap(
                 [
-                    [\Mautic\LeadBundle\Entity\LeadEventLog::class, $logRepository],
+                    [LeadEventLog::class, $logRepository],
                     [Import::class, $importRepository],
                 ]
             );
@@ -170,10 +177,6 @@ abstract class StandardImportTestHelper extends CommonMocks
             ->disableOriginalConstructor()
             ->setConstructorArgs([16 => $this->entityManager])
             ->getMock();
-
-        $leadModel
-            ->method('getEventLogRepository')
-            ->willReturn($logRepository);
 
         /** @var MockObject&CompanyModel $companyModel */
         $companyModel = $this->getMockBuilder(CompanyModel::class)
@@ -202,7 +205,9 @@ abstract class StandardImportTestHelper extends CommonMocks
             $translator,
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
-            new ProcessSignalService()
+            new ProcessSignalService(),
+            $importRepository,
+            $logRepository,
         );
     }
 }

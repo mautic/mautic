@@ -7,17 +7,22 @@ namespace Mautic\EmailBundle\Tests\MonitoredEmail\Search;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Address;
 use Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder;
+use Mautic\EmailBundle\MonitoredEmail\Search\Result;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-#[\PHPUnit\Framework\Attributes\CoversClass(ContactFinder::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\EmailBundle\MonitoredEmail\Search\Result::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\Mautic\EmailBundle\MonitoredEmail\Processor\Address::class)]
-final class ContactFinderTest extends \PHPUnit\Framework\TestCase
+#[CoversClass(ContactFinder::class)]
+#[CoversClass(Result::class)]
+#[CoversClass(Address::class)]
+final class ContactFinderTest extends TestCase
 {
-    #[\PHPUnit\Framework\Attributes\TestDox('Contact should be found via contact email address')]
+    #[TestDox('Contact should be found via contact email address')]
     public function testContactFoundByDelegationForAddress(): void
     {
         $lead = new Lead();
@@ -37,10 +42,10 @@ final class ContactFinderTest extends \PHPUnit\Framework\TestCase
         $finder = new ContactFinder($statRepository, $leadRepository, $logger);
         $result = $finder->find($lead->getEmail(), 'contact@test.com');
 
-        $this->assertEquals($result->getContacts(), [$lead]);
+        $this->assertEquals([$lead], $result->getContacts());
     }
 
-    #[\PHPUnit\Framework\Attributes\TestDox('Contact should be found via a hash in to email address')]
+    #[TestDox('Contact should be found via a hash in to email address')]
     public function testContactFoundByDelegationForHash(): void
     {
         $lead = new Lead();
@@ -74,6 +79,6 @@ final class ContactFinderTest extends \PHPUnit\Framework\TestCase
         $result = $finder->find($lead->getEmail(), 'test+unsubscribe_123abc@test.com');
 
         $this->assertEquals($result->getStat(), $stat);
-        $this->assertEquals($result->getContacts(), [$lead]);
+        $this->assertEquals([$lead], $result->getContacts());
     }
 }

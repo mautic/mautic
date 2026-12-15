@@ -2,7 +2,7 @@
 
 namespace Mautic\CampaignBundle\Executioner\Scheduler\Mode;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
@@ -12,9 +12,9 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\LoggerInterface;
 
-class Interval implements ScheduleModeInterface
+final class Interval implements ScheduleModeInterface
 {
-    public const LOG_DATE_FORMAT = 'Y-m-d H:i:s T';
+    public const string LOG_DATE_FORMAT = 'Y-m-d H:i:s T';
 
     private ?\DateTimeZone $defaultTimezone = null;
 
@@ -37,7 +37,7 @@ class Interval implements ScheduleModeInterface
                 'CAMPAIGN: ('.$event->getId().') Adding interval of '.$interval.$unit.' to '.$comparedToDateTime->format(self::LOG_DATE_FORMAT)
             );
             /** @var \DateTime $comparedToDateTime */
-            $comparedToDateTime->add((new DateTimeHelper())->buildInterval($interval, $unit));
+            $comparedToDateTime->add(new DateTimeHelper()->buildInterval($interval, $unit));
         } catch (\Exception $exception) {
             $this->logger->error('CAMPAIGN: Determining interval scheduled failed with "'.$exception->getMessage().'"');
 
@@ -81,7 +81,7 @@ class Interval implements ScheduleModeInterface
 
         if ($interval && $unit) {
             /** @var \DateTime $dateTriggered */
-            $dateTriggered->add((new DateTimeHelper())->buildInterval($interval, $unit));
+            $dateTriggered->add(new DateTimeHelper()->buildInterval($interval, $unit));
         }
 
         if ($dateTriggered < $compareFromDateTime) {
@@ -91,18 +91,19 @@ class Interval implements ScheduleModeInterface
             $dateTriggered = clone $compareFromDateTime;
         }
 
-        $hour      = $event->getTriggerHour();
-        $startTime = $event->getTriggerRestrictedStartHour();
-        $endTime   = $event->getTriggerRestrictedStopHour();
-        $dow       = $event->getTriggerRestrictedDaysOfWeek();
+        $hour       = $event->getTriggerHour();
+        $startTime  = $event->getTriggerRestrictedStartHour();
+        $endTime    = $event->getTriggerRestrictedStopHour();
+        $daysOfWeek = $event->getTriggerRestrictedDaysOfWeek();
 
-        return $this->getGroupExecutionDateTime($event->getId(), $log->getLead(), $dateTriggered, $hour, $startTime, $endTime, $dow);
+        return $this->getGroupExecutionDateTime($event->getId(), $log->getLead(), $dateTriggered, $hour, $startTime, $endTime, $daysOfWeek);
     }
 
     /**
      * @return GroupExecutionDateDAO[]
+     * @param Collection<int, Lead> $contacts
      */
-    public function groupContactsByDate(Event $event, ArrayCollection $contacts, \DateTimeInterface $executionDate, ?\DateTimeInterface $compareFromDateTime = null): array
+    public function groupContactsByDate(Event $event, Collection $contacts, \DateTimeInterface $executionDate, ?\DateTimeInterface $compareFromDateTime = null): array
     {
         $groupedExecutionDates = [];
         $hour                  = $event->getTriggerHour();
@@ -122,9 +123,7 @@ class Interval implements ScheduleModeInterface
                 $daysOfWeek
             );
             $key = $groupExecutionDate->format(DateTimeHelper::FORMAT_DB);
-            if (!isset($groupedExecutionDates[$key])) {
-                $groupedExecutionDates[$key] = new GroupExecutionDateDAO($groupExecutionDate);
-            }
+            $groupedExecutionDates[$key] ??= new GroupExecutionDateDAO($groupExecutionDate);
 
             $groupedExecutionDates[$key]->addContact($contact);
         }
@@ -220,7 +219,7 @@ class Interval implements ScheduleModeInterface
         if ([] !== $daysOfWeek) {
             $this->logger->debug(
                 sprintf(
-                    'CAMPAIGN: Scheduling event ID %s for contact ID %s based on DOW restrictions of %s',
+                    'CAMPAIGN: Scheduling event ID %s for contact ID %s based on days-of-week restrictions of %s',
                     $eventId,
                     $contact->getId(),
                     implode(',', $daysOfWeek)
@@ -231,10 +230,18 @@ class Interval implements ScheduleModeInterface
                 throw new \LogicException('The Mautic accepts only 0-6 as day of week (0 is Sunday).');
             }
 
+            $dayBeforeAdvancement = (int) $groupDateTime->format('w');
+
             // Schedule for the next day of the week if applicable
             while (!in_array((int) $groupDateTime->format('w'), $daysOfWeek)) {
                 /** @var \DateTime $groupDateTime */
                 $groupDateTime->modify('+1 day');
+            }
+
+            // When the days-of-week loop advanced past the original day, "hour already passed today" no longer
+            // applies: we are on a new allowed day and must honour the configured send-hour.
+            if ($groupDateTime instanceof \DateTime && $hour && (int) $groupDateTime->format('w') !== $dayBeforeAdvancement) {
+                $groupDateTime->setTime((int) $hour->format('H'), (int) $hour->format('i'), 0);
             }
         }
 

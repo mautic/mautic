@@ -8,7 +8,7 @@ use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\RemappedObjectDAO;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotFoundException;
 
-class OrderResultsDAO
+final class OrderResultsDAO
 {
     /**
      * @var ObjectMapping[][]
@@ -36,8 +36,12 @@ class OrderResultsDAO
      * @param RemappedObjectDAO[] $remappedObjects
      * @param ObjectChangeDAO[]   $deletedObjects
      */
-    public function __construct(array $newObjectMappings, array $updatedObjectMappings, array $remappedObjects, array $deletedObjects)
-    {
+    public function __construct(
+        array $newObjectMappings,
+        array $updatedObjectMappings,
+        array $remappedObjects,
+        array $deletedObjects,
+    ) {
         $this->groupNewObjectMappingsByObjectName($newObjectMappings);
         $this->groupUpdatedObjectMappingsByObjectName($updatedObjectMappings);
         $this->groupRemappedObjectsByObjectName($remappedObjects);
@@ -117,9 +121,7 @@ class OrderResultsDAO
     private function groupNewObjectMappingsByObjectName(array $objectMappings): void
     {
         foreach ($objectMappings as $objectMapping) {
-            if (!isset($this->newObjectMappings[$objectMapping->getIntegrationObjectName()])) {
-                $this->newObjectMappings[$objectMapping->getIntegrationObjectName()] = [];
-            }
+            $this->newObjectMappings[$objectMapping->getIntegrationObjectName()] ??= [];
 
             $this->newObjectMappings[$objectMapping->getIntegrationObjectName()][] = $objectMapping;
         }
@@ -131,9 +133,7 @@ class OrderResultsDAO
     private function groupUpdatedObjectMappingsByObjectName(array $objectMappings): void
     {
         foreach ($objectMappings as $objectMapping) {
-            if (!isset($this->updatedObjectMappings[$objectMapping->getIntegrationObjectName()])) {
-                $this->updatedObjectMappings[$objectMapping->getIntegrationObjectName()] = [];
-            }
+            $this->updatedObjectMappings[$objectMapping->getIntegrationObjectName()] ??= [];
 
             $this->updatedObjectMappings[$objectMapping->getIntegrationObjectName()][] = $objectMapping;
         }
@@ -145,9 +145,7 @@ class OrderResultsDAO
     private function groupRemappedObjectsByObjectName(array $remappedObjects): void
     {
         foreach ($remappedObjects as $remappedObject) {
-            if (!isset($this->remappedObjects[$remappedObject->getNewObjectName()])) {
-                $this->remappedObjects[$remappedObject->getNewObjectName()] = [];
-            }
+            $this->remappedObjects[$remappedObject->getNewObjectName()] ??= [];
 
             $this->remappedObjects[$remappedObject->getNewObjectName()][] = $remappedObject;
         }
@@ -159,9 +157,7 @@ class OrderResultsDAO
     private function groupDeletedObjectsByObjectName(array $deletedObjects): void
     {
         foreach ($deletedObjects as $deletedObject) {
-            if (!isset($this->deletedObjects[$deletedObject->getObject()])) {
-                $this->deletedObjects[$deletedObject->getObject()] = [];
-            }
+            $this->deletedObjects[$deletedObject->getObject()] ??= [];
 
             $this->deletedObjects[$deletedObject->getObject()][] = $deletedObject;
         }

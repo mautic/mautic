@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Mautic\WebhookBundle\Tests\Entity;
+namespace Mautic\WebhookBundle\Tests\Functional\Entity;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
-use PHPUnit\Framework\Assert;
+use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 
 final class WebhookQueueFunctionalTest extends MauticMysqlTestCase
 {
@@ -19,19 +19,19 @@ final class WebhookQueueFunctionalTest extends MauticMysqlTestCase
         $payload  = 'Compressed payload';
         $webhookQueue->setPayload($payload);
 
-        Assert::assertSame($payload, $webhookQueue->getPayload());
+        $this->assertSame($payload, $webhookQueue->getPayload());
 
         $this->em->flush();
 
         $payloadDbValues = $this->fetchPayloadDbValues($webhookQueue);
-        Assert::assertSame($payload, gzuncompress($payloadDbValues['payload_compressed']));
+        $this->assertSame($payload, gzuncompress($payloadDbValues['payload_compressed']));
 
         $this->em->clear();
-        $webhookQueue = $this->em->getRepository(WebhookQueue::class)
+        $webhookQueue = $this->getService(WebhookQueueRepository::class)
             ->find($webhookQueue->getId());
         $this->assertInstanceOf(WebhookQueue::class, $webhookQueue);
 
-        Assert::assertSame($payload, $webhookQueue->getPayload());
+        $this->assertSame($payload, $webhookQueue->getPayload());
     }
 
     private function createWebhookQueue(): WebhookQueue
@@ -60,7 +60,7 @@ final class WebhookQueueFunctionalTest extends MauticMysqlTestCase
      */
     private function fetchPayloadDbValues(WebhookQueue $webhookQueue): array
     {
-        $prefix = static::getContainer()->getParameter('mautic.db_table_prefix');
+        $prefix = self::getContainer()->getParameter('mautic.db_table_prefix');
         $query  = sprintf('SELECT payload_compressed FROM %swebhook_queue WHERE id = ?', $prefix);
 
         return $this->connection->executeQuery($query, [$webhookQueue->getId()])

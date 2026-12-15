@@ -7,28 +7,40 @@ namespace Mautic\LeadBundle\Tests\EventListener;
 use Doctrine\Common\Collections\ArrayCollection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ConditionEvent;
 use Mautic\CampaignBundle\Event\PendingEvent;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadDeviceRepository;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\EventListener\CampaignSubscriber;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
-use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Provider\FilterOperatorProvider;
+use Mautic\PointBundle\Entity\GroupContactScoreRepository;
 use Mautic\PointBundle\Model\PointGroupModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class CampaignSubscriberTest extends TestCase
 {
     /**
      * @var array<string, mixed>
@@ -49,47 +61,45 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
     ];
 
     /**
-     * @return array<int, array<string, array<int, string>|bool|int|null>>
+     * @return \Iterator<int, array<string, (array<int, string>|bool|int|null)>>
      */
-    public static function provideFormDNC(): array
+    public static function provideFormDNC(): \Iterator
     {
-        return [
-            [
-                'reason'   => 1,
-                'channels' => ['email'],
-                'expected' => true,
-                'dncLead'  => 1,
-            ],
-            [
-                'reason'   => 2,
-                'channels' => ['email'],
-                'expected' => false,
-                'dncLead'  => 1,
-            ],
-            [
-                'reason'   => 3,
-                'channels' => ['email'],
-                'expected' => false,
-                'dncLead'  => 1,
-            ],
-            [
-                'reason'   => 2,
-                'channels' => ['email'],
-                'expected' => true,
-                'dncLead'  => 2,
-            ],
-            [
-                'reason'   => null,
-                'channels' => ['email'],
-                'expected' => true,
-                'dncLead'  => 2,
-            ],
-            [
-                'reason'   => null,
-                'channels' => ['email'],
-                'expected' => false,
-                'dncLead'  => 0,
-            ],
+        yield [
+            'reason'   => 1,
+            'channels' => ['email'],
+            'expected' => true,
+            'dncLead'  => 1,
+        ];
+        yield [
+            'reason'   => 2,
+            'channels' => ['email'],
+            'expected' => false,
+            'dncLead'  => 1,
+        ];
+        yield [
+            'reason'   => 3,
+            'channels' => ['email'],
+            'expected' => false,
+            'dncLead'  => 1,
+        ];
+        yield [
+            'reason'   => 2,
+            'channels' => ['email'],
+            'expected' => true,
+            'dncLead'  => 2,
+        ];
+        yield [
+            'reason'   => null,
+            'channels' => ['email'],
+            'expected' => true,
+            'dncLead'  => 2,
+        ];
+        yield [
+            'reason'   => null,
+            'channels' => ['email'],
+            'expected' => false,
+            'dncLead'  => 0,
         ];
     }
 
@@ -136,6 +146,11 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $mockCompanyModel;
 
+    /**
+     * @var MockObject&CompanyLeadRepository
+     */
+    private MockObject $mockCompanyLeadRepository;
+
     private CampaignSubscriber $subscriber;
 
     /**
@@ -147,6 +162,7 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
     {
         $this->mockLeadModel          = $this->createMock(LeadModel::class);
         $this->mockCompanyModel       = $this->createMock(CompanyModel::class);
+        $this->mockCompanyLeadRepository = $this->createMock(CompanyLeadRepository::class);
         $this->doNotContact           = $this->createMock(DoNotContact::class);
         $filterOperatorProvider       = new FilterOperatorProvider(
             $this->createStub(EventDispatcherInterface::class),
@@ -160,40 +176,38 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->createStub(IpLookupHelper::class),
             $this->mockLeadModel,
             $this->createStub(FieldModel::class),
-            $this->createStub(ListModel::class),
             $this->mockCompanyModel,
+            new IdentifyCompanyHelper($this->mockCompanyModel, $this->mockCompanyLeadRepository),
             $this->createStub(CampaignModel::class),
             $mockCoreParametersHelper,
             $this->doNotContact,
             $this->createStub(PointGroupModel::class),
-            $filterOperatorProvider
+            $filterOperatorProvider,
+            $this->createStub(LeadListRepository::class),
+            $this->createStub(LeadRepository::class),
+            $this->createStub(LeadFieldRepository::class),
+            $this->createStub(TagRepository::class),
+            $this->createStub(\Mautic\CampaignBundle\Entity\LeadRepository::class),
+            $this->createStub(GroupContactScoreRepository::class),
+            $this->createStub(LeadDeviceRepository::class),
+            $this->mockCompanyLeadRepository
         );
     }
 
     public function testOnCampaignTriggerActiononUpdateCompany(): void
     {
-        $companyEntityFrom   = $this->createMock(Company::class);
-        $companyEntityFrom->method('getId')
-            ->willReturn($this->configFrom['id']);
-        $companyEntityFrom->method('getName')
-            ->willReturn($this->configFrom['companyname']);
+        $companyEntityFrom   = new Company();
+        ReflectionHelper::setEntityId($companyEntityFrom, $this->configFrom['id']);
+        $companyEntityFrom->setName($this->configFrom['companyname']);
 
-        $companyEntityTo = $this->createMock(Company::class);
-        $companyEntityTo->method('getId')
-            ->willReturn($this->configTo['id']);
-        $companyEntityTo->method('getName')
-            ->willReturn($this->configTo['companyname']);
-        $companyEntityTo->method('getProfileFields')
-            ->willReturn($this->configTo);
+        $companyEntityTo = new Company();
+        ReflectionHelper::setEntityId($companyEntityTo, $this->configTo['id']);
+        $companyEntityTo->setName($this->configTo['companyname']);
+        $companyEntityTo->setFields($this->configTo);
 
         $this->mockCompanyModel->expects($this->once())->method('getEntity')->willReturn($companyEntityFrom);
 
-        $mockCompanyLeadRepo  = $this->createMock(CompanyLeadRepository::class);
-        $mockCompanyLeadRepo->expects($this->once())->method('getCompaniesByLeadId')->willReturn([]);
-
-        $this->mockCompanyModel->expects($this->atLeastOnce())
-            ->method('getCompanyLeadRepository')
-            ->willReturn($mockCompanyLeadRepo);
+        $this->mockCompanyLeadRepository->expects($this->once())->method('getCompaniesByLeadId')->willReturn([]);
 
         $this->mockCompanyModel->expects($this->once())
             ->method('checkForDuplicateCompanies')
@@ -205,7 +219,6 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $mockCoreParametersHelper = $this->createMock(CoreParametersHelper::class);
         $mockCoreParametersHelper->method('get')
-            ->with('default_timezone')
             ->willReturn('UTC');
 
         $lead = new Lead();
@@ -221,21 +234,22 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                 }
             );
 
-        $args = [
-            'lead'  => $lead,
-            'event' => [
-                'type'       => 'lead.updatecompany',
-                'properties' => $this->configTo,
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $campaignEvent = new Event();
+        $campaignEvent->setType('lead.updatecompany');
+        $campaignEvent->setProperties($this->configTo);
 
-        // @phpstan-ignore new.deprecated
-        $event = new CampaignExecutionEvent($args, true);
-        $this->subscriber->onCampaignTriggerActionUpdateCompany($event);
-        $this->assertTrue($event->getResult());
+        $leadEventLog = new LeadEventLog();
+        $leadEventLog->setLead($lead);
+        ReflectionHelper::setValue($leadEventLog, 'id', 1);
+
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
+        $logs = new ArrayCollection([$leadEventLog]);
+
+        $pendingEvent = new PendingEvent($this->createStub(ActionAccessor::class), $campaignEvent, $logs);
+        $this->subscriber->onCampaignTriggerActionUpdateCompany($pendingEvent);
+
+        $this->assertCount(1, $pendingEvent->getSuccessful());
+        $this->assertCount(0, $pendingEvent->getFailures());
 
         $primaryCompany = $lead->getPrimaryCompany();
         $this->assertSame($this->configTo['companyname'], $primaryCompany['companyname']);
@@ -244,36 +258,27 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
     /**
      * @param array<string> $channels
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideFormDNC')]
+    #[DataProvider('provideFormDNC')]
     public function testOnCampaignTriggerConditionDNCFlag(?int $reason, array $channels, bool $expected, int $dncLead): void
     {
         $mockCoreParametersHelper = $this->createMock(CoreParametersHelper::class);
         $mockCoreParametersHelper->method('get')
-            ->with('default_timezone')
             ->willReturn('UTC');
 
         $this->doNotContact->expects($this->once())->method('isContactable')->willReturn($dncLead);
 
         $lead = new Lead();
         $lead->setId(99);
-        $args = [
-            'lead'  => $lead,
-            'event' => [
-                'type'       => 'lead.dnc',
-                'properties' => [
-                    'reason'   => $reason,
-                    'channels' => $channels,
-                ],
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($lead);
+        $log->method('getEvent')->willReturn($this->createCampaignEvent('lead.dnc', [
+            'reason'   => $reason,
+            'channels' => $channels,
+        ]));
 
-        // @phpstan-ignore new.deprecated
-        $event = new CampaignExecutionEvent($args, true);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
         $this->subscriber->onCampaignTriggerCondition($event);
-        $this->assertSame($expected, $event->getResult());
+        $this->assertSame($expected, $event->wasConditionSatisfied());
     }
 
     public function testOnCampaignTriggerConditionLeadLandingPageHit(): void
@@ -303,21 +308,13 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->mockLeadModel->expects($this->once())->method('getEngagements')->willReturn($leadTimeline);
 
-        $args = [
-            'lead'  => $lead,
-            'event' => [
-                'type'       => 'lead.pageHit',
-                'properties' => $this->configPageHit,
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($lead);
+        $log->method('getEvent')->willReturn($this->createCampaignEvent('lead.pageHit', $this->configPageHit));
 
-        // @phpstan-ignore new.deprecated
-        $event = new CampaignExecutionEvent($args, true);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
         $this->subscriber->onCampaignTriggerCondition($event);
-        $this->assertTrue($event->getResult());
+        $this->assertTrue($event->wasConditionSatisfied());
     }
 
     public function testOnCampaignTriggerConditionLeadPageUrlHit(): void
@@ -348,21 +345,13 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->mockLeadModel->expects($this->once())->method('getEngagements')->willReturn($leadTimeline);
 
-        $args = [
-            'lead'  => $lead,
-            'event' => [
-                'type'       => 'lead.pageHit',
-                'properties' => $this->configUrlPageHit,
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($lead);
+        $log->method('getEvent')->willReturn($this->createCampaignEvent('lead.pageHit', $this->configUrlPageHit));
 
-        // @phpstan-ignore new.deprecated
-        $event = new CampaignExecutionEvent($args, true);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
         $this->subscriber->onCampaignTriggerCondition($event);
-        $this->assertTrue($event->getResult());
+        $this->assertTrue($event->wasConditionSatisfied());
     }
 
     public function testOnCampaignTriggerConditionLeadPageUrlHitWithoutSpentTime(): void
@@ -393,21 +382,76 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->mockLeadModel->expects($this->once())->method('getEngagements')->willReturn($leadTimeline);
 
-        $args = [
-            'lead'  => $lead,
-            'event' => [
-                'type'       => 'lead.pageHit',
-                'properties' => $this->configUrlPageHitWithoutSpentTime,
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($lead);
+        $log->method('getEvent')->willReturn($this->createCampaignEvent('lead.pageHit', $this->configUrlPageHitWithoutSpentTime));
 
-        // @phpstan-ignore new.deprecated
-        $event = new CampaignExecutionEvent($args, true);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
         $this->subscriber->onCampaignTriggerCondition($event);
-        $this->assertTrue($event->getResult());
+        $this->assertTrue($event->wasConditionSatisfied());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function pageUrlFilterProvider(): iterable
+    {
+        yield 'plain text substring' => ['example.com'];
+        yield 'legacy wildcard'      => ['*example.com*'];
+    }
+
+    #[DataProvider('pageUrlFilterProvider')]
+    public function testOnCampaignTriggerConditionLeadPageUrlHitMatchesUrlFilter(string $pageUrlFilter): void
+    {
+        $lead = new Lead();
+        $lead->setId(99);
+
+        $this->mockLeadModel->expects($this->once())
+            ->method('getEngagements')
+            ->willReturn($this->createPageHitTimeline('https://example.com/hello'));
+
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($lead);
+        $log->method('getEvent')->willReturn($this->createCampaignEvent('lead.pageHit', [
+            'startDate'         => '',
+            'endDate'           => '',
+            'page'              => '',
+            'page_url'          => $pageUrlFilter,
+            'accumulative_time' => '',
+        ]));
+
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
+        $this->subscriber->onCampaignTriggerCondition($event);
+        $this->assertTrue($event->wasConditionSatisfied());
+    }
+
+    /**
+     * @return array<int, array<string, array<int, array<string, mixed>>>>
+     */
+    private function createPageHitTimeline(string $url): array
+    {
+        return [
+            0 => [
+                'events' => [
+                    0 => [
+                        'event'     => 'page.hit',
+                        'eventId'   => '5',
+                        'eventType' => 'Page hit',
+                        'timestamp' => new \DateTime('2022-06-08 12:45:22.0'),
+                        'contactId' => '1',
+                        'details'   => [
+                            'hit' => [
+                                'hitId'    => '5',
+                                'page_id'  => '',
+                                'dateHit'  => new \DateTime('2022-06-08 12:45:22.0'),
+                                'dateLeft' => new \DateTime('2022-06-08 12:50:42.0'),
+                                'url'      => $url,
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
     }
 
     public function testOnCampaignTriggerActionUpdateLead(): void
@@ -416,22 +460,15 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         $properties    = [
             'points' => 10,
         ];
-        $event         = (new Event())->setProperties($properties);
+        $event         = new Event()->setProperties($properties);
         $event->setType('lead.updatelead');
-        $lead          = (new Lead())->setEmail('tester@mautic.org');
+        $lead          = new Lead()->setEmail('tester@mautic.org');
 
-        $leadEventLog = $this->createMock(LeadEventLog::class);
-        $leadEventLog
-            ->method('getLead')
-            ->willReturn($lead);
-        $leadEventLog
-            ->method('getId')
-            ->willReturn(6);
-        $leadEventLog
-            ->method('setIsScheduled')
-            ->with(false)
-            ->willReturn($leadEventLog);
+        $leadEventLog = new LeadEventLog();
+        $leadEventLog->setLead($lead);
+        ReflectionHelper::setEntityId($leadEventLog, 6);
 
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
         $logs = new ArrayCollection([$leadEventLog]);
 
         $this->mockLeadModel->expects($this->exactly(2))
@@ -447,5 +484,18 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->assertCount(1, $pendingEvent->getSuccessful());
         $this->assertCount(0, $pendingEvent->getFailures());
+        $this->assertFalse($leadEventLog->getIsScheduled());
+    }
+
+    /**
+     * @param array<string, mixed> $properties
+     */
+    private function createCampaignEvent(string $type, array $properties): Event
+    {
+        $event = new Event();
+        $event->setType($type);
+        $event->setProperties($properties);
+
+        return $event;
     }
 }

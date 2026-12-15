@@ -7,12 +7,12 @@ use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Category;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Type;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Mapper\Category as CategoryObject;
 
-class CategoryMapper
+final class CategoryMapper
 {
     /**
-     * @var array
+     * @var array<string, array<string, bool|string>>
      */
-    protected static $mappings = [
+    private static array $mappings = [
         Category::ANTISPAM       => ['permanent' => false, 'bounce_type' => Type::BLOCKED],
         Category::AUTOREPLY      => ['permanent' => false, 'bounce_type' => Type::AUTOREPLY],
         Category::CONCURRENT     => ['permanent' => false, 'bounce_type' => Type::SOFT],
@@ -38,13 +38,13 @@ class CategoryMapper
     /**
      * @throws CategoryNotFound
      */
-    public static function map($category): CategoryObject
+    public static function map(string $category): CategoryObject
     {
-        if (!isset(static::$mappings[$category])) {
+        if (!isset(self::$mappings[$category])) {
             throw new CategoryNotFound();
         }
 
-        $mapping = static::$mappings[$category];
+        $mapping = self::$mappings[$category];
 
         return new CategoryObject($category, $mapping['bounce_type'], $mapping['permanent']);
     }

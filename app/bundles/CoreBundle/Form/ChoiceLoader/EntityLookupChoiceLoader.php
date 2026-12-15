@@ -15,30 +15,24 @@ use Symfony\Component\OptionsResolver\Options;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class EntityLookupChoiceLoader implements ChoiceLoaderInterface
+final class EntityLookupChoiceLoader implements ChoiceLoaderInterface
 {
-    /**
-     * @var array
-     */
-    protected $selected = [];
+    private array $selected = [];
 
-    /**
-     * @var array
-     */
-    protected $choices = [];
+    private array $choices = [];
 
     /**
      * @param ModelFactory<object>               $modelFactory
      * @param Options<array<mixed>>|array<mixed> $options
      */
     public function __construct(
-        protected ModelFactory $modelFactory,
-        protected TranslatorInterface $translator,
-        protected Connection $connection,
-        protected $options = [],
+        private readonly ModelFactory $modelFactory,
+        private readonly TranslatorInterface $translator,
+        private readonly Connection $connection,
+        private Options|array $options = [],
     ) {
         if (is_array($options)) {
-            $options = (new OptionsResolver())->setDefaults($options);
+            $options = new OptionsResolver()->setDefaults($options);
         }
 
         $this->options = $options;
@@ -47,12 +41,12 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
     /**
      * @param Options<array<mixed>>|array<mixed> $options
      */
-    public function setOptions($options): void
+    public function setOptions(Options|array $options): void
     {
         $this->options = $options;
     }
 
-    public function loadChoiceList($value = null): ChoiceListInterface
+    public function loadChoiceList(?callable $value = null): ChoiceListInterface
     {
         return new ArrayChoiceList($this->getChoices(null, true));
     }
@@ -62,7 +56,7 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
      *
      * Convert to other data types to strings - we're already working with IDs so just return $values
      */
-    public function loadChoicesForValues(array $values, $value = null): array
+    public function loadChoicesForValues(array $values, ?callable $value = null): array
     {
         return $values;
     }
@@ -70,7 +64,7 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
     /**
      * Convert to other data types to strings - we're already working with IDs so just return $choices.
      */
-    public function loadValuesForChoices(array $choices, $value = null): array
+    public function loadValuesForChoices(array $choices, ?callable $value = null): array
     {
         return $choices;
     }
@@ -83,17 +77,9 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         $this->selected = $this->sanitizeIds($event->getData());
     }
 
-    /**
-     * @param array|null $data
-     * @param bool       $includeNew
-     *
-     * @return array
-     */
-    protected function getChoices($data = null, $includeNew = false)
+    private function getChoices(?array $data = null, bool $includeNew = false): array
     {
-        if (null === $data) {
-            $data = $this->selected;
-        }
+        $data ??= $this->selected;
 
         // Ensure we only work with scalar numeric IDs to prevent array-to-string conversions
         $data = $this->sanitizeIds($data);
@@ -112,7 +98,7 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
                 $this->formatChoices($choices);
             }
 
-            if ($includeNew && !empty($data)) {
+            if ($includeNew && [] !== $data) {
                 // Fetch some extra choices
                 $extraChoices = $this->fetchChoices($modelName);
 
@@ -144,16 +130,13 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         array_multisort($prepped_keys, SORT_NATURAL | SORT_FLAG_CASE, $prepped);
 
         if ($includeNew && $modalRoute) {
-            $prepped = array_replace([$this->translator->trans('mautic.core.createnew') => 'new'], $prepped);
+            return array_replace([$this->translator->trans('mautic.core.createnew') => 'new'], $prepped);
         }
 
         return $prepped;
     }
 
-    /**
-     * @return array
-     */
-    protected function prepareChoices($choices)
+    private function prepareChoices(array $choices): array
     {
         $prepped   = $choices;
         $isGrouped = false;
@@ -187,9 +170,11 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
     }
 
     /**
+     * @param int[] $data
+     *
      * @return array|mixed
      */
-    protected function fetchChoices($modelName, $data = [])
+    private function fetchChoices(string $modelName, array $data = [])
     {
         $labelColumn = $this->options['entity_label_column'];
         $idColumn    = $this->options['entity_id_column'];
@@ -203,13 +188,13 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         }
 
         $args = $this->options['lookup_arguments'] ?? [];
-        if ($dataPlaceholder = array_search('$data', $args)) {
+        if ($dataPlaceholder = array_search('$data', $args, true)) {
             $args[$dataPlaceholder] = $data;
         }
 
         // Default to 100 records if no data is populated
         if (!isset($args['limit'])) {
-            $args['limit'] = empty($data) ? 100 : count($data);
+            $args['limit'] = [] === $data ? 100 : count($data);
         } elseif (0 !== $args['limit']) {
             $args['limit'] = max($args['limit'], count($data));
         }
@@ -228,7 +213,7 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
             $composite = null;
 
             $limit = 100;
-            if ($data) {
+            if ([] !== $data) {
                 $composite = CompositeExpression::and(
                     $expr->in($alias.'.id', ':dataIds')
                 );
@@ -244,7 +229,7 @@ class EntityLookupChoiceLoader implements ChoiceLoaderInterface
         return $choices;
     }
 
-    protected function formatChoices(array &$choices)
+    private function formatChoices(array &$choices): void
     {
         $firstKey = array_key_first($choices);
 

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Mautic\SmsBundle\Tests\Functional;
 
+use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\SmsBundle\Entity\Sms;
+use Mautic\SmsBundle\Entity\SmsRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 final class SmsControllerFunctionalTest extends MauticMysqlTestCase
@@ -30,7 +32,7 @@ final class SmsControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         // Assert
-        $childSms = $this->em->getRepository(Sms::class)->findOneBy(['name' => 'Child SMS']);
+        $childSms = $this->getService(SmsRepository::class)->findOneBy(['name' => 'Child SMS']);
         $this->assertInstanceOf(Sms::class, $childSms);
         $this->assertInstanceOf(Sms::class, $childSms->getTranslationParent());
         $this->assertSame($parentSms->getId(), $childSms->getTranslationParent()->getId());
@@ -107,7 +109,7 @@ final class SmsControllerFunctionalTest extends MauticMysqlTestCase
 
         // Assert
         $this->em->refresh($childSms);
-        $this->assertNotInstanceOf(\Mautic\CoreBundle\Entity\TranslationEntityInterface::class, $childSms->getTranslationParent());
+        $this->assertNotInstanceOf(TranslationEntityInterface::class, $childSms->getTranslationParent());
     }
 
     public function testTranslationsAreDisplayedOnViewPage(): void

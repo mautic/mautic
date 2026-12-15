@@ -1,61 +1,44 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
-use Doctrine\DBAL\Query\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Event\CommonEvent;
 
 class LeadBuildSearchEvent extends CommonEvent
 {
-    protected string $subQuery;
+    protected string $subQuery = '';
 
-    protected bool $isSearchDone;
+    protected bool $isSearchDone = false;
 
-    protected bool $returnParameters;
+    protected bool $returnParameters = false;
 
-    protected bool $strict;
+    protected bool $strict = false;
 
-    protected array $parameters;
+    protected array $parameters = [];
 
-    /**
-     * @param string $string
-     * @param string $command
-     * @param string $alias
-     */
     public function __construct(
-        protected $string,
-        protected $command,
-        protected $alias,
+        protected string $string,
+        protected string $command,
+        protected string $alias,
         protected bool $negate,
         protected QueryBuilder $queryBuilder,
     ) {
-        $this->subQuery         = '';
-        $this->isSearchDone     = false;
-        $this->strict           = false;
-        $this->returnParameters = false;
-        $this->parameters       = [];
     }
 
-    /**
-     * @return string
-     */
-    public function getString()
+    public function getString(): string
     {
         return $this->string;
     }
 
-    /**
-     * @return string
-     */
-    public function getCommand()
+    public function getCommand(): string
     {
         return $this->command;
     }
 
-    /**
-     * @return string
-     */
-    public function getAlias()
+    public function getAlias(): string
     {
         return $this->alias;
     }
@@ -92,10 +75,7 @@ class LeadBuildSearchEvent extends CommonEvent
         return $this->subQuery;
     }
 
-    /**
-     * @param array $string
-     */
-    public function setString($string): void
+    public function setString(string $string): void
     {
         $this->string = $string;
     }

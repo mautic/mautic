@@ -6,14 +6,21 @@ a = current major release
 b = current minor release
 c = future major release
 
-* a.x for any features and enhancements (e.g. 7.x)
-* a.b for any bug fixes (e.g. 5.2, 6.0)
-* c.x for any bug fixes, features, enhancements or bug fixes with backward compatibility breaking changes (e.g. 7.x) -->
+* a.b for any bug fixes (e.g. 7.3)
+* c.x for any features, enhancements, deprecations, or changes with backward compatibility breaks (e.g. 8.x)
+
+7.3 was the last minor release of the 7.x series, so features no longer go to a.x (7.x). -->
+
+<!-- 📄 DOCUMENTATION REVIEW REQUIRED:
+
+After you open this PR, Promptless automatically creates a documentation PR and leaves a comment here with the link. Once your code PR merges, review the documentation PR, request changes if needed, and approve it promptly.
+
+See "Reviewing documentation PRs from Promptless" in the community handbook for more details: https://contribute.mautic.org/en/latest/contributing/developer.html#reviewing-documentation-prs-from-promptless -->
 
 | Q                                      | A
 | -------------------------------------- | ---
 | Bug fix? (use the a.b branch)          | ✔️❌ <!-- Use emojis to indicate positive (green) or negative (red) for each item in the table. -->
-| New feature/enhancement? (use the a.x branch)      | ✔️❌
+| New feature/enhancement? (use the c.x branch)      | ✔️❌
 | Deprecations?                          | ✔️❌
 | BC breaks? (use the c.x branch)        | ✔️❌
 | Automated tests included?              | ✔️❌ <!-- All PRs must maintain or improve code coverage -->
@@ -26,7 +33,7 @@ Additionally (see https://contribute.mautic.org/contributing-to-mautic/developer
  - Always add tests and ensure they pass.
  - Bug fixes must be submitted against the lowest maintained branch where they apply
    (lowest branches are regularly merged to upper ones so they get the fixes too.)
- - Features and deprecations must be submitted against the "4.x" branch.
+ - Features and deprecations must be submitted against the "8.x" branch.
 -->
 
 ## Description
@@ -48,7 +55,7 @@ Please write a short README for your feature/bugfix. This will help people under
 ### 📋 Steps to test this PR:
 
 <!--
-This part is crucial. Take the time to write very clear, annotated and step by step test instructions, because testers may not be developers.
+This part is really important. If you want your PR to be merged, take the time to write very clear, annotated and step by step test instructions. Do not assume any previous knowledge - testers may not be developers. Do not write steps performed by the CI. These steps are for manual testing.
 -->
 1. Open this PR on GitHub Codespaces or pull down for testing locally (see docs on testing PRs [here](https://contribute.mautic.org/contributing-to-mautic/tester))
 2. 

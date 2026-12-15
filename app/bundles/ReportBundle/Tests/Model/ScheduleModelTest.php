@@ -6,14 +6,16 @@ namespace Mautic\ReportBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManager;
 use Mautic\ReportBundle\Entity\Report;
-use Mautic\ReportBundle\Entity\Scheduler;
 use Mautic\ReportBundle\Entity\SchedulerRepository;
 use Mautic\ReportBundle\Model\ScheduleModel;
 use Mautic\ReportBundle\Scheduler\Model\SchedulerPlanner;
 use Mautic\ReportBundle\Scheduler\Option\ExportOption;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class ScheduleModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ScheduleModelTest extends TestCase
 {
     /**
      * @var MockObject&SchedulerRepository
@@ -38,12 +40,11 @@ final class ScheduleModelTest extends \PHPUnit\Framework\TestCase
         $this->entityManager       = $this->createMock(EntityManager::class);
         $this->schedulerPlanner    = $this->createMock(SchedulerPlanner::class);
 
-        $this->entityManager->expects($this->once())
-            ->method('getRepository')
-            ->with(Scheduler::class)
-            ->willReturn($this->schedulerRepository);
-
-        $this->scheduleModel = new ScheduleModel($this->entityManager, $this->schedulerPlanner);
+        $this->scheduleModel = new ScheduleModel(
+            $this->entityManager,
+            $this->schedulerPlanner,
+            $this->schedulerRepository,
+        );
     }
 
     public function testGetScheduledReportsForExport(): void

@@ -3,6 +3,7 @@
 namespace Mautic\EmailBundle\Form\Type;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Form\Type\AssetListType;
 use Mautic\CategoryBundle\Form\Type\CategoryListType;
 use Mautic\CoreBundle\Form\DataTransformer\IdToEntityModelTransformer;
@@ -21,13 +22,15 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Helper\EmailConfigInterface;
 use Mautic\EmailBundle\Helper\EmailDefaultsHelper;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Form\Type\FormListType;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Form\Type\LeadListType;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Form\Type\PreferenceCenterListType;
 use Mautic\ProjectBundle\Form\Type\ProjectType;
-use Mautic\StageBundle\Model\StageModel;
+use Mautic\StageBundle\Entity\StageRepository;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -46,19 +49,19 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<Email>
  */
-class EmailType extends AbstractType
+final class EmailType extends AbstractType
 {
     private readonly bool $isDraftEnabled;
 
     public function __construct(
         private readonly TranslatorInterface $translator,
         private readonly EntityManagerInterface $em,
-        private readonly StageModel $stageModel,
         private readonly CoreParametersHelper $coreParametersHelper,
         private readonly ThemeHelperInterface $themeHelper,
         private readonly CorePermissions $corePermissions,
         EmailConfigInterface $emailConfig,
         private readonly EmailDefaultsHelper $defaultsHelper,
+        private readonly StageRepository $stageRepository,
     ) {
         $this->isDraftEnabled = $emailConfig->isDraftEnabled();
     }
@@ -71,9 +74,8 @@ class EmailType extends AbstractType
         $emailEntity =  $options['data'];
         \assert($emailEntity instanceof Email);
 
-        // Pre-populates the form with config defaults for UI display.
-        // The authoritative application of defaults (covering API and programmatic creation)
-        // is handled by EmailDefaultsSubscriber on EMAIL_PRE_SAVE.
+        // Apply only defaults that should be persisted on new emails, such as UTM tags.
+        // Preference center fallback is resolved dynamically at unsubscribe time.
         $this->applyDefaultsForNewEmail($emailEntity);
 
         $builder->add(
@@ -81,7 +83,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.form.internal.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -91,7 +93,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.subject',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'onBlur'  => 'Mautic.copySubjectToName(mQuery(this))',
@@ -104,7 +106,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.from_name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'    => 'form-control',
                     'preaddon' => 'ri-user-6-fill',
@@ -119,7 +121,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.from_email',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'    => 'form-control',
                     'preaddon' => 'ri-mail-line',
@@ -134,7 +136,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.reply_to_email',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'    => 'form-control',
                     'preaddon' => 'ri-mail-line',
@@ -149,7 +151,7 @@ class EmailType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.email.bcc',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'    => 'form-control',
                     'preaddon' => 'ri-mail-line',
@@ -164,7 +166,7 @@ class EmailType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label'      => 'mautic.email.use.owner.as.mailer',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'data'       => $this->getUseOwnerAsMailerOrDefaultValue($emailEntity),
                 'required'   => false,
                 'attr'       => [
@@ -192,7 +194,7 @@ class EmailType extends AbstractType
                     'data-confirm-callback'  => 'dismissConfirmation',
                     'data-cancel-text'       => $this->translator->trans('mautic.email.send.dnc.confirmation.cancel.text'),
                     'data-cancel-callback'   => 'setSendToDncToNo',
-                    'data-confirm-btn-class' => 'btn btn-success',
+                    'data-confirm-btn-class' => 'btn btn-danger',
                     'tooltip'                => 'mautic.email.send.dnc.tooltip',
                     'readonly'               => !$this->corePermissions->isGranted('email:emails:sendtodnc'),
                 ],
@@ -205,7 +207,7 @@ class EmailType extends AbstractType
             EmailUtmTagsType::class,
             [
                 'label'      => 'mautic.email.utm_tags',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.email.utm_tags.tooltip',
@@ -269,7 +271,7 @@ class EmailType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.email.form.plaintext',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'tooltip'              => 'mautic.email.form.plaintext.help',
                     'class'                => 'form-control',
@@ -291,7 +293,7 @@ class EmailType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.email.form.body',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
                 'attr'       => [
                     'tooltip'              => 'mautic.email.form.body.help',
@@ -304,14 +306,14 @@ class EmailType extends AbstractType
             ]
         );
 
-        $transformer = new IdToEntityModelTransformer($this->em, \Mautic\FormBundle\Entity\Form::class, 'id');
+        $transformer = new IdToEntityModelTransformer($this->em, Form::class, 'id');
         $builder->add(
             $builder->create(
                 'unsubscribeForm',
                 FormListType::class,
                 [
                     'label'      => 'mautic.email.form.unsubscribeform',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'            => 'form-control',
                         'tooltip'          => 'mautic.email.form.unsubscribeform.tooltip',
@@ -332,7 +334,7 @@ class EmailType extends AbstractType
                 PreferenceCenterListType::class,
                 [
                     'label'      => 'mautic.email.form.preference_center',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'            => 'form-control',
                         'tooltip'          => 'mautic.email.form.preference_center.tooltip',
@@ -368,7 +370,7 @@ class EmailType extends AbstractType
             EmailListType::class,
             [
                 'label'      => 'mautic.core.form.translation_parent',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -390,7 +392,7 @@ class EmailType extends AbstractType
             EmailListType::class,
             [
                 'label'      => 'mautic.core.form.translation_parent',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -407,37 +409,60 @@ class EmailType extends AbstractType
             ]
         );
 
-        $variantSettingsModifier = function (FormEvent $event, bool $isParent, bool $isExisting = false): void {
+        $getDefaultWeight = static function (?Email $email): int {
+            $parent = $email?->getVariantParent();
+
+            if (!$email instanceof Email || !$parent instanceof Email) {
+                return VariantType::DEFAULT_WEIGHT;
+            }
+
+            // An unsaved variant is not among the parent's children yet, so it is counted separately.
+            return (int) floor(100 / (count($parent->getVariantChildren()) + ($email->isNew() ? 2 : 1)));
+        };
+
+        $variantSettingsModifier = function (FormEvent $event, bool $isParent, bool $isExisting = false, int $defaultWeight = VariantType::DEFAULT_WEIGHT, array $settings = []): void {
             $event->getForm()->add(
                 'variantSettings',
                 VariantType::class,
                 [
-                    'label'       => 'mautic.core.ab_test.form.abtest_settings',
-                    'required'    => false,
-                    'is_parent'   => $isParent,
-                    'is_existing' => $isExisting,
-                    'data'        => $event->getData() instanceof Email ? $event->getData()->getVariantSettings() : [],
+                    'label'          => 'mautic.core.ab_test.form.abtest_settings',
+                    'required'       => false,
+                    'is_parent'      => $isParent,
+                    'is_existing'    => $isExisting,
+                    'data'           => $settings,
+                    'default_weight' => $defaultWeight,
                 ]
             );
+        };
+
+        // A new variant is cloned from its parent, so the parent's own weight must not become the variant's weight.
+        $getVariantSettings = static function (Email $email): array {
+            $settings = $email->getVariantSettings();
+
+            if ($email->isNew()) {
+                unset($settings['weight']);
+            }
+
+            return $settings;
         };
 
         // Building the form
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
-            function (FormEvent $event) use ($variantSettingsModifier): void {
+            function (FormEvent $event) use ($variantSettingsModifier, $getDefaultWeight, $getVariantSettings): void {
                 /** @var Email $emailEntity */
                 $emailEntity     = $event->getData();
                 $variantChildren = $emailEntity->getVariantChildren();
-                $isParent        = $variantChildren && count($variantChildren) > 0 || $event->getData()->isNew();
-                $isExisting      = $event->getData()->getId() > 0;
-                $variantSettingsModifier($event, $isParent, $isExisting);
+                $isParent        = $variantChildren && count($variantChildren) > 0 || $emailEntity->isNew();
+                $isExisting      = $emailEntity->getId() > 0;
+                $variantSettingsModifier($event, $isParent, $isExisting, $getDefaultWeight($emailEntity), $getVariantSettings($emailEntity));
             }
         );
 
         // After submit
         $builder->addEventListener(
             FormEvents::PRE_SUBMIT,
-            function (FormEvent $event) use ($variantSettingsModifier): void {
+            function (FormEvent $event) use ($variantSettingsModifier, $getDefaultWeight, $getVariantSettings): void {
                 $data = $event->getData();
 
                 /** @var Email $emailEntity */
@@ -445,7 +470,7 @@ class EmailType extends AbstractType
                 $variantChildren = $emailEntity->getVariantChildren();
                 $isParent        = $variantChildren && count($variantChildren) > 0;
 
-                $variantSettingsModifier($event, $isParent);
+                $variantSettingsModifier($event, $isParent, false, $getDefaultWeight($emailEntity), $getVariantSettings($emailEntity));
 
                 $emailType = $data['emailType'] ?? null;
 
@@ -467,14 +492,14 @@ class EmailType extends AbstractType
             ]
         );
 
-        $transformer = new IdToEntityModelTransformer($this->em, \Mautic\LeadBundle\Entity\LeadList::class, 'id', true);
+        $transformer = new IdToEntityModelTransformer($this->em, LeadList::class, 'id', true);
         $builder->add(
             $builder->create(
                 'lists',
                 LeadListType::class,
                 [
                     'label'      => 'mautic.email.form.list',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'        => 'form-control',
                         'data-show-on' => '{"emailform_segmentTranslationParent":[""]}',
@@ -493,7 +518,7 @@ class EmailType extends AbstractType
                 LeadListType::class,
                 [
                     'label'      => 'mautic.email.form.excluded_list',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -509,7 +534,7 @@ class EmailType extends AbstractType
             LocaleType::class,
             [
                 'label'      => 'mautic.core.language',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class' => 'form-control',
                 ],
@@ -521,7 +546,7 @@ class EmailType extends AbstractType
 
         $transformer = new IdToEntityModelTransformer(
             $this->em,
-            \Mautic\AssetBundle\Entity\Asset::class,
+            Asset::class,
             'id',
             true
         );
@@ -531,7 +556,7 @@ class EmailType extends AbstractType
                 AssetListType::class,
                 [
                     'label'      => 'mautic.email.attachments',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
                         'onchange' => 'Mautic.getTotalAttachmentSize();',
@@ -561,7 +586,7 @@ class EmailType extends AbstractType
         ];
 
         $draftActionButtons = $this->getDraftActionButtons($emailEntity);
-        if (!empty($draftActionButtons)) {
+        if ([] !== $draftActionButtons) {
             $extraButtons['post_extra_buttons'] = $draftActionButtons;
         }
         $builder->add(
@@ -576,7 +601,7 @@ class EmailType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.email.preheader_text',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
                         'tooltip'  => 'mautic.email.preheader_text.tooltip',
@@ -592,7 +617,7 @@ class EmailType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.email.preheader_text',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
                         'tooltip'  => 'mautic.email.preheader_text.tooltip',
@@ -681,7 +706,7 @@ class EmailType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
-        $stages       = $this->stageModel->getRepository()->getSimpleList();
+        $stages       = $this->stageRepository->getSimpleList();
         $stageChoices = [];
 
         foreach ($stages as $stage) {

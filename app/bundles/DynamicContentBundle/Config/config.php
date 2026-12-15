@@ -1,5 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
+use Mautic\DynamicContentBundle\Controller\Api\DynamicContentApiController;
+use Mautic\DynamicContentBundle\Entity\DynamicContent;
+
 return [
     'menu' => [
         'main' => [
@@ -15,63 +20,16 @@ return [
     ],
     'categories' => [
         'dynamicContent' => [
-            'class' => Mautic\DynamicContentBundle\Entity\DynamicContent::class,
+            'class' => DynamicContent::class,
         ],
     ],
     'routes' => [
-        'main' => [
-            'mautic_dynamicContent_index' => [
-                'path'       => '/dwc/{page}',
-                'controller' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::indexAction',
-            ],
-            'mautic_dynamicContent_action' => [
-                'path'       => '/dwc/{objectAction}/{objectId}',
-                'controller' => 'Mautic\DynamicContentBundle\Controller\DynamicContentController::executeAction',
-            ],
-        ],
-        'public' => [
-            'mautic_api_dynamicContent_index' => [
-                'path'       => '/dwc',
-                'controller' => 'Mautic\DynamicContentBundle\Controller\DynamicContentApiController::getAction',
-            ],
-            'mautic_api_dynamicContent_action' => [
-                'path'       => '/dwc/{objectAlias}',
-                'controller' => 'Mautic\DynamicContentBundle\Controller\DynamicContentApiController::processAction',
-            ],
-        ],
         'api' => [
             'mautic_api_dynamicContent_standard' => [
                 'standard_entity' => true,
                 'name'            => 'dynamicContents',
                 'path'            => '/dynamiccontents',
-                'controller'      => Mautic\DynamicContentBundle\Controller\Api\DynamicContentApiController::class,
-            ],
-        ],
-    ],
-    'services' => [
-        'forms' => [
-            'mautic.form.type.dwc_entry_filters' => [
-                'class'     => Mautic\DynamicContentBundle\Form\Type\DwcEntryFiltersType::class,
-                'arguments' => [
-                    'translator',
-                    'mautic.lead.model.list',
-                ],
-                'methodCalls' => [
-                    'setConnection' => [
-                        'database_connection',
-                    ],
-                ],
-            ],
-        ],
-        'other' => [
-            'mautic.helper.dynamicContent' => [
-                'class'     => Mautic\DynamicContentBundle\Helper\DynamicContentHelper::class,
-                'arguments' => [
-                    'mautic.dynamicContent.model.dynamicContent',
-                    'mautic.campaign.executioner.realtime',
-                    'event_dispatcher',
-                    'mautic.lead.model.lead',
-                ],
+                'controller'      => DynamicContentApiController::class,
             ],
         ],
     ],

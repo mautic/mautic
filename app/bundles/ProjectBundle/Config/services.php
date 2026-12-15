@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
+use Mautic\ProjectBundle\Security\Permissions\ProjectPermissions;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return function (ContainerConfigurator $configurator): void {
@@ -17,8 +18,7 @@ return function (ContainerConfigurator $configurator): void {
     $services->load('Mautic\\ProjectBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
 
-    $services->load('Mautic\\ProjectBundle\\Entity\\', '../Entity/*Repository.php')
-        ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
+    $services->load('Mautic\\ProjectBundle\\Entity\\', '../Entity/*Repository.php');
 
-    $services->alias('mautic.project.model.project', Mautic\ProjectBundle\Model\ProjectModel::class);
+    $services->set(ProjectPermissions::class);
 };

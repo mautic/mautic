@@ -2,22 +2,20 @@
 
 namespace Mautic\LeadBundle\Form\Validator\Constraints;
 
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
-class LeadListAccessValidator extends ConstraintValidator
+final class LeadListAccessValidator extends ConstraintValidator
 {
     public function __construct(
         private readonly ListModel $segmentModel,
     ) {
     }
 
-    /**
-     * @param mixed $value
-     */
-    public function validate($value, Constraint $constraint): void
+    public function validate(mixed $value, Constraint $constraint): void
     {
         if (!$constraint instanceof LeadListAccess) {
             throw new UnexpectedTypeException($constraint, LeadListAccess::class);
@@ -25,6 +23,7 @@ class LeadListAccessValidator extends ConstraintValidator
 
         if (count($value)) {
             $lists = $this->segmentModel->getUserLists();
+            /** @var LeadList $l */
             foreach ($value as $l) {
                 if (!isset($lists[$l->getId()])) {
                     $this->context->addViolation(

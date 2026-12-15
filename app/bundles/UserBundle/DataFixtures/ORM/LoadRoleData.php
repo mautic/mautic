@@ -2,14 +2,14 @@
 
 namespace Mautic\UserBundle\DataFixtures\ORM;
 
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
-use Doctrine\Common\DataFixtures\AbstractFixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Model\RoleModel;
 
-class LoadRoleData extends AbstractFixture implements OrderedFixtureInterface, FixtureGroupInterface
+final class LoadRoleData extends Fixture implements OrderedFixtureInterface, FixtureGroupInterface
 {
     public static function getGroups(): array
     {
@@ -23,7 +23,7 @@ class LoadRoleData extends AbstractFixture implements OrderedFixtureInterface, F
 
     public function load(ObjectManager $manager): void
     {
-        if (!$this->hasReference('admin-role')) {
+        if (!$this->hasReference('admin-role', Role::class)) {
             $role = new Role();
             $role->setName('Administrators');
             $role->setDescription('Has access to everything.');
@@ -51,7 +51,7 @@ class LoadRoleData extends AbstractFixture implements OrderedFixtureInterface, F
         $this->addReference('sales-role', $role);
     }
 
-    public function getOrder()
+    public function getOrder(): int
     {
         return 1;
     }

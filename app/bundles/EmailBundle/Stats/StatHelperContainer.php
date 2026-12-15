@@ -1,26 +1,36 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\Stats;
 
 use Mautic\EmailBundle\Stats\Exception\InvalidStatHelperException;
 use Mautic\EmailBundle\Stats\Helper\StatHelperInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
-class StatHelperContainer
+final class StatHelperContainer
 {
     /**
      * @var array<string, StatHelperInterface>
      */
     private array $helpers = [];
 
-    public function addHelper(StatHelperInterface $helper): void
-    {
-        $this->helpers[$helper->getName()] = $helper;
+    /**
+     * @param iterable<StatHelperInterface> $helpersIterator
+     */
+    public function __construct(
+        #[AutowireIterator(tag: 'mautic.email_stat_helper')]
+        iterable $helpersIterator,
+    ) {
+        foreach ($helpersIterator as $helper) {
+            $this->helpers[$helper->getName()] = $helper;
+        }
     }
 
     /**
      * @throws InvalidStatHelperException
      */
-    public function getHelper($name): StatHelperInterface
+    public function getHelper(string $name): StatHelperInterface
     {
         if (!isset($this->helpers[$name])) {
             throw new InvalidStatHelperException($name.' has not been registered');

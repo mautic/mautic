@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Form;
 
 use Mautic\CoreBundle\Form\RequestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\DataMapperInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -13,7 +15,7 @@ use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormConfigBuilder;
 use Symfony\Component\Form\FormFactoryBuilder;
 
-final class RequestTraitTest extends \PHPUnit\Framework\TestCase
+final class RequestTraitTest extends TestCase
 {
     use RequestTrait;
 
@@ -22,7 +24,7 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
     protected function setUp(): void
     {
         $formConfigBuilder = new FormConfigBuilder('foo', null, $this->createStub(EventDispatcherInterface::class));
-        $formConfigBuilder->setFormFactory((new FormFactoryBuilder())->getFormFactory());
+        $formConfigBuilder->setFormFactory(new FormFactoryBuilder()->getFormFactory());
         $formConfigBuilder->setCompound(true);
         $formConfigBuilder->setDataMapper(
             $this->createStub(DataMapperInterface::class)
@@ -72,7 +74,7 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($expectedValues, $params);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('boolProvider')]
+    #[DataProvider('boolProvider')]
     public function testCleanFieldsBoolean(?bool $expected, string|int|bool|null $value): void
     {
         $fieldData = ['boolVal' => $value];

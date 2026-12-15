@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Entity;
 
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
-final class FieldTest extends \PHPUnit\Framework\TestCase
+final class FieldTest extends TestCase
 {
     public function testShowForConditionalFieldWithNoParent(): void
     {
@@ -22,12 +25,12 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
     {
         $parentFieldId = '55';
         $field         = new Field();
-        $parentField   = $this->createMock(Field::class);
+        $parentField   = new Field();
         $form          = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
-        $parentField->method('getId')->willReturn($parentFieldId);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
 
         $this->assertFalse($field->showForConditionalField([]));
     }
@@ -37,14 +40,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'notIn', 'values' => []]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => 'value A'];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -55,14 +58,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'notIn', 'values' => [1]]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => 0];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -73,14 +76,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'notIn', 'values' => ['value A']]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => 'value A'];
 
         $this->assertFalse($field->showForConditionalField($data));
@@ -91,14 +94,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => '', 'any' => true, 'values' => ['value A']]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => 'value A'];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -109,14 +112,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => '', 'any' => true, 'values' => [1]]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => 0];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -127,14 +130,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'in', 'values' => ['value A']]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => ['value A']];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -145,14 +148,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'in', 'values' => ['value B']]);
-        $parentField->method('getId')->willReturn(55);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, 55);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => ['value A']];
 
         $this->assertFalse($field->showForConditionalField($data));
@@ -163,14 +166,14 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $field->setConditions(['expr' => 'in', 'values' => ['0']]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => [0]];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -181,15 +184,15 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $parentFieldId    = '55';
         $parentFieldAlias = 'field_a';
         $field            = new Field();
-        $parentField      = $this->createMock(Field::class);
+        $parentField      = new Field();
         $form             = new Form();
         $form->addField(0, $parentField);
         $field->setForm($form);
         $field->setParent($parentFieldId);
         $specialValue = 'čé+äà>&"\'è';
         $field->setConditions(['expr' => 'in', 'values' => [InputHelper::clean($specialValue)]]);
-        $parentField->method('getId')->willReturn($parentFieldId);
-        $parentField->method('getAlias')->willReturn($parentFieldAlias);
+        ReflectionHelper::setEntityId($parentField, $parentFieldId);
+        $parentField->setAlias($parentFieldAlias);
         $data = [$parentFieldAlias => [$specialValue]];
 
         $this->assertTrue($field->showForConditionalField($data));
@@ -198,7 +201,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
     public function testShowForContactIfFormIsNull(): void
     {
         $field = new Field();
-        Assert::assertTrue($field->showForContact());
+        $this->assertTrue($field->showForContact());
     }
 
     public function testShowForContactIfInKioskMode(): void
@@ -206,7 +209,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field = new Field();
         $form  = new Form();
         $form->setInKioskMode(true);
-        Assert::assertTrue($field->showForContact(null, null, $form));
+        $this->assertTrue($field->showForContact(null, null, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsTrue(): void
@@ -215,7 +218,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $form  = new Form();
         $form->setInKioskMode(false);
         $field->setShowWhenValueExists(true);
-        Assert::assertTrue($field->showForContact(null, null, $form));
+        $this->assertTrue($field->showForContact(null, null, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsFalseAndSubmissionExists(): void
@@ -227,7 +230,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field->setShowWhenValueExists(false);
         $field->setIsAutoFill(false);
         $field->setAlias('field_a');
-        Assert::assertFalse($field->showForContact($submissions, null, $form));
+        $this->assertFalse($field->showForContact($submissions, null, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsFalseAndSubmissionDoesNotExist(): void
@@ -239,7 +242,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field->setShowWhenValueExists(false);
         $field->setIsAutoFill(false);
         $field->setAlias('unicorn');
-        Assert::assertTrue($field->showForContact($submissions, null, $form));
+        $this->assertTrue($field->showForContact($submissions, null, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsFalseAndMappedLeadFieldValueExists(): void
@@ -259,7 +262,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field->setMappedField('field_a');
         $field->setMappedObject('contact');
         $field->setIsAutoFill(false);
-        Assert::assertFalse($field->showForContact(null, $contact, $form));
+        $this->assertFalse($field->showForContact(null, $contact, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsFalseAndMappedLeadFieldValueDoesNotExist(): void
@@ -279,7 +282,7 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field->setMappedField('field_a');
         $field->setMappedObject('contact');
         $field->setIsAutoFill(false);
-        Assert::assertTrue($field->showForContact(null, $contact, $form));
+        $this->assertTrue($field->showForContact(null, $contact, $form));
     }
 
     public function testShowForContactIfShowWhenValueExistsIsFalseAndMappedNotLeadFieldValueExists(): void
@@ -299,13 +302,13 @@ final class FieldTest extends \PHPUnit\Framework\TestCase
         $field->setMappedField('field_a');
         $field->setMappedObject('unicorn_object');
         $field->setIsAutoFill(false);
-        Assert::assertTrue($field->showForContact(null, $contact, $form));
+        $this->assertTrue($field->showForContact(null, $contact, $form));
     }
 
     /**
      * @param array<string, int> $properties
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataProvider')]
+    #[DataProvider('dataProvider')]
     public function testHasChoices(string $type, array $properties, bool $result): void
     {
         $field = new Field();

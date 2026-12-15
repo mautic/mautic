@@ -2,16 +2,8 @@
 
 namespace Mautic\FormBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
-use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController as CommonFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\Model\FieldModel;
 use Mautic\FormBundle\Model\FormModel;
@@ -19,44 +11,58 @@ use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Model\SubmissionResultLoader;
 use Mautic\LeadBundle\Form\Type\BatchType;
 use Mautic\LeadBundle\Model\ListModel;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ResultController extends CommonFormController
+final class ResultController extends CommonFormController
 {
-    public function __construct(FormFactoryInterface $formFactory, FormFieldHelper $fieldHelper, ManagerRegistry $doctrine, ModelFactory $modelFactory, UserHelper $userHelper, CoreParametersHelper $coreParametersHelper, EventDispatcherInterface $dispatcher, Translator $translator, FlashBag $flashBag, RequestStack $requestStack, CorePermissions $security)
-    {
-        $this->setStandardParameters(
-            'form.submission', // model name
-            'form:forms', // permission base
-            'mautic_form', // route base
-            'mautic.formresult', // session base
-            'mautic.form.result', // lang string base
-            '@MauticForm/Result', // template base
-            'mautic_form', // activeLink
-            'formresult' // mauticContent
-        );
+    private FormModel $formModel;
 
-        // @phpstan-ignore-next-line FormController extends deprecated AbstractStandardFormController; fix requires class hierarchy refactoring
-        parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private SubmissionResultLoader $submissionResultLoader;
+
+    private SubmissionModel $submissionModel;
+
+    #[Required]
+    public function autowireResultController(
+        FormModel $formModel,
+        SubmissionResultLoader $submissionResultLoader,
+        SubmissionModel $submissionModel,
+    ): void {
+        $this->formModel              = $formModel;
+        $this->submissionResultLoader = $submissionResultLoader;
+        $this->submissionModel        = $submissionModel;
     }
 
+    #[Route(
+        path: '/s/forms/results/{formId}/{objectAction}/{objectId}',
+        name: 'mautic_form_results_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/forms/results/{objectId}/{page}',
+        name: 'mautic_form_results',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+', 'page' => '\d+'],
+        defaults: ['objectId' => 0, 'page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFacotry, int $objectId, int $page = 1): Response
     {
-        /** @var FormModel $formModel */
-        $formModel      = $this->getModel('form.form');
-        $form           = $formModel->getEntity($objectId);
+        $form           = $this->formModel->getEntity($objectId);
         $session        = $request->getSession();
         $formPage       = $session->get('mautic.form.page', 1);
         $returnUrl      = $this->generateUrl('mautic_form_index', ['page' => $formPage]);
-        $viewOnlyFields = $formModel->getCustomComponents()['viewOnlyFields'];
+        $viewOnlyFields = $this->formModel->getCustomComponents()['viewOnlyFields'];
 
         if (null === $form) {
             // redirect back to form list
@@ -64,7 +70,7 @@ class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $formPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => FormController::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'form',
@@ -106,7 +112,6 @@ class ResultController extends CommonFormController
         $orderBy    = $session->get('mautic.formresult.'.$objectId.'.orderby', 's.date_submitted');
         $orderByDir = $session->get('mautic.formresult.'.$objectId.'.orderbydir', 'DESC');
         $filters    = $session->get('mautic.formresult.'.$objectId.'.filters', []);
-        $model      = $this->getModel('form.submission');
 
         if ($request->query->has('result')) {
             // Force ID
@@ -115,7 +120,7 @@ class ResultController extends CommonFormController
         }
 
         // get the results
-        $entities = $model->getEntities(
+        $entities = $this->submissionModel->getEntities(
             [
                 'start'          => $start,
                 'limit'          => $limit,
@@ -143,7 +148,7 @@ class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\ResultController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'formresult',
@@ -165,7 +170,15 @@ class ResultController extends CommonFormController
                     'page'           => $page,
                     'totalCount'     => $count,
                     'limit'          => $limit,
-                    'tmpl'           => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    // Must be explicit; otherwise the JS fallback rewrites the trailing URL segment
+                    'baseUrl'        => $this->generateUrl(
+                        'mautic_form_results',
+                        [
+                            'objectId' => $objectId,
+                            'page'     => $page,
+                        ]
+                    ),
+                    'tmpl'           => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'canDelete'      => $this->security->hasEntityAccess(
                         'form:forms:editown',
                         'form:forms:editother',
@@ -189,11 +202,13 @@ class ResultController extends CommonFormController
         );
     }
 
-    public function downloadFileAction(int $submissionId, string $field, FormUploader $formUploader): BinaryFileResponse
+    #[Route(
+        path: '/forms/results/file/{submissionId}/{field}',
+        name: 'mautic_form_file_download',
+    )]
+    public function downloadFileAction(int|string $submissionId, string $field, FormUploader $formUploader): BinaryFileResponse
     {
-        /** @var SubmissionResultLoader $submissionResultLoader */
-        $submissionResultLoader = $this->getModel('form.submission_result_loader');
-        $submission             = $submissionResultLoader->getSubmissionWithResult($submissionId);
+        $submission             = $this->submissionResultLoader->getSubmissionWithResult($submissionId);
 
         if (!$submission) {
             throw $this->createNotFoundException();
@@ -209,7 +224,8 @@ class ResultController extends CommonFormController
         if (empty($fieldEntity->getProperties()['public']) && !$this->security->hasEntityAccess(
             'form:forms:viewown',
             'form:forms:viewother',
-            $submission->getForm()->getCreatedBy())
+            $submission->getForm()->getCreatedBy()
+        )
         ) {
             $this->throwAccessDenied();
         }
@@ -232,14 +248,19 @@ class ResultController extends CommonFormController
         return $response;
     }
 
-    public function downloadFileByFileNameAction(string $fieldId, string $fileName, FieldModel $fieldModel, FormUploader $formUploader): Response
+    #[Route(
+        path: '/forms/results/file/{fieldId}/filename/{fileName}',
+        name: 'mautic_form_file_download_by_name',
+    )]
+    public function downloadFileByFileNameAction(string $fieldId, string $fileName, FieldModel $fieldModel, FormUploader $formUploader): BinaryFileResponse
     {
         $fieldEntity = $fieldModel->getEntity($fieldId);
 
         if (empty($fieldEntity->getProperties()['public']) && !$this->security->hasEntityAccess(
             'form:forms:viewown',
             'form:forms:viewother',
-            $fieldEntity->getForm()->getCreatedBy())
+            $fieldEntity->getForm()->getCreatedBy()
+        )
         ) {
             $this->throwAccessDenied();
         }
@@ -262,15 +283,17 @@ class ResultController extends CommonFormController
     }
 
     /**
-     * @param int    $objectId
-     * @param string $format
-     *
      * @throws \Exception
      */
-    public function exportAction(Request $request, $objectId, $format = 'csv'): Response
+    #[Route(
+        path: '/s/forms/results/{objectId}/export/{format}',
+        name: 'mautic_form_export',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['format' => 'csv', 'objectId' => 0],
+    )]
+    public function exportAction(Request $request, int|string $objectId, string $format = 'csv'): Response
     {
-        $formModel = $this->getModel('form.form');
-        $form      = $formModel->getEntity($objectId);
+        $form      = $this->formModel->getEntity($objectId);
         $session   = $request->getSession();
         $formPage  = $session->get('mautic.form.page', 1);
         $returnUrl = $this->generateUrl('mautic_form_index', ['page' => $formPage]);
@@ -285,7 +308,7 @@ class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $formPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => FormController::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'form',
@@ -321,10 +344,7 @@ class ResultController extends CommonFormController
             'form'       => $form,
         ];
 
-        /** @var SubmissionModel $model */
-        $model = $this->getModel('form.submission');
-
-        return $model->exportResults($format, $form, $args);
+        return $this->submissionModel->exportResults($format, $form, $args);
     }
 
     /**
@@ -332,18 +352,15 @@ class ResultController extends CommonFormController
      */
     public function deleteAction(Request $request): Response
     {
-        $formId   = $request->get('formId', 0);
-        $objectId = $request->get('objectId', 0);
+        $formId   = $request->attributes->all()['formId'] ?? $request->query->all()['formId'] ?? $request->request->all()['formId'] ?? 0;
+        $objectId = $request->attributes->all()['objectId'] ?? $request->query->all()['objectId'] ?? $request->request->all()['objectId'] ?? 0;
         $session  = $request->getSession();
         $page     = $session->get('mautic.formresult.'.$formId.'.page', 1);
         $flashes  = [];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('form.submission');
-            \assert($model instanceof SubmissionModel);
-
             // Find the result
-            $entity = $model->getEntity($objectId);
+            $entity = $this->submissionModel->getEntity($objectId);
 
             if (null === $entity) {
                 $flashes[] = [
@@ -355,7 +372,7 @@ class ResultController extends CommonFormController
                 $this->throwAccessDenied();
             } else {
                 $id = $entity->getId();
-                $model->deleteEntity($entity);
+                $this->submissionModel->deleteEntity($entity);
 
                 $flashes[] = [
                     'type'    => 'notice',
@@ -376,7 +393,7 @@ class ResultController extends CommonFormController
             [
                 'returnUrl'       => $this->generateUrl('mautic_form_results', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\FormBundle\Controller\ResultController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'mauticContent' => 'formresult',
                 ],
@@ -385,10 +402,7 @@ class ResultController extends CommonFormController
         );
     }
 
-    /**
-     * @return \Symfony\Component\HttpFoundation\JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
-     */
-    public function batchDeleteAction(Request $request)
+    public function batchDeleteAction(Request $request): Response
     {
         return $this->batchDeleteStandard($request);
     }
@@ -406,6 +420,36 @@ class ResultController extends CommonFormController
     protected function getActionRoute(): string
     {
         return 'mautic_form_results_action';
+    }
+
+    protected function getPermissionBase(): string
+    {
+        return 'form:forms';
+    }
+
+    protected function getRouteBase(): string
+    {
+        return 'mautic_form';
+    }
+
+    protected function getSessionBase($objectId = null): string
+    {
+        return 'mautic.formresult';
+    }
+
+    protected function getTranslationBase(): string
+    {
+        return 'mautic.form.result';
+    }
+
+    protected function getTemplateBase(): string
+    {
+        return '@MauticForm/Result';
+    }
+
+    protected function getJsLoadMethodPrefix(): string
+    {
+        return 'formresult';
     }
 
     /**
@@ -426,19 +470,19 @@ class ResultController extends CommonFormController
         return parent::generateUrl($route, $parameters, $referenceType);
     }
 
-    public function getPostActionRedirectArguments(array $args, $action): array
+    protected function getPostActionRedirectArguments(array $args, string $action): array
     {
-        switch ($action) {
-            case 'batchDelete':
-                $formId                             = $this->getFormIdFromRequest();
-                $args['viewParameters']['objectId'] = $formId;
-                break;
+        if ('batchDelete' === $action) {
+            $formId                             = $this->getFormIdFromRequest();
+            $args['viewParameters']['objectId'] = $formId;
         }
 
         return $args;
     }
 
     /**
+     * @param array<string, mixed> $parameters
+     *
      * @return mixed
      */
     protected function getFormIdFromRequest(array $parameters = [])
@@ -449,13 +493,19 @@ class ResultController extends CommonFormController
         } elseif ($request->request->has('formId')) {
             $formId = $request->request->get('formId');
         } else {
-            $objectId = $parameters['objectId'] ?? 0;
-            $formId   = $parameters['formId'] ?? $request->query->get('formId', $objectId);
+            $objectId = (int) ($parameters['objectId'] ?? 0);
+            $formId   = $parameters['formId'] ?? $request->query->getInt('formId', $objectId);
         }
 
         return $formId;
     }
 
+    #[Route(
+        path: '/s/forms/results/{objectId}/add-to-segment',
+        name: 'mautic_form_results_add_segment',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function addToSegmentAction(Request $request, int $objectId, FormModel $formModel, SubmissionModel $model, ListModel $segmentModel): Response
     {
         $form      = $formModel->getEntity($objectId);
@@ -467,7 +517,7 @@ class ResultController extends CommonFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $formPage],
-                'contentTemplate' => 'Mautic\\FormBundle\\Controller\\FormController::indexAction',
+                'contentTemplate' => \Mautic\FormBundle\Controller\FormController::class . '::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => 'mautic_form_index',
                     'mauticContent' => 'form',

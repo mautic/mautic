@@ -2,46 +2,41 @@
 
 namespace Mautic\CategoryBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CategoryBundle\Model\ContactActionModel;
 use Mautic\CoreBundle\Controller\AbstractFormController;
-use Mautic\CoreBundle\Factory\ModelFactory;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Form\Type\BatchType;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class BatchContactController extends AbstractFormController
+final class BatchContactController extends AbstractFormController
 {
-    public function __construct(
-        private readonly ContactActionModel $actionModel,
-        private readonly CategoryModel $categoryModel,
-        ManagerRegistry $doctrine,
-        ModelFactory $modelFactory,
-        UserHelper $userHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        RequestStack $requestStack,
-        CorePermissions $security,
-    ) {
-        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private ContactActionModel $actionModel;
+
+    private CategoryModel $categoryModel;
+
+    #[Required]
+    public function autowireBatchContactController(
+        ContactActionModel $actionModel,
+        CategoryModel $categoryModel,
+    ): void {
+        $this->actionModel   = $actionModel;
+        $this->categoryModel = $categoryModel;
     }
 
     /**
      * Adds or removes categories to multiple contacts defined by contact ID.
      */
+    #[Route(
+        path: '/s/categories/batch/contact/set',
+        name: 'mautic_category_batch_contact_set',
+    )]
     public function execAction(Request $request): JsonResponse
     {
-        $params = $request->get('lead_batch');
+        $params = $request->attributes->all()['lead_batch'] ?? $request->query->all()['lead_batch'] ?? $request->request->all()['lead_batch'] ?? null;
         $ids    = empty($params['ids']) ? [] : json_decode($params['ids']);
 
         if ($ids && is_array($ids)) {
@@ -68,7 +63,11 @@ class BatchContactController extends AbstractFormController
     /**
      * View the modal form for adding contacts into categories in batches.
      */
-    public function indexAction(): \Symfony\Component\HttpFoundation\Response
+    #[Route(
+        path: '/s/categories/batch/contact/view',
+        name: 'mautic_category_batch_contact_view',
+    )]
+    public function indexAction(): Response
     {
         $route = $this->generateUrl('mautic_category_batch_contact_set');
         $rows  = $this->categoryModel->getLookupResults('global', '', 300);

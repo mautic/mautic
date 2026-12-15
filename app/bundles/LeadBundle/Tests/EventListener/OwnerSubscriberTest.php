@@ -11,7 +11,8 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Translation\Translator;
-use Mautic\EmailBundle\Event\EmailBuilderEvent;
+use Mautic\EmailBundle\Entity\CopyRepository;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
@@ -23,10 +24,10 @@ use Mautic\EmailBundle\Tests\Helper\Transport\SmtpTransport;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\EventListener\OwnerSubscriber;
-use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -37,12 +38,13 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class OwnerSubscriberTest extends TestCase
 {
     /**
      * @var array<int, array<string, int|string|null>>
      */
-    protected array $contacts = [
+    private array $contacts = [
         [
             'id'        => 1,
             'email'     => 'contact1@somewhere.com',
@@ -89,9 +91,8 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailBuild(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
-        $event      = new EmailBuilderEvent($this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
+        $event      = new EmailOnBuildEvent($this->getMockTranslator());
         $subscriber->onEmailBuild($event);
 
         $tokens = $event->getTokens();
@@ -102,8 +103,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailGenerate(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[0]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -121,8 +121,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailGenerateWithFakeOwner(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[1]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -136,8 +135,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailGenerateWithNoOwner(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[4]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -155,8 +153,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailDisplay(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[0]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -170,8 +167,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailDisplayWithFakeOwner(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[1]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -185,8 +181,7 @@ final class OwnerSubscriberTest extends TestCase
 
     public function testOnEmailDisplayWithNoOwner(): void
     {
-        $leadModel  = $this->getMockLeadModel();
-        $subscriber = new OwnerSubscriber($leadModel, $this->getMockTranslator());
+        $subscriber = new OwnerSubscriber($this->getMockTranslator(), $this->getMockLeadRepository());
 
         $mailer = $this->getMockMailer($this->contacts[4]);
         $event  = $this->getEmailSendEvent($mailer);
@@ -202,11 +197,11 @@ final class OwnerSubscriberTest extends TestCase
         $this->assertEquals('', $tokens['{ownerfield=lastname}']);
     }
 
-    protected function getMockLeadModel(): LeadModel&MockObject
+    protected function getMockLeadRepository(): LeadRepository
     {
         $mockLeadRepository = $this->createMock(LeadRepository::class);
 
-        $mockLeadRepository->expects($this->atLeast(0))->method('getLeadOwner')
+        $mockLeadRepository->method('getLeadOwner')
             ->willReturnMap(
                 [
                     [1, ['id' => 1, 'email' => 'owner1@owner.com', 'first_name' => '', 'last_name' => '', 'signature' => 'owner 1']],
@@ -215,20 +210,11 @@ final class OwnerSubscriberTest extends TestCase
                 ]
             );
 
-        $mockLeadModel = $this->createMock(LeadModel::class);
-
-        $mockLeadModel->method('getRepository')
-            ->willReturn($mockLeadRepository);
-
-        $mockMailboxHelper = $this->createMock(Mailbox::class);
-        $mockMailboxHelper->method('isConfigured')
-            ->willReturn(false);
-
-        return $mockLeadModel;
+        return $mockLeadRepository;
     }
 
     /**
-     * @param mixed[] $parameterMap
+     * @param array<int, array<array<string, string>|string>> $parameterMap
      */
     private function getMockParametersHelper(bool $mailIsOwner = true, array $parameterMap = []): MockObject&CoreParametersHelper
     {
@@ -269,7 +255,7 @@ final class OwnerSubscriberTest extends TestCase
             );
 
         $themeHelper = $this->createMock(ThemeHelper::class);
-        $themeHelper->expects(self::never())
+        $themeHelper->expects($this->never())
             ->method('checkForTwigTemplate');
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
@@ -298,16 +284,14 @@ final class OwnerSubscriberTest extends TestCase
             $this->createStub(RedirectModel::class),
             $this->createStub(SMimeHelper::class),
             $this->createStub(EmailStatModel::class),
+            $this->createStub(CopyRepository::class),
         );
         $mailerHelper->setLead($lead);
 
         return $mailerHelper;
     }
 
-    /**
-     * @return Translator&MockObject
-     */
-    protected function getMockTranslator()
+    protected function getMockTranslator(): Translator&MockObject
     {
         /** @var Translator&MockObject $translator */
         $translator = $this->createMock(Translator::class);
@@ -323,11 +307,9 @@ final class OwnerSubscriberTest extends TestCase
         foreach ($this->onSmsTokenReplacementProvider() as $data) {
             [$content, $expected, $lead] = $data;
 
-            $leadModel      = $this->createMock(LeadModel::class);
             $leadRepository = $this->createMock(LeadRepository::class);
             $leadRepository->method('getLeadOwner')->willReturn(['first_name' => 'John', 'last_name' => 'Doe']);
-            $leadModel->method('getRepository')->willReturn($leadRepository);
-            $subscriber = new OwnerSubscriber($leadModel, $this->createStub(TranslatorInterface::class));
+            $subscriber = new OwnerSubscriber($this->createStub(TranslatorInterface::class), $leadRepository);
 
             $event = new TokenReplacementEvent($content, $lead);
             $subscriber->onSmsTokenReplacement($event);
@@ -351,28 +333,14 @@ final class OwnerSubscriberTest extends TestCase
     }
 
     /**
-     * @return array<mixed>
+     * @return array{array{string, string, Lead}, array{string, string, Lead}}
      */
     private function onSmsTokenReplacementProvider(): array
     {
-        $lead = $this->createMock(Lead::class);
-        $lead
-            ->method('getId')
-            ->willReturn(1);
-        $lead
-            ->method('getProfileFields')
-            ->willReturn(
-                [
-                    'id'     => 1,
-                ]
-            );
-        $lead
-            ->method('getowner')
-            ->willReturn(
-                $this->getUser()
-            );
-        $user = $this->getUser();
-        $lead->setOwner($user);
+        $lead = new Lead();
+        $lead->setId(1);
+        $lead->setFields(['id' => 1]);
+        $lead->setOwner($this->getUser());
         $validOwner = [
             'Hello {ownerfield=firstname} {ownerfield=lastname}',
             'Hello John Doe',

@@ -2,35 +2,35 @@
 
 namespace Mautic\CoreBundle\Helper;
 
-class SearchStringHelper
+final class SearchStringHelper
 {
-    public const COMMAND_NEGATE  = 0;
+    public const int COMMAND_NEGATE  = 0;
 
-    public const COMMAND_POSIT   = 1;
+    public const int COMMAND_POSIT   = 1;
 
-    public const COMMAND_NEUTRAL = 2;
+    public const int COMMAND_NEUTRAL = 2;
 
     /**
-     * @var array
+     * @var string[]
      */
-    protected $needsParsing = [
+    private array $needsParsing = [
         ' ',
         '(',
         ')',
     ];
 
     /**
-     * @var array
+     * @var array<string, string>
      */
-    protected $needsClosing = [
+    private array $needsClosing = [
         'quote'       => '"',
         'parenthesis' => '(',
     ];
 
     /**
-     * @var array
+     * @var array<string, string>
      */
-    protected $closingChars = [
+    private array $closingChars = [
         'quote'       => '"',
         'parenthesis' => ')',
     ];
@@ -50,12 +50,7 @@ class SearchStringHelper
         }
     }
 
-    /**
-     * @param string $input
-     *
-     * @return \stdClass
-     */
-    public static function parseSearchString($input, ?array $needsParsing = null, ?array $needsClosing = null, ?array $closingChars = null)
+    public static function parseSearchString(string $input, ?array $needsParsing = null, ?array $needsClosing = null, ?array $closingChars = null): \stdClass
     {
         $input = trim(strip_tags($input));
 
@@ -64,12 +59,12 @@ class SearchStringHelper
         return $self->parseString($input);
     }
 
-    public function parseString($input)
+    public function parseString($input): \stdClass
     {
         return $this->splitUpSearchString($input);
     }
 
-    public static function mergeCommands(&$filters, array $commands): void
+    public static function mergeCommands(\stdClass $filters, array $commands): void
     {
         if (!isset($filters->commands)) {
             $filters->commands = $commands;
@@ -88,7 +83,7 @@ class SearchStringHelper
         }
     }
 
-    protected function addFilterCommand(&$filters, $mergeFilter)
+    private function addFilterCommand(\stdClass $filters, \stdClass $mergeFilter): void
     {
         $command = $mergeFilter->command;
         if ('is' === $command) {
@@ -108,12 +103,8 @@ class SearchStringHelper
 
     /**
      * @param string $input
-     * @param string $baseName
-     * @param string $overrideCommand
-     *
-     * @return \stdClass
      */
-    protected function splitUpSearchString($input, $baseName = 'root', $overrideCommand = '')
+    private function splitUpSearchString($input, string $baseName = 'root', string $overrideCommand = ''): \stdClass
     {
         $keyCount                                 = 0;
         $command                                  = $overrideCommand;
@@ -148,9 +139,11 @@ class SearchStringHelper
                     $command                              = substr($command, 1);
                 }
 
-                if (empty($chars)) {
+                if ([] === $chars) {
                     // Command hasn't been defined so don't allow empty or could end up searching entire table
-                    unset($filters->{$baseName}[$keyCount]);
+                    $filters->{$baseName}[$keyCount]->command      = $command;
+                    $filters->{$baseName}[$keyCount]->missingValue = true;
+                    $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);
                 } else {
                     $filters->{$baseName}[$keyCount]->command = $command;
                     $string                                   = '';
@@ -160,14 +153,14 @@ class SearchStringHelper
                 if (' ' !== $string) {
                     $string = trim($string);
                     $type   = ('OR' === $string || 'AND' === $string) ? $string : '';
-                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, !empty($chars));
+                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars);
                 }
                 continue;
             } elseif (in_array($char, $this->needsClosing)) {
                 // arrived at a character that has a closing partner and thus needs to be parsed as a group
 
                 // find the closing match
-                $key = array_search($char, $this->needsClosing);
+                $key = array_search($char, $this->needsClosing, true);
 
                 $openingCount = 1;
                 $closingCount = 1;
@@ -218,7 +211,7 @@ class SearchStringHelper
                         ++$closingCount;
                     }
                 }
-            } elseif (empty($chars)) {
+            } elseif ([] === $chars) {
                 $filters->{$baseName}[$keyCount]->command = $command;
                 $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false);
             }// else keep concocting chars
@@ -227,10 +220,17 @@ class SearchStringHelper
         return $filters;
     }
 
-    private function setFilter(&$filters, &$baseName, &$keyCount, string &$string, &$command, $overrideCommand,
+    private function setFilter(
+        \stdClass &$filters,
+        string $baseName,
+        int &$keyCount,
+        string &$string,
+        string &$command,
+        string $overrideCommand,
         bool $setFilter = true,
         ?string $type = null,
-        bool $setUpNext = true): void
+        bool $setUpNext = true
+    ): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -239,6 +239,13 @@ class SearchStringHelper
 
             // remove operators and empty values
             if (in_array($string, ['', 'OR', 'AND'])) {
+                if ($setUpNext) {
+                    // keep the current filter so the next term has a filter to write to
+                    $string = '';
+
+                    return;
+                }
+
                 unset($filters->{$baseName}[$keyCount]);
 
                 return;
@@ -249,12 +256,8 @@ class SearchStringHelper
                 $string = strtolower($string);
             }
 
-            if (!isset($filters->{$baseName}[$keyCount]->strict)) {
-                $filters->{$baseName}[$keyCount]->strict = 0;
-            }
-            if (!isset($filters->{$baseName}[$keyCount]->not)) {
-                $filters->{$baseName}[$keyCount]->not = 0;
-            }
+            $filters->{$baseName}[$keyCount]->strict ??= 0;
+            $filters->{$baseName}[$keyCount]->not ??= 0;
 
             $strictPos = strpos($string, '+');
             $notPos    = strpos($string, '!');

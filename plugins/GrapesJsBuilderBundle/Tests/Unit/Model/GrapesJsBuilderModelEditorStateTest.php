@@ -16,27 +16,25 @@ use Mautic\PageBundle\Entity\Page;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class GrapesJsBuilderModelEditorStateTest extends TestCase
 {
     public function testAddOrEditEntityStoresDecodedEditorStateAndCustomHtmlFallback(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request([], [
+        $requestStack = new RequestStack([new Request([], [
             'grapesjsbuilder' => [
                 'customMjml'  => '<mjml/>',
                 'editorState' => '{"pages":[{"id":"main"}]}',
             ],
             'customHtml' => '<html/>',
-        ]));
+        ])]);
 
         /** @var MockObject&EmailRepository $emailRepository */
         $emailRepository = $this->createMock(EmailRepository::class);
@@ -46,72 +44,67 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
 
         /** @var MockObject&EmailModel $emailModel */
         $emailModel = $this->createMock(EmailModel::class);
-        $emailModel->method('isUpdatingTranslationChildren')->willReturn(false);
-        $emailModel->method('getRepository')->willReturn($emailRepository);
+        $emailModel->expects($this->once())->method('isUpdatingTranslationChildren')->willReturn(false);
 
         /** @var MockObject&GrapesJsBuilderRepository $grapesRepository */
         $grapesRepository = $this->createMock(GrapesJsBuilderRepository::class);
-        $grapesRepository->method('findOneBy')->willReturn(null);
+        $grapesRepository->expects($this->once())->method('findOneBy')->willReturn(null);
         $grapesRepository->expects($this->once())
             ->method('saveEntity')
             ->with(self::callback(static fn ($entity): bool => $entity instanceof GrapesJsBuilder && '<mjml/>' === $entity->getCustomMjml()));
 
         /** @var MockObject&EntityManager $entityManager */
-        $entityManager = $this->createMock(EntityManager::class);
-        $entityManager->method('getRepository')->with(GrapesJsBuilder::class)->willReturn($grapesRepository);
+        $entityManager = $this->createStub(EntityManager::class);
 
-        $model = $this->getModel($requestStack, $emailModel, $entityManager);
+        $model = $this->getModel($requestStack, $emailModel, $entityManager, $grapesRepository, $emailRepository);
 
         $email = new Email();
         $email->setContent(['existing' => true]);
 
         $model->addOrEditEntity($email);
 
-        Assert::assertSame('<html/>', $email->getCustomHtml());
+        $this->assertSame('<html/>', $email->getCustomHtml());
         $content = $email->getContent();
-        Assert::assertIsArray($content);
-        Assert::assertArrayHasKey('grapesjsbuilder', $content);
-        Assert::assertIsArray($content['grapesjsbuilder']);
-        Assert::assertSame(['pages' => [['id' => 'main']]], $content['grapesjsbuilder']['editorState']);
-        Assert::assertArrayHasKey('updatedAt', $content['grapesjsbuilder']);
+        $this->assertIsArray($content);
+        $this->assertArrayHasKey('grapesjsbuilder', $content);
+        $this->assertIsArray($content['grapesjsbuilder']);
+        $this->assertSame(['pages' => [['id' => 'main']]], $content['grapesjsbuilder']['editorState']);
+        $this->assertArrayHasKey('updatedAt', $content['grapesjsbuilder']);
     }
 
     public function testAddOrEditEntitySkipsWhenTranslationChildrenAreUpdating(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request([], [
+        $requestStack = new RequestStack([new Request([], [
             'grapesjsbuilder' => [
                 'customMjml'  => '<mjml/>',
                 'editorState' => '{"pages":[]}',
             ],
-        ]));
+        ])]);
 
         /** @var MockObject&EmailRepository $emailRepository */
         $emailRepository = $this->createMock(EmailRepository::class);
-        $emailRepository->expects(self::never())->method('saveEntity');
+        $emailRepository->expects($this->never())->method('saveEntity');
 
         /** @var MockObject&EmailModel $emailModel */
         $emailModel = $this->createMock(EmailModel::class);
-        $emailModel->method('isUpdatingTranslationChildren')->willReturn(true);
-        $emailModel->method('getRepository')->willReturn($emailRepository);
+        $emailModel->expects($this->once())->method('isUpdatingTranslationChildren')->willReturn(true);
 
         /** @var MockObject&EntityManager $entityManager */
         $entityManager = $this->createMock(EntityManager::class);
-        $entityManager->expects(self::never())->method('getRepository');
+        $entityManager->expects($this->never())->method('getRepository');
 
-        $model = $this->getModel($requestStack, $emailModel, $entityManager);
+        $model = $this->getModel($requestStack, $emailModel, $entityManager, null, $emailRepository);
 
         $model->addOrEditEntity(new Email());
     }
 
     public function testAddOrEditPageEntityPersistsOnlyWhenEditorStateProvided(): void
     {
-        $requestStack = new RequestStack();
-        $requestStack->push(new Request([], [
+        $requestStack = new RequestStack([new Request([], [
             'grapesjsbuilder' => [
                 'editorState' => ['pages' => [['id' => 'landing']]],
             ],
-        ]));
+        ])]);
 
         /** @var MockObject&EmailModel $emailModel */
         $emailModel = $this->createStub(EmailModel::class);
@@ -129,22 +122,21 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
         $model->addOrEditPageEntity($page);
 
         $content = $page->getContent();
-        Assert::assertIsArray($content);
-        Assert::assertArrayHasKey('grapesjsbuilder', $content);
-        Assert::assertIsArray($content['grapesjsbuilder']);
-        Assert::assertSame(['pages' => [['id' => 'landing']]], $content['grapesjsbuilder']['editorState']);
+        $this->assertIsArray($content);
+        $this->assertArrayHasKey('grapesjsbuilder', $content);
+        $this->assertIsArray($content['grapesjsbuilder']);
+        $this->assertSame(['pages' => [['id' => 'landing']]], $content['grapesjsbuilder']['editorState']);
 
-        $requestStackNoEditor = new RequestStack();
-        $requestStackNoEditor->push(new Request([], [
+        $requestStackNoEditor = new RequestStack([new Request([], [
             'grapesjsbuilder' => [
                 'customMjml' => '<mjml/>',
             ],
-        ]));
+        ])]);
 
         /** @var MockObject&EntityManager $entityManagerNoEditor */
         $entityManagerNoEditor = $this->createMock(EntityManager::class);
-        $entityManagerNoEditor->expects(self::never())->method('persist');
-        $entityManagerNoEditor->expects(self::never())->method('flush');
+        $entityManagerNoEditor->expects($this->never())->method('persist');
+        $entityManagerNoEditor->expects($this->never())->method('flush');
 
         $modelNoEditor = $this->getModel($requestStackNoEditor, $emailModel, $entityManagerNoEditor);
         $modelNoEditor->addOrEditPageEntity(new Page());
@@ -154,18 +146,26 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
         RequestStack $requestStack,
         EmailModel $emailModel,
         EntityManager $entityManager,
+        ?GrapesJsBuilderRepository $grapesJsBuilderRepository = null,
+        ?EmailRepository $emailRepository = null,
     ): GrapesJsBuilderModel {
-        return new GrapesJsBuilderModel(
-            $requestStack,
-            $emailModel,
+        $grapesJsBuilderModel = new GrapesJsBuilderModel(
             $entityManager,
             $this->createStub(CorePermissions::class),
             $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(Router::class),
+            $this->createStub(UrlGeneratorInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
-            $this->createStub(CoreParametersHelper::class)
+            $this->createStub(CoreParametersHelper::class),
         );
+        $grapesJsBuilderModel->autowireGrapesJsBuilderModel(
+            $requestStack,
+            $emailModel,
+            $grapesJsBuilderRepository ?? $this->createStub(GrapesJsBuilderRepository::class),
+            $emailRepository ?? $this->createStub(EmailRepository::class),
+        );
+
+        return $grapesJsBuilderModel;
     }
 }

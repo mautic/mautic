@@ -2,35 +2,44 @@
 
 namespace Mautic\CoreBundle\Controller;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomTemplateEvent;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
 use Mautic\CoreBundle\Exception\RecordCanNotUnpublishException;
 use Mautic\CoreBundle\Factory\IpLookupFactory;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Helper\ThemeFavoritesHelper;
 use Mautic\CoreBundle\Helper\TokenSorter;
 use Mautic\CoreBundle\IpLookup\AbstractLocalDataLookup;
 use Mautic\CoreBundle\IpLookup\AbstractLookup;
 use Mautic\CoreBundle\IpLookup\IpLookupFormInterface;
 use Mautic\CoreBundle\Model\FormModel;
+use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Service\SearchCommandListInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 class AjaxController extends CommonController
 {
+    private NotificationModel $notificationModel;
+
+    #[Required]
+    public function autowireCoreAjaxController(
+        NotificationModel $notificationModel,
+    ): void {
+        $this->notificationModel = $notificationModel;
+    }
+
     /**
-     * @param int  $statusCode
-     * @param bool $addIgnoreWdt
+     * @param mixed[] $dataArray
      *
      * @throws \Exception
      */
-    protected function sendJsonResponse(array $dataArray, $statusCode = null, $addIgnoreWdt = true): JsonResponse
+    protected function sendJsonResponse(array $dataArray, ?int $statusCode = null, bool $addIgnoreWdt = true): JsonResponse
     {
         $response = new JsonResponse();
 
@@ -49,15 +58,13 @@ class AjaxController extends CommonController
 
     /**
      * Executes an action requested via ajax.
-     *
-     * @return Response
      */
     public function delegateAjaxAction(
         Request $request,
         AuthorizationCheckerInterface $authorizationChecker,
-    ) {
+    ): Response|JsonResponse {
         // process ajax actions
-        $action     = $request->get('action');
+        $action     = $request->attributes->all()['action'] ?? $request->query->all()['action'] ?? $request->request->all()['action'] ?? null;
         $bundleName = null;
         if (empty($action)) {
             // check POST
@@ -106,14 +113,11 @@ class AjaxController extends CommonController
         return $this->sendJsonResponse(['success' => 0]);
     }
 
-    /**
-     * @return Response
-     */
     public function executeAjaxAction(
         Request $request,
         $action,
         $bundle = null,
-    ) {
+    ): Response|JsonResponse {
         if (method_exists($this, $action.'Action')) {
             return $this->forwardWithPost(
                 static::class.'::'.$action.'Action',
@@ -136,7 +140,7 @@ class AjaxController extends CommonController
         $request->getSession()->set('mautic.global_search', $searchStr);
 
         $event = new GlobalSearchEvent($searchStr, $this->translator);
-        $this->dispatcher->dispatch($event, CoreEvents::GLOBAL_SEARCH);
+        $this->dispatcher->dispatch($event);
 
         $dataArray['newContent'] = $this->renderView(
             '@MauticCore/GlobalSearch/results.html.twig',
@@ -151,17 +155,16 @@ class AjaxController extends CommonController
         $model      = InputHelper::clean($request->query->get('model'));
         $commands   = $this->getModel($model)->getCommandList();
         $dataArray  = [];
-        $translator = $this->translator;
         foreach ($commands as $k => $c) {
             if (is_array($c)) {
                 foreach ($c as $subc) {
-                    $command = $translator->trans($k);
+                    $command = $this->translator->trans($k);
                     $command = (!str_contains($command, ':')) ? $command.':' : $command;
 
-                    $dataArray[$command.$translator->trans($subc)] = ['value' => $command.$translator->trans($subc)];
+                    $dataArray[$command.$this->translator->trans($subc)] = ['value' => $command.$this->translator->trans($subc)];
                 }
             } else {
-                $command = $translator->trans($c);
+                $command = $this->translator->trans($c);
                 $command = (!str_contains($command, ':')) ? $command.':' : $command;
 
                 $dataArray[$command] = ['value' => $command];
@@ -175,7 +178,6 @@ class AjaxController extends CommonController
     public function globalCommandListAction(SearchCommandListInterface $searchCommandList): JsonResponse
     {
         $allCommands = $searchCommandList->getList();
-        $translator  = $this->translator;
         $dataArray   = [];
         $dupChecker  = [];
         foreach ($allCommands as $commands) {
@@ -184,18 +186,18 @@ class AjaxController extends CommonController
             // $dataArray[$header] = array();
             foreach ($commands as $k => $c) {
                 if (is_array($c)) {
-                    $command = $translator->trans($k);
+                    $command = $this->translator->trans($k);
                     $command = (!str_contains($command, ':')) ? $command.':' : $command;
 
                     foreach ($c as $subc) {
-                        $subcommand = $command.$translator->trans($subc);
+                        $subcommand = $command.$this->translator->trans($subc);
                         if (!in_array($subcommand, $dupChecker)) {
                             $dataArray[]  = ['value' => $subcommand];
                             $dupChecker[] = $subcommand;
                         }
                     }
                 } else {
-                    $command = $translator->trans($k);
+                    $command = $this->translator->trans($k);
                     $command = (!str_contains($command, ':')) ? $command.':' : $command;
 
                     if (!in_array($command, $dupChecker)) {
@@ -223,7 +225,7 @@ class AjaxController extends CommonController
 
         $post = $request->request->all();
         unset($post['model'], $post['id'], $post['action']);
-        if (!empty($post)) {
+        if ([] !== $post) {
             $extra = http_build_query($post);
         } else {
             $extra = '';
@@ -233,21 +235,20 @@ class AjaxController extends CommonController
         if (null !== $entity) {
             $permissionBase = $model->getPermissionBase();
 
-            $security  = $this->security;
             $createdBy = (method_exists($entity, 'getCreatedBy')) ? $entity->getCreatedBy() : null;
 
-            if ($security->checkPermissionExists($permissionBase.':publishown')) {
-                $hasPermission = $security->hasEntityAccess($permissionBase.':publishown', $permissionBase.':publishother', $createdBy);
-            } elseif ($security->checkPermissionExists($permissionBase.':publish')) {
-                $hasPermission = $security->isGranted($permissionBase.':publish');
-            } elseif ($security->checkPermissionExists($permissionBase.':manage')) {
-                $hasPermission = $security->isGranted($permissionBase.':manage');
-            } elseif ($security->checkPermissionExists($permissionBase.':full')) {
-                $hasPermission = $security->isGranted($permissionBase.':full');
-            } elseif ($security->checkPermissionExists($permissionBase.':editown')) {
-                $hasPermission = $security->hasEntityAccess($permissionBase.':editown', $permissionBase.':editother', $createdBy);
-            } elseif ($security->checkPermissionExists($permissionBase.':edit')) {
-                $hasPermission = $security->isGranted($permissionBase.':edit');
+            if ($this->security->checkPermissionExists($permissionBase.':publishown')) {
+                $hasPermission = $this->security->hasEntityAccess($permissionBase.':publishown', $permissionBase.':publishother', $createdBy);
+            } elseif ($this->security->checkPermissionExists($permissionBase.':publish')) {
+                $hasPermission = $this->security->isGranted($permissionBase.':publish');
+            } elseif ($this->security->checkPermissionExists($permissionBase.':manage')) {
+                $hasPermission = $this->security->isGranted($permissionBase.':manage');
+            } elseif ($this->security->checkPermissionExists($permissionBase.':full')) {
+                $hasPermission = $this->security->isGranted($permissionBase.':full');
+            } elseif ($this->security->checkPermissionExists($permissionBase.':editown')) {
+                $hasPermission = $this->security->hasEntityAccess($permissionBase.':editown', $permissionBase.':editother', $createdBy);
+            } elseif ($this->security->checkPermissionExists($permissionBase.':edit')) {
+                $hasPermission = $this->security->isGranted($permissionBase.':edit');
             } else {
                 $hasPermission = false;
             }
@@ -322,13 +323,35 @@ class AjaxController extends CommonController
 
     public function clearNotificationAction(Request $request): JsonResponse
     {
-        $id = (int) $request->get('id', 0);
-
-        /** @var \Mautic\CoreBundle\Model\NotificationModel $model */
-        $model = $this->getModel('core.notification');
-        $model->clearNotification($id, 200);
+        $id = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? 0);
+        $this->notificationModel->clearNotification($id, 200);
 
         return $this->sendJsonResponse(['success' => 1]);
+    }
+
+    /**
+     * Adds a theme to or removes a theme from the favorite themes of the logged-in user.
+     */
+    public function setThemeFavoriteAction(Request $request, ThemeFavoritesHelper $themeFavoritesHelper): JsonResponse
+    {
+        // The CSRF token is only validated for AJAX POST requests. Thus, reject all other requests.
+        if (!$request->isXmlHttpRequest() || !$request->isMethod(Request::METHOD_POST)) {
+            return $this->sendJsonResponse(['success' => 0], Response::HTTP_BAD_REQUEST);
+        }
+
+        $theme = $request->request->getString('theme');
+        $type  = $request->request->getString('type');
+
+        try {
+            $themeFavoritesHelper->setFavorite($theme, $type, $request->request->getBoolean('favorite'));
+        } catch (\InvalidArgumentException) {
+            return $this->sendJsonResponse(['success' => 0], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->sendJsonResponse([
+            'success'  => 1,
+            'favorite' => $themeFavoritesHelper->isFavorite($theme, $type),
+        ]);
     }
 
     public function getBuilderTokensAction(Request $request, TokenSorter $tokenSorter): JsonResponse
@@ -391,7 +414,7 @@ class AjaxController extends CommonController
     /**
      * Fetch IP Lookup form.
      */
-    public function getIpLookupFormAction(Request $request, FormFactoryInterface $formFactory, IpLookupFactory $ipServiceFactory): JsonResponse
+    public function getIpLookupFormAction(Request $request, IpLookupFactory $ipServiceFactory): JsonResponse
     {
         $dataArray = ['html' => '', 'attribution' => ''];
 
@@ -407,7 +430,12 @@ class AjaxController extends CommonController
                         $themes   = $ipService->getConfigFormThemes();
                         $themes[] = '@MauticCore/FormTheme/Config/config_layout.html.twig';
 
-                        $form = $formFactory->createBuilder()
+                        // This form fragment is embedded in the parent configuration form,
+                        // which carries its own CSRF token, so the fragment must not emit one.
+                        // Emitting it made the token's presence depend on global CSRF state,
+                        // which leaked between tests (testGetIpLookupForm passed only in a
+                        // specific suite order and failed when run in isolation).
+                        $form = $this->createFormBuilder(null, ['csrf_protection' => false])
                             ->add(
                                 'ip_lookup_config',
                                 $formType,
@@ -443,10 +471,7 @@ class AjaxController extends CommonController
      */
     protected function renderView(string $view, array $parameters = []): string
     {
-        $event = $this->dispatcher->dispatch(
-            new CustomTemplateEvent($this->getCurrentRequest(), $view, $parameters),
-            CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE
-        );
+        $event = $this->dispatcher->dispatch(new CustomTemplateEvent($this->getCurrentRequest(), $view, $parameters));
 
         return parent::renderView($event->getTemplate(), $event->getVars());
     }

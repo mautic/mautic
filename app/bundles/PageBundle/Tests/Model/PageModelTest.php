@@ -11,8 +11,10 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Tests\PageTestAbstract;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PageModelTest extends PageTestAbstract
 {
     public function testUtf8CharsInTitleWithTransletirationEnabled(): void
@@ -107,11 +109,14 @@ final class PageModelTest extends PageTestAbstract
                 'page_language' => 'en',
             ],
         ]);
-        $this->assertEquals($res, [
+        $this->assertEquals(
+            [
             'page_title'    => 'Mautic &#38; PHP',
             'page_url'      => 'http://mautic.com/page/test?hello=world&lorem=ipsum&q=this%20has%20spaces',
             'page_language' => 'en',
-        ]);
+        ],
+            $res
+        );
     }
 
     /**
@@ -128,6 +133,29 @@ final class PageModelTest extends PageTestAbstract
             $query = $pageModel->getHitQuery($request);
             $this->assertUtmQuery($query);
         }
+    }
+
+    public function testTimezoneQueryProcessPageHit(): void
+    {
+        $hit           = new Hit();
+        $page          = new Page();
+        $request       = new Request();
+        $contact       = new Lead();
+        $pageModel     = $this->getPageModel(false);
+
+        $hit->setIpAddress(new IpAddress());
+        $timezone = 'Europe/Paris';
+        $hit->setQuery(['timezone' => $timezone, 'timezone_offset' => -120]);
+
+        $pageModel->processPageHit($hit, $page, $request, $contact, false);
+        $this->assertSame($timezone, $contact->getTimezone());
+
+        $hit->setQuery(['timezone_offset' => -120]);
+
+        $contact       = new Lead();
+        $pageModel->processPageHit($hit, $page, $request, $contact, false);
+
+        $this->assertSame('Europe/Helsinki', $contact->getTimezone());
     }
 
     /**
@@ -154,15 +182,14 @@ final class PageModelTest extends PageTestAbstract
         $redirectUrl = '/somewhat';
         $pageModel   = $this->getPageModel();
 
-        $ipAddress = $this->createMock(IpAddress::class);
-        $ipAddress->method('isTrackable')->willReturn(true);
+        $ipAddress = new IpAddress();
 
         $this->security->method('isAnonymous')->willReturn(true);
         $this->ipLookupHelper->method('getIpAddress')->willReturn($ipAddress);
         $this->companyModel->method('fetchCompanyFields')->willReturn([]);
 
-        $redirect = $this->createMock(Redirect::class);
-        $redirect->method('getUrl')->willReturn($redirectUrl);
+        $redirect = new Redirect();
+        $redirect->setUrl($redirectUrl);
 
         $this->contactRequestHelper->expects($this->once())
             ->method('getContactFromQuery')
@@ -170,7 +197,7 @@ final class PageModelTest extends PageTestAbstract
             ->willReturn(null);
 
         $result = $pageModel->hitPage($redirect, new Request());
-        self::assertFalse($result);
+        $this->assertFalse($result);
     }
 
     /**
@@ -185,7 +212,7 @@ final class PageModelTest extends PageTestAbstract
         // evaluate all utm tags that they contain the key name in the value
         foreach ($query as $key => $value) {
             if (str_contains($key, 'utm_')) {
-                $this->assertStringContainsString((string) $key, $value, sprintf('%s not found in %s', $key, $value));
+                $this->assertStringContainsString($key, $value, sprintf('%s not found in %s', $key, $value));
             }
         }
     }

@@ -2,38 +2,35 @@
 
 namespace Mautic\AssetBundle\EventListener;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Mautic\AssetBundle\AssetEvents;
-use Mautic\AssetBundle\Entity\Download;
+use Mautic\AssetBundle\Entity\DownloadRepository;
 use Mautic\CoreBundle\Event\DetermineWinnerEvent;
 use Mautic\EmailBundle\Entity\Email;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\PageBundle\Entity\Page;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class DetermineWinnerSubscriber implements EventSubscriberInterface
+final readonly class DetermineWinnerSubscriber
 {
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly TranslatorInterface $translator,
+        private DownloadRepository $downloadRepository,
+        private TranslatorInterface $translator,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            AssetEvents::ON_DETERMINE_DOWNLOAD_RATE_WINNER => ['onDetermineDownloadRateWinner', 0],
-        ];
     }
 
     /**
      * Determines the winner of A/B test based on number of asset downloads.
      */
+    #[AsEventListener(
+        event: AssetEvents::ON_DETERMINE_DOWNLOAD_RATE_WINNER,
+    )]
     public function onDetermineDownloadRateWinner(DetermineWinnerEvent $event): void
     {
-        $repo       = $this->em->getRepository(Download::class);
         $parameters = $event->getParameters();
-        $parent     = $parameters['parent'];
-        $children   = $parameters['children'];
+        /** @var Email|Page $parent */
+        $parent = $parameters['parent'];
+        /** @var array<int, Email|Page> $children */
+        $children = $parameters['children'];
 
         // if this is an email A/B test, then link email to page to form submission
         // if it is a page A/B test, then link form submission to page
@@ -50,15 +47,16 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
 
         $startDate = $parent->getVariantStartDate();
         if (null != $startDate) {
-            $counts = ('page' === $type) ? $repo->getDownloadCountsByPage($ids, $startDate) : $repo->getDownloadCountsByEmail($ids, $startDate, $parent->getVariantEndDate());
+            $counts = ('page' === $type) ? $this->downloadRepository->getDownloadCountsByPage($ids, $startDate) : $this->downloadRepository->getDownloadCountsByEmail($ids, $startDate, $parent->getVariantEndDate());
 
-            $translator = $this->translator;
-            if ($counts) {
-                $downloads  = $support  = $data  = [];
+            if ([] !== $counts) {
+                $downloads  = [];
+                $support  = [];
+                $data  = [];
                 $hasResults = [];
 
-                $downloadsLabel = $translator->trans('mautic.asset.abtest.label.downloads');
-                $hitsLabel      = ('page' === $type) ? $translator->trans('mautic.asset.abtest.label.hits') : $translator->trans('mautic.asset.abtest.label.sentemils');
+                $downloadsLabel = $this->translator->trans('mautic.asset.abtest.label.downloads');
+                $hitsLabel      = ('page' === $type) ? $this->translator->trans('mautic.asset.abtest.label.hits') : $this->translator->trans('mautic.asset.abtest.label.sentemils');
                 foreach ($counts as $stats) {
                     $rate                    = ($stats['total']) ? round(($stats['count'] / $stats['total']) * 100, 2) : 0;
                     $downloads[$stats['id']] = $rate;
@@ -72,7 +70,7 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                 if (!in_array($parent->getId(), $hasResults)) {
                     $data[$downloadsLabel][] = 0;
                     $data[$hitsLabel][]      = 0;
-                    $support['labels'][]     = $parent->getId().':'.(('page' === $type) ? $parent->getTitle() : $parent->getName()).' (0%)';
+                    $support['labels'][]     = $parent->getId().':'.($parent instanceof Email ? $parent->getName() : $parent->getTitle()).' (0%)';
                 }
 
                 foreach ($children as $c) {
@@ -80,7 +78,7 @@ class DetermineWinnerSubscriber implements EventSubscriberInterface
                         if (!in_array($c->getId(), $hasResults)) {
                             $data[$downloadsLabel][] = 0;
                             $data[$hitsLabel][]      = 0;
-                            $support['labels'][]     = $c->getId().':'.(('page' === $type) ? $c->getTitle() : $c->getName()).' (0%)';
+                            $support['labels'][]     = $c->getId().':'.($c instanceof Email ? $c->getName() : $c->getTitle()).' (0%)';
                         }
                     }
                 }

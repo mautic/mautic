@@ -1,36 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
+use Mautic\AssetBundle\Controller\Api\AssetApiController;
+use Mautic\AssetBundle\Entity\Asset;
+
 return [
     'routes' => [
-        'main' => [
-            'mautic_asset_index' => [
-                'path'       => '/assets/{page}',
-                'controller' => 'Mautic\AssetBundle\Controller\AssetController::indexAction',
-            ],
-            'mautic_asset_remote' => [
-                'path'       => '/assets/remote',
-                'controller' => 'Mautic\AssetBundle\Controller\AssetController::remoteAction',
-            ],
-            'mautic_asset_action' => [
-                'path'       => '/assets/{objectAction}/{objectId}',
-                'controller' => 'Mautic\AssetBundle\Controller\AssetController::executeAction',
-            ],
-        ],
         'api' => [
             'mautic_api_assetsstandard' => [
                 'standard_entity' => true,
                 'name'            => 'assets',
                 'path'            => '/assets',
-                'controller'      => Mautic\AssetBundle\Controller\Api\AssetApiController::class,
-            ],
-        ],
-        'public' => [
-            'mautic_asset_download' => [
-                'path'       => '/asset/{slug}',
-                'controller' => 'Mautic\AssetBundle\Controller\PublicController::downloadAction',
-                'defaults'   => [
-                    'slug' => '',
-                ],
+                'controller'      => AssetApiController::class,
             ],
         ],
     ],
@@ -50,33 +32,7 @@ return [
 
     'categories' => [
         'asset' => [
-            'class' => Mautic\AssetBundle\Entity\Asset::class,
-        ],
-    ],
-
-    'services' => [
-        'permissions' => [
-            'mautic.asset.permissions' => [
-                'class'     => Mautic\AssetBundle\Security\Permissions\AssetPermissions::class,
-                'arguments' => [
-                    'mautic.helper.core_parameters',
-                ],
-            ],
-        ],
-        'others' => [
-            'mautic.asset.upload.error.handler' => [
-                'class'     => Mautic\AssetBundle\ErrorHandler\DropzoneErrorHandler::class,
-            ],
-            // Override the DropzoneController
-            'oneup_uploader.controller.dropzone.class' => [
-                'class'     => Mautic\AssetBundle\Controller\UploadController::class,
-            ],
-        ],
-        'fixtures' => [
-            'mautic.asset.fixture.asset' => [
-                'class'     => Mautic\AssetBundle\DataFixtures\ORM\LoadAssetData::class,
-                'tag'       => Doctrine\Bundle\FixturesBundle\DependencyInjection\CompilerPass\FixturesCompilerPass::FIXTURE_TAG,
-            ],
+            'class' => Asset::class,
         ],
     ],
 

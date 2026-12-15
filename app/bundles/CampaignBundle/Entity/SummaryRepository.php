@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Entity;
 
+use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\ParameterType;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Entity\TimelineTrait;
 
 /**
  * @extends CommonRepository<Summary>
  */
-class SummaryRepository extends CommonRepository
+final class SummaryRepository extends CommonRepository
 {
     use TimelineTrait;
     use ContactLimiterTrait;
@@ -28,7 +30,7 @@ class SummaryRepository extends CommonRepository
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
     ): array {
-        $q = $this->_em->getConnection()->createQueryBuilder()
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select(
                 'cs.event_id',
                 'SUM(cs.scheduled_count) as scheduled_count',
@@ -38,13 +40,13 @@ class SummaryRepository extends CommonRepository
                 'SUM(cs.log_counts_processed) as log_counts_processed',
             )
             ->from(MAUTIC_TABLE_PREFIX.'campaign_summary', 'cs')
-            ->where('cs.campaign_id = '.(int) $campaignId)
+            ->where('cs.campaign_id = '.$campaignId)
             ->groupBy('cs.event_id');
 
         if ($dateFrom && $dateTo) {
             $q->andWhere('cs.date_triggered BETWEEN FROM_UNIXTIME(:dateFrom) AND FROM_UNIXTIME(:dateTo)')
-                ->setParameter('dateFrom', $dateFrom->getTimestamp(), \PDO::PARAM_INT)
-                ->setParameter('dateTo', $dateTo->getTimestamp(), \PDO::PARAM_INT);
+                ->setParameter('dateFrom', $dateFrom->getTimestamp(), ParameterType::INTEGER)
+                ->setParameter('dateTo', $dateTo->getTimestamp(), ParameterType::INTEGER);
         }
 
         $results = $q->executeQuery()->fetchAllAssociative();
@@ -65,7 +67,7 @@ class SummaryRepository extends CommonRepository
     /**
      * Get the oldest triggered time for back-filling historical data.
      */
-    public function getOldestTriggeredDate(): ?\DateTimeInterface
+    public function getOldestTriggeredDate(): ?\DateTime
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('cs.date_triggered')
@@ -81,7 +83,7 @@ class SummaryRepository extends CommonRepository
     /**
      * Regenerate summary entries for a given time frame.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     public function summarize(
         \DateTimeInterface $dateFrom,

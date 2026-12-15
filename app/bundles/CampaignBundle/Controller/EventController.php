@@ -2,29 +2,21 @@
 
 namespace Mautic\CampaignBundle\Controller;
 
-use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\Form\Type\EventType;
 use Mautic\CampaignBundle\Model\CampaignModel;
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
-use Mautic\CoreBundle\Factory\ModelFactory;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\DateTimeHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Service\FlashBag;
-use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CampaignBundle\Model\EventModel;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
-use Mautic\FormBundle\Helper\FormFieldHelper;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class EventController extends CommonFormController
+final class EventController extends CommonFormController
 {
     /**
      * @var string[]
@@ -35,24 +27,36 @@ class EventController extends CommonFormController
         Event::TYPE_CONDITION,
     ];
 
-    public function __construct(
-        FormFactoryInterface $formFactory,
-        FormFieldHelper $fieldHelper,
-        private readonly EventCollector $eventCollector,
-        private readonly DateHelper $dateHelper,
-        ManagerRegistry $doctrine,
-        ModelFactory $modelFactory,
-        UserHelper $userHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EventDispatcherInterface $dispatcher,
-        Translator $translator,
-        FlashBag $flashBag,
-        RequestStack $requestStack,
-        CorePermissions $security,
-        private readonly CampaignModel $campaignModel,
-    ) {
-        // @phpstan-ignore-next-line Ignore as AbstractStandardFormController is deprecated
-        parent::__construct($formFactory, $fieldHelper, $doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    private EventCollector $eventCollector;
+
+    private DateHelper $dateHelper;
+
+    private CampaignModel $campaignModel;
+
+    private EventModel $eventModel;
+
+    #[Required]
+    public function autowireEventController(
+        EventCollector $eventCollector,
+        DateHelper $dateHelper,
+        CampaignModel $campaignModel,
+        EventModel $eventModel,
+    ): void {
+        $this->eventCollector = $eventCollector;
+        $this->dateHelper = $dateHelper;
+        $this->campaignModel = $campaignModel;
+        $this->eventModel = $eventModel;
+    }
+
+    #[Route(
+        path: '/s/campaigns/events/{objectAction}/{objectId}',
+        name: 'mautic_campaignevent_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
@@ -68,17 +72,17 @@ class EventController extends CommonFormController
     /**
      * Generates new form and processes post data.
      */
-    public function newAction(Request $request): JsonResponse|\Symfony\Component\HttpFoundation\Response
+    public function newAction(Request $request): JsonResponse|Response
     {
         $success = 0;
-        $valid   = $cancelled   = false;
+        $valid   = false;
+        $cancelled   = false;
         $this->setCampaignElements($request->request);
         if ('1' === $request->request->get('submit')) {
-            $event                = $request->request->all()['campaignevent'] ?? [];
-            $type                 = $event['type'];
-            $eventType            = $event['eventType'];
-            $campaignId           = $event['campaignId'];
-            $event['triggerDate'] = (!empty($event['triggerDate'])) ? (new DateTimeHelper($event['triggerDate']))->getDateTime() : null;
+            $event      = $request->request->all()['campaignevent'] ?? [];
+            $type       = $event['type'];
+            $eventType  = $event['eventType'];
+            $campaignId = $event['campaignId'];
         } else {
             $type       = $request->query->get('type');
             $eventType  = $request->query->get('eventType');
@@ -136,7 +140,7 @@ class EventController extends CommonFormController
                     $keyId = 'new'.bin2hex(random_bytes(32));
 
                     // save the properties to return with request
-                    $modifiedEvents = $this->getModifiedEvents();
+                    $modifiedEvents = $this->modifiedEvents;
                     $formData       = $form->getData();
                     $event          = array_merge($event, $formData);
                     $event['id']    = $event['tempId']    = $keyId;
@@ -205,9 +209,10 @@ class EventController extends CommonFormController
     /**
      * Generates edit form and processes post data.
      */
-    public function editAction(Request $request, string $objectId): JsonResponse|\Symfony\Component\HttpFoundation\Response
+    public function editAction(Request $request, string $objectId): JsonResponse|Response
     {
-        $valid         = $cancelled = false;
+        $valid         = false;
+        $cancelled = false;
         $method        = $request->getMethod();
         $campaignEvent = $request->request->all()['campaignevent'] ?? [];
         $campaignId    = 'POST' === $method && !empty($campaignEvent['campaignId'])
@@ -217,7 +222,7 @@ class EventController extends CommonFormController
         $this->setCampaignElements($request->request);
         $event = $this->modifiedEvents[$objectId] ?? [];
         if (empty($event)) {
-            $eventEntity = $this->getModel('campaign.event')->getEntity($objectId);
+            $eventEntity = $this->eventModel->getEntity($objectId);
             if (null === $eventEntity) {
                 return $this->modalAccessDenied();
             }
@@ -237,12 +242,12 @@ class EventController extends CommonFormController
 
             if ($request->query->has('anchor')) {
                 // Override the anchor
-                $event['anchor'] = $request->get('anchor');
+                $event['anchor'] = $request->attributes->all()['anchor'] ?? $request->query->all()['anchor'] ?? $request->request->all()['anchor'] ?? null;
             }
 
             if ($request->query->has('anchorEventType')) {
                 // Override the anchorEventType
-                $event['anchorEventType'] = $request->get('anchorEventType');
+                $event['anchorEventType'] = $request->attributes->all()['anchorEventType'] ?? $request->query->all()['anchorEventType'] ?? $request->request->all()['anchorEventType'] ?? null;
             }
         }
 
@@ -287,7 +292,7 @@ class EventController extends CommonFormController
         $event['settings'] = $supportedEvents[$event['type']];
 
         $form->get('campaignId')->setData($campaignId);
-        $modifiedEvents = $this->getModifiedEvents();
+        $modifiedEvents = $this->modifiedEvents;
 
         // Check for a submitted form and process it
         if ('1' === $request->request->get('submit')) {
@@ -351,15 +356,10 @@ class EventController extends CommonFormController
         return new JsonResponse($passthroughVars);
     }
 
-    /**
-     * Deletes the entity.
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
-     */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): JsonResponse
     {
         $this->setCampaignElements($request->request);
-        $modifiedEvents = $this->getModifiedEvents();
+        $modifiedEvents = $this->modifiedEvents;
         $deletedEvents  = $this->deletedEvents;
 
         // ajax only for form fields
@@ -375,7 +375,7 @@ class EventController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $event = (array_key_exists($objectId, $modifiedEvents)) ? $modifiedEvents[$objectId] : null;
+        $event = $modifiedEvents[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $event) {
             $events = $this->eventCollector->getEventsArray();
@@ -387,7 +387,7 @@ class EventController extends CommonFormController
             if (!in_array($objectId, $deletedEvents)) {
                 // If event is new don't add to deleted list
                 if (!str_contains($objectId, 'new')) {
-                    $redirectEvent = $request->get('redirectTo');
+                    $redirectEvent = $request->attributes->all()['redirectTo'] ?? $request->query->all()['redirectTo'] ?? $request->request->all()['redirectTo'] ?? null;
 
                     $deletedEvents[] = [
                         'id'            => $objectId,
@@ -417,16 +417,10 @@ class EventController extends CommonFormController
         return new JsonResponse($dataArray);
     }
 
-    /**
-     * Undeletes the entity.
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
-     */
-    public function undeleteAction(Request $request, $objectId)
+    public function undeleteAction(Request $request, $objectId): JsonResponse
     {
         $campaignId     = $request->query->get('campaignId');
         $this->setCampaignElements($request->request);
-        $modifiedEvents = $this->getModifiedEvents();
         $deletedEvents  = $this->deletedEvents;
 
         // ajax only for form fields
@@ -442,7 +436,7 @@ class EventController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $event = (array_key_exists($objectId, $modifiedEvents)) ? $modifiedEvents[$objectId] : null;
+        $event = $this->modifiedEvents[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $event) {
             $events = $this->eventCollector->getEventsArray();
@@ -493,7 +487,6 @@ class EventController extends CommonFormController
         $campaignId     = $request->query->get('campaignId');
         $session        = $request->getSession();
         $this->setCampaignElements($request->request);
-        $modifiedEvents = $this->getModifiedEvents();
         $campaign       = $this->campaignModel->getEntity($campaignId);
 
         // ajax only for form fields
@@ -509,7 +502,7 @@ class EventController extends CommonFormController
             $this->throwAccessDenied();
         }
 
-        $event = (array_key_exists($objectId, $modifiedEvents)) ? $modifiedEvents[$objectId] : null;
+        $event = $this->modifiedEvents[$objectId] ?? null;
 
         if ('POST' === $request->getMethod() && null !== $event) {
             $keyId          = 'new'.hash('sha1', uniqid((string) mt_rand()));
@@ -544,14 +537,14 @@ class EventController extends CommonFormController
         if (empty($event)) {
             return new JsonResponse([
                 'error' => $this->translator->trans('mautic.campaign.event.clone.request.missing'),
-            ], 400);
+            ], Response::HTTP_BAD_REQUEST);
         }
         $session->remove('mautic.campaign.events.clone.storage');
 
         $keyId          = 'new'.hash('sha1', uniqid((string) mt_rand()));
         $event['id']    = $event['tempId'] = $keyId;
 
-        $modifiedEvents         = $this->getModifiedEvents();
+        $modifiedEvents         = $this->modifiedEvents;
         $modifiedEvents[$keyId] = $event;
         $this->modifiedEvents   = $modifiedEvents;
 
@@ -579,7 +572,7 @@ class EventController extends CommonFormController
         string $action,
     ): array {
         // Merge default event properties with provided event data
-        $event = array_merge((new Event())->convertToArray(), $event);
+        $event = array_merge(new Event()->convertToArray(), $event);
 
         // Determine the template
         $template = $event['settings']['template'] ?? '@MauticCampaign/Event/_generic.html.twig';
@@ -595,6 +588,7 @@ class EventController extends CommonFormController
         }
 
         // Render the template and store it in the appropriate variable
+        $passThroughVars                  = [];
         $passThroughKey                   = ('edit' === $action) ? 'updateHtml' : 'eventHtml';
         $passThroughVars[$passThroughKey] = $this->renderView($template, $templateVars);
 
@@ -654,13 +648,5 @@ class EventController extends CommonFormController
         if ($request->get('deletedEvents')) {
             $this->deletedEvents = json_decode($request->get('deletedEvents'), true);
         }
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function getModifiedEvents(): array
-    {
-        return $this->modifiedEvents;
     }
 }

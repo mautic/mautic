@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Controller\Api;
 
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Tests\Functional\Fixtures\FixtureHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Mautic\FormBundle\Entity\Field;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\UserBundle\Entity\User;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -30,7 +35,6 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $this->configParams['mailer_from_name']  = 'Mautic Admin';
         $this->configParams['mailer_from_email'] = 'admin@email.com';
-        $this->useCleanupRollback                = false;
 
         parent::setUp();
     }
@@ -38,11 +42,19 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * Creates and persists common test entities used across multiple tests.
      *
-     * @return array<string, mixed> Array containing the created entities
+     * @return array{
+     *     user: User|null,
+     *     segment: LeadList,
+     *     email: Email,
+     *     dwc: DynamicContent,
+     *     company: Company,
+     *     contact1: Lead,
+     *     contact2: Lead
+     * }
      */
     private function createTestEntities(): array
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $segment = new LeadList();
@@ -234,21 +246,21 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(201, $clientResponse->getContent());
         $response   = json_decode($clientResponse->getContent(), true);
         $campaignId = $response['campaign']['id'];
-        Assert::assertGreaterThan(0, $campaignId);
-        Assert::assertEquals($payload['name'], $response['campaign']['name']);
-        Assert::assertEquals($payload['description'], $response['campaign']['description']);
-        Assert::assertEquals($payload['events'][0]['name'], $response['campaign']['events'][0]['name']);
-        Assert::assertEquals($segment->getId(), $response['campaign']['lists'][0]['id']);
+        $this->assertGreaterThan(0, $campaignId);
+        $this->assertEquals($payload['name'], $response['campaign']['name']);
+        $this->assertEquals($payload['description'], $response['campaign']['description']);
+        $this->assertEquals($payload['events'][0]['name'], $response['campaign']['events'][0]['name']);
+        $this->assertEquals($segment->getId(), $response['campaign']['lists'][0]['id']);
 
         $commandTester = $this->testSymfonyCommand('mautic:campaigns:update', ['-i' => $campaignId]);
         $commandTester->assertCommandIsSuccessful();
-        Assert::assertStringContainsString('2 total contact(s) to be added', $commandTester->getDisplay());
-        Assert::assertStringContainsString('100%', $commandTester->getDisplay());
+        $this->assertStringContainsString('2 total contact(s) to be added', $commandTester->getDisplay());
+        $this->assertStringContainsString('100%', $commandTester->getDisplay());
 
         $commandTester = $this->testSymfonyCommand('mautic:campaigns:trigger', ['-i' => $campaignId]);
         $commandTester->assertCommandIsSuccessful();
         // 2 events were executed for each of the 2 contacts (= 4). The third event is waiting for the decision interval.
-        Assert::assertStringContainsString('4 total events were executed', $commandTester->getDisplay());
+        $this->assertStringContainsString('4 total events were executed', $commandTester->getDisplay());
 
         $this->assertQueuedEmailCount(2);
 
@@ -256,45 +268,45 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(MauticMessage::class, $email1);
 
         // The email is has mailer is owner ON but this contact doesn't have any owner. So it uses default FROM and Reply-To.
-        Assert::assertSame('Ahoy contact@one.email', $email1->getSubject());
-        Assert::assertMatchesRegularExpression('#Your email is <b>contact@one\.email<\/b><img height="1" width="1" src="https:\/\/localhost\/email\/[a-z0-9]+\.gif\?ct=[^"]+" alt="" \/>#', $email1->getHtmlBody());
-        Assert::assertSame('Your email is contact@one.email', $email1->getTextBody());
-        Assert::assertCount(1, $email1->getFrom());
-        Assert::assertSame($this->configParams['mailer_from_name'], $email1->getFrom()[0]->getName());
-        Assert::assertSame($this->configParams['mailer_from_email'], $email1->getFrom()[0]->getAddress());
-        Assert::assertCount(1, $email1->getTo());
-        Assert::assertSame('', $email1->getTo()[0]->getName());
-        Assert::assertSame($entities['contact1']->getEmail(), $email1->getTo()[0]->getAddress());
-        Assert::assertCount(1, $email1->getReplyTo());
-        Assert::assertSame('', $email1->getReplyTo()[0]->getName());
-        Assert::assertSame($this->configParams['mailer_from_email'], $email1->getReplyTo()[0]->getAddress());
+        $this->assertSame('Ahoy contact@one.email', $email1->getSubject());
+        $this->assertMatchesRegularExpression('#Your email is <b>contact@one\.email<\/b><img height="1" width="1" src="https:\/\/localhost\/email\/[a-z0-9]+\.gif\?ct=[^"]+" alt="" \/>#', $email1->getHtmlBody());
+        $this->assertSame('Your email is contact@one.email', $email1->getTextBody());
+        $this->assertCount(1, $email1->getFrom());
+        $this->assertSame($this->configParams['mailer_from_name'], $email1->getFrom()[0]->getName());
+        $this->assertSame($this->configParams['mailer_from_email'], $email1->getFrom()[0]->getAddress());
+        $this->assertCount(1, $email1->getTo());
+        $this->assertSame('', $email1->getTo()[0]->getName());
+        $this->assertSame($entities['contact1']->getEmail(), $email1->getTo()[0]->getAddress());
+        $this->assertCount(1, $email1->getReplyTo());
+        $this->assertSame('', $email1->getReplyTo()[0]->getName());
+        $this->assertSame($this->configParams['mailer_from_email'], $email1->getReplyTo()[0]->getAddress());
 
         $email2 = $this->getMailerMessagesByToAddress('contact@two.email')[0];
         $this->assertInstanceOf(MauticMessage::class, $email2);
 
         // This contact does have an owner so it uses FROM and Rply-to from the owner.
-        Assert::assertSame('Ahoy contact@two.email', $email2->getSubject());
-        Assert::assertMatchesRegularExpression('#Your email is <b>contact@two\.email<\/b><img height="1" width="1" src="https:\/\/localhost\/email\/[a-z0-9]+\.gif\?ct=[^"]*" alt="" \/>#', $email2->getHtmlBody());
-        Assert::assertSame('Your email is contact@two.email', $email2->getTextBody());
-        Assert::assertCount(1, $email2->getFrom());
-        Assert::assertSame($user->getName(), $email2->getFrom()[0]->getName());
-        Assert::assertSame($user->getEmail(), $email2->getFrom()[0]->getAddress());
-        Assert::assertCount(1, $email2->getTo());
-        Assert::assertSame('', $email2->getTo()[0]->getName());
-        Assert::assertSame($entities['contact2']->getEmail(), $email2->getTo()[0]->getAddress());
-        Assert::assertCount(1, $email2->getReplyTo());
-        Assert::assertSame('', $email2->getReplyTo()[0]->getName());
-        Assert::assertSame($user->getEmail(), $email2->getReplyTo()[0]->getAddress());
+        $this->assertSame('Ahoy contact@two.email', $email2->getSubject());
+        $this->assertMatchesRegularExpression('#Your email is <b>contact@two\.email<\/b><img height="1" width="1" src="https:\/\/localhost\/email\/[a-z0-9]+\.gif\?ct=[^"]*" alt="" \/>#', $email2->getHtmlBody());
+        $this->assertSame('Your email is contact@two.email', $email2->getTextBody());
+        $this->assertCount(1, $email2->getFrom());
+        $this->assertSame($user->getName(), $email2->getFrom()[0]->getName());
+        $this->assertSame($user->getEmail(), $email2->getFrom()[0]->getAddress());
+        $this->assertCount(1, $email2->getTo());
+        $this->assertSame('', $email2->getTo()[0]->getName());
+        $this->assertSame($entities['contact2']->getEmail(), $email2->getTo()[0]->getAddress());
+        $this->assertCount(1, $email2->getReplyTo());
+        $this->assertSame('', $email2->getReplyTo()[0]->getName());
+        $this->assertSame($user->getEmail(), $email2->getReplyTo()[0]->getAddress());
 
         // Search for this campaign:
         $this->client->request(Request::METHOD_GET, "/api/campaigns?search=ids:{$response['campaign']['id']}");
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful($clientResponse->getContent());
         $response = json_decode($clientResponse->getContent(), true);
-        Assert::assertEquals($payload['name'], $response['campaigns'][$campaignId]['name'], $clientResponse->getContent());
-        Assert::assertEquals($payload['description'], $response['campaigns'][$campaignId]['description'], $clientResponse->getContent());
-        Assert::assertEquals($payload['events'][0]['name'], $response['campaigns'][$campaignId]['events'][0]['name'], $clientResponse->getContent());
-        Assert::assertEquals($segment->getId(), $response['campaigns'][$campaignId]['lists'][0]['id'], $clientResponse->getContent());
+        $this->assertEquals($payload['name'], $response['campaigns'][$campaignId]['name'], $clientResponse->getContent());
+        $this->assertEquals($payload['description'], $response['campaigns'][$campaignId]['description'], $clientResponse->getContent());
+        $this->assertEquals($payload['events'][0]['name'], $response['campaigns'][$campaignId]['events'][0]['name'], $clientResponse->getContent());
+        $this->assertEquals($segment->getId(), $response['campaigns'][$campaignId]['lists'][0]['id'], $clientResponse->getContent());
     }
 
     public function testExportCampaignAction(): void
@@ -401,12 +413,13 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $response = $this->client->getResponse();
 
         // Assert that access is denied
-        $this->assertEquals(403, $response->getStatusCode());
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
+    #[ResetDatabase]
     public function testImportCampaignActionJson(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $this->client->request(
@@ -421,7 +434,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
 
         // Debug early exit if something fails
-        if (201 !== $clientResponse->getStatusCode()) {
+        if (Response::HTTP_CREATED !== $clientResponse->getStatusCode()) {
             $this->fail('Import failed with error: '.$clientResponse->getContent());
         }
 
@@ -432,9 +445,30 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertContains('Import successful: Imported campaigns are switched off by default.', $responseData);
     }
 
+    #[ResetDatabase]
+    public function testImportCampaignActionRejectsACraftedFieldAlias(): void
+    {
+        $user = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $user);
+        $this->loginUser($user);
+
+        $payload = FixtureHelper::getPayload();
+        $payload[0][Field::ENTITY_NAME][0]['alias'] = 'review_field LONGTEXT, ADD review_extra';
+        $campaigns                                  = $this->getContainer()->get(CampaignRepository::class)->count([]);
+        $forms                                      = $this->getContainer()->get(FormRepository::class)->count([]);
+
+        $this->client->request(Request::METHOD_POST, '/api/campaigns/import', [], [], [], json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $this->assertStringContainsString('review_field LONGTEXT, ADD review_extra', (string) json_decode($this->client->getResponse()->getContent(), true)['error']);
+        $this->assertSame($campaigns, $this->getContainer()->get(CampaignRepository::class)->count([]));
+        $this->assertSame($forms, $this->getContainer()->get(FormRepository::class)->count([]));
+    }
+
+    #[ResetDatabase]
     public function testImportCampaignActionZip(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         $systemTempDir = sys_get_temp_dir();
@@ -442,7 +476,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $zip     = new \ZipArchive();
         $zipPath = tempnam($systemTempDir, 'mautic_zip_test').'.zip';
 
-        $asset = tempnam($systemTempDir, 'mautic_import_asset');
+        $asset = $systemTempDir.'/mautic_import_asset_'.bin2hex(random_bytes(8)).'.txt';
         file_put_contents($asset, 'The test file');
 
         if (true === $zip->open($zipPath, \ZipArchive::CREATE)) {
@@ -458,7 +492,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
             Request::METHOD_POST,
             '/api/campaigns/import',
             [],
-            ['file'         => new \Symfony\Component\HttpFoundation\File\UploadedFile($zipPath, 'import.zip')],
+            ['file'         => new UploadedFile($zipPath, 'import.zip')],
             ['CONTENT_TYPE' => 'multipart/form-data']
         );
 
@@ -468,7 +502,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         unlink($zipPath);
         unlink($asset);
 
-        if (201 !== $response->getStatusCode()) {
+        if (Response::HTTP_CREATED !== $response->getStatusCode()) {
             $this->fail('Import failed with error: '.$response->getContent());
         }
 
@@ -505,7 +539,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignNoFileUploaded(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -520,7 +554,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testEditCampaignAcceptsRoundTrippedIso8601PublishUp(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -536,7 +570,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful($getResponse->getContent());
 
         $campaignData = json_decode($getResponse->getContent(), true)['campaign'];
-        Assert::assertIsString($campaignData['publishUp']);
+        $this->assertIsString($campaignData['publishUp']);
 
         $this->client->request(Request::METHOD_PATCH, sprintf('/api/campaigns/%d/edit', $campaign->getId()), [
             'publishUp' => $campaignData['publishUp'],
@@ -556,7 +590,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignInvalidFile(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -564,7 +598,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $filePath = $this->createTemporaryFile('txt');
 
         // Upload the invalid file
-        $file = new \Symfony\Component\HttpFoundation\File\UploadedFile($filePath, 'test.txt', null, null, true);
+        $file = new UploadedFile($filePath, 'test.txt', null, null, true);
 
         $this->client->request(Request::METHOD_POST, '/api/campaigns/import', [], ['file' => $file]);
 
@@ -579,13 +613,13 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignUnsupportedFileType(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
         // Create a temporary file with a non-ZIP extension
         $filePath = $this->createTemporaryFile('txt');
-        $file     = new \Symfony\Component\HttpFoundation\File\UploadedFile($filePath, 'test.txt', null, null, true);
+        $file     = new UploadedFile($filePath, 'test.txt', null, null, true);
 
         $this->client->request(Request::METHOD_POST, '/api/campaigns/import', [], ['file' => $file]);
 
@@ -600,7 +634,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testImportCampaignMalformedJson(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
         // Create a temporary ZIP file with valid structure but malformed JSON
@@ -614,7 +648,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->fail('Failed to create test ZIP file.');
         }
 
-        $file = new \Symfony\Component\HttpFoundation\File\UploadedFile($zipPath, 'test.zip', null, null, true);
+        $file = new UploadedFile($zipPath, 'test.zip', null, null, true);
 
         try {
             $this->client->request(Request::METHOD_POST, '/api/campaigns/import', [], ['file' => $file]);

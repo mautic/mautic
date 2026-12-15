@@ -5,50 +5,77 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Controller;
 
 use Doctrine\ORM\EntityNotFoundException;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractStandardFormController;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
+use Mautic\CoreBundle\Controller\QuickFilterSearchTrait;
 use Mautic\CoreBundle\Exception\DeleteEntitiesDependencyException;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
-use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
-use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Helper\SegmentSearchScopeProvider;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Security\Permissions\LeadPermissions;
 use Mautic\LeadBundle\Segment\Stat\SegmentCampaignShare;
 use Mautic\LeadBundle\Segment\Stat\SegmentDependencies;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\Session\SessionInterface;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ListController extends FormController
+final class ListController extends AbstractStandardFormController
 {
-    use EntityContactsTrait;
+    use CategoryListFiltersTrait;
+    use QuickFilterSearchTrait;
 
-    public const ROUTE_SEGMENT_CONTACTS = 'mautic_segment_contacts';
+    private LeadListRepository $leadListRepository;
 
-    public const SEGMENT_CONTACT_FIELDS = ['id', 'company', 'city', 'state', 'country'];
+    private ListModel $listModel;
 
-    /**
-     * @var array
-     */
-    protected $listFilters = [];
+    private LeadModel $leadModel;
+
+    #[Required]
+    public function autowireListController(
+        LeadModel $leadModel,
+        ListModel $listModel,
+        LeadListRepository $leadListRepository,
+    ): void {
+        $this->leadModel = $leadModel;
+        $this->listModel = $listModel;
+        $this->leadListRepository = $leadListRepository;
+    }
+
+    public const array SEGMENT_CONTACT_FIELDS = ['id', 'company', 'city', 'state', 'country'];
+
+    private array $listFilters = [];
+
+    #[Route(
+        path: '/s/segments/{objectAction}/{objectId}',
+        name: 'mautic_segment_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
 
     /**
      * Generate's default list view.
      *
-     * @param int $page
-     *
      * @throws \Exception
      */
-    public function indexAction(Request $request, $page = 1): Response
+    #[Route(
+        path: '/s/segments/{page}',
+        name: 'mautic_segment_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, SegmentSearchScopeProvider $segmentSearchScopeProvider, int $page = 1): Response
     {
-        /** @var ListModel $model */
-        $model   = $this->getModel('lead.list');
         $session = $request->getSession();
 
         // set some permissions
@@ -79,7 +106,7 @@ class ListController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.segment.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.segment.filter', '');
         $session->set('mautic.segment.filter', $search);
 
         // do some default filtering
@@ -90,8 +117,8 @@ class ListController extends FormController
             'string' => $search,
         ];
 
-        $tmpl       = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
-        $tableAlias = $model->getRepository()->getTableAlias();
+        $tmpl       = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
+        $tableAlias = $this->leadListRepository->getTableAlias();
 
         if (!$permissions[LeadPermissions::LISTS_VIEW_OTHER]) {
             $filter['where'][] = [
@@ -122,7 +149,7 @@ class ListController extends FormController
                     'page' => $lastPage,
                     'tmpl' => $tmpl,
                 ],
-                'contentTemplate' => 'Mautic\LeadBundle\Controller\ListController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_segment_index',
                     'mauticContent' => 'leadlist',
@@ -134,7 +161,7 @@ class ListController extends FormController
         $session->set('mautic.segment.page', $page);
 
         $listIds    = array_keys($items->getIterator()->getArrayCopy());
-        $leadCounts = (!empty($listIds)) ? $model->getSegmentContactCountFromCache($listIds) : [];
+        $leadCounts = ([] !== $listIds) ? $this->listModel->getSegmentContactCountFromCache($listIds) : [];
 
         $parameters = [
             'items'                          => $items,
@@ -146,12 +173,14 @@ class ListController extends FormController
             'tmpl'                           => $tmpl,
             'currentUser'                    => $this->user,
             'searchValue'                    => $search,
+            'searchScopes'                   => $segmentSearchScopeProvider->getScopes(),
             'segmentRebuildWarningThreshold' => $this->coreParametersHelper->get('segment_rebuild_time_warning'),
             'segmentBuildWarningThreshold'   => $this->coreParametersHelper->get('segment_build_time_warning'),
         ];
 
         return $this->delegateView(
-            $this->getViewArguments([
+            $this->getViewArguments(
+                [
                 'viewParameters'  => $parameters,
                 'contentTemplate' => '@MauticLead/List/list.html.twig',
                 'passthroughVars' => [
@@ -193,10 +222,9 @@ class ListController extends FormController
     /**
      * Generate's clone form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
+     * @param int $objectId
      */
-    public function cloneAction(Request $request, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $listModel, AuditLogModel $auditLogModel, $objectId, $ignorePost = false): Response
+    public function cloneAction(Request $request, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $listModel, AuditLogModel $auditLogModel, $objectId, bool $ignorePost = false): Response
     {
         if (!$this->security->isGranted(LeadPermissions::LISTS_CREATE)) {
             $this->throwAccessDenied();
@@ -215,7 +243,7 @@ class ListController extends FormController
                 $auditLogModel,
                 $postActionVars,
                 $this->generateUrl('mautic_segment_action', ['objectAction' => 'clone', 'objectId' => $objectId]),
-                (bool) $ignorePost
+                $ignorePost
             );
         } catch (EntityNotFoundException) {
             return $this->postActionRedirect(
@@ -235,12 +263,9 @@ class ListController extends FormController
     /**
      * Generate's edit form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
-     *
-     * @return Response
+     * @param int $objectId
      */
-    public function editAction(Request $request, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $listModel, AuditLogModel $auditLogModel, $objectId, $ignorePost = false, bool $isNew = false)
+    public function editAction(Request $request, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $listModel, AuditLogModel $auditLogModel, $objectId, bool $ignorePost = false, bool $isNew = false): Response
     {
         $postActionVars = $this->getPostActionVars($request, $objectId);
 
@@ -285,7 +310,7 @@ class ListController extends FormController
      */
     private function getSegment(int $segmentId, string $ownPermission, string $otherPermission): LeadList
     {
-        $segment = $this->getModel('lead.list')->getEntity($segmentId);
+        $segment = $this->listModel->getEntity($segmentId);
 
         // Check if exists
         if (!$segment instanceof LeadList) {
@@ -293,7 +318,9 @@ class ListController extends FormController
         }
 
         if (!$this->security->hasEntityAccess(
-            $ownPermission, $otherPermission, $segment->getCreatedBy()
+            $ownPermission,
+            $otherPermission,
+            $segment->getCreatedBy()
         )) {
             throw new AccessDeniedException(sprintf('User has not access on segment with id %d', $segmentId));
         }
@@ -314,7 +341,7 @@ class ListController extends FormController
         $returnUrl = $this->generateUrl('mautic_segment_index', ['page' => $page]);
 
         // get the user form factory
-        $form = $segmentModel->createForm($segment, $this->formFactory, $action);
+        $form = $segmentModel->createForm($segment, $action);
 
         // Check for a submitted form and process it
         if (!$ignorePost && Request::METHOD_POST === $request->getMethod()) {
@@ -339,7 +366,7 @@ class ListController extends FormController
                 return $this->postActionRedirect(array_merge($postActionVars, [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\ListController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_segment_index',
                         'mauticContent' => 'leadlist',
@@ -367,17 +394,15 @@ class ListController extends FormController
     /**
      * Create modifying response for segments - edit.
      *
-     * @param bool $ignorePost
-     *
-     * @return Response
+     * @param array<string, mixed> $postActionVars
      */
-    private function createSegmentModifyResponse(Request $request, LeadList $segment, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $segmentModel, AuditLogModel $auditLogModel, array $postActionVars, string $action, $ignorePost)
+    private function createSegmentModifyResponse(Request $request, LeadList $segment, SegmentDependencies $segmentDependencies, SegmentCampaignShare $segmentCampaignShare, ListModel $segmentModel, AuditLogModel $auditLogModel, array $postActionVars, string $action, bool $ignorePost): Response
     {
         if ($segmentModel->isLocked($segment)) {
             return $this->isLocked($postActionVars, $segment, 'lead.list');
         }
 
-        $form = $segmentModel->createForm($segment, $this->formFactory, $action);
+        $form = $segmentModel->createForm($segment, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -395,7 +420,7 @@ class ListController extends FormController
                         ]),
                     ]);
 
-                    if ($form->get('buttons')->get('apply')->isClicked()) {
+                    if ($this->isButtonClicked($form, 'apply')) {
                         $contentTemplate                     = '@MauticLead/List/form.html.twig';
                         $postActionVars['contentTemplate']   = $contentTemplate;
                         $postActionVars['forwardController'] = false;
@@ -404,7 +429,7 @@ class ListController extends FormController
                             'objectId'     => $segment->getId(),
                         ]);
 
-                        $form = $segmentModel->createForm($segment, $this->formFactory, $postActionVars['returnUrl']);
+                        $form = $segmentModel->createForm($segment, $postActionVars['returnUrl']);
 
                         $postActionVars['viewParameters'] = [
                             'objectAction' => 'edit',
@@ -448,6 +473,8 @@ class ListController extends FormController
      * Get variables for POST action.
      *
      * @param int|null $objectId
+     *
+     * @return array<string, string|array<string, mixed>|array<string, string|int>|array<string, string>>
      */
     private function getPostActionVars(Request $request, $objectId = null): array
     {
@@ -455,13 +482,13 @@ class ListController extends FormController
         if ($objectId) {
             $returnUrl       = $this->generateUrl('mautic_segment_action', ['objectAction' => 'view', 'objectId'=> $objectId]);
             $viewParameters  = ['objectAction' => 'view', 'objectId'=> $objectId];
-            $contentTemplate = 'Mautic\LeadBundle\Controller\ListController::viewAction';
+            $contentTemplate = self::class.'::viewAction';
         } else {
             // set the page we came from
             $page            = $request->getSession()->get('mautic.segment.page', 1);
             $returnUrl       = $this->generateUrl('mautic_segment_index', ['page' => $page]);
             $viewParameters  = ['page' => $page];
-            $contentTemplate = 'Mautic\LeadBundle\Controller\ListController::indexAction';
+            $contentTemplate = self::class.'::indexAction';
         }
 
         return [
@@ -477,10 +504,8 @@ class ListController extends FormController
 
     /**
      * Delete a list.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         $page      = $request->getSession()->get('mautic.segment.page', 1);
         $returnUrl = $this->generateUrl('mautic_segment_index', ['page' => $page]);
@@ -490,7 +515,7 @@ class ListController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\ListController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_segment_index',
                 'mauticContent' => 'lead',
@@ -498,9 +523,7 @@ class ListController extends FormController
         ];
 
         if ('POST' === $request->getMethod()) {
-            /** @var ListModel $model */
-            $model = $this->getModel('lead.list');
-            $list  = $model->getEntity($objectId);
+            $list  = $this->listModel->getEntity($objectId);
 
             if (null === $list) {
                 $flashes[] = [
@@ -509,15 +532,17 @@ class ListController extends FormController
                     'msgVars' => ['%id%' => $objectId],
                 ];
             } elseif (!$this->security->hasEntityAccess(
-                LeadPermissions::LISTS_DELETE_OWN, LeadPermissions::LISTS_DELETE_OTHER, $list->getCreatedBy()
+                LeadPermissions::LISTS_DELETE_OWN,
+                LeadPermissions::LISTS_DELETE_OTHER,
+                $list->getCreatedBy()
             )
             ) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($list)) {
+            } elseif ($this->listModel->isLocked($list)) {
                 return $this->isLocked($postActionVars, $list, 'lead.list');
             } else {
                 try {
-                    $model->deleteEntity($list);
+                    $this->listModel->deleteEntity($list);
                     $flashes[] = [
                         'type'    => 'notice',
                         'msg'     => 'mautic.core.notice.deleted',
@@ -556,7 +581,7 @@ class ListController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\ListController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_segment_index',
                 'mauticContent' => 'lead',
@@ -578,7 +603,9 @@ class ListController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    LeadPermissions::LISTS_DELETE_OWN, LeadPermissions::LISTS_DELETE_OTHER, $entity->getCreatedBy()
+                    LeadPermissions::LISTS_DELETE_OWN,
+                    LeadPermissions::LISTS_DELETE_OTHER,
+                    $entity->getCreatedBy()
                 )) {
                     $flashes[] = $this->getAccessDeniedFlash();
                 } elseif ($model->isLocked($entity)) {
@@ -624,26 +651,20 @@ class ListController extends FormController
         );
     }
 
-    /**
-     * @return Response
-     */
-    public function removeLeadAction(Request $request, $objectId)
+    public function removeLeadAction(Request $request, $objectId): Response
     {
         return $this->changeList($request, $objectId, 'remove');
     }
 
-    /**
-     * @return Response
-     */
-    public function addLeadAction(Request $request, $objectId)
+    public function addLeadAction(Request $request, $objectId): Response
     {
         return $this->changeList($request, $objectId, 'add');
     }
 
     /**
-     * @return Response
+     * @param 'add'|'remove' $action
      */
-    protected function changeList(Request $request, $listId, $action)
+    protected function changeList(Request $request, $listId, string $action): Response
     {
         $page      = $request->getSession()->get('mautic.lead.page', 1);
         $returnUrl = $this->generateUrl('mautic_contact_index', ['page' => $page]);
@@ -652,22 +673,18 @@ class ListController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+            'contentTemplate' => LeadController::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contact_index',
                 'mauticContent' => 'lead',
             ],
         ];
 
-        $leadId = $request->get('leadId');
+        $leadId = $request->attributes->all()['leadId'] ?? $request->query->all()['leadId'] ?? $request->request->all()['leadId'] ?? null;
         if (!empty($leadId) && 'POST' === $request->getMethod()) {
-            /** @var ListModel $model */
-            $model = $this->getModel('lead.list');
             /** @var LeadList $list */
-            $list = $model->getEntity($listId);
-            /** @var LeadModel $leadModel */
-            $leadModel = $this->getModel('lead');
-            $lead      = $leadModel->getEntity($leadId);
+            $list = $this->listModel->getEntity($listId);
+            $lead      = $this->leadModel->getEntity($leadId);
 
             if (null === $lead) {
                 $flashes[] = [
@@ -676,7 +693,9 @@ class ListController extends FormController
                     'msgVars' => ['%id%' => $leadId],
                 ];
             } elseif (!$this->security->hasEntityAccess(
-                LeadPermissions::LISTS_EDIT_OWN, LeadPermissions::LISTS_EDIT_OTHER, $lead->getPermissionUser()
+                LeadPermissions::LISTS_EDIT_OWN,
+                LeadPermissions::LISTS_EDIT_OTHER,
+                $lead->getPermissionUser()
             )) {
                 $this->throwAccessDenied();
             } elseif (null === $list) {
@@ -686,19 +705,21 @@ class ListController extends FormController
                     'msgVars' => ['%id%' => $listId],
                 ];
             } elseif (!$list->isGlobal() && !$this->security->hasEntityAccess(
-                LeadPermissions::LISTS_VIEW_OWN, LeadPermissions::LISTS_VIEW_OTHER, $list->getCreatedBy()
+                LeadPermissions::LISTS_VIEW_OWN,
+                LeadPermissions::LISTS_VIEW_OTHER,
+                $list->getCreatedBy()
             )) {
                 $this->throwAccessDenied();
-            } elseif ($model->isLocked($lead)) {
+            } elseif ($this->leadModel->isLocked($lead)) {
                 return $this->isLocked($postActionVars, $lead, 'lead');
             } else {
-                $function = ('remove' == $action) ? 'removeLead' : 'addLead';
-                $model->{$function}($lead, $list, true);
+                $function = ('remove' === $action) ? 'removeLead' : 'addLead';
+                $this->listModel->{$function}($lead, $list, true);
 
                 $identifier = $this->translator->trans($lead->getPrimaryIdentifier());
                 $flashes[]  = [
                     'type' => 'notice',
-                    'msg'  => ('remove' == $action) ? 'mautic.lead.lead.notice.removedfromlists' :
+                    'msg'  => ('remove' === $action) ? 'mautic.lead.lead.notice.removedfromlists' :
                         'mautic.lead.lead.notice.addedtolists',
                     'msgVars' => [
                         '%name%' => $identifier,
@@ -730,15 +751,6 @@ class ListController extends FormController
         // set the page we came from
         $page = $request->getSession()->get('mautic.segment.page', 1);
 
-        if ('POST' === $request->getMethod() && $request->request->has('includeEvents')) {
-            $filters = [
-                'includeEvents' => InputHelper::clean($request->request->all()['includeEvents'] ?? []),
-            ];
-            $request->getSession()->set('mautic.segment.filters', $filters);
-        } else {
-            $filters = [];
-        }
-
         if (null === $list) {
             // set the return URL
             $returnUrl = $this->generateUrl('mautic_segment_index', ['page' => $page]);
@@ -746,7 +758,7 @@ class ListController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\LeadBundle\Controller\ListController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_segment_index',
                     'mauticContent' => 'list',
@@ -799,19 +811,9 @@ class ListController extends FormController
                 'campaignStats'      => $segmentCampaignShare->getCampaignList($list->getId()),
                 'stats'              => $segmentContactsLineChartData,
                 'list'               => $list,
-                'segmentCount'       => $listModel->getRepository()->getLeadCount($list->getId()),
-                'activeSegmentCount' => $listModel->getActiveSegmentContactCount($list->getId()),
                 'permissions'        => $this->security->isGranted($permissions, 'RETURN_ARRAY'),
                 'security'           => $this->security,
                 'dateRangeForm'      => $dateRangeForm->createView(),
-                'events'             => [
-                    'filters' => $filters,
-                    'types'   => [
-                        'manually_added'   => $this->translator->trans('mautic.segment.contact.manually.added'),
-                        'manually_removed' => $this->translator->trans('mautic.segment.contact.manually.removed'),
-                        'filter_added'     => $this->translator->trans('mautic.segment.contact.filter.added'),
-                    ],
-                ],
             ],
             'contentTemplate' => '@MauticLead/List/details.html.twig',
             'passthroughVars' => [
@@ -821,20 +823,50 @@ class ListController extends FormController
         ]);
     }
 
+    public function segmentStatsAction(int $objectId): Response
+    {
+        if (!$this->security->isGranted('lead:leads:viewown')) {
+            $this->throwAccessDenied();
+        }
+
+        $segment = $this->getSegment(
+            $objectId,
+            LeadPermissions::LISTS_VIEW_OWN,
+            LeadPermissions::LISTS_VIEW_OTHER
+        );
+        $statistics = $this->leadListRepository->getSegmentStatistics(
+            $segment->getId(),
+            !empty($segment->getFilters())
+        );
+        $activeSegmentCount = $this->listModel->getActiveSegmentContactCount(
+            $segment->getId(),
+            $statistics['total']
+        );
+
+        return $this->delegateView([
+            'viewParameters' => [
+                'list'                        => $segment,
+                'segmentCount'                => $statistics['total'],
+                'activeSegmentCount'          => $activeSegmentCount,
+                'manuallyAddedSegmentCount'   => $statistics['manuallyAdded'],
+                'filterAddedSegmentCount'     => $statistics['filterAdded'],
+                'manuallyRemovedSegmentCount' => $statistics['manuallyRemoved'],
+            ],
+            'contentTemplate' => '@MauticLead/List/_segment_stats.html.twig',
+        ]);
+    }
+
     /**
      * Get the permission base from the model.
      */
     protected function getPermissionBase(): string
     {
-        return $this->getModel('lead.list')->getPermissionBase();
+        return $this->listModel->getPermissionBase();
     }
 
     protected function getListModel(): ListModel
     {
-        /** @var ListModel $model */
-        $model = $this->getModel('lead.list');
-
-        return $model;
+        return $this->listModel;
     }
 
     protected function getModelName(): string
@@ -842,69 +874,32 @@ class ListController extends FormController
         return 'lead.list';
     }
 
+    protected function getRouteBase(): ?string
+    {
+        return null;
+    }
+
     protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = []): array
     {
-        $request        = $this->getCurrentRequest();
-        $session        = $request->getSession();
-        $currentFilters = $session->get('mautic.lead.list.list_filters', []);
-        $updatedFilters = $request->get('filters', false);
-
-        $sourceLists = $this->getListModel()->getSourceLists();
-        $listFilters = [
-            'filters' => [
-                'placeholder' => $this->translator->trans('mautic.lead.list.filter.placeholder'),
-                'multiple'    => true,
-                'groups'      => [
-                    'mautic.lead.list.source.segment.category' => [
-                        'options' => $sourceLists['categories'],
-                        'prefix'  => 'category',
-                    ],
-                ],
-            ],
-        ];
-
-        if ($updatedFilters) {
-            // Filters have been updated
-
-            // Parse the selected values
-            $newFilters     = [];
-            $updatedFilters = json_decode($updatedFilters, true);
-
-            if ($updatedFilters) {
-                foreach ($updatedFilters as $updatedFilter) {
-                    [$clmn, $fltr] = explode(':', $updatedFilter);
-
-                    $newFilters[$clmn][] = $fltr;
-                }
-
-                $currentFilters = $newFilters;
-            } else {
-                $currentFilters = [];
-            }
-        }
-        $session->set('mautic.lead.list.list_filters', $currentFilters);
-
-        $joinCategories = false;
-        if (!empty($currentFilters)) {
-            $catIds = [];
-            foreach ($currentFilters as $type => $typeFilters) {
-                $listFilters['filters']['groups']['mautic.lead.list.source.segment.'.$type]['values'] = $typeFilters;
-
-                foreach ($typeFilters as $fltr) {
-                    if ('category' == $type) {
-                        $catIds[] = (int) $fltr;
-                    } // else for other group filters
-                }
-            }
-
-            if (!empty($catIds)) {
-                $joinCategories    = true;
-                $filter['force'][] = ['column' => 'cat.id', 'expr' => 'in', 'value' => $catIds];
-            }
-        }
+        $request          = $this->getCurrentRequest();
+        $filterForceCount = count($filter['force'] ?? []);
+        $categoryFilters  = $this->applyCategoryListFilter(
+            $request,
+            'mautic.lead.list.list_filters',
+            ['segment', 'lead.list'],
+            'cat.id',
+            $filter,
+            'mautic.lead.list.source.segment.category',
+            'mautic.lead.list.filter.placeholder',
+        );
+        $filter['string'] = $this->stripQuickFilterTokensFromSearch(
+            (string) ($filter['string'] ?? ''),
+            $categoryFilters['searchTerms'],
+        );
+        $joinCategories = count($filter['force'] ?? []) > $filterForceCount;
 
         // Store for customizeViewArguments
-        $this->listFilters = $listFilters;
+        $this->listFilters = $categoryFilters['filters'];
 
         return parent::getIndexItems(
             $start,
@@ -918,64 +913,13 @@ class ListController extends FormController
         );
     }
 
-    public function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
-        switch ($action) {
-            case 'index':
-                $args['viewParameters']['filters'] = $this->listFilters;
-                break;
+        if ('index' === $action) {
+            $args['viewParameters']['filters'] = $this->listFilters;
         }
 
         return $args;
-    }
-
-    /**
-     * @param int $objectId
-     * @param int $page
-     *
-     * @return JsonResponse|RedirectResponse|Response
-     */
-    public function contactsAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, $objectId, $page = 1)
-    {
-        $session = $request->getSession();
-        \assert($session instanceof SessionInterface);
-        $session->set('mautic.segment.contact.page', $page);
-
-        $manuallyRemoved = 0;
-        $listFilters     = ['manually_removed' => $manuallyRemoved];
-        if ('POST' === $request->getMethod() && $request->request->has('includeEvents')) {
-            $filters = [
-                'includeEvents' => InputHelper::clean($request->query->all()['includeEvents'] ?? $request->request->all()['includeEvents'] ?? []),
-            ];
-            $request->getSession()->set('mautic.segment.filters', $filters);
-        } else {
-            $filters = [];
-        }
-
-        if (!empty($filters)) {
-            if (in_array('manually_added', $filters['includeEvents'])) {
-                $listFilters = array_merge($listFilters, ['manually_added' => 1]);
-            }
-            if (in_array('manually_removed', $filters['includeEvents'])) {
-                $listFilters = array_merge($listFilters, ['manually_removed' => 1]);
-            }
-            if (in_array('filter_added', $filters['includeEvents'])) {
-                $listFilters = array_merge($listFilters, ['manually_added' => 0]);
-            }
-        }
-
-        return $this->generateContactsGrid(
-            $request,
-            $pageHelperFactory,
-            $objectId,
-            $page,
-            LeadPermissions::LISTS_VIEW,
-            'segment',
-            'lead_lists_leads',
-            null,
-            'leadlist_id',
-            $listFilters
-        );
     }
 
     protected function getDefaultOrderDirection(): string

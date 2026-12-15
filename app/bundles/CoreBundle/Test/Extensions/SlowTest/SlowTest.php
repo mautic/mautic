@@ -14,12 +14,13 @@ use PHPUnit\Event\Telemetry\HRTime;
 use PHPUnit\Event\Telemetry\Info;
 use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\Test\PreparationStarted;
+use PHPUnit\Framework\Assert;
 use PHPUnit\Runner\Extension\Extension;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
 
-class SlowTest implements Extension
+final class SlowTest implements Extension
 {
     private bool $prepared          = false;
 
@@ -87,8 +88,6 @@ class SlowTest implements Extension
             return;
         }
 
-        assert($test instanceof TestMethod);
-
         $this->handleFinish($event->telemetryInfo(), $test);
 
         $this->time = null;
@@ -109,7 +108,7 @@ class SlowTest implements Extension
 
     private function handleFinish(Info $telemetryInfo, TestMethod $test): void
     {
-        assert(null !== $this->time);
+        Assert::assertInstanceOf(HRTime::class, $this->time);
 
         $time = $telemetryInfo->time()->duration($this->time)->asFloat();
 
@@ -119,9 +118,7 @@ class SlowTest implements Extension
 
         $class = $test->className();
 
-        if (!isset($this->classes[$class])) {
-            $this->classes[$class] = 0.0;
-        }
+        $this->classes[$class] ??= 0.0;
 
         $this->classes[$class] += $time;
     }

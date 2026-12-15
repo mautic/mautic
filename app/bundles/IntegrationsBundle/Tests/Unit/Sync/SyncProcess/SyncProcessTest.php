@@ -6,7 +6,6 @@ namespace Mautic\IntegrationsBundle\Tests\Unit\Sync\SyncProcess;
 
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Event\CompletedSyncIterationEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\MappingManualDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\RemappedObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
@@ -25,7 +24,6 @@ use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Integration\Integration
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Internal\MauticSyncProcess;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\SyncProcess;
 use Mautic\IntegrationsBundle\Sync\SyncService\SyncServiceInterface;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -142,36 +140,35 @@ final class SyncProcessTest extends TestCase
         $objectMappings = $this->createMock(ObjectMappingsDAO::class);
         $objectMappings->expects($this->once())
             ->method('getNewMappings')
-            ->willReturn([(new ObjectMapping())->setIntegrationObjectName('foo')]);
+            ->willReturn([new ObjectMapping()->setIntegrationObjectName('foo')]);
         $objectMappings->expects($this->once())
             ->method('getUpdatedMappings')
-            ->willReturn([(new ObjectMapping())->setIntegrationObjectName('bar')]);
+            ->willReturn([new ObjectMapping()->setIntegrationObjectName('bar')]);
         $this->internalSyncDataExchange->expects($this->once())
             ->method('executeSyncOrder')
             ->willReturn($objectMappings);
-        $matcher = $this->any();
+
+        $matcher = $this->exactly(3);
 
         $this->eventDispatcher->expects($matcher)
             ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher): object {
                 if (1 === $matcher->numberOfInvocations()) {
                     $callback = function (CompletedSyncIterationEvent $event): void {
                         $orderResult = $event->getOrderResults();
-                        Assert::assertCount(1, $orderResult->getUpdatedObjectMappings('bar'));
-                        Assert::assertCount(1, $orderResult->getNewObjectMappings('foo'));
-                        Assert::assertCount(1, $orderResult->getDeletedObjects('foo'));
-                        Assert::assertCount(1, $orderResult->getRemappedObjects('bar'));
+                        $this->assertCount(1, $orderResult->getUpdatedObjectMappings('bar'));
+                        $this->assertCount(1, $orderResult->getNewObjectMappings('foo'));
+                        $this->assertCount(1, $orderResult->getDeletedObjects('foo'));
+                        $this->assertCount(1, $orderResult->getRemappedObjects('bar'));
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_INTEGRATION_TO_MAUTIC, $parameters[1]);
                 }
                 if (2 === $matcher->numberOfInvocations()) {
                     $callback = function (CompletedSyncIterationEvent $event): void {
                         $orderResult = $event->getOrderResults();
-                        Assert::assertCount(1, $orderResult->getNewObjectMappings('bar'));
-                        Assert::assertCount(1, $orderResult->getUpdatedObjectMappings('foo'));
+                        $this->assertCount(1, $orderResult->getNewObjectMappings('bar'));
+                        $this->assertCount(1, $orderResult->getUpdatedObjectMappings('foo'));
                     };
                     $callback($parameters[0]);
-                    $this->assertSame(IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_MAUTIC_TO_INTEGRATION, $parameters[1]);
                 }
 
                 return $parameters[0];
@@ -204,9 +201,9 @@ final class SyncProcessTest extends TestCase
             ->willReturn(true);
         $internalSyncOrder->expects($this->exactly(2))
             ->method('getObjectMappings')
-            ->willReturn([(new ObjectMapping())->setIntegrationObjectName('bar')]);
+            ->willReturn([new ObjectMapping()->setIntegrationObjectName('bar')]);
         $updatedObjectMapping = new UpdatedObjectMappingDAO('foobar', 'foo', 'foo1', new \DateTime());
-        $updatedObjectMapping->setObjectMapping((new ObjectMapping())->setIntegrationObjectName('foo'));
+        $updatedObjectMapping->setObjectMapping(new ObjectMapping()->setIntegrationObjectName('foo'));
 
         // Test that getOrderResultsForInternalSync ignores an object with a missing ObjectMapping
         $updatedObjectMapping2 = new UpdatedObjectMappingDAO('foobar', 'foo', 'foo2', new \DateTime());

@@ -1,16 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\LeadBundle\Entity\Import;
 
-class ImportEvent extends CommonEvent
+abstract class ImportEvent extends CommonEvent
 {
-    /**
-     * @param bool $isNew
-     */
-    public function __construct(Import $entity, $isNew)
+    public function __construct(Import $entity, bool $isNew)
     {
         $this->entity = $entity;
         $this->isNew  = $isNew;

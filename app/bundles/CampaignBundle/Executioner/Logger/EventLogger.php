@@ -16,7 +16,7 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 
-class EventLogger
+final class EventLogger
 {
     /**
      * @var Collection<int, LeadEventLog>
@@ -55,32 +55,30 @@ class EventLogger
 
     public function persistLog(LeadEventLog $log): void
     {
-        $this->leadEventLogRepository->saveEntity($log);
+        $this->leadEventLogRepository->upsert($log);
         if ($this->coreParametersHelper->get('campaign_use_summary')) {
             $this->summaryModel->updateSummary([$log]);
         }
     }
 
-    /**
-     * @param bool $isInactiveEvent
-     */
-    public function buildLogEntry(Event $event, ?Lead $contact = null, $isInactiveEvent = false): LeadEventLog
+    public function buildLogEntry(Event $event, ?Lead $contact = null, bool $isInactiveEvent = false): LeadEventLog
     {
         $log = new LeadEventLog();
 
-        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+        // No IP for a form submitter Mautic doesn't track
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') && !$this->ipLookupHelper->isVisitorUntracked()) {
             $log->setIpAddress($this->ipLookupHelper->getIpAddress());
         }
 
         $log->setEvent($event);
         $log->setCampaign($campaign = $event->getCampaign());
 
-        if (null === $contact) {
-            $contact = $this->contactTracker->getContact();
-        }
+        $contact ??= $this->contactTracker->getContact();
         $log->setLead($contact);
 
-        if ($isInactiveEvent) {
+        if (Event::TYPE_CONDITION === $event->getEventType()) {
+            $log->setNonActionPathTaken(null);
+        } elseif ($isInactiveEvent) {
             $log->setNonActionPathTaken(true);
         }
 
@@ -102,9 +100,9 @@ class EventLogger
     /**
      * Persist the queue, clear the entities from memory, and reset the queue.
      *
-     * @return ArrayCollection
+     * @return Collection<int, LeadEventLog>
      */
-    public function persistQueuedLogs()
+    public function persistQueuedLogs(): Collection
     {
         $this->persistPendingAndInsertIntoLogStack();
 
@@ -114,13 +112,19 @@ class EventLogger
         return $logs;
     }
 
-    public function persistCollection(ArrayCollection $collection): self
+    /**
+     * @param Collection<int, LeadEventLog> $collection
+     */
+    public function persistCollection(Collection $collection): self
     {
         if (!$collection->count()) {
             return $this;
         }
 
-        $this->leadEventLogRepository->saveEntities($collection->getValues());
+        foreach ($collection as $log) {
+            $this->leadEventLogRepository->upsert($log);
+        }
+
         if ($this->coreParametersHelper->get('campaign_use_summary')) {
             $this->summaryModel->updateSummary($collection->getValues());
         }
@@ -128,18 +132,24 @@ class EventLogger
         return $this;
     }
 
-    public function clearCollection(ArrayCollection $collection): self
+    /**
+     * @param Collection<int, LeadEventLog> $collection
+     */
+    public function clearCollection(Collection $collection): self
     {
         $this->leadEventLogRepository->detachEntities($collection->getValues());
 
         return $this;
     }
 
-    public function extractContactsFromLogs(ArrayCollection $logs): ArrayCollection
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     * @return Collection<int, Lead>
+     */
+    public function extractContactsFromLogs(Collection $logs): Collection
     {
         $contacts = new ArrayCollection();
 
-        /** @var LeadEventLog $log */
         foreach ($logs as $log) {
             $contact = $log->getLead();
             $contacts->set($contact->getId(), $contact);
@@ -149,11 +159,10 @@ class EventLogger
     }
 
     /**
-     * @param bool $isInactiveEntry
-     *
-     * @return ArrayCollection
+     * @return Collection<int, LeadEventLog>
+     * @param Collection<int, Lead> $contacts
      */
-    public function fetchRotationAndGenerateLogsFromContacts(Event $event, AbstractEventAccessor $config, ArrayCollection $contacts, $isInactiveEntry = false)
+    public function fetchRotationAndGenerateLogsFromContacts(Event $event, AbstractEventAccessor $config, Collection $contacts, bool $isInactiveEntry = false): Collection
     {
         $this->hydrateContactRotationsForNewLogs($contacts->getKeys(), $event->getCampaign()->getId());
 
@@ -161,11 +170,10 @@ class EventLogger
     }
 
     /**
-     * @param bool $isInactiveEntry
-     *
-     * @return ArrayCollection
+     * @return Collection<int, LeadEventLog>
+     * @param Collection<int, Lead> $contacts
      */
-    public function generateLogsFromContacts(Event $event, AbstractEventAccessor $config, ArrayCollection $contacts, $isInactiveEntry)
+    public function generateLogsFromContacts(Event $event, AbstractEventAccessor $config, Collection $contacts, bool $isInactiveEntry): Collection
     {
         $isDecision = Event::TYPE_DECISION === $event->getEventType();
         $campaign   = $event->getCampaign();
@@ -180,6 +188,14 @@ class EventLogger
             $log->setDateTriggered(new \DateTime());
             ChannelExtractor::setChannel($log, $event, $config);
 
+            if (!$isInactiveEntry) {
+                if (Event::TYPE_CONDITION === $event->getEventType()) {
+                    $log->setNonActionPathTaken(null);
+                } else {
+                    $log->setNonActionPathTaken(false);
+                }
+            }
+
             if ($isDecision) {
                 // Do not pre-persist decision logs as they must be evaluated first
                 $this->logs->add($log);
@@ -191,6 +207,9 @@ class EventLogger
         return $this->persistQueuedLogs();
     }
 
+    /**
+     * @param int[]|string[] $contactIds
+     */
     public function hydrateContactRotationsForNewLogs(array $contactIds, int $campaignId): void
     {
         $this->contactRotations[$campaignId]     = $this->leadRepository->getContactRotations($contactIds, $campaignId);
@@ -203,7 +222,9 @@ class EventLogger
             return;
         }
 
-        $this->leadEventLogRepository->saveEntities($this->persistQueue->getValues());
+        foreach ($this->persistQueue as $log) {
+            $this->leadEventLogRepository->upsert($log);
+        }
 
         // Push them into the logs ArrayCollection to be used later.
         foreach ($this->persistQueue as $log) {
@@ -211,10 +232,5 @@ class EventLogger
         }
 
         $this->persistQueue->clear();
-    }
-
-    public function getSummaryModel(): SummaryModel
-    {
-        return $this->summaryModel;
     }
 }

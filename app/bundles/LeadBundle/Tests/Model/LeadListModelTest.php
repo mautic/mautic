@@ -7,14 +7,18 @@ namespace Mautic\LeadBundle\Tests\Model;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class LeadListModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class LeadListModelTest extends TestCase
 {
     /**
      * @var ListModel&MockObject
      */
-    protected MockObject $fixture;
+    private MockObject $fixture;
 
     protected function setUp(): void
     {
@@ -42,39 +46,21 @@ final class LeadListModelTest extends \PHPUnit\Framework\TestCase
 
         $filters4 = 'a:1:{i:0;a:7:{s:4:"glue";s:3:"and";s:5:"field";s:8:"leadlist";s:6:"object";s:4:"lead";s:4:"type";s:8:"leadlist";s:6:"filter";a:1:{i:0;i:3;}s:7:"display";N;s:8:"operator";s:2:"in";}}';
 
-        $mockEntity = $this->createMock(LeadList::class);
+        $mockEntity1 = new LeadList();
+        $mockEntity1->setFilters([]);
+        $mockEntity1->setId(1);
 
-        $mockEntity1 = clone $mockEntity;
-        $mockEntity1->expects($this->once())
-            ->method('getFilters')
-            ->willReturn([]);
-        $mockEntity1
-            ->method('getId')
-            ->willReturn(1);
+        $mockEntity2 = new LeadList();
+        $mockEntity2->setFilters(Serializer::decode($filters));
+        $mockEntity2->setId(2);
 
-        $mockEntity2 = clone $mockEntity;
-        $mockEntity2->expects($this->once())
-            ->method('getFilters')
-            ->willReturn(Serializer::decode($filters));
-        $mockEntity2
-            ->method('getId')
-            ->willReturn(2);
+        $mockEntity3 = new LeadList();
+        $mockEntity3->setFilters([]);
+        $mockEntity3->setId(3);
 
-        $mockEntity3 = clone $mockEntity;
-        $mockEntity3->expects($this->once())
-            ->method('getFilters')
-            ->willReturn([]);
-        $mockEntity3
-            ->method('getId')
-            ->willReturn(3);
-
-        $mockEntity4 = clone $mockEntity;
-        $mockEntity4->expects($this->once())
-            ->method('getFilters')
-            ->willReturn(Serializer::decode($filters4));
-        $mockEntity4
-            ->method('getId')
-            ->willReturn(4);
+        $mockEntity4 = new LeadList();
+        $mockEntity4->setFilters(Serializer::decode($filters4));
+        $mockEntity4->setId(4);
 
         $mockListModel->expects($this->once())
             ->method('getEntities')
@@ -92,7 +78,7 @@ final class LeadListModelTest extends \PHPUnit\Framework\TestCase
      * @param array<int, mixed> $arg
      * @param array<int, mixed> $expected
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('segmentTestDataProvider')]
+    #[DataProvider('segmentTestDataProvider')]
     public function testSegmentsCanBeDeletedCorrecty(array $arg, array $expected, string $message): void
     {
         $result = $this->fixture->canNotBeDeleted($arg);
@@ -101,31 +87,29 @@ final class LeadListModelTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return array<int, array{0: array<int, mixed>, 1: array<int, mixed>, 2: string}>
+     * @return \Iterator<int, array{array<int, mixed>, array<int, mixed>, string}>
      */
-    public static function segmentTestDataProvider(): array
+    public static function segmentTestDataProvider(): \Iterator
     {
-        return [
-            [
-                [1],
-                [1 => '1'],
-                '2 is dependent on 1, so 1 cannot be deleted.',
-            ],
-            [
-                [1, 3],
-                [1 => '1', 3 => '3'],
-                '2 is dependent on 1 & 3, so 1 & 3 cannot be deleted.',
-            ],
-            [
-                [1, 2, 3, 4],
-                [],
-                'Since we are deleting all segments, it should not prevent any from being deleted.',
-            ],
-            [
-                [2],
-                [],
-                'Segments without any other segment dependent on them should always be able to be deleted.',
-            ],
+        yield [
+            [1],
+            [1 => '1'],
+            '2 is dependent on 1, so 1 cannot be deleted.',
+        ];
+        yield [
+            [1, 3],
+            [1 => '1', 3 => '3'],
+            '2 is dependent on 1 & 3, so 1 & 3 cannot be deleted.',
+        ];
+        yield [
+            [1, 2, 3, 4],
+            [],
+            'Since we are deleting all segments, it should not prevent any from being deleted.',
+        ];
+        yield [
+            [2],
+            [],
+            'Segments without any other segment dependent on them should always be able to be deleted.',
         ];
     }
 }

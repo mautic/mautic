@@ -1,19 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\Security\Permissions;
 
 use Mautic\CoreBundle\Security\Permissions\AbstractPermissions;
 use Mautic\UserBundle\Form\Type\PermissionListType;
 use Symfony\Component\Form\FormBuilderInterface;
 
-class UserPermissions extends AbstractPermissions
+final class UserPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
         $this->permissions = [
             'profile' => [
                 'editusername' => 1,

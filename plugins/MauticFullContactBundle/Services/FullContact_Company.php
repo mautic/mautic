@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticFullContactBundle\Services;
 
 /**
@@ -8,18 +10,16 @@ namespace MauticPlugin\MauticFullContactBundle\Services;
  * @author   Adam Curtis <me@alc.im>
  * @license  http://www.apache.org/licenses/LICENSE-2.0 Apache
  */
-class FullContact_Company extends FullContact_Base
+final class FullContact_Company extends FullContact_Base
 {
     /**
      * Supported lookup methods.
-     *
-     * @var array
      */
-    protected $_supportedMethods = ['domain'];
+    protected array $_supportedMethods = ['domain'];
 
-    protected $_resourceUri      = '/company/lookup.json';
+    protected string $_resourceUri      = '/company/lookup.json';
 
-    public function lookupByDomain($search)
+    public function lookupByDomain($search): ?\stdClass
     {
         $this->_execute(['domain' => $search, 'method' => 'domain']);
 

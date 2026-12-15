@@ -7,24 +7,21 @@ use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
-class FilePathResolver
+final readonly class FilePathResolver
 {
     public function __construct(
-        private readonly Filesystem $filesystem,
-        private readonly InputHelper $inputHelper,
+        private Filesystem $filesystem,
+        private InputHelper $inputHelper,
     ) {
     }
 
     /**
-     * @param string $uploadDir
-     *
      * @throws FilePathException
      */
-    public function getUniqueFileName($uploadDir, UploadedFile $file): string
+    public function getUniqueFileName(string $uploadDir, UploadedFile $file): string
     {
-        $inputHelper       = $this->inputHelper;
         $fullName          = $file->getClientOriginalName();
-        $fullNameSanitized = $inputHelper::filename($fullName);
+        $fullNameSanitized = $this->inputHelper::filename($fullName);
         $ext               = $this->getFileExtension($file);
         $baseFileName      = pathinfo($fullNameSanitized, PATHINFO_FILENAME);
         $name              = $baseFileName;
@@ -80,10 +77,7 @@ class FilePathResolver
         $this->filesystem->rename($originPath, $targetPath);
     }
 
-    /**
-     * @param string $uploadDir
-     */
-    private function getFilePath($uploadDir, string $fileName, string $ext): string
+    private function getFilePath(string $uploadDir, string $fileName, string $ext): string
     {
         return $uploadDir.DIRECTORY_SEPARATOR.$fileName.$ext;
     }

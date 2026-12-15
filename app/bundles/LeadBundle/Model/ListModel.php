@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Model;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Event\DependencyErrorEventInterface;
@@ -29,13 +30,14 @@ use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Entity\OperatorListTrait;
-use Mautic\LeadBundle\Event\LeadListEvent;
 use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
+use Mautic\LeadBundle\Event\ListBatchChangeEvent;
 use Mautic\LeadBundle\Event\ListChangeEvent;
+use Mautic\LeadBundle\Event\ListDeleteEvent;
 use Mautic\LeadBundle\Event\ListPreProcessListEvent;
+use Mautic\LeadBundle\Event\ListPreUnpublishEvent;
 use Mautic\LeadBundle\Form\Type\ListType;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Segment\Exception\SegmentNotFoundException;
@@ -45,7 +47,6 @@ use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -60,6 +61,11 @@ class ListModel extends FormModel implements GlobalSearchInterface
 {
     use OperatorListTrait;
 
+    public static function getName(): string
+    {
+        return 'lead.list';
+    }
+
     /**
      * @var mixed[]
      */
@@ -68,11 +74,11 @@ class ListModel extends FormModel implements GlobalSearchInterface
     public function __construct(
         protected CategoryModel $categoryModel,
         CoreParametersHelper $coreParametersHelper,
-        private ContactSegmentService $leadSegmentService,
-        private SegmentChartQueryFactory $segmentChartQueryFactory,
-        private RequestStack $requestStack,
-        private SegmentCountCacheHelper $segmentCountCacheHelper,
-        private DoNotContactRepository $doNotContactRepository,
+        private readonly ContactSegmentService $leadSegmentService,
+        private readonly SegmentChartQueryFactory $segmentChartQueryFactory,
+        private readonly RequestStack $requestStack,
+        private readonly SegmentCountCacheHelper $segmentCountCacheHelper,
+        private readonly DoNotContactRepository $doNotContactRepository,
         EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
@@ -80,6 +86,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
         Translator $translator,
         UserHelper $userHelper,
         LoggerInterface $mauticLogger,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly ListLeadRepository $listLeadRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -89,30 +97,14 @@ class ListModel extends FormModel implements GlobalSearchInterface
      */
     private array $leadChangeLists = [];
 
-    /**
-     * @return LeadListRepository
-     */
-    public function getRepository()
+    public function getRepository(): LeadListRepository
     {
-        /** @var LeadListRepository $repo */
-        $repo = $this->em->getRepository(LeadList::class);
-
-        $repo->setDispatcher($this->dispatcher);
-        $repo->setTranslator($this->translator);
-
-        return $repo;
+        return $this->leadListRepository;
     }
 
     /**
      * Returns the repository for the table that houses the leads associated with a list.
-     *
-     * @return ListLeadRepository
      */
-    public function getListLeadRepository()
-    {
-        return $this->em->getRepository(ListLead::class);
-    }
-
     public function getPermissionBase(): string
     {
         return 'lead:lists';
@@ -120,11 +112,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     /**
      * @param LeadList $entity
-     * @param bool     $unlock
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $isNew = !(bool) $entity->getId();
 
@@ -138,15 +129,15 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $alias = $this->cleanAlias($alias, '', 0, '-');
 
         // make sure alias is not already taken
-        $repo      = $this->getRepository();
         $testAlias = $alias;
-        $existing  = $repo->getLists(null, $testAlias, $entity->getId(), false);
+
+        $existing  = $this->leadListRepository->getLists(null, $testAlias, $entity->getId(), false);
         $count     = count($existing);
         $aliasTag  = $count;
 
         while ($count) {
             $testAlias = $alias.$aliasTag;
-            $existing  = $repo->getLists(null, $testAlias, $entity->getId(), false);
+            $existing  = $this->leadListRepository->getLists(null, $testAlias, $entity->getId(), false);
             $count     = count($existing);
             ++$aliasTag;
         }
@@ -161,7 +152,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         }
 
         $event = $this->dispatchEvent('pre_save', $entity, $isNew);
-        $repo->saveEntity($entity);
+        $this->leadListRepository->saveEntity($entity);
         $this->dispatchEvent('post_save', $entity, $isNew, $event);
     }
 
@@ -170,7 +161,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @return array<object>
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
         $deleted        = [];
         $unableToDelete = [];
@@ -198,7 +189,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * @param LeadList $entity
      */
-    public function deleteEntity($entity): void
+    public function deleteEntity(object $entity): void
     {
         $id    = $entity->getId();
         $event = $this->dispatchEvent('pre_delete', $entity);
@@ -207,7 +198,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
             throw new DeleteEntityDependencyException($event->getDependencyErrors());
         }
 
-        $this->getRepository()->setSegmentAsDeleted($id);
+        $this->leadListRepository->setSegmentAsDeleted($id);
 
         $entity->deletedId = $id;
         $this->dispatchEvent('on_list_delete', $entity);
@@ -217,17 +208,17 @@ class ListModel extends FormModel implements GlobalSearchInterface
     public function hardDeleteEntity(LeadList $leadList): void
     {
         $leadList->deletedId = $leadList->getId();
-        $this->getRepository()->deleteEntity($leadList);
+        $this->leadListRepository->deleteEntity($leadList);
         $this->dispatchEvent('post_delete', $leadList);
     }
 
     /**
+     * @param LeadList|array<string, mixed>    $entity
      * @param string|null $action
-     * @param array       $options
      *
      * @return FormInterface<LeadList>
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof LeadList) {
             throw new MethodNotAllowedHttpException(['LeadList'], 'Entity must be of class LeadList()');
@@ -237,7 +228,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(ListType::class, $entity, $options);
+        return $this->formFactory->create(ListType::class, $entity, $options);
     }
 
     /**
@@ -254,52 +245,35 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     public function getSoftDeletedEntity(int $id): ?LeadList
     {
-        return $this->getRepository()->getSoftDeletedEntity($id);
+        return $this->leadListRepository->getSoftDeletedEntity($id);
     }
 
     /**
+     * @param LeadList $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
+    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
     {
+        if ('pre_unpublish' !== $action && 'on_list_delete' !== $action) {
+            return parent::dispatchEvent($action, $entity, $isNew, $event);
+        }
+
         if (!$entity instanceof LeadList) {
             throw new MethodNotAllowedHttpException(['LeadList'], 'Entity must be of class LeadList()');
         }
 
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::LIST_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::LIST_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::LIST_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::LIST_POST_DELETE;
-                break;
-            case 'pre_unpublish':
-                $name = LeadEvents::LIST_PRE_UNPUBLISH;
-                break;
-            case 'on_list_delete':
-                $name = LeadEvents::ON_LIST_DELETE;
-                break;
-            default:
-                return null;
+        $event = 'pre_unpublish' === $action
+            ? new ListPreUnpublishEvent($entity, $isNew)
+            : new ListDeleteEvent($entity, $isNew);
+
+        if (!$this->dispatcher->hasListeners($event::class)) {
+            return null;
         }
 
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new LeadListEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
+        $this->dispatcher->dispatch($event);
 
-            return $event;
-        }
-
-        return null;
+        return $event;
     }
 
     /**
@@ -326,9 +300,9 @@ class ListModel extends FormModel implements GlobalSearchInterface
             ];
 
         // Add custom choices
-        if ($this->dispatcher->hasListeners(LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE)) {
+        if ($this->dispatcher->hasListeners(LeadListFiltersChoicesEvent::class)) {
             $event = new LeadListFiltersChoicesEvent([], $this->getOperatorsForFieldType(), $this->translator, $this->requestStack->getCurrentRequest(), $search);
-            $this->dispatcher->dispatch($event, LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE);
+            $this->dispatcher->dispatch($event);
             $choices = $event->getChoices();
         }
 
@@ -344,47 +318,44 @@ class ListModel extends FormModel implements GlobalSearchInterface
         return $choices;
     }
 
-    /**
-     * @param string $alias
-     *
-     * @return array
-     */
-    public function getUserLists($alias = '')
+    public function getUserLists(string $alias = ''): array
     {
         $user = !$this->security->isGranted('lead:lists:viewother') ? $this->userHelper->getUser() : null;
 
-        return $this->em->getRepository(LeadList::class)->getLists($user, $alias);
+        return $this->leadListRepository->getLists($user, $alias);
     }
 
     /**
      * Get a list of global lead lists.
-     *
-     * @return mixed
      */
-    public function getGlobalLists()
+    public function getGlobalLists(): array
     {
-        return $this->em->getRepository(LeadList::class)->getGlobalLists();
+        return $this->leadListRepository->getGlobalLists();
     }
 
     /**
      * Get a list of preference center lead lists.
      *
-     * @return mixed
+     * @return array<int, array{
+     *      id: int,
+     *      name: string,
+     *      publicName: string,
+     *      alias: string
+     *   }>
      */
-    public function getPreferenceCenterLists()
+    public function getPreferenceCenterLists(): array
     {
-        return $this->em->getRepository(LeadList::class)->getPreferenceCenterList();
+        return $this->leadListRepository->getPreferenceCenterList();
     }
 
     /**
-     * @param int      $limit
-     * @param bool|int $maxLeads
-     *
      * @throws \Exception
      */
-    public function rebuildListLeads(LeadList $leadList, $limit = 100, $maxLeads = false, ?OutputInterface $output = null): int
+    public function rebuildListLeads(LeadList $leadList, ?int $limit = 100, int|bool|null $maxLeads = false, ?OutputInterface $output = null): int
     {
-        defined('MAUTIC_REBUILDING_LEAD_LISTS') or define('MAUTIC_REBUILDING_LEAD_LISTS', 1);
+        if (!defined('MAUTIC_REBUILDING_LEAD_LISTS')) {
+            define('MAUTIC_REBUILDING_LEAD_LISTS', 1);
+        }
 
         $segmentId = $leadList->getId();
 
@@ -393,9 +364,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $batchLimiters = ['dateTime' => $dtHelper->toUtcString()];
         $list          = ['id' => $segmentId, 'filters' => $leadList->getFilters()];
 
-        $this->dispatcher->dispatch(
-            new ListPreProcessListEvent($list, false), LeadEvents::LIST_PRE_PROCESS_LIST
-        );
+        $this->dispatcher->dispatch(new ListPreProcessListEvent($list, false));
 
         try {
             // Get a count of leads to add
@@ -426,7 +395,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
         }
 
         // Handle by batches
-        $start = $leadsProcessed = 0;
+        $start = 0;
+        $leadsProcessed = 0;
 
         // Try to save some memory
         gc_enable();
@@ -473,11 +443,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 $start += $limit;
 
                 // Dispatch batch event
-                if ($this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
-                    $this->dispatcher->dispatch(
-                        new ListChangeEvent($newLeadList[$segmentId], $leadList, true),
-                        LeadEvents::LEAD_LIST_BATCH_CHANGE
-                    );
+                if ($this->dispatcher->hasListeners(ListBatchChangeEvent::class)) {
+                    $this->dispatcher->dispatch(new ListBatchChangeEvent($newLeadList[$segmentId], $leadList, true));
                 }
 
                 unset($newLeadList);
@@ -491,7 +458,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                         $output->writeln('');
                     }
 
-                    return $leadsProcessed;
+                    return $this->finishRebuild($leadList, $leadsProcessed, $batchLimiters);
                 }
             }
 
@@ -552,11 +519,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 }
 
                 // Dispatch batch event
-                if (count($processedLeads) && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_BATCH_CHANGE)) {
-                    $this->dispatcher->dispatch(
-                        new ListChangeEvent($processedLeads, $leadList, false),
-                        LeadEvents::LEAD_LIST_BATCH_CHANGE
-                    );
+                if (count($processedLeads) && $this->dispatcher->hasListeners(ListBatchChangeEvent::class)) {
+                    $this->dispatcher->dispatch(new ListBatchChangeEvent($processedLeads, $leadList, false));
                 }
 
                 $start += $limit;
@@ -572,7 +536,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                         $output->writeln('');
                     }
 
-                    return $leadsProcessed;
+                    return $this->finishRebuild($leadList, $leadsProcessed, $batchLimiters);
                 }
             }
 
@@ -582,14 +546,56 @@ class ListModel extends FormModel implements GlobalSearchInterface
             }
         }
 
-        if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
-            $this->segmentCountCacheHelper->invalidateSegmentContactCount($segmentId);
-        } else {
-            $totalLeadCount = $this->getRepository()->getLeadCount($segmentId);
-            $this->segmentCountCacheHelper->setSegmentContactCount($segmentId, (int) $totalLeadCount);
+        return $this->finishRebuild($leadList, $leadsProcessed, $batchLimiters, true);
+    }
+
+    /**
+     * Persist segment membership cache and mark the rebuild finished when no work remains.
+     *
+     * @param array<string, mixed> $batchLimiters
+     */
+    private function finishRebuild(LeadList $leadList, int $leadsProcessed, array $batchLimiters, bool $knownComplete = false): int
+    {
+        $segmentId = $leadList->getId();
+        $this->refreshSegmentContactCount($segmentId);
+
+        if ($knownComplete || $this->isSegmentRebuildComplete($leadList, $batchLimiters)) {
+            $leadList->setLastBuiltDateToCurrentDatetime();
+        } elseif (null !== $leadList->getLastBuiltDate()) {
+            $leadList->setLastBuiltDate(null);
         }
 
         return $leadsProcessed;
+    }
+
+    /**
+     * @param array<string, mixed> $batchLimiters
+     */
+    private function isSegmentRebuildComplete(LeadList $leadList, array $batchLimiters): bool
+    {
+        // Ignore maxId/dateTime caps from the current run so we detect any remaining work.
+        unset($batchLimiters['maxId'], $batchLimiters['dateTime']);
+
+        try {
+            return !$this->leadSegmentService->hasNewLeadListLeads($leadList, $batchLimiters)
+                && !$this->leadSegmentService->hasOrphanedLeadListLeads($leadList);
+        } catch (TableNotFoundException) {
+            // Invalid filter table: treat as incomplete (unlike rebuildListLeads() which aborts).
+            // FieldNotFoundException and SegmentNotFoundException are not thrown on this code path.
+            return false;
+        }
+    }
+
+    private function refreshSegmentContactCount(int $segmentId): void
+    {
+        if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
+            $this->segmentCountCacheHelper->invalidateSegmentContactCount($segmentId);
+
+            return;
+        }
+
+        $totalLeadCount = $this->leadListRepository->getLeadCount($segmentId);
+        $this->segmentCountCacheHelper->setSegmentContactCount($segmentId, (int) $totalLeadCount);
     }
 
     /**
@@ -597,14 +603,12 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @param array|int|Lead $lead
      * @param array|LeadList $lists
-     * @param bool           $manuallyAdded
-     * @param bool           $batchProcess
      * @param int            $searchListLead  0 = reference, 1 = yes, -1 = known to not exist
      * @param \DateTime      $dateManipulated
      *
      * @throws \Exception
      */
-    public function addLead($lead, $lists, $manuallyAdded = false, $batchProcess = false, $searchListLead = 1, $dateManipulated = null): void
+    public function addLead($lead, $lists, bool $manuallyAdded = false, bool $batchProcess = false, int $searchListLead = 1, $dateManipulated = null): void
     {
         if (null == $dateManipulated) {
             $dateManipulated = new \DateTime();
@@ -627,7 +631,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 }
             }
 
-            if (!empty($searchForLists)) {
+            if ([] !== $searchForLists) {
                 $listEntities = $this->getEntities([
                     'filter' => [
                         'force' => [
@@ -641,6 +645,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 ]);
 
                 foreach ($listEntities as $list) {
+                    /** @var LeadList $list */
                     $this->leadChangeLists[$list->getId()] = $list;
                 }
             }
@@ -665,17 +670,18 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 continue;
             }
 
-            if (-1 == $searchListLead) {
+            if (-1 === $searchListLead) {
                 $listLead = null;
             } elseif ($searchListLead) {
-                $listLead = $this->getListLeadRepository()->findOneBy(
+                $listLead = $this->listLeadRepository->findOneBy(
                     [
                         'lead' => $lead,
                         'list' => $this->leadChangeLists[$listId],
                     ]
                 );
             } else {
-                $listLead = $this->em->getReference(ListLead::class,
+                $listLead = $this->em->getReference(
+                    ListLead::class,
                     [
                         'lead' => $leadId,
                         'list' => $listId,
@@ -683,8 +689,11 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 );
             }
 
+            $isAlreadyCounted = false;
+
             if (null != $listLead) {
-                if ($manuallyAdded && $listLead->wasManuallyRemoved()) {
+                if ($manuallyAdded && ($listLead->wasManuallyRemoved() || !$listLead->wasManuallyAdded())) {
+                    $isAlreadyCounted = !$listLead->wasManuallyRemoved();
                     $listLead->setManuallyRemoved(false);
                     $listLead->setManuallyAdded($manuallyAdded);
 
@@ -707,6 +716,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 $dispatchEvents[] = $listId;
             }
 
+            if ($isAlreadyCounted) {
+                continue;
+            }
+
             if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
                 $this->segmentCountCacheHelper->invalidateSegmentContactCount($listId);
             } else {
@@ -714,20 +727,20 @@ class ListModel extends FormModel implements GlobalSearchInterface
             }
         }
 
-        if (!empty($persistLists)) {
-            $this->getRepository()->saveEntities($persistLists);
+        if ([] !== $persistLists) {
+            $this->leadListRepository->saveEntities($persistLists);
         }
 
         // Clear ListLead entities from Doctrine memory
-        $this->getRepository()->detachEntities($persistLists);
+        $this->leadListRepository->detachEntities($persistLists);
 
         if ($batchProcess) {
             // Detach for batch processing to preserve memory
             $this->em->detach($lead);
-        } elseif (!empty($dispatchEvents) && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_CHANGE)) {
+        } elseif ([] !== $dispatchEvents && $this->dispatcher->hasListeners(ListChangeEvent::class)) {
             foreach ($dispatchEvents as $listId) {
                 $event = new ListChangeEvent($lead, $this->leadChangeLists[$listId]);
-                $this->dispatcher->dispatch($event, LeadEvents::LEAD_LIST_CHANGE);
+                $this->dispatcher->dispatch($event);
 
                 unset($event);
             }
@@ -739,13 +752,9 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * Remove a lead from lists.
      *
-     * @param bool $manuallyRemoved
-     * @param bool $batchProcess
-     * @param bool $skipFindOne
-     *
      * @throws \Exception
      */
-    public function removeLead($lead, $lists, $manuallyRemoved = false, $batchProcess = false, $skipFindOne = false): void
+    public function removeLead($lead, $lists, bool $manuallyRemoved = false, bool $batchProcess = false, bool $skipFindOne = false): void
     {
         if (!$lead instanceof Lead) {
             $leadId = (is_array($lead) && isset($lead['id'])) ? $lead['id'] : $lead;
@@ -764,7 +773,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 }
             }
 
-            if (!empty($searchForLists)) {
+            if ([] !== $searchForLists) {
                 $listEntities = $this->getEntities([
                     'filter' => [
                         'force' => [
@@ -778,6 +787,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 ]);
 
                 foreach ($listEntities as $list) {
+                    /** @var LeadList $list */
                     $this->leadChangeLists[$list->getId()] = $list;
                 }
             }
@@ -804,7 +814,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
             }
 
             $listLead = (!$skipFindOne) ?
-                $this->getListLeadRepository()->findOneBy([
+                $this->listLeadRepository->findOneBy([
                     'lead' => $lead,
                     'list' => $this->leadChangeLists[$listId],
                 ]) :
@@ -838,25 +848,25 @@ class ListModel extends FormModel implements GlobalSearchInterface
             unset($listLead);
         }
 
-        if (!empty($persistLists)) {
-            $this->getRepository()->saveEntities($persistLists);
+        if ([] !== $persistLists) {
+            $this->leadListRepository->saveEntities($persistLists);
         }
 
-        if (!empty($deleteLists)) {
-            $this->getRepository()->deleteEntities($deleteLists);
+        if ([] !== $deleteLists) {
+            $this->leadListRepository->deleteEntities($deleteLists);
         }
 
         // Clear ListLead entities from Doctrine memory
-        $this->getListLeadRepository()->detachEntities($persistLists);
-        $this->getListLeadRepository()->detachEntities($deleteLists);
+        $this->listLeadRepository->detachEntities($persistLists);
+        $this->listLeadRepository->detachEntities($deleteLists);
 
         if ($batchProcess) {
             // Detach for batch processing to preserve memory
             $this->em->detach($lead);
-        } elseif (!empty($dispatchEvents) && $this->dispatcher->hasListeners(LeadEvents::LEAD_LIST_CHANGE)) {
+        } elseif ([] !== $dispatchEvents && $this->dispatcher->hasListeners(ListChangeEvent::class)) {
             foreach ($dispatchEvents as $listId) {
                 $event = new ListChangeEvent($lead, $this->leadChangeLists[$listId], false);
-                $this->dispatcher->dispatch($event, LeadEvents::LEAD_LIST_CHANGE);
+                $this->dispatcher->dispatch($event);
 
                 unset($event);
             }
@@ -867,13 +877,13 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     public function removeLeadsByListId(int $listId): void
     {
-        $this->getListLeadRepository()->removeLeadsByListId($listId);
+        $this->listLeadRepository->removeLeadsByListId($listId);
     }
 
     /**
      * Batch sleep according to settings.
      */
-    protected function batchSleep()
+    protected function batchSleep(): void
     {
         $leadSleepTime = $this->coreParametersHelper->get('batch_lead_sleep_time', false);
         if (false === $leadSleepTime) {
@@ -893,13 +903,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get a list of top (by leads added) lists.
-     *
-     * @param int       $limit
-     * @param \DateTime $dateFrom
-     * @param \DateTime $dateTo
-     * @param bool      $canViewOthers
      */
-    public function getTopLists($limit = 10, $dateFrom = null, $dateTo = null, $canViewOthers = true): array
+    public function getTopLists(int $limit = 10, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(t.date_added) AS leads, ll.id, ll.name, ll.alias')
@@ -925,17 +930,13 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * Get a list of top (by leads added) lists.
      *
-     * @param int                 $limit
-     * @param ?\DateTimeInterface $dateFrom
-     * @param ?\DateTimeInterface $dateTo
-     * @param bool                $canViewOthers
      * @param int[]               $segments
      *
      * @return mixed[]
      */
-    public function getLifeCycleSegments($limit, $dateFrom, $dateTo, $canViewOthers, $segments)
+    public function getLifeCycleSegments(int $limit, ?\DateTimeInterface $dateFrom, ?\DateTimeInterface $dateTo, bool $canViewOthers, array $segments): array
     {
-        if (!empty($segments)) {
+        if ($segments !== []) {
             $segmentlist = "'".implode("','", $segments)."'";
         }
         $q = $this->em->getConnection()->createQueryBuilder();
@@ -951,7 +952,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         if ($limit) {
             $q->setMaxResults($limit);
         }
-        if (!empty($segments)) {
+        if ($segments !== []) {
             $q->andWhere('ll.id IN ('.$segmentlist.')');
         }
         if ($dateFrom instanceof \DateTimeInterface) {
@@ -990,7 +991,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param bool $canViewOthers
+     * @param bool                 $canViewOthers
+     * @param array<string, mixed> $filter
      */
     public function getLifeCycleSegmentChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat, array $filter, $canViewOthers, $listName): array
     {
@@ -1006,7 +1008,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         }
 
         $allLists   = $query->getCountQuery('leads', 'id', 'date_added');
-        $lists      = $query->count('leads', 'id', 'date_added', $filter, null);
+        $lists      = $query->count('leads', 'id', 'date_added', $filter, []);
         $all        = $query->fetchCount($allLists);
         $identified = $lists;
 
@@ -1023,10 +1025,13 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param bool $canViewOthers
+     * @param array<string, mixed> $filter
+     *
+     * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getStagesBarChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getStagesBarChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
+        $data           = [];
         $data['values'] = [];
         $data['labels'] = [];
 
@@ -1071,6 +1076,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         ];
 
         $chart      = new BarChart($data['labels']);
+        $datasets   = [];
         $datasets[] = array_merge($baseData, $chart->generateColors(3));
 
         return [
@@ -1083,10 +1089,13 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param bool $canViewOthers
+     * @param array<string, mixed> $filter
+     *
+     * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getDeviceGranularityData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], $canViewOthers = true): array
+    public function getDeviceGranularityData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
+        $data           = [];
         $data['values'] = [];
         $data['labels'] = [];
 
@@ -1133,6 +1142,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         ];
 
         $chart      = new BarChart($data['labels']);
+        $datasets   = [];
         $datasets[] = array_merge($baseData, $chart->generateColors(2));
 
         return [
@@ -1150,9 +1160,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @param string $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string $dateFormat
-     * @param array  $filter
      */
-    public function getSegmentContactsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $filter = []): array
+    public function getSegmentContactsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = []): array
     {
         $chart    = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query    = new SegmentContactsLineChartQuery($this->em->getConnection(), $dateFrom, $dateTo, $filter);
@@ -1160,7 +1169,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         // added line everytime
         $chart->setDataset($this->translator->trans('mautic.lead.segments.contacts.added'), $this->segmentChartQueryFactory->getContactsAdded($query));
         $chart->setDataset($this->translator->trans('mautic.lead.segments.contacts.removed'), $this->segmentChartQueryFactory->getContactsRemoved($query));
-        $chart->setDataset($this->translator->trans('mautic.lead.segments.contacts.total'), $this->segmentChartQueryFactory->getContactsTotal($query, $this));
+        $chart->setDataset($this->translator->trans('mautic.lead.segments.contacts.total'), $this->segmentChartQueryFactory->getContactsTotal($query));
 
         return $chart->render();
     }
@@ -1170,10 +1179,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
      */
     public function isFieldUsed(LeadField $field): bool
     {
-        return 0 < $this->getFieldSegments($field)->count();
+        return 0 < count($this->getFieldSegments($field));
     }
 
-    public function getFieldSegments(LeadField $field)
+    public function getFieldSegments(LeadField $field): \Countable
     {
         $alias       = $field->getAlias();
         $aliasLength = mb_strlen($alias);
@@ -1190,7 +1199,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * @param $segmentId *
      */
-    public function getSegmentsWithDependenciesOnSegment($segmentId, $returnProperty = 'name'): array
+    public function getSegmentsWithDependenciesOnSegment($segmentId, string $returnProperty = 'name'): array
     {
         $filter = [
             'force'  => [
@@ -1206,6 +1215,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $dependents = [];
         $accessor   = PropertyAccess::createPropertyAccessor();
         foreach ($entities as $entity) {
+            /** @var LeadList $entity */
             $retrFilters = $entity->getFilters();
             foreach ($retrFilters as $eachFilter) {
                 // BC support for old filters where the field existed outside of properties.
@@ -1246,6 +1256,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $emailFilterTypes = ['lead_email_received', 'lead_email_sent'];
 
         $dependents = [];
+        /** @var LeadList $entity */
         foreach ($entities as $entity) {
             foreach ($entity->getFilters() as $entityFilter) {
                 // BC support for old filters where the field existed outside of properties.
@@ -1280,6 +1291,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         );
 
         $dependents = [];
+        /** @var LeadList $entity */
         foreach ($entities as $entity) {
             foreach ($entity->getFilters() as $entityFilter) {
                 // BC support for old filters where the field existed outside of properties.
@@ -1296,10 +1308,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get segments which are used as a dependent by other segments to prevent batch deletion of them.
-     *
-     * @param array $segmentIds
      */
-    public function canNotBeDeleted($segmentIds): array
+    public function canNotBeDeleted(array $segmentIds): array
     {
         $entities = $this->getEntities(
             [
@@ -1316,6 +1326,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $dependency          = [];
 
         foreach ($entities as $entity) {
+            /** @var LeadList $entity */
             $retrFilters = $entity->getFilters();
             foreach ($retrFilters as $eachFilter) {
                 if ('leadlist' !== $eachFilter['type']) {
@@ -1393,7 +1404,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
     public function leadListExists(int $id): bool
     {
-        return $this->getRepository()->leadListExists($id);
+        return $this->leadListRepository->leadListExists($id);
     }
 
     /**
@@ -1411,7 +1422,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
             if ($this->segmentCountCacheHelper->hasSegmentContactCount($listId)) {
                 $leadCounts[$listId] = $this->segmentCountCacheHelper->getSegmentContactCount($listId);
             } else {
-                $count               = $this->getRepository()->getLeadCount($listId);
+                $count               = $this->leadListRepository->getLeadCount($listId);
                 $leadCounts[$listId] = $count;
                 $this->segmentCountCacheHelper->setSegmentContactCount($listId, (int) $count);
             }
@@ -1420,10 +1431,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
         return $leadCounts;
     }
 
-    public function getActiveSegmentContactCount(int $segmentId): int
+    public function getActiveSegmentContactCount(int $segmentId, ?int $totalCount = null): int
     {
-        $total = $this->getRepository()->getLeadCount($segmentId);
-        $dnc   = $this->doNotContactRepository->getCount(null, null, null, $segmentId);
+        $total = $totalCount ?? $this->leadListRepository->getLeadCount($segmentId);
+        $dnc   = $this->doNotContactRepository->getCount('email', null, null, $segmentId);
 
         return max(0, $total - $dnc);
     }
@@ -1441,10 +1452,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $criteria['createdBy'] = $this->userHelper->getUser()->getId();
         }
 
-        if (!empty($segmentsFilter)) {
+        if ([] !== $segmentsFilter) {
             $criteria['id'] = $segmentsFilter;
         }
 
-        return $this->getRepository()->findBy($criteria, ['lastBuiltTime' => $order], $limit);
+        return $this->leadListRepository->findBy($criteria, ['lastBuiltTime' => $order], $limit);
     }
 }

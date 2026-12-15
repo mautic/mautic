@@ -4,7 +4,9 @@ namespace Mautic\CampaignBundle\Entity;
 
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\ORM\Query\Expr;
+use Doctrine\ORM\Query\Expr\Join;
+use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\EmailBundle\Entity\Email;
@@ -19,9 +21,9 @@ class EventRepository extends CommonRepository
      *
      * @param mixed[] $args
      *
-     * @return \Doctrine\ORM\Tools\Pagination\Paginator<object>|object[]|mixed[]
+     * @return Paginator<object>|object[]|mixed[]
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         $select = 'e';
         $q      = $this
@@ -47,13 +49,7 @@ class EventRepository extends CommonRepository
         return parent::getEntities($args);
     }
 
-    /**
-     * @param int    $contactId
-     * @param string $type
-     *
-     * @return array
-     */
-    public function getContactPendingEvents($contactId, $type)
+    public function getContactPendingEvents(int $contactId, string $type): array
     {
         // Limit to events that hasn't been executed or scheduled yet
         $eventQb = $this->getEntityManager()->createQueryBuilder();
@@ -71,11 +67,26 @@ class EventRepository extends CommonRepository
         $parentQb = $this->getEntityManager()->createQueryBuilder();
         $parentQb->select('parent_log_event.id')
             ->from(LeadEventLog::class, 'parent_log_event')
+            ->innerJoin('parent_log_event.event', 'parent_event')
             ->where(
                 $parentQb->expr()->eq('parent_log_event.event', 'e.parent'),
                 $parentQb->expr()->eq('parent_log_event.lead', 'l.lead'),
                 $parentQb->expr()->eq('parent_log_event.rotation', 'l.rotation'),
-                $parentQb->expr()->eq('parent_log_event.isScheduled', 0)
+                $parentQb->expr()->eq('parent_log_event.isScheduled', 0),
+                $parentQb->expr()->orX(
+                    $parentQb->expr()->eq('parent_event.eventType', ':actionType'),
+                    $parentQb->expr()->andX(
+                        $parentQb->expr()->orX(
+                            $parentQb->expr()->isNull('e.decisionPath'),
+                            $parentQb->expr()->eq('e.decisionPath', ':positivePath')
+                        ),
+                        $parentQb->expr()->eq('parent_log_event.nonActionPathTaken', 0)
+                    ),
+                    $parentQb->expr()->andX(
+                        $parentQb->expr()->eq('e.decisionPath', ':negativePath'),
+                        $parentQb->expr()->eq('parent_log_event.nonActionPathTaken', 1)
+                    )
+                )
             );
 
         $q = $this->createQueryBuilder('e', 'e.id');
@@ -105,29 +116,24 @@ class EventRepository extends CommonRepository
                 )
             )
             ->setParameter('type', $type)
-            ->setParameter('contactId', (int) $contactId);
+            ->setParameter('contactId', $contactId)
+            ->setParameter('positivePath', Event::PATH_ACTION)
+            ->setParameter('negativePath', Event::PATH_INACTION)
+            ->setParameter('actionType', Event::TYPE_ACTION);
 
         return $q->getQuery()->getResult();
     }
 
     /**
      * Get array of events by parent.
-     *
-     * @param int         $parentId
-     * @param string|null $decisionPath
-     * @param string|null $eventType
-     *
-     * @return array
      */
-    public function getEventsByParent($parentId, $decisionPath = null, $eventType = null)
+    public function getEventsByParent(int $parentId, ?string $decisionPath = null, ?string $eventType = null): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder();
+        $q = $this->createQueryBuilder('e', 'e.id');
 
-        $q->select('e')
-            ->from(Event::class, 'e', 'e.id')
-            ->where(
-                $q->expr()->eq('IDENTITY(e.parent)', (int) $parentId)
-            );
+        $q->where(
+            $q->expr()->eq('IDENTITY(e.parent)', $parentId)
+        );
 
         if (null !== $decisionPath) {
             $q->andWhere(
@@ -153,15 +159,14 @@ class EventRepository extends CommonRepository
      */
     public function getCampaignEmailEvents(int $campaignId): array
     {
-        $qb = $this->getEntityManager()->createQueryBuilder();
+        $qb = $this->createQueryBuilder('e');
 
         return $qb
             ->select('DISTINCT em')
-            ->from(Event::class, 'e')
             ->innerJoin(
                 Email::class,
                 'em',
-                Expr\Join::WITH,
+                Join::WITH,
                 $qb->expr()->eq('em.id', 'e.channelId')
             )
             ->where(
@@ -178,16 +183,14 @@ class EventRepository extends CommonRepository
     }
 
     /**
-     * @param int  $campaignId
-     * @param bool $ignoreDeleted
+     * @param int $campaignId
      *
      * @return array<int,mixed[]>
      */
-    public function getCampaignEvents($campaignId, $ignoreDeleted = true): array
+    public function getCampaignEvents($campaignId, bool $ignoreDeleted = true): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder();
+        $q = $this->createQueryBuilder('e', 'e.id');
         $q->select('e, IDENTITY(e.parent)')
-            ->from(Event::class, 'e', 'e.id')
             ->where(
                 $q->expr()->eq('IDENTITY(e.campaign)', (int) $campaignId)
             )
@@ -218,7 +221,7 @@ class EventRepository extends CommonRepository
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('e.id')
             ->from(MAUTIC_TABLE_PREFIX.Event::TABLE_NAME, 'e')
-            ->where($q->expr()->eq('e.campaign_id', $campaignId));
+            ->where($q->expr()->eq('e.campaign_id', (string) $campaignId));
 
         return array_column($q->executeQuery()->fetchAllAssociative(), 'id');
     }
@@ -226,9 +229,9 @@ class EventRepository extends CommonRepository
     /**
      * Get array of events with stats.
      *
-     * @return array
+     * @param array<string, mixed> $args
      */
-    public function getEvents(array $args = [])
+    public function getEvents(array $args = []): array
     {
         $q = $this->createQueryBuilder('e')
             ->select('e, ec, ep')
@@ -276,7 +279,7 @@ class EventRepository extends CommonRepository
      *
      * @param string[] $events
      */
-    public function nullEventRelationships($events): void
+    public function nullEventRelationships(array $events): void
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->update(MAUTIC_TABLE_PREFIX.'campaign_events')
@@ -310,11 +313,11 @@ class EventRepository extends CommonRepository
      */
     public function setEventsAsDeletedWithRedirect(array $eventData): void
     {
-        if (empty($eventData)) {
+        if ([] === $eventData) {
             return;
         }
 
-        $dateTime = (new \DateTime())->format(DateTimeHelper::FORMAT_DB);
+        $dateTime = new \DateTime()->format(DateTimeHelper::FORMAT_DB);
         $conn     = $this->getEntityManager()->getConnection();
 
         // First, get all events current state in one query
@@ -354,7 +357,7 @@ class EventRepository extends CommonRepository
                ->executeStatement();
         }
 
-        if (!empty($eventData)) {
+        if ([] !== $eventData) {
             $this->updateRedirectionChains($eventData);
         }
     }
@@ -403,9 +406,8 @@ class EventRepository extends CommonRepository
      */
     public function getLeadTriggeredEvents($leadId): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
+        $q = $this->createQueryBuilder('e')
             ->select('e, c, l')
-            ->from(Event::class, 'e')
             ->join('e.campaign', 'c')
             ->join('e.log', 'l');
 
@@ -427,10 +429,10 @@ class EventRepository extends CommonRepository
      *
      * For the API
      */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             [
                 $this->getTableAlias().'.name',
@@ -443,9 +445,9 @@ class EventRepository extends CommonRepository
      *
      * For the API
      */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardSearchCommandWhereClause($q, $filter);
+        return $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
     }
 
     /**
@@ -454,7 +456,7 @@ class EventRepository extends CommonRepository
      */
     public function incrementFailedCount(Event $event): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_events')
             ->set('failed_count', 'failed_count + 1')
@@ -472,12 +474,12 @@ class EventRepository extends CommonRepository
      */
     public function decreaseFailedCount(Event $event): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_events')
             ->set('failed_count', 'failed_count - 1')
             ->where($q->expr()->eq('id', ':id'))
-            ->andWhere($q->expr()->gt('failed_count', 0))
+            ->andWhere($q->expr()->gt('failed_count', '0'))
             ->setParameter('id', $event->getId());
 
         $q->executeStatement();
@@ -489,7 +491,7 @@ class EventRepository extends CommonRepository
      */
     public function getFailedCount(Event $event): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('failed_count')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_events')
@@ -505,7 +507,7 @@ class EventRepository extends CommonRepository
      */
     public function resetFailedCountsForEventsInCampaign(Campaign $campaign): void
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_events')
             ->set('failed_count', ':failedCount')
@@ -521,7 +523,7 @@ class EventRepository extends CommonRepository
      */
     public function getFailedCountLeadEvent(int $leadId, int $eventId): int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(le.id)')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'le')
             ->innerJoin('le', MAUTIC_TABLE_PREFIX.'campaign_lead_event_failed_log', 'fle', 'le.id = fle.log_id')

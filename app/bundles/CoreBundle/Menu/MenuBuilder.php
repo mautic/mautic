@@ -3,19 +3,19 @@
 namespace Mautic\CoreBundle\Menu;
 
 use Knp\Menu\FactoryInterface;
+use Knp\Menu\ItemInterface;
 use Knp\Menu\Loader\ArrayLoader;
 use Knp\Menu\Matcher\MatcherInterface;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MenuEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class MenuBuilder
+final readonly class MenuBuilder
 {
     public function __construct(
-        private readonly FactoryInterface $factory,
-        private readonly MatcherInterface $matcher,
-        private readonly EventDispatcherInterface $dispatcher,
-        private readonly MenuHelper $menuHelper,
+        private FactoryInterface $factory,
+        private MatcherInterface $matcher,
+        private EventDispatcherInterface $dispatcher,
+        private MenuHelper $menuHelper,
     ) {
     }
 
@@ -34,16 +34,13 @@ class MenuBuilder
     /**
      * Used by breadcrumbs to determine active link.
      *
-     * @param \Knp\Menu\ItemInterface $menu
-     * @param string                  $forRouteUri
-     * @param string                  $forRouteName
-     *
-     * @return \Knp\Menu\ItemInterface|null
+     * @param string $forRouteUri
+     * @param string $forRouteName
      */
-    public function getCurrentMenuItem($menu, $forRouteUri, $forRouteName)
+    public function getCurrentMenuItem(ItemInterface $menu, $forRouteUri, $forRouteName): ?ItemInterface
     {
         try {
-            /** @var \Knp\Menu\ItemInterface $item */
+            /** @var ItemInterface $item */
             foreach ($menu as $item) {
                 if ('current' == $forRouteUri && $this->matcher->isCurrent($item)) {
                     // current match
@@ -81,13 +78,13 @@ class MenuBuilder
 
             // dispatch the MENU_BUILD event to retrieve bundle menu items
             $event = new MenuEvent($this->menuHelper, $name);
-            $this->dispatcher->dispatch($event, CoreEvents::BUILD_MENU);
+            $this->dispatcher->dispatch($event);
 
             $menuItems    = $event->getMenuItems();
 
             //  Clean menu items: remove dropdown menu entry if empty (need to do it after all events are dispatched)
             foreach ($menuItems['children'] as $key => $item) {
-                if (empty($item['route']) && empty($item['children'])) {
+                if (empty($item['route']) && empty($item['uri']) && empty($item['children'])) {
                     unset($menuItems['children'][$key]);
                 }
             }

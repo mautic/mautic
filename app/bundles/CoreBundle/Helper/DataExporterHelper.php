@@ -4,7 +4,7 @@ namespace Mautic\CoreBundle\Helper;
 
 use Mautic\CoreBundle\Model\AbstractCommonModel;
 
-class DataExporterHelper
+final class DataExporterHelper
 {
     /**
      * Standard function to generate an array of data via any model's "getEntities" method.
@@ -15,6 +15,8 @@ class DataExporterHelper
      * @param AbstractCommonModel<T> $model
      *
      * @template T of object
+     *
+     * @param array<string, mixed> $args
      *
      * @return mixed[]|null
      */
@@ -57,6 +59,9 @@ class DataExporterHelper
         return $toExport;
     }
 
+    /**
+     * @param string[] $row
+     */
     private function secureAgainstCsvInjection(array $row): array
     {
         foreach ($row as $colNum => $colVal) {

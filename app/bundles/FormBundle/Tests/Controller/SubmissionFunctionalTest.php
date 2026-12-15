@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Controller;
 
 use Mautic\CampaignBundle\Entity\Campaign;
-use Mautic\CampaignBundle\Entity\Lead;
+use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Field;
@@ -15,16 +15,19 @@ use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SubmissionFunctionalTest extends MauticMysqlTestCase
 {
     use FormTestHelperTrait;
@@ -54,10 +57,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
             'fields'      => [
                 [
-                    'label'     => 'Email',
-                    'type'      => 'email',
-                    'alias'     => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label' => 'Submit',
@@ -69,7 +73,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         $response = json_decode($clientResponse->getContent(), true);
         $formId   = $response['form']['id'];
@@ -88,7 +92,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $this->client->submit($form);
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Check the redirect
         $currentUrl = $this->client->getRequest()->getUri();
@@ -102,6 +106,229 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('bar', $queryParams['foo']);
     }
 
+    public function testMessagePostActionRendersSubmissionMessageWithoutStatusIcon(): void
+    {
+        $message = 'Submission message marker';
+        $payload = [
+            'name'               => 'Message post action test form',
+            'description'        => 'Form created via submission test',
+            'formType'           => 'standalone',
+            'isPublished'        => true,
+            'postAction'         => 'message',
+            'postActionProperty' => $message,
+            'fields'             => [
+                [
+                    'label'     => 'Email',
+                    'type'      => 'email',
+                    'alias'     => 'email',
+                    'leadField' => 'email',
+                ],
+                [
+                    'label' => 'Submit',
+                    'type'  => 'button',
+                ],
+            ],
+        ];
+
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
+        $clientResponse = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
+        $formId = json_decode($clientResponse->getContent(), true)['form']['id'];
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_POST, "/form/submit?formId={$formId}", [
+            'mauticform' => [
+                'email'    => 'generic-message@example.test',
+                'formId'   => $formId,
+                'formName' => 'Message post action test form',
+            ],
+        ]);
+        $this->assertSame(Response::HTTP_FOUND, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+
+        $crawler = $this->client->followRedirect();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($message, strip_tags((string) $this->client->getResponse()->getContent()));
+        $this->assertCount(0, $crawler->filter('svg'));
+    }
+
+    /**
+     * @return iterable<string, array{returnUrl: string, corsValidDomains: list<string>, expectedRedirectContains: string, expectedRedirectNotContains: string|null}>
+     */
+    public static function returnUrlTrustProvider(): iterable
+    {
+        yield 'malicious external URL is rejected' => [
+            'returnUrl'                   => 'https://attacker.com/phishing',
+            'corsValidDomains'            => [],
+            'expectedRedirectContains'    => '/form/message',
+            'expectedRedirectNotContains' => 'attacker.com',
+        ];
+
+        yield 'relative URL is allowed' => [
+            'returnUrl'                   => '/my-landing-page',
+            'corsValidDomains'            => [],
+            'expectedRedirectContains'    => '/my-landing-page',
+            'expectedRedirectNotContains' => null,
+        ];
+
+        yield 'exact CORS domain is allowed' => [
+            'returnUrl'                   => 'https://trusted.example.com/landing',
+            'corsValidDomains'            => ['https://trusted.example.com'],
+            'expectedRedirectContains'    => 'trusted.example.com/landing',
+            'expectedRedirectNotContains' => null,
+        ];
+
+        yield 'wildcard CORS domain is allowed' => [
+            'returnUrl'                   => 'https://sub.wildcard.org/page',
+            'corsValidDomains'            => ['https://*.wildcard.org'],
+            'expectedRedirectContains'    => 'sub.wildcard.org/page',
+            'expectedRedirectNotContains' => null,
+        ];
+
+        yield 'URL not in CORS config is rejected' => [
+            'returnUrl'                   => 'https://evil.com/phish',
+            'corsValidDomains'            => ['https://trusted.example.com'],
+            'expectedRedirectContains'    => '/form/message',
+            'expectedRedirectNotContains' => 'evil.com',
+        ];
+
+        yield 'unrestricted CORS mode still requires valid domains' => [
+            'returnUrl'                   => 'https://any-domain.com/page',
+            'corsValidDomains'            => [],
+            'expectedRedirectContains'    => '/form/message',
+            'expectedRedirectNotContains' => 'any-domain.com',
+        ];
+
+        yield 'relative URL with backslash is rejected' => [
+            'returnUrl'                   => '/\attacker.example/evil',
+            'corsValidDomains'            => [],
+            'expectedRedirectContains'    => '/form/message',
+            'expectedRedirectNotContains' => 'attacker.example',
+        ];
+
+        yield 'absolute URL with backslash is rejected' => [
+            'returnUrl'                   => 'https://attacker.example\@mautic7.ddev.site/evil',
+            'corsValidDomains'            => ['https://mautic7.ddev.site'],
+            'expectedRedirectContains'    => '/form/message',
+            'expectedRedirectNotContains' => 'attacker.example',
+        ];
+    }
+
+    /**
+     * @param list<string> $corsValidDomains
+     */
+    #[DataProvider('returnUrlTrustProvider')]
+    public function testReturnUrlTrustValidation(string $returnUrl, array $corsValidDomains, string $expectedRedirectContains, ?string $expectedRedirectNotContains): void
+    {
+        $this->configParams['cors_valid_domains'] = $corsValidDomains;
+        $this->setUpSymfony($this->configParams);
+
+        $payload = [
+            'name'        => 'Return URL trust test form',
+            'description' => 'Form created via submission test',
+            'formType'    => 'standalone',
+            'isPublished' => true,
+            'postAction'  => 'return',
+            'fields'      => [
+                [
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'isRequired'   => true,
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
+                ],
+                [
+                    'label' => 'Submit',
+                    'type'  => 'button',
+                ],
+            ],
+        ];
+
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
+        $clientResponse = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
+
+        $response = json_decode($clientResponse->getContent(), true);
+        $formId   = $response['form']['id'];
+
+        $this->client->followRedirects(false);
+        $this->client->request(
+            Request::METHOD_POST,
+            "/form/submit?formId={$formId}",
+            [
+                'mauticform' => [
+                    'formId' => $formId,
+                    'return' => $returnUrl,
+                ],
+            ]
+        );
+
+        $submitResponse = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_FOUND, $submitResponse->getStatusCode(), (string) $submitResponse->getContent());
+
+        $redirectUrl = $submitResponse->headers->get('Location');
+        $this->assertNotNull($redirectUrl);
+        $this->assertStringContainsString($expectedRedirectContains, $redirectUrl);
+
+        if (null !== $expectedRedirectNotContains) {
+            $this->assertStringNotContainsString($expectedRedirectNotContains, $redirectUrl);
+        }
+
+        $this->client->followRedirects(true);
+    }
+
+    public function testMaliciousReturnUrlIsNotStoredAsReferrer(): void
+    {
+        $payload = [
+            'name'        => 'Referrer security test form',
+            'description' => 'Form created via submission test',
+            'formType'    => 'standalone',
+            'isPublished' => true,
+            'postAction'  => 'return',
+            'fields'      => [
+                [
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
+                ],
+                [
+                    'label' => 'Submit',
+                    'type'  => 'button',
+                ],
+            ],
+        ];
+
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
+        $clientResponse = $this->client->getResponse();
+
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
+
+        $response = json_decode($clientResponse->getContent(), true);
+        $formId   = $response['form']['id'];
+
+        $this->client->request(
+            Request::METHOD_POST,
+            "/form/submit?formId={$formId}",
+            [
+                'mauticform' => [
+                    'formId' => $formId,
+                    'email'  => 'test@example.com',
+                    'return' => 'https://attacker.com/phishing',
+                ],
+            ]
+        );
+
+        $submissionRepository = $this->getService(SubmissionRepository::class);
+
+        $submissions = $submissionRepository->findBy(['form' => $formId]);
+
+        $this->assertCount(1, $submissions);
+        $this->assertStringNotContainsString('attacker.com', (string) $submissions[0]->getReferer());
+    }
+
     public function testRequiredConditionalFieldIfNotEmpty(): void
     {
         // Create the test form via API.
@@ -112,10 +339,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Country',
-                    'type'      => 'country',
-                    'alias'     => 'country',
-                    'leadField' => 'country',
+                    'label'        => 'Country',
+                    'type'         => 'country',
+                    'alias'        => 'country',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'country',
                 ],
                 [
                     'label' => 'Submit',
@@ -129,7 +357,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         $response = json_decode($clientResponse->getContent(), true);
         $formId   = $response['form']['id'];
@@ -138,13 +366,14 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $patchPayload = [
             'fields' => [
                 [
-                    'label'      => 'State',
-                    'type'       => 'select',
-                    'alias'      => 'state',
-                    'leadField'  => 'state',
-                    'parent'     => $response['form']['fields'][0]['id'],
-                    'isRequired' => true,
-                    'conditions' => [
+                    'label'        => 'State',
+                    'type'         => 'select',
+                    'alias'        => 'state',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'state',
+                    'parent'       => $response['form']['fields'][0]['id'],
+                    'isRequired'   => true,
+                    'conditions'   => [
                         'expr'   => 'in',
                         'any'    => 0,
                         'values' => ['Australia'],
@@ -174,27 +403,26 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
         // Ensure the submission was created properly.
         $submissions = $submissionRepository->findBy(['form' => $formId]);
 
-        Assert::assertCount(1, $submissions);
+        $this->assertCount(1, $submissions);
 
         /** @var Submission $submission */
         $submission = $submissions[0];
-        Assert::assertSame([
+        $this->assertSame([
             'country' => 'Australia',
             'state'   => 'Victoria',
         ], $submission->getResults());
 
         // A contact should be created by the submission.
         $contact = $submission->getLead();
-        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $contact);
+        $this->assertInstanceOf(Lead::class, $contact);
 
-        Assert::assertSame('Australia', $contact->getCountry());
-        Assert::assertSame('Victoria', $contact->getState());
+        $this->assertSame('Australia', $contact->getCountry());
+        $this->assertSame('Victoria', $contact->getState());
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -214,10 +442,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Country',
-                    'type'      => 'country',
-                    'alias'     => 'country',
-                    'leadField' => 'country',
+                    'label'        => 'Country',
+                    'type'         => 'country',
+                    'alias'        => 'country',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'country',
                 ],
                 [
                     'label' => 'Submit',
@@ -232,19 +461,20 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Add conditional state field dependent on the country field:
         $patchPayload = [
             'fields' => [
                 [
-                    'label'      => 'State',
-                    'type'       => 'select',
-                    'alias'      => 'state',
-                    'leadField'  => 'state',
-                    'parent'     => $response['form']['fields'][0]['id'],
-                    'isRequired' => true,
-                    'conditions' => [
+                    'label'        => 'State',
+                    'type'         => 'select',
+                    'alias'        => 'state',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'state',
+                    'parent'       => $response['form']['fields'][0]['id'],
+                    'isRequired'   => true,
+                    'conditions'   => [
                         'expr'   => 'in',
                         'any'    => 0,
                         'values' => ['Australia'],
@@ -272,21 +502,21 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
-        Assert::assertCount(1, $submissions);
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
+        $this->assertCount(1, $submissions);
 
         /** @var Submission $submission */
         $submission = $submissions[0];
-        Assert::assertSame([
+        $this->assertSame([
             'country' => '',
         ], $submission->getResults());
 
         // A contact should be created by the submission.
         $contact = $submission->getLead();
-        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $contact);
+        $this->assertInstanceOf(Lead::class, $contact);
 
-        Assert::assertNull($contact->getCountry());
-        Assert::assertNull($contact->getState());
+        $this->assertNull($contact->getCountry());
+        $this->assertNull($contact->getState());
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -306,10 +536,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Country',
-                    'type'      => 'country',
-                    'alias'     => 'country',
-                    'leadField' => 'country',
+                    'label'        => 'Country',
+                    'type'         => 'country',
+                    'alias'        => 'country',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'country',
                 ],
                 [
                     'label' => 'Submit',
@@ -324,19 +555,20 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Add conditional state field dependent on the country field:
         $patchPayload = [
             'fields' => [
                 [
-                    'label'      => 'State',
-                    'type'       => 'select',
-                    'alias'      => 'state',
-                    'leadField'  => 'state',
-                    'parent'     => $response['form']['fields'][0]['id'],
-                    'isRequired' => true,
-                    'conditions' => [
+                    'label'        => 'State',
+                    'type'         => 'select',
+                    'alias'        => 'state',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'state',
+                    'parent'       => $response['form']['fields'][0]['id'],
+                    'isRequired'   => true,
+                    'conditions'   => [
                         'expr'   => 'in',
                         'any'    => 0,
                         'values' => ['Australia'],
@@ -363,10 +595,10 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
 
         // It should not create a submission now as the required field is now visible and empty.
-        Assert::assertCount(0, $submissions);
+        $this->assertCount(0, $submissions);
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -390,7 +622,8 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'                  => 'Email',
                     'type'                   => 'email',
                     'alias'                  => 'email',
-                    'leadField'              => 'email',
+                    'mappedObject'           => 'contact',
+                    'mappedField'            => 'email',
                     'is_auto_fill'           => 1,
                     'show_when_value_exists' => 0,
                 ],
@@ -398,7 +631,8 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'                  => 'Firstname',
                     'type'                   => 'text',
                     'alias'                  => 'firstname',
-                    'leadField'              => 'firstname',
+                    'mappedObject'           => 'contact',
+                    'mappedField'            => 'firstname',
                     'is_auto_fill'           => 1,
                     'show_when_value_exists' => 0,
                 ],
@@ -406,7 +640,8 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'                  => 'Lastname',
                     'type'                   => 'text',
                     'alias'                  => 'lastname',
-                    'leadField'              => 'lastname',
+                    'mappedObject'           => 'contact',
+                    'mappedField'            => 'lastname',
                     'is_auto_fill'           => 1,
                     'show_when_value_exists' => 0,
                 ],
@@ -431,7 +666,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(1, $formCrawler->filter('.mauticform-text'));
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('formTypeDataProvider')]
+    #[DataProvider('formTypeDataProvider')]
     public function testAddContactToCampaignByForm(?string $formType): void
     {
         // Create the test form via API.
@@ -441,10 +676,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Email',
-                    'type'      => 'email',
-                    'alias'     => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label' => 'Submit',
@@ -463,12 +699,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         $campaignSources = ['forms' => [$formId => $formId]];
 
-        /** @var CampaignModel $campaignModel */
-        $campaignModel = static::getContainer()->get('mautic.campaign.model.campaign');
+        $campaignModel = $this->getService(CampaignModel::class);
 
         $campaign = new Campaign();
         $campaign->setName('Test Campaign');
@@ -488,20 +723,18 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->client->submit($form);
 
-        $campaignLeads = $this->em->getRepository(Lead::class)->findBy(['campaign' => $campaign->getId()]);
-        Assert::assertCount(1, $campaignLeads);
+        $campaignLeads = $this->getService(LeadRepository::class)->findBy(['campaign' => $campaign->getId()]);
+        $this->assertCount(1, $campaignLeads);
     }
 
     /**
-     * @return array<string, array{formType: string|null}>
+     * @return \Iterator<string, array{formType: (string|null)}>
      */
-    public static function formTypeDataProvider(): array
+    public static function formTypeDataProvider(): \Iterator
     {
-        return [
-            'campaign form type'   => ['formType' => 'campaign'],
-            'standalone form type' => ['formType' => 'standalone'],
-            'no form type'         => ['formType' => null],
-        ];
+        yield 'campaign form type' => ['formType' => 'campaign'];
+        yield 'standalone form type' => ['formType' => 'standalone'];
+        yield 'no form type' => ['formType' => null];
     }
 
     public function testFetchFormSubmissionsApiIfPermissionNotGrantedForUser(): void
@@ -514,10 +747,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Country',
-                    'type'      => 'country',
-                    'alias'     => 'country',
-                    'leadField' => 'country',
+                    'label'        => 'Country',
+                    'type'         => 'country',
+                    'alias'        => 'country',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'country',
                 ],
                 [
                     'label' => 'Submit',
@@ -532,7 +766,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form:
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
@@ -545,9 +779,9 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
 
-        Assert::assertCount(1, $submissions);
+        $this->assertCount(1, $submissions);
 
         // Enable reboots so all the services and in-memory data are refreshed.
         $this->client->enableReboot();
@@ -560,8 +794,8 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $submission     = $response['submissions'][0];
 
         $this->assertResponseIsSuccessful();
-        Assert::assertSame($formId, $submission['form']['id']);
-        Assert::assertGreaterThanOrEqual(1, $response['total']);
+        $this->assertSame($formId, $submission['form']['id']);
+        $this->assertGreaterThanOrEqual(1, $response['total']);
 
         // Create non admin user
         $user = $this->createUser();
@@ -573,7 +807,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         ]);
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(Response::HTTP_FORBIDDEN, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
     }
 
     private function createUser(): User
@@ -584,8 +818,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $role->setIsAdmin(false);
         $role->setRawPermissions(['form:forms' => ['viewown']]);
 
-        /** @var RoleRepository $roleRepository */
-        $roleRepository = $this->em->getRepository(Role::class);
+        $roleRepository = $this->getService(RoleRepository::class);
         $roleRepository->saveEntity($role);
 
         $user = new User();
@@ -595,12 +828,10 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $user->setLastName('test');
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get('security.password_hasher_factory')->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash($this->getUserPlainPassword()));
 
-        /** @var UserRepository $userRepo */
-        $userRepo = $this->em->getRepository(User::class);
+        $userRepo = $this->getService(UserRepository::class);
         $userRepo->saveEntities([$user]);
 
         return $user;
@@ -653,22 +884,22 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($htmlForm);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
-        Assert::assertCount(1, $submissions);
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
+        $this->assertCount(1, $submissions);
 
         /** @var Submission $submission */
         $submission = $submissions[0];
-        Assert::assertSame([
+        $this->assertSame([
             'company' => 'Acquia',
             'email'   => 'leeloo@fifth.element',
         ], $submission->getResults());
 
         // A contact should be created by the submission.
         $contact = $submission->getLead();
-        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $contact);
+        $this->assertInstanceOf(Lead::class, $contact);
 
-        Assert::assertSame('Acquia', $contact->getCompany());
-        Assert::assertSame($company->getId(), $contact->getCompanyChangeLog()->get(0)->getCompany());
+        $this->assertSame('Acquia', $contact->getCompany());
+        $this->assertSame($company->getId(), $contact->getCompanyChangeLog()->get(0)->getCompany());
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -688,10 +919,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'All',
-                    'type'      => 'text',
-                    'alias'     => 'all',
-                    'leadField' => 'firstname',
+                    'label'        => 'All',
+                    'type'         => 'text',
+                    'alias'        => 'all',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'firstname',
                 ],
                 [
                     'label' => 'Submit',
@@ -706,7 +938,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form:
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
@@ -719,20 +951,20 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
-        Assert::assertCount(1, $submissions);
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
+        $this->assertCount(1, $submissions);
 
         /** @var Submission $submission */
         $submission = $submissions[0];
-        Assert::assertSame([
+        $this->assertSame([
             'f_all' => 'test',
         ], $submission->getResults());
 
         // A contact should be created by the submission.
         $contact = $submission->getLead();
-        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $contact);
+        $this->assertInstanceOf(Lead::class, $contact);
 
-        Assert::assertSame('test', $contact->getFirstname());
+        $this->assertSame('test', $contact->getFirstname());
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -756,7 +988,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
      * @param array<string, string> $submissionData
      * @param array<string, string> $expectedData
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('formFieldValuesMappingDataProvider')]
+    #[DataProvider('formFieldValuesMappingDataProvider')]
     public function testFormFieldValuesMapping(array $submissionData, array $expectedData): void
     {
         $formPayload = [
@@ -769,7 +1001,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Email',
                     'type'         => 'email',
                     'alias'        => 'email',
-                    'leadField'    => 'email',
                     'mappedField'  => 'email',
                     'mappedObject' => 'contact',
                 ],
@@ -777,7 +1008,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Firstname',
                     'type'         => 'text',
                     'alias'        => 'firstname',
-                    'leadField'    => 'firstname',
                     'mappedField'  => 'firstname',
                     'mappedObject' => 'contact',
                 ],
@@ -785,7 +1015,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Lastname',
                     'type'         => 'text',
                     'alias'        => 'lastname',
-                    'leadField'    => 'lastname',
                     'mappedField'  => 'lastname',
                     'mappedObject' => 'contact',
                 ],
@@ -793,7 +1022,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Country',
                     'type'         => 'country',
                     'alias'        => 'country',
-                    'leadField'    => 'country',
                     'mappedField'  => 'country',
                     'mappedObject' => 'contact',
                 ],
@@ -801,7 +1029,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Company name',
                     'type'         => 'text',
                     'alias'        => 'company_name',
-                    'leadField'    => 'company',
                     'mappedField'  => 'company',
                     'mappedObject' => 'contact',
                 ],
@@ -809,7 +1036,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Company country',
                     'type'         => 'text',
                     'alias'        => 'company_country',
-                    'leadField'    => 'companycountry',
                     'mappedField'  => 'companycountry',
                     'mappedObject' => 'company',
                 ],
@@ -817,7 +1043,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Company city',
                     'type'         => 'text',
                     'alias'        => 'company_city',
-                    'leadField'    => 'companycity',
                     'mappedField'  => 'companycity',
                     'mappedObject' => 'company',
                 ],
@@ -840,7 +1065,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
@@ -909,120 +1134,118 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return array<string, array{submissionData: array<string, string>, expectedData: array<string, string>}>
+     * @return \Iterator<string, array{submissionData: array<string, string>, expectedData: array<string, string>}>
      */
-    public static function formFieldValuesMappingDataProvider(): array
+    public static function formFieldValuesMappingDataProvider(): \Iterator
     {
-        return [
-            'normal_submission' => [
-                'submissionData' => [
-                    'email'           => 'john@example.com',
-                    'firstname'       => 'John',
-                    'lastname'        => 'Doe',
-                    'country'         => 'United States',
-                    'company_name'    => 'Acme Inc',
-                    'company_country' => 'United States',
-                    'company_city'    => 'New York',
-                    'message'         => 'Hello, this is a normal submission.',
-                ],
-                'expectedData' => [
-                    'email'           => 'john@example.com',
-                    'firstname'       => 'John',
-                    'lastname'        => 'Doe',
-                    'country'         => 'United States',
-                    'company_name'    => 'Acme Inc',
-                    'company_country' => 'United States',
-                    'company_city'    => 'New York',
-                    'message'         => 'Hello, this is a normal submission.',
-                ],
+        yield 'normal_submission' => [
+            'submissionData' => [
+                'email'           => 'john@example.com',
+                'firstname'       => 'John',
+                'lastname'        => 'Doe',
+                'country'         => 'United States',
+                'company_name'    => 'Acme Inc',
+                'company_country' => 'United States',
+                'company_city'    => 'New York',
+                'message'         => 'Hello, this is a normal submission.',
             ],
-            'special_characters' => [
-                'submissionData' => [
-                    'email'           => 'jane@example.com',
-                    'firstname'       => 'Jane',
-                    'lastname'        => 'O\'Brien-Smith',
-                    'country'         => 'Ireland',
-                    'company_name'    => '"Super" R&D Company, Ltd.',
-                    'company_country' => 'Ireland',
-                    'company_city'    => 'Dublin',
-                    'message'         => 'Super & Special',
-                ],
-                'expectedData' => [
-                    'email'           => 'jane@example.com',
-                    'firstname'       => 'Jane',
-                    'lastname'        => 'O\'Brien-Smith',
-                    'country'         => 'Ireland',
-                    'company_name'    => '"Super" R&D Company, Ltd.',
-                    'company_country' => 'Ireland',
-                    'company_city'    => 'Dublin',
-                    'message'         => 'Super & Special',
-                ],
+            'expectedData' => [
+                'email'           => 'john@example.com',
+                'firstname'       => 'John',
+                'lastname'        => 'Doe',
+                'country'         => 'United States',
+                'company_name'    => 'Acme Inc',
+                'company_country' => 'United States',
+                'company_city'    => 'New York',
+                'message'         => 'Hello, this is a normal submission.',
             ],
-            'xss_attempt' => [
-                'submissionData' => [
-                    'email'           => 'hacker@evil.com',
-                    'firstname'       => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                    'lastname'        => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                    'country'         => 'Poland',
-                    'company_name'    => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                    'company_country' => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                    'company_city'    => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                    'message'         => '<script>alert("XSS")</script>',
-                ],
-                'expectedData' => [
-                    'email'           => 'hacker@evil.com',
-                    'firstname'       => 'alert("XSS")',
-                    'lastname'        => 'alert("XSS")',
-                    'country'         => 'Poland',
-                    'company_name'    => 'alert("XSS")',
-                    'company_country' => 'alert("XSS")',
-                    'company_city'    => 'alert("XSS")',
-                    'message'         => 'alert("XSS")',
-                ],
+        ];
+        yield 'special_characters' => [
+            'submissionData' => [
+                'email'           => 'jane@example.com',
+                'firstname'       => 'Jane',
+                'lastname'        => "O'Brien-Smith",
+                'country'         => 'Ireland',
+                'company_name'    => '"Super" R&D Company, Ltd.',
+                'company_country' => 'Ireland',
+                'company_city'    => 'Dublin',
+                'message'         => 'Super & Special',
             ],
-            'sql_injection_attempt' => [
-                'submissionData' => [
-                    'email'           => 'sqlhacker@evil.com',
-                    'firstname'       => "Robert'; DROP TABLE users; --",
-                    'lastname'        => 'Tables',
-                    'country'         => 'United States',
-                    'company_name'    => "Malicious' Corp; DELETE FROM companies WHERE 1=1; --",
-                    'company_country' => 'United States',
-                    'company_city'    => 'SQL City',
-                    'message'         => "Robert'; DROP TABLE messages; --",
-                ],
-                'expectedData' => [
-                    'email'           => 'sqlhacker@evil.com',
-                    'firstname'       => "Robert'; DROP TABLE users; --",
-                    'lastname'        => 'Tables',
-                    'country'         => 'United States',
-                    'company_name'    => "Malicious' Corp; DELETE FROM companies WHERE 1=1; --",
-                    'company_country' => 'United States',
-                    'company_city'    => 'SQL City',
-                    'message'         => "Robert'; DROP TABLE messages; --",
-                ],
+            'expectedData' => [
+                'email'           => 'jane@example.com',
+                'firstname'       => 'Jane',
+                'lastname'        => "O'Brien-Smith",
+                'country'         => 'Ireland',
+                'company_name'    => '"Super" R&D Company, Ltd.',
+                'company_country' => 'Ireland',
+                'company_city'    => 'Dublin',
+                'message'         => 'Super & Special',
             ],
-            'unicode_characters' => [
-                'submissionData' => [
-                    'email'           => 'unicode@example.com',
-                    'firstname'       => 'José',
-                    'lastname'        => 'Martínez',
-                    'country'         => 'Spain',
-                    'company_name'    => '株式会社スマイル',
-                    'company_country' => 'Japan',
-                    'company_city'    => '東京',
-                    'message'         => 'こんにちは、世界！',
-                ],
-                'expectedData' => [
-                    'email'           => 'unicode@example.com',
-                    'firstname'       => 'José',
-                    'lastname'        => 'Martínez',
-                    'country'         => 'Spain',
-                    'company_name'    => '株式会社スマイル',
-                    'company_country' => 'Japan',
-                    'company_city'    => '東京',
-                    'message'         => 'こんにちは、世界！',
-                ],
+        ];
+        yield 'xss_attempt' => [
+            'submissionData' => [
+                'email'           => 'hacker@evil.com',
+                'firstname'       => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
+                'lastname'        => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
+                'country'         => 'Poland',
+                'company_name'    => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
+                'company_country' => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
+                'company_city'    => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
+                'message'         => '<script>alert("XSS")</script>',
+            ],
+            'expectedData' => [
+                'email'           => 'hacker@evil.com',
+                'firstname'       => 'alert("XSS")',
+                'lastname'        => 'alert("XSS")',
+                'country'         => 'Poland',
+                'company_name'    => 'alert("XSS")',
+                'company_country' => 'alert("XSS")',
+                'company_city'    => 'alert("XSS")',
+                'message'         => 'alert("XSS")',
+            ],
+        ];
+        yield 'sql_injection_attempt' => [
+            'submissionData' => [
+                'email'           => 'sqlhacker@evil.com',
+                'firstname'       => "Robert'; DROP TABLE users; --",
+                'lastname'        => 'Tables',
+                'country'         => 'United States',
+                'company_name'    => "Malicious' Corp; DELETE FROM companies WHERE 1=1; --",
+                'company_country' => 'United States',
+                'company_city'    => 'SQL City',
+                'message'         => "Robert'; DROP TABLE messages; --",
+            ],
+            'expectedData' => [
+                'email'           => 'sqlhacker@evil.com',
+                'firstname'       => "Robert'; DROP TABLE users; --",
+                'lastname'        => 'Tables',
+                'country'         => 'United States',
+                'company_name'    => "Malicious' Corp; DELETE FROM companies WHERE 1=1; --",
+                'company_country' => 'United States',
+                'company_city'    => 'SQL City',
+                'message'         => "Robert'; DROP TABLE messages; --",
+            ],
+        ];
+        yield 'unicode_characters' => [
+            'submissionData' => [
+                'email'           => 'unicode@example.com',
+                'firstname'       => 'José',
+                'lastname'        => 'Martínez',
+                'country'         => 'Spain',
+                'company_name'    => '株式会社スマイル',
+                'company_country' => 'Japan',
+                'company_city'    => '東京',
+                'message'         => 'こんにちは、世界！',
+            ],
+            'expectedData' => [
+                'email'           => 'unicode@example.com',
+                'firstname'       => 'José',
+                'lastname'        => 'Martínez',
+                'country'         => 'Spain',
+                'company_name'    => '株式会社スマイル',
+                'company_country' => 'Japan',
+                'company_city'    => '東京',
+                'message'         => 'こんにちは、世界！',
             ],
         ];
     }
@@ -1031,7 +1254,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
      * @param array<string, string> $submissionData
      * @param array<string, string> $expectedData
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('formCustomFieldsMappingDataProvider')]
+    #[DataProvider('formCustomFieldsMappingDataProvider')]
     public function testFormCustomFieldsMapping(array $submissionData, array $expectedData): void
     {
         // Create new contact custom field
@@ -1055,7 +1278,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'What kind of animal are you?',
                     'type'         => 'text',
                     'alias'        => 'animal',
-                    'leadField'    => 'animal',
                     'mappedField'  => 'animal',
                     'mappedObject' => 'contact',
                 ],
@@ -1073,7 +1295,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
@@ -1133,95 +1355,93 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return array<string, array{submissionData: array<string, string>, expectedData: array<string, string>}>
+     * @return \Iterator<string, array{submissionData: array<string, string>, expectedData: array<string, string>}>
      */
-    public static function formCustomFieldsMappingDataProvider(): array
+    public static function formCustomFieldsMappingDataProvider(): \Iterator
     {
-        return [
-            'simple_value' => [
-                'submissionData' => [
-                    'animal' => 'Dog',
-                ],
-                'expectedData' => [
-                    'animal' => 'Dog',
-                ],
+        yield 'simple_value' => [
+            'submissionData' => [
+                'animal' => 'Dog',
             ],
-            'special_characters' => [
-                'submissionData' => [
-                    'animal' => 'Guinea-Pig & Hamster\'s "friend"',
-                ],
-                'expectedData' => [
-                    'animal' => 'Guinea-Pig & Hamster\'s "friend"',
-                ],
+            'expectedData' => [
+                'animal' => 'Dog',
             ],
-            'xss_attempt' => [
-                'submissionData' => [
-                    'animal' => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
-                ],
-                'expectedData' => [
-                    'animal' => 'alert("XSS")',
-                ],
+        ];
+        yield 'special_characters' => [
+            'submissionData' => [
+                'animal' => 'Guinea-Pig & Hamster\'s "friend"',
             ],
-            'sql_injection' => [
-                'submissionData' => [
-                    'animal' => "Cat'; DROP TABLE animals; --",
-                ],
-                'expectedData' => [
-                    'animal' => "Cat'; DROP TABLE animals; --",
-                ],
+            'expectedData' => [
+                'animal' => 'Guinea-Pig & Hamster\'s "friend"',
             ],
-            'unicode_and_emoji' => [
-                'submissionData' => [
-                    'animal' => '🐕 犬 🐈 猫',  // Dog and Cat in Japanese with emojis
-                ],
-                'expectedData' => [
-                    'animal' => '🐕 犬 🐈 猫',
-                ],
+        ];
+        yield 'xss_attempt' => [
+            'submissionData' => [
+                'animal' => '<script>alert("XSS")</script><img src=x onerror=alert("XSS")>',
             ],
-            'nested_tags' => [
-                'submissionData' => [
-                    'animal' => '<div><span>Text</span></div>',
-                ],
-                'expectedData' => [
-                    'animal' => 'Text',
-                ],
+            'expectedData' => [
+                'animal' => 'alert("XSS")',
             ],
-            'incomplete_tags' => [
-                'submissionData' => [
-                    'animal' => '<div><span>Text',
-                ],
-                'expectedData' => [
-                    'animal' => 'Text',
-                ],
+        ];
+        yield 'sql_injection' => [
+            'submissionData' => [
+                'animal' => "Cat'; DROP TABLE animals; --",
             ],
-            'null_byte' => [
-                'submissionData' => [
-                    'animal' => "Dog\x00Cat",
-                ],
-                'expectedData' => [
-                    'animal' => 'DogCat',
-                ],
+            'expectedData' => [
+                'animal' => "Cat'; DROP TABLE animals; --",
             ],
-            'javascript_protocol' => [
-                'submissionData' => [
-                    'animal' => '<a href="javascript:alert(\'XSS\')">Click me</a>',
-                ],
-                'expectedData' => [
-                    'animal' => 'Click me',
-                ],
+        ];
+        yield 'unicode_and_emoji' => [
+            'submissionData' => [
+                'animal' => '🐕 犬 🐈 猫',  // Dog and Cat in Japanese with emojis
             ],
-            'css_expression' => [
-                'submissionData' => [
-                    'animal' => '<div style="width: expression(alert(\'XSS\'));">Test</div>',
-                ],
-                'expectedData' => [
-                    'animal' => 'Test',
-                ],
+            'expectedData' => [
+                'animal' => '🐕 犬 🐈 猫',
+            ],
+        ];
+        yield 'nested_tags' => [
+            'submissionData' => [
+                'animal' => '<div><span>Text</span></div>',
+            ],
+            'expectedData' => [
+                'animal' => 'Text',
+            ],
+        ];
+        yield 'incomplete_tags' => [
+            'submissionData' => [
+                'animal' => '<div><span>Text',
+            ],
+            'expectedData' => [
+                'animal' => 'Text',
+            ],
+        ];
+        yield 'null_byte' => [
+            'submissionData' => [
+                'animal' => "Dog\x00Cat",
+            ],
+            'expectedData' => [
+                'animal' => 'DogCat',
+            ],
+        ];
+        yield 'javascript_protocol' => [
+            'submissionData' => [
+                'animal' => '<a href="javascript:alert(\'XSS\')">Click me</a>',
+            ],
+            'expectedData' => [
+                'animal' => 'Click me',
+            ],
+        ];
+        yield 'css_expression' => [
+            'submissionData' => [
+                'animal' => '<div style="width: expression(alert(\'XSS\'));">Test</div>',
+            ],
+            'expectedData' => [
+                'animal' => 'Test',
             ],
         ];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('htmlFieldSubmissionDataProvider')]
+    #[DataProvider('htmlFieldSubmissionDataProvider')]
     public function testHtmlReadOnlyFieldSubmission(string $submittedHtml, string $submittedEmail): void
     {
         // Create form with freehtml and email fields
@@ -1241,7 +1461,6 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Email',
                     'type'         => 'email',
                     'alias'        => 'email',
-                    'leadField'    => 'email',
                     'mappedField'  => 'email',
                     'mappedObject' => 'contact',
                 ],
@@ -1258,7 +1477,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $formId         = json_decode($clientResponse->getContent(), true)['form']['id'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form directly via POST
         $this->client->request(
@@ -1309,10 +1528,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             'submissionLimitMessage' => 'Stop here',
             'fields'                 => [
                 [
-                    'label'     => 'Email',
-                    'type'      => 'email',
-                    'alias'     => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label' => 'Submit',
@@ -1324,7 +1544,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         $responseData = json_decode($clientResponse->getContent(), true);
         $formId       = $responseData['form']['id'];
@@ -1354,11 +1574,11 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(1, $submissionsData['submissions']);
 
         // The denormalised counter must match the single submission that was just created.
-        $prefix   = static::getContainer()->getParameter('mautic.db_table_prefix');
+        $prefix   = self::getContainer()->getParameter('mautic.db_table_prefix');
         $countSql = "SELECT submission_count FROM {$prefix}forms WHERE id = ?";
         $this->assertSame(1, (int) $this->connection->fetchOne($countSql, [$formId]));
 
-        // Second submission should be blocked by the submission limit and redirect with the custom message.
+        // Second submission should be blocked by the submission limit and redirect back with the error.
         $this->client->followRedirects(false);
         $this->client->request(
             Request::METHOD_POST,
@@ -1367,17 +1587,14 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         );
 
         $secondResponse = $this->client->getResponse();
-        $this->assertSame(Response::HTTP_FOUND, $secondResponse->getStatusCode());
+        $this->assertSame(Response::HTTP_FOUND, $secondResponse->getStatusCode(), (string) $secondResponse->getContent());
 
         $redirectUrl = $secondResponse->headers->get('Location');
         $this->assertNotNull($redirectUrl);
         $urlParts = parse_url($redirectUrl);
-        $query    = [];
-        if (isset($urlParts['query'])) {
-            parse_str($urlParts['query'], $query);
-        }
-
-        $this->assertSame('Stop here', urldecode($query['mauticError'] ?? ''));
+        $this->assertSame('/submission-limit-return', $urlParts['path'] ?? null);
+        parse_str($urlParts['query'] ?? '', $queryParams);
+        $this->assertSame('Stop here', $queryParams['mauticError'] ?? null);
         $this->client->followRedirects(true);
 
         // Ensure no additional submissions were created after hitting the limit.
@@ -1394,28 +1611,26 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         // Deleting the submission decrements the counter symmetrically (via the postRemove listener).
         $submissionId    = $finalSubmissionsData['submissions'][0]['id'];
-        /** @var SubmissionModel $submissionModel */
-        $submissionModel = static::getContainer()->get('mautic.form.model.submission');
+        $submissionModel = $this->getService(SubmissionModel::class);
         $submission      = $submissionModel->getEntity($submissionId);
+        $this->assertInstanceOf(Submission::class, $submission);
         $submissionModel->deleteEntity($submission);
 
         $this->assertSame(0, (int) $this->connection->fetchOne($countSql, [$formId]));
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}>
+     * @return \Iterator<string, array{string, string}>
      */
-    public static function htmlFieldSubmissionDataProvider(): array
+    public static function htmlFieldSubmissionDataProvider(): \Iterator
     {
-        return [
-            'any_text' => [
-                '<div></div>',
-                'test1@test.com',
-            ],
-            'with_content' => [
-                '<div>Some content</div>',
-                'test2@test.com',
-            ],
+        yield 'any_text' => [
+            '<div></div>',
+            'test1@test.com',
+        ];
+        yield 'with_content' => [
+            '<div>Some content</div>',
+            'test2@test.com',
         ];
     }
 
@@ -1445,7 +1660,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $formId         = $response['form']['id'];
         $formAlias      = $response['form']['alias'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         // Submit the form:
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
@@ -1458,13 +1673,12 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
         // Ensure the submission was created properly.
         $submissions = $submissionRepository->findBy(['form' => $formId]);
 
-        Assert::assertCount(1, $submissions);
+        $this->assertCount(1, $submissions);
 
         // The previous request changes user to anonymous. We have to configure API again.
         $this->setUpSymfony($this->configParams);
@@ -1473,14 +1687,14 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
 
-        $tablePrefix = static::getContainer()->getParameter('mautic.db_table_prefix');
+        $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
 
         // we are expecting form results table to be deleted in background, so the table should exists
-        $this->assertTrue($this->connection->createSchemaManager()->tablesExist("{$tablePrefix}form_results_{$formId}_{$formAlias}"));
+        $this->assertTrue($this->connection->createSchemaManager()->tablesExist(["{$tablePrefix}form_results_{$formId}_{$formAlias}"]));
 
         $submissions = $submissionRepository->findBy(['form' => $formId]);
 
-        Assert::assertCount(0, $submissions);
+        $this->assertCount(0, $submissions);
     }
 
     public function testResultRecordsAreRemovedIfSubmissionRecordsAreRemovedForForm(): void
@@ -1491,13 +1705,12 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $this->submitForm($form);
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
         // Ensure the submission was created properly.
         $submissions = $submissionRepository->findBy(['form' => $form['id']]);
 
-        Assert::assertCount(1, $submissions);
+        $this->assertCount(1, $submissions);
 
         $submissionId = $submissions[0]->getId();
 
@@ -1511,7 +1724,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         $stmt        = $conn->prepare($sql);
         $results     = $stmt->executeQuery()->fetchAllAssociative();
 
-        Assert::assertCount(0, $results);
+        $this->assertCount(0, $results);
     }
 
     public function testResultRecordsAreRemovedIfSubmissionRecordsAreRemovedInBatchForForm(): void
@@ -1526,13 +1739,12 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
             $this->submitForm($form);
         }
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
         // Ensure the submission was created properly.
         $submissions = $submissionRepository->findBy(['form' => $form['id']]);
 
-        Assert::assertCount($totalSubmissions, $submissions);
+        $this->assertCount($totalSubmissions, $submissions);
 
         $submissionIds = [];
 
@@ -1558,7 +1770,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $resultCount = (int) $qb->executeQuery()->fetchOne();
 
-        Assert::assertSame(0, $resultCount);
+        $this->assertSame(0, $resultCount);
     }
 
     protected function beforeTearDown(): void
@@ -1567,7 +1779,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         parent::beforeTearDown();
 
-        if ($this->connection->createSchemaManager()->tablesExist("{$tablePrefix}form_results_1_submission")) {
+        if ($this->connection->createSchemaManager()->tablesExist(["{$tablePrefix}form_results_1_submission"])) {
             $this->connection->executeQuery("DROP TABLE {$tablePrefix}form_results_1_submission");
         }
     }

@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace MauticPlugin\MauticFocusBundle\Tests\Form\Type;
 
 use MauticPlugin\MauticFocusBundle\Form\Type\ContentType;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormBuilderInterface;
 
 final class ContentTypeTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&FormBuilderInterface
+     * @var MockObject&FormBuilderInterface
      */
-    private \PHPUnit\Framework\MockObject\MockObject $formBuilder;
+    private MockObject $formBuilder;
 
     protected function setUp(): void
     {
@@ -22,7 +23,7 @@ final class ContentTypeTest extends TestCase
 
     public function testBuilderForm(): void
     {
-        $this->formBuilder->expects(self::exactly(7))->method('add')->willReturnSelf();
+        $this->formBuilder->expects($this->exactly(7))->method('add')->willReturnSelf();
         $options     = [];
         $contentType = new ContentType();
         $contentType->buildForm($this->formBuilder, $options);

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\SmsBundle\Controller;
 
 use Mautic\SmsBundle\Callback\HandlerContainer;
@@ -9,8 +11,9 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ReplyController extends AbstractController
+final class ReplyController extends AbstractController
 {
     public function __construct(
         private readonly HandlerContainer $callbackHandler,
@@ -19,11 +22,13 @@ class ReplyController extends AbstractController
     }
 
     /**
-     * @return Response
-     *
      * @throws \Exception
      */
-    public function callbackAction(Request $request, $transport)
+    #[Route(
+        path: '/sms/{transport}/callback',
+        name: 'mautic_sms_callback',
+    )]
+    public function callbackAction(Request $request, $transport): Response
     {
         define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
 

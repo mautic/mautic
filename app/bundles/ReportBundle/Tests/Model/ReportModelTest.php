@@ -11,12 +11,15 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\ReportBundle\Entity\ReportRepository;
 use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Helper\ReportHelper;
 use Mautic\ReportBundle\Model\CsvExporter;
 use Mautic\ReportBundle\Model\ExcelExporter;
 use Mautic\ReportBundle\Model\ReportModel;
 use Mautic\ReportBundle\Tests\Fixtures;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -24,7 +27,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Environment;
 
-final class ReportModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ReportModelTest extends TestCase
 {
     private ReportModel $reportModel;
 
@@ -46,7 +50,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
 
         $translatorMock = $this->createMock(Translator::class);
         // Make the translator return whatever string is passed to it instead of null
-        $translatorMock->method('trans')->withAnyParameters()->willReturnArgument(0);
+        $translatorMock->method('trans')->willReturnArgument(0);
 
         $this->reportModel = new ReportModel(
             $this->createStub(CoreParametersHelper::class),
@@ -63,7 +67,8 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
             $translatorMock,
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
-            $this->createStub(RequestStack::class)
+            $this->createStub(RequestStack::class),
+            $this->createStub(ReportRepository::class), // $reportRepository
         );
 
         // Do this to build the initial set of data from the subscribers that get used in all other contexts
@@ -88,7 +93,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $allowedColumns->choices     = ['read_ratio' => 'Read ratio'];
         $allowedColumns->definitions = [
             'read_ratio' => [
-                'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];
@@ -96,8 +101,9 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $result = $this->invokeGetOrderBySanitized(['read_ratio DESC'], $allowedColumns);
 
         $this->assertTrue($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame(
-            ['(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')) + 0 DESC'],
+            ["(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')) + 0 DESC"],
             $result['orderBy']
         );
     }
@@ -108,7 +114,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $allowedColumns->choices     = ['read_ratio' => 'Read ratio'];
         $allowedColumns->definitions = [
             'read_ratio' => [
-                'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];
@@ -116,6 +122,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $result = $this->invokeGetOrderBySanitized(['CONCAT(read_ratio, "%") ASC'], $allowedColumns);
 
         $this->assertFalse($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame([''], $result['orderBy']);
     }
 
@@ -127,6 +134,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $result = $this->invokeGetOrderBySanitized(['   '], $allowedColumns);
 
         $this->assertFalse($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame([''], $result['orderBy']);
     }
 
@@ -140,7 +148,7 @@ final class ReportModelTest extends \PHPUnit\Framework\TestCase
         $method = new \ReflectionMethod($this->reportModel, 'getOrderBySanitized');
 
         $result = $method->invoke($this->reportModel, $orderBys, $allowedColumns);
-        \assert(is_array($result));
+        $this->assertIsArray($result);
 
         return $result;
     }

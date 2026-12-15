@@ -5,6 +5,7 @@ namespace Mautic\AssetBundle\EventListener;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Entity\AssetRepository;
 use Mautic\AssetBundle\Form\Type\FormSubmitActionDownloadFileType;
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -15,36 +16,29 @@ use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Event\FormBuilderEvent;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\FormEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class FormSubscriber implements EventSubscriberInterface
+final readonly class FormSubscriber
 {
     public function __construct(
-        private readonly AssetModel $assetModel,
-        protected TranslatorInterface $translator,
-        private readonly AnalyticsHelper $analyticsHelper,
-        private readonly AssetsHelper $assetsHelper,
-        private readonly ThemeHelperInterface $themeHelper,
-        private readonly CoreParametersHelper $coreParametersHelper,
+        private AssetModel $assetModel,
+        private TranslatorInterface $translator,
+        private AnalyticsHelper $analyticsHelper,
+        private AssetsHelper $assetsHelper,
+        private ThemeHelperInterface $themeHelper,
+        private CoreParametersHelper $coreParametersHelper,
+        private AssetRepository $assetRepository,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            FormEvents::FORM_ON_BUILD                 => ['onFormBuilder', 0],
-            FormEvents::ON_EXECUTE_SUBMIT_ACTION      => [
-                ['onFormSubmitActionAssetDownload', 0],
-                ['onFormSubmitActionDownloadFile', 0],
-            ],
-        ];
     }
 
     /**
      * Add a lead generation action to available form submit actions.
      */
+    #[AsEventListener(
+        event: FormBuilderEvent::class,
+    )]
     public function onFormBuilder(FormBuilderEvent $event): void
     {
         $event->addSubmitAction('asset.download', [
@@ -58,6 +52,9 @@ class FormSubscriber implements EventSubscriberInterface
         ]);
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+    )]
     public function onFormSubmitActionAssetDownload(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('asset.download')) {
@@ -73,7 +70,7 @@ class FormSubscriber implements EventSubscriberInterface
             $asset = $this->assetModel->getEntity($assetId);
         } elseif (null !== $categoryId) {
             try {
-                $asset = $this->assetModel->getRepository()->getLatestAssetForCategory($categoryId);
+                $asset = $this->assetRepository->getLatestAssetForCategory($categoryId);
             } catch (NoResultException|NonUniqueResultException) {
                 $asset = null;
             }
@@ -89,6 +86,9 @@ class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+    )]
     public function onFormSubmitActionDownloadFile(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('asset.download_file')) {

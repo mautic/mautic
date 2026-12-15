@@ -1,14 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\FormBundle\Crate;
 
 use Mautic\FormBundle\Entity\Field;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
-class UploadFileCrate implements \Iterator
+/**
+ * @implements \Iterator<int, FileFieldCrate>
+ */
+final class UploadFileCrate implements \Iterator
 {
     /**
-     * @var array|FileFieldCrate[]
+     * @var array<int, FileFieldCrate>
      */
     private array $fileFieldCrate = [];
 
@@ -24,7 +29,7 @@ class UploadFileCrate implements \Iterator
         $this->position = 0;
     }
 
-    public function current(): mixed
+    public function current(): FileFieldCrate
     {
         return $this->fileFieldCrate[$this->position];
     }

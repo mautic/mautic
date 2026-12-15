@@ -7,17 +7,26 @@ namespace Mautic\IntegrationsBundle\Helper;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Integration\Interfaces\BuilderInterface;
 use Mautic\PluginBundle\Entity\Integration;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
-class BuilderIntegrationsHelper
+final class BuilderIntegrationsHelper
 {
     /**
      * @var BuilderInterface[]
      */
     private array $builders = [];
 
+    /**
+     * @param iterable<BuilderInterface> $integrations
+     */
     public function __construct(
         private readonly IntegrationsHelper $integrationsHelper,
+        #[AutowireIterator(tag: 'mautic.builder_integration')]
+        iterable $integrations = [],
     ) {
+        foreach ($integrations as $integration) {
+            $this->addIntegration($integration);
+        }
     }
 
     /**
@@ -49,7 +58,7 @@ class BuilderIntegrationsHelper
         return $names;
     }
 
-    public function addIntegration(BuilderInterface $integration): void
+    private function addIntegration(BuilderInterface $integration): void
     {
         $this->builders[$integration->getName()] = $integration;
     }

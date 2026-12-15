@@ -10,11 +10,11 @@ use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 
-#[AsDoctrineListener(Events::postUpdate)]
-class OptimisticLockSubscriber
+#[AsDoctrineListener(event: Events::postUpdate)]
+final readonly class OptimisticLockSubscriber
 {
     public function __construct(
-        private readonly OptimisticLockServiceInterface $optimisticLockService,
+        private OptimisticLockServiceInterface $optimisticLockService,
     ) {
     }
 

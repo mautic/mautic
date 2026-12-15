@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Functional\Stats\Helper;
 
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
@@ -17,6 +18,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StatsBundle\Aggregate\Collection\StatCollection;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tests email bounce statistics generation with various filters and permissions.
@@ -41,14 +43,14 @@ final class BouncedHelperTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->bouncedHelper = static::getContainer()->get('mautic.email.stats.helper_bounced');
+        $this->bouncedHelper = $this->getService(BouncedHelper::class);
 
         $this->createUsers();
         $this->createEmailAndCampaign();
         $this->createLeadsAndStats();
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('statsFilterProvider')]
+    #[DataProvider('statsFilterProvider')]
     public function testStatsWithFilters(
         bool $canViewOthers,
         bool $useCampaignFilter,
@@ -259,7 +261,7 @@ final class BouncedHelperTest extends MauticMysqlTestCase
         $this->em->flush();
 
         // Get the campaign event we created in createEmailAndCampaign
-        $event = $this->em->getRepository(Event::class)
+        $event = $this->getService(EventRepository::class)
             ->findOneBy(['campaign' => $this->campaign]);
 
         // Create campaign_lead_event_log entries (required for campaign filter)
@@ -287,7 +289,6 @@ final class BouncedHelperTest extends MauticMysqlTestCase
         $stat1->setEmailAddress($this->lead1->getEmail());
         $stat1->setDateSent(new \DateTime());
         $stat1->setSource('campaign.event');
-        $this->assertInstanceOf(Event::class, $event);
         $stat1->setSourceId($event->getId());
         $this->em->persist($stat1);
 

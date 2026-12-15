@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 
 /**
@@ -26,14 +27,12 @@ final class OwnershipScopedSecurityMetadataTest extends MauticMysqlTestCase
         // IpAddress is a pure audit log with no owner or parent entity,
         // so ownership-scoped security expressions on it remain permission-bit-only.
         $knownNoOwnerClasses = [
-            \Mautic\CoreBundle\Entity\IpAddress::class,
+            IpAddress::class,
         ];
 
-        /** @var ResourceNameCollectionFactoryInterface $nameFactory */
-        $nameFactory = self::getContainer()->get('api_platform.metadata.resource.name_collection_factory');
+        $nameFactory = $this->getService(ResourceNameCollectionFactoryInterface::class);
 
-        /** @var ResourceMetadataCollectionFactoryInterface $metadataFactory */
-        $metadataFactory = self::getContainer()->get('api_platform.metadata.resource.metadata_collection_factory');
+        $metadataFactory = $this->getService(ResourceMetadataCollectionFactoryInterface::class);
 
         $violations = [];
 
@@ -76,10 +75,7 @@ final class OwnershipScopedSecurityMetadataTest extends MauticMysqlTestCase
             }
         }
 
-        self::assertEmpty(
-            $violations,
-            "The following ownership-scoped item operations are missing ', object)' in their security expression:\n"
-            .implode("\n", $violations)
-        );
+        $this->assertEmpty($violations, "The following ownership-scoped item operations are missing ', object)' in their security expression:\n"
+        .implode("\n", $violations));
     }
 }

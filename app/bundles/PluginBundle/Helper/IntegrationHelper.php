@@ -2,13 +2,17 @@
 
 namespace Mautic\PluginBundle\Helper;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\PluginBundle\Entity\Integration;
+use Mautic\PluginBundle\Entity\IntegrationRepository;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
@@ -17,7 +21,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Finder\Finder;
 use Twig\Environment;
 
-class IntegrationHelper
+final class IntegrationHelper
 {
     /**
      * @var array<string, mixed>
@@ -25,7 +29,7 @@ class IntegrationHelper
     private array $integrations = [];
 
     /**
-     * @var mixed[]
+     * @var array<string, array{isPlugin: bool, integration: string, settings: Integration, namespace: string}>
      */
     private array $available = [];
 
@@ -41,29 +45,29 @@ class IntegrationHelper
 
     public function __construct(
         private readonly ContainerInterface $container,
-        protected EntityManager $em,
-        protected PathsHelper $pathsHelper,
-        protected BundleHelper $bundleHelper,
-        protected CoreParametersHelper $coreParametersHelper,
-        protected Environment $twig,
-        protected PluginModel $pluginModel,
+        private readonly EntityManagerInterface $em,
+        private readonly PathsHelper $pathsHelper,
+        private readonly BundleHelper $bundleHelper,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly Environment $twig,
+        private readonly PluginModel $pluginModel,
+        private readonly IntegrationRepository $integrationRepository,
+        private readonly LeadRepository $leadRepository,
     ) {
     }
 
     /**
      * Get a list of integration helper classes.
      *
-     * @param array|string $specificIntegrations
-     * @param array        $withFeatures
-     * @param bool         $alphabetical
+     * @param array|string      $specificIntegrations
+     * @param string[]|string|null $withFeatures
      * @param int|null     $pluginFilter
-     * @param bool|false   $publishedOnly
      *
      * @return array<AbstractIntegration>
      *
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
-    public function getIntegrationObjects($specificIntegrations = null, $withFeatures = null, $alphabetical = false, $pluginFilter = null, $publishedOnly = false): array
+    public function getIntegrationObjects($specificIntegrations = null, $withFeatures = null, bool $alphabetical = false, $pluginFilter = null, bool $publishedOnly = false): array
     {
         // Build the service classes
         if ([] === $this->available) {
@@ -74,7 +78,6 @@ class IntegrationHelper
             $plugins = $this->bundleHelper->getPluginBundles();
 
             // Get a list of already installed integrations
-            $integrationRepo = $this->em->getRepository(Integration::class);
             // get a list of plugins for filter
             $installedPlugins = $this->pluginModel->getEntities(
                 [
@@ -116,11 +119,14 @@ class IntegrationHelper
                             if ($this->container->has($integrationContainerKey)) {
                                 $this->integrations[$integrationName] = $this->container->get($integrationContainerKey);
 
-                                $features = $this->integrations[$integrationName]->getSupportedFeatures();
+                                /** @var AbstractIntegration $integration */
+                                $integration = $this->integrations[$integrationName];
+
+                                $features = $integration->getSupportedFeatures();
                                 $newIntegration->setSupportedFeatures($features);
 
                                 // Go ahead and stash it since it's built already
-                                $this->integrations[$integrationName]->setIntegrationSettings($newIntegration);
+                                $integration->setIntegrationSettings($newIntegration);
 
                                 $newIntegrations[] = $newIntegration;
 
@@ -140,9 +146,7 @@ class IntegrationHelper
                         // Sort by feature and plugin for later
                         $features = $settings->getSupportedFeatures();
                         foreach ($features as $feature) {
-                            if (!isset($this->byFeatureList[$feature])) {
-                                $this->byFeatureList[$feature] = [];
-                            }
+                            $this->byFeatureList[$feature] ??= [];
                             $this->byFeatureList[$feature][] = $integrationName;
                         }
                         $this->byPlugin[$id][] = $integrationName;
@@ -178,11 +182,15 @@ class IntegrationHelper
                             // Initiate the class in order to get the features supported
                             if ($this->container->has($integrationContainerKey)) {
                                 $this->integrations[$integrationName] = $this->container->get($integrationContainerKey);
-                                $features                             = $this->integrations[$integrationName]->getSupportedFeatures();
+
+                                /** @var AbstractIntegration $integration */
+                                $integration = $this->integrations[$integrationName];
+
+                                $features = $integration->getSupportedFeatures();
                                 $newIntegration->setSupportedFeatures($features);
 
                                 // Go ahead and stash it since it's built already
-                                $this->integrations[$integrationName]->setIntegrationSettings($newIntegration);
+                                $integration->setIntegrationSettings($newIntegration);
 
                                 $newIntegrations[] = $newIntegration;
                             } else {
@@ -203,8 +211,8 @@ class IntegrationHelper
             }
 
             // Save newly found integrations
-            if (!empty($newIntegrations)) {
-                $integrationRepo->saveEntities($newIntegrations);
+            if ([] !== $newIntegrations) {
+                $this->integrationRepository->saveEntities($newIntegrations);
                 unset($newIntegrations);
             }
         }
@@ -256,7 +264,10 @@ class IntegrationHelper
 
                 if ($this->container->has($integrationContainerKey)) {
                     $this->integrations[$integrationName] = $this->container->get($integrationContainerKey);
-                    $this->integrations[$integrationName]->setIntegrationSettings($integration['settings']);
+
+                    /** @var AbstractIntegration $integrationObject */
+                    $integrationObject = $this->integrations[$integrationName];
+                    $integrationObject->setIntegrationSettings($integration['settings']);
                 }
             }
 
@@ -274,6 +285,8 @@ class IntegrationHelper
         if (empty($alphabetical)) {
             // Sort by priority
             uasort($returnServices, function ($a, $b): int {
+                /** @var AbstractIntegration $a */
+                /** @var AbstractIntegration $b */
                 $aP = (int) $a->getPriority();
                 $bP = (int) $b->getPriority();
 
@@ -282,6 +295,8 @@ class IntegrationHelper
         } else {
             // Sort by display name
             uasort($returnServices, function ($a, $b): int {
+                /** @var AbstractIntegration $a */
+                /** @var AbstractIntegration $b */
                 $aName = $a->getDisplayName();
                 $bName = $b->getDisplayName();
 
@@ -297,7 +312,7 @@ class IntegrationHelper
      *
      * @return AbstractIntegration|false
      */
-    public function getIntegrationObject($name)
+    public function getIntegrationObject(string $name)
     {
         $integrationObjects = $this->getIntegrationObjects($name);
 
@@ -338,7 +353,7 @@ class IntegrationHelper
      *
      * @todo Extend this method to allow plugins to add URLs to these arrays
      */
-    public function getSocialProfileUrlRegex($find = true): array
+    public function getSocialProfileUrlRegex(bool $find = true): array
     {
         if ($find) {
             // regex to find a match
@@ -383,32 +398,24 @@ class IntegrationHelper
 
     /**
      * Get array of integration entities.
-     *
-     * @return mixed
      */
-    public function getIntegrationSettings()
+    public function getIntegrationSettings(): array
     {
-        return $this->em->getRepository(Integration::class)->getIntegrations();
+        return $this->integrationRepository->getIntegrations();
     }
 
-    public function getCoreIntegrationSettings()
+    public function getCoreIntegrationSettings(): array
     {
-        return $this->em->getRepository(Integration::class)->getCoreIntegrations();
+        return $this->integrationRepository->getCoreIntegrations();
     }
 
     /**
      * Get the user's social profile data from cache or integrations if indicated.
      *
-     * @param \Mautic\LeadBundle\Entity\Lead $lead
-     * @param array                          $fields
-     * @param bool                           $refresh
-     * @param string                         $specificIntegration
-     * @param bool                           $persistLead
-     * @param bool                           $returnSettings
-     *
-     * @return array
+     * @param Lead   $lead
+     * @param string $specificIntegration
      */
-    public function getUserProfiles($lead, $fields = [], $refresh = false, $specificIntegration = null, $persistLead = true, $returnSettings = false)
+    public function getUserProfiles(object $lead, array $fields = [], bool $refresh = false, $specificIntegration = null, bool $persistLead = true, bool $returnSettings = false): array
     {
         $socialCache     = $lead->getSocialCache();
         $featureSettings = [];
@@ -419,7 +426,7 @@ class IntegrationHelper
             // check to see if there are social profiles activated
             $socialIntegrations = $this->getIntegrationObjects($specificIntegration, ['public_profile', 'public_activity']);
 
-            /** @var \MauticPlugin\MauticSocialBundle\Integration\SocialIntegration $sn */
+            /** @var AbstractIntegration $sn */
             foreach ($socialIntegrations as $integration => $sn) {
                 $settings        = $sn->getIntegrationSettings();
                 $features        = $settings->getSupportedFeatures();
@@ -444,9 +451,7 @@ class IntegrationHelper
                     }
 
                     if (!empty($profile['profile']) || !empty($profile['activity'])) {
-                        if (!isset($socialCache[$integration])) {
-                            $socialCache[$integration] = [];
-                        }
+                        $socialCache[$integration] ??= [];
 
                         $socialCache[$integration]['profile']     = (!empty($profile['profile'])) ? $profile['profile'] : [];
                         $socialCache[$integration]['activity']    = (!empty($profile['activity'])) ? $profile['activity'] : [];
@@ -460,7 +465,7 @@ class IntegrationHelper
 
             if ($persistLead && !empty($socialCache)) {
                 $lead->setSocialCache($socialCache);
-                $this->em->getRepository(\Mautic\LeadBundle\Entity\Lead::class)->saveEntity($lead);
+                $this->leadRepository->saveEntity($lead);
             }
         } elseif ($returnSettings) {
             $socialIntegrations = $this->getIntegrationObjects($specificIntegration, ['public_profile', 'public_activity']);
@@ -478,12 +483,7 @@ class IntegrationHelper
         return ($returnSettings) ? [$socialCache, $featureSettings] : $socialCache;
     }
 
-    /**
-     * @param bool $integration
-     *
-     * @return array
-     */
-    public function clearIntegrationCache($lead, $integration = false)
+    public function clearIntegrationCache(object $lead, string|false $integration = false): array
     {
         $socialCache = $lead->getSocialCache();
         if (!empty($integration)) {
@@ -492,7 +492,7 @@ class IntegrationHelper
             $socialCache = [];
         }
         $lead->setSocialCache($socialCache);
-        $this->em->getRepository(\Mautic\LeadBundle\Entity\Lead::class)->saveEntity($lead);
+        $this->leadRepository->saveEntity($lead);
 
         return $socialCache;
     }
@@ -534,32 +534,27 @@ class IntegrationHelper
     /**
      * Loops through field values available and finds the field the integration needs to obtain the user.
      *
-     * @return bool
+     * @return array<string, mixed>
      */
-    public function getUserIdentifierField($integrationObject, $fields)
+    public function getUserIdentifierField(AbstractIntegration $integrationObject, $fields): array
     {
         $identifierField = $integrationObject->getIdentifierFields();
-        $identifier      = (is_array($identifierField)) ? [] : false;
+        $identifier      = [];
         $matchFound      = false;
 
         $findMatch = function ($f, array $fields) use (&$identifierField, &$identifier, &$matchFound): void {
-            if (is_array($identifier)) {
-                // there are multiple fields the integration can identify by
-                foreach ($identifierField as $idf) {
-                    $value = (is_array($fields[$f]) && isset($fields[$f]['value'])) ? $fields[$f]['value'] : $fields[$f];
+            // there are multiple fields the integration can identify by
+            foreach ($identifierField as $idf) {
+                $value = (is_array($fields[$f]) && isset($fields[$f]['value'])) ? $fields[$f]['value'] : $fields[$f];
 
-                    if (!in_array($value, $identifier) && str_contains($f, $idf)) {
-                        $identifier[$f] = $value;
-                        if (count($identifier) === count($identifierField)) {
-                            // found enough matches so break
-                            $matchFound = true;
-                            break;
-                        }
+                if (!in_array($value, $identifier) && str_contains($f, $idf)) {
+                    $identifier[$f] = $value;
+                    if (count($identifier) === count($identifierField)) {
+                        // found enough matches so break
+                        $matchFound = true;
+                        break;
                     }
                 }
-            } elseif ($identifierField === $f || str_contains($f, $identifierField)) {
-                $matchFound = true;
-                $identifier = (is_array($fields[$f])) ? $fields[$f]['value'] : $fields[$f];
             }
         };
 

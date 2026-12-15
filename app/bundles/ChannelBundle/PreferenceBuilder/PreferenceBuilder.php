@@ -2,21 +2,24 @@
 
 namespace Mautic\ChannelBundle\PreferenceBuilder;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Psr\Log\LoggerInterface;
 
-class PreferenceBuilder
+final class PreferenceBuilder
 {
     /**
      * @var ChannelPreferences[]
      */
     private array $channels = [];
 
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
     public function __construct(
-        ArrayCollection $logs,
+        Collection $logs,
         private readonly Event $event,
         array $channels,
         private readonly LoggerInterface $logger,
@@ -40,7 +43,8 @@ class PreferenceBuilder
     }
 
     /**
-     * @param string $channel
+     * @param string               $channel
+     * @param array<string, mixed> $rule
      */
     private function addChannelRule($channel, array $rule, LeadEventLog $log, int $priority): void
     {
@@ -66,21 +70,20 @@ class PreferenceBuilder
 
     /**
      * @param string $channel
-     *
-     * @return ChannelPreferences
      */
-    private function getChannelPreferenceObject($channel, int $priority)
+    private function getChannelPreferenceObject($channel, int $priority): ChannelPreferences
     {
-        if (!isset($this->channels[$channel])) {
-            $this->channels[$channel] = new ChannelPreferences($this->event);
-        }
+        $this->channels[$channel] ??= new ChannelPreferences($this->event);
 
         $this->channels[$channel]->addPriority($priority);
 
         return $this->channels[$channel];
     }
 
-    private function buildRules(ArrayCollection $logs, array $channels): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    private function buildRules(Collection $logs, array $channels): void
     {
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {

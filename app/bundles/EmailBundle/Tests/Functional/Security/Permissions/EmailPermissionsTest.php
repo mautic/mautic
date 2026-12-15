@@ -6,7 +6,7 @@ namespace Mautic\EmailBundle\Tests\Functional\Security\Permissions;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
-use PHPUnit\Framework\Assert;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 final class EmailPermissionsTest extends MauticMysqlTestCase
@@ -16,13 +16,13 @@ final class EmailPermissionsTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/s/roles/new');
         self::assertResponseIsSuccessful();
 
-        Assert::assertStringContainsString('Send to unsubscribed contacts', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('Send to unsubscribed contacts', (string) $this->client->getResponse()->getContent());
 
         $emailPermissionTab = $crawler->filter('#emailPermissionTab');
-        Assert::assertCount(1, $emailPermissionTab);
+        $this->assertCount(1, $emailPermissionTab);
 
         $sendToDncRole = $crawler->filter('input[name="role[permissions][email:emails][]"]');
-        Assert::assertCount(11, $sendToDncRole);
+        $this->assertCount(11, $sendToDncRole);
     }
 
     public function testUserCanSaveSendToDncPermission(): void
@@ -39,9 +39,9 @@ final class EmailPermissionsTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $role               = $this->em->getRepository(Role::class)->findOneBy(['name' => 'Send To DNC Permission']);
+        $role               = $this->getService(RoleRepository::class)->findOneBy(['name' => 'Send To DNC Permission']);
         $this->assertInstanceOf(Role::class, $role);
         $readablePermission = $role->getRawPermissions();
-        Assert::assertSame(['email:emails' => [8 => 'sendtodnc']], $readablePermission);
+        $this->assertSame(['email:emails' => [8 => 'sendtodnc']], $readablePermission);
     }
 }

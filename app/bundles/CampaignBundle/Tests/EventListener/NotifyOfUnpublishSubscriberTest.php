@@ -8,9 +8,11 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Event\NotifyOfUnpublishEvent;
 use Mautic\CampaignBundle\EventListener\NotifyOfUnpublishSubscriber;
 use Mautic\CampaignBundle\Executioner\Helper\NotificationHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class NotifyOfUnpublishSubscriberTest extends TestCase
 {
     private MockObject&NotificationHelper $notificationHelper;
@@ -25,7 +27,7 @@ final class NotifyOfUnpublishSubscriberTest extends TestCase
 
     public function testNotifyOfUnpublish(): void
     {
-        $event = $this->createStub(Event::class);
+        $event = new Event();
 
         $notifyEvent = new NotifyOfUnpublishEvent($event);
 
@@ -37,12 +39,5 @@ final class NotifyOfUnpublishSubscriberTest extends TestCase
             );
 
         $this->subscriber->notifyOfUnpublish($notifyEvent);
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        $events = NotifyOfUnpublishSubscriber::getSubscribedEvents();
-        $this->assertArrayHasKey('mautic.campaign_unpublish_notify', $events);
-        $this->assertEquals('notifyOfUnpublish', $events['mautic.campaign_unpublish_notify']);
     }
 }

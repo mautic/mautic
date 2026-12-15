@@ -7,10 +7,12 @@ namespace Mautic\LeadBundle\Tests\Unit\Services;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Services\CompanyColumnsDictionary;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CompanyColumnsDictionaryTest extends TestCase
 {
     private CoreParametersHelper&MockObject $coreParametersHelper;
@@ -25,7 +27,7 @@ final class CompanyColumnsDictionaryTest extends TestCase
         $translator                 = $this->createMock(TranslatorInterface::class);
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
 
-        $translator->method('trans')->willReturnArgument(0);
+        $translator->expects($this->exactly(6))->method('trans')->willReturnArgument(0);
 
         $fieldList->expects($this->once())
             ->method('getFieldList')
@@ -51,16 +53,16 @@ final class CompanyColumnsDictionaryTest extends TestCase
 
         $columns = $this->dictionary->getColumns();
 
-        self::assertSame(['companywebsite' => 'mautic.company.website', 'companyname' => 'mautic.company.name'], $columns);
+        $this->assertSame(['companywebsite' => 'mautic.company.website', 'companyname' => 'mautic.company.name'], $columns);
     }
 
     public function testGetFieldsMergesCoreAndCompanyCustomFields(): void
     {
         $fields = $this->dictionary->getFields();
 
-        self::assertArrayHasKey('companyname', $fields);
-        self::assertArrayHasKey('leadcount', $fields);
-        self::assertArrayHasKey('annual_revenue', $fields);
-        self::assertSame('Annual Revenue', $fields['annual_revenue']);
+        $this->assertArrayHasKey('companyname', $fields);
+        $this->assertArrayHasKey('leadcount', $fields);
+        $this->assertArrayHasKey('annual_revenue', $fields);
+        $this->assertSame('Annual Revenue', $fields['annual_revenue']);
     }
 }

@@ -2,18 +2,27 @@
 
 namespace Mautic\EmailBundle\Helper;
 
-class UrlMatcher
+final class UrlMatcher
 {
     /**
-     * @param string[] $urlsToCheckAgainst
-     * @param string   $urlToFind
+     * @param array<array-key, string> $urlsToCheckAgainst
      */
-    public static function hasMatch(array $urlsToCheckAgainst, $urlToFind): bool
+    public static function hasMatch(array $urlsToCheckAgainst, string $urlToFind): bool
     {
         $urlToFind = self::sanitizeUrl($urlToFind);
 
         foreach ($urlsToCheckAgainst as $url) {
+            $url = (string) $url;
+
+            if ('' === $url) {
+                continue;
+            }
+
             $url = self::sanitizeUrl($url);
+
+            if (self::isLegacyWildcardPattern($url) && \fnmatch($url, $urlToFind, FNM_CASEFOLD)) {
+                return true;
+            }
 
             if (preg_match('/'.preg_quote($url, '/').'/i', $urlToFind)) {
                 return true;
@@ -43,9 +52,14 @@ class UrlMatcher
 
         // Remove preceding //
         if (str_starts_with($url, '//')) {
-            $url = str_replace('//', '', $url);
+            return str_replace('//', '', $url);
         }
 
         return $url;
+    }
+
+    private static function isLegacyWildcardPattern(string $url): bool
+    {
+        return false !== \strpbrk($url, '*?[');
     }
 }

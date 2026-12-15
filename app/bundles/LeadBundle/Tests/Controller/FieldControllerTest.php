@@ -8,11 +8,64 @@ use Doctrine\DBAL\Schema\Column;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class FieldControllerTest extends MauticMysqlTestCase
 {
     protected $useCleanupRollback = false;
+
+    public function testFieldListOffersIndexedAndUniqueQuickFilters(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields');
+
+        $this->assertResponseIsSuccessful();
+        $filterButton = $crawler->filter('button[data-bs-toggle="popover"]');
+        $this->assertCount(1, $filterButton);
+        $filterContent = $filterButton->attr('data-bs-content');
+        $this->assertNotNull($filterContent);
+        $filters = new Crawler($filterContent);
+        $this->assertCount(1, $filters->filter('[data-filter="is:indexed"]'));
+        $this->assertCount(1, $filters->filter('[data-filter="is:unique"]'));
+    }
+
+    #[DataProvider('quickFilterSearchProvider')]
+    public function testQuickFiltersSelectMatchingFields(string $search, bool $indexed, bool $unique): void
+    {
+        $matching = new LeadField();
+        $matching->setLabel('Matching audit field');
+        $matching->setAlias('matching_audit_field');
+        $matching->setType('text');
+        $matching->setIsIndex($indexed);
+        $matching->setIsUniqueIdentifer($unique);
+        $other = new LeadField();
+        $other->setLabel('Other audit field');
+        $other->setAlias('other_audit_field');
+        $other->setType('text');
+        $this->em->persist($matching);
+        $this->em->persist($other);
+        $this->em->flush();
+
+        foreach (['', '&tmpl=list'] as $template) {
+            $this->client->request(Request::METHOD_GET, '/s/contacts/fields?search='.$search.$template);
+            $this->assertResponseIsSuccessful();
+            $content = (string) $this->client->getResponse()->getContent();
+            $this->assertStringContainsString($matching->getLabel(), $content);
+            $this->assertStringNotContainsString($other->getLabel(), $content);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, bool}>
+     */
+    public static function quickFilterSearchProvider(): iterable
+    {
+        yield 'indexed' => ['is:indexed', true, false];
+        yield 'unique' => ['is:unique', false, true];
+        yield 'combined' => ['is:indexed%20is:unique', true, true];
+    }
 
     public function testLengthValidationOnLabelFieldWhenAddingCustomFieldFailure(): void
     {
@@ -38,7 +91,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $form['leadfield[label]']->setValue($label);
         $this->client->submit($form);
 
-        $field = $this->em->getRepository(LeadField::class)->findOneBy(['label' => $label]);
+        $field = $this->getService(LeadFieldRepository::class)->findOneBy(['label' => $label]);
         $this->assertInstanceOf(LeadField::class, $field);
     }
 
@@ -49,10 +102,10 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $field->setAlias('field_to_be_cloned');
         $field->setType('text');
 
-        $this->em->getRepository(LeadField::class)->saveEntity($field);
+        $this->getService(LeadFieldRepository::class)->saveEntity($field);
         $this->em->clear();
 
-        $field = $this->em->getRepository(LeadField::class)->findOneBy(['alias' => 'field_to_be_cloned']);
+        $field = $this->getService(LeadFieldRepository::class)->findOneBy(['alias' => 'field_to_be_cloned']);
         $this->assertInstanceOf(LeadField::class, $field);
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields/clone/'.$field->getId());
@@ -66,7 +119,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseStatusCodeSame(200);
 
-        $clonedField = $this->em->getRepository(LeadField::class)->findOneBy(['label' => 'Cloned Field']);
+        $clonedField = $this->getService(LeadFieldRepository::class)->findOneBy(['label' => 'Cloned Field']);
         $this->assertInstanceOf(LeadField::class, $clonedField);
         $this->assertNotEquals($field->getId(), $clonedField->getId());
     }
@@ -77,7 +130,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('getStringTypeFieldsArray')]
+    #[DataProvider('getStringTypeFieldsArray')]
     public function testMaxCharLengthFieldValidationOnStringTypeWhenAddingCustomFieldFailure(string $label, string $type): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields/new');
@@ -95,7 +148,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $this->assertSame($maxCharLimitErrorMessage, $errorMessage);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('getStringTypeFieldsArray')]
+    #[DataProvider('getStringTypeFieldsArray')]
     public function testMaxCharLengthFieldValidationOnStringTypeWhenAddingCustomFieldSuccess(string $label, string $type): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields/new');
@@ -107,7 +160,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $form['leadfield[charLengthLimit]']->setValue('191');
         $this->client->submit($form);
 
-        $field = $this->em->getRepository(LeadField::class)->findOneBy(['label' => $label]);
+        $field = $this->getService(LeadFieldRepository::class)->findOneBy(['label' => $label]);
         $this->assertInstanceOf(LeadField::class, $field);
     }
 
@@ -120,7 +173,7 @@ final class FieldControllerTest extends MauticMysqlTestCase
         yield ['test_text', 'text'];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('getCustomFields')]
+    #[DataProvider('getCustomFields')]
     public function testCustomFieldCharacterLengthLimit(string $label, string $type): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields/new');
@@ -131,11 +184,10 @@ final class FieldControllerTest extends MauticMysqlTestCase
         $form['leadfield[type]']->setValue($type);
         $this->client->submit($form);
 
-        $field = $this->em->getRepository(LeadField::class)->findOneBy(['label' => $label]);
+        $field = $this->getService(LeadFieldRepository::class)->findOneBy(['label' => $label]);
         $this->assertInstanceOf(LeadField::class, $field);
 
-        /** @var ColumnSchemaHelper $helper */
-        $helper = $this->getContainer()->get('mautic.schema.helper.column');
+        $helper = $this->getService(ColumnSchemaHelper::class);
 
         // Table name to check the fields.
         $name         = 'leads';

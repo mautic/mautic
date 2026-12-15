@@ -6,11 +6,13 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PageHelper;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-final class PageHelperTest extends \PHPUnit\Framework\TestCase
+final class PageHelperTest extends TestCase
 {
     private MockObject&SessionInterface $session;
 
@@ -23,10 +25,10 @@ final class PageHelperTest extends \PHPUnit\Framework\TestCase
         $requestStack               = $this->createMock(RequestStack::class);
         $this->pageHelper           = new PageHelper($requestStack, $this->createStub(CoreParametersHelper::class), 'mautic.test', 0);
 
-        $requestStack->method('getSession')->willReturn($this->session);
+        $requestStack->expects($this->once())->method('getSession')->willReturn($this->session);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('PageProvider')]
+    #[DataProvider('PageProvider')]
     public function testCountPage(int $count, int $limit, int $page): void
     {
         $this->session->expects($this->once())
@@ -38,24 +40,22 @@ final class PageHelperTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return array<int, array{0: int, 1: int, 2: int}>
+     * @return \Iterator<int, array{int, int, int}>
      */
-    public static function pageProvider(): array
+    public static function pageProvider(): \Iterator
     {
-        return [
-            [0, 10, 1],
-            [1, 10, 1],
-            [5, 10, 1],
-            [10, 10, 1],
-            [11, 10, 2],
-            [20, 10, 2],
-            [21, 10, 3],
-            [15, 15, 1],
-            [16, 15, 2],
-        ];
+        yield [0, 10, 1];
+        yield [1, 10, 1];
+        yield [5, 10, 1];
+        yield [10, 10, 1];
+        yield [11, 10, 2];
+        yield [20, 10, 2];
+        yield [21, 10, 3];
+        yield [15, 15, 1];
+        yield [16, 15, 2];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('startProvider')]
+    #[DataProvider('startProvider')]
     public function testCountStart(int $page, int $limit, int $start): void
     {
         $this->session->expects($this->once())
@@ -67,15 +67,13 @@ final class PageHelperTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return array<int, array{0: int, 1: int, 2: int}>
+     * @return \Iterator<int, array{int, int, int}>
      */
-    public static function startProvider(): array
+    public static function startProvider(): \Iterator
     {
-        return [
-            [0, 10, 1],
-            [1, 10, 1],
-            [10, 10, 1],
-            [11, 10, 2],
-        ];
+        yield [0, 10, 1];
+        yield [1, 10, 1];
+        yield [10, 10, 1];
+        yield [11, 10, 2];
     }
 }

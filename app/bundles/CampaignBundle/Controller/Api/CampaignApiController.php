@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Helper\CampaignContactCountHelper;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CampaignBundle\Model\EventModel;
+use Mautic\CoreBundle\Controller\Api\StatsApiController;
 use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Factory\ModelFactory;
@@ -21,13 +22,19 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\FormBundle\Exception\InvalidImportAliasException;
 use Mautic\LeadBundle\Controller\LeadAccessTrait;
+use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
@@ -36,7 +43,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 /**
  * @extends CommonApiController<Campaign>
  */
-class CampaignApiController extends CommonApiController
+final class CampaignApiController extends CommonApiController
 {
     use LeadAccessTrait;
 
@@ -52,19 +59,18 @@ class CampaignApiController extends CommonApiController
         RouterInterface $router,
         FormFactoryInterface $formFactory,
         AppVersion $appVersion,
-        private RequestStack $requestStack,
-        private MembershipManager $membershipManager,
+        private readonly RequestStack $requestStack,
+        private readonly MembershipManager $membershipManager,
         ManagerRegistry $doctrine,
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
-        private ValidatorInterface $validator,
-        private EventModel $eventModel,
-        private CampaignContactCountHelper $contactCountHelper,
+        private readonly ValidatorInterface $validator,
+        private readonly EventModel $eventModel,
+        private readonly CampaignContactCountHelper $contactCountHelper,
+        CampaignModel $campaignModel,
+        private readonly LeadModel $leadModel,
     ) {
-        $campaignModel = $modelFactory->getModel('campaign');
-        \assert($campaignModel instanceof CampaignModel);
-
         $this->model             = $campaignModel;
         $this->entityClass       = Campaign::class;
         $this->entityNameOne     = 'campaign';
@@ -82,7 +88,7 @@ class CampaignApiController extends CommonApiController
         parent::__construct($security, $translator, $entityResultHelper, $router, $formFactory, $appVersion, $requestStack, $doctrine, $modelFactory, $dispatcher, $coreParametersHelper);
     }
 
-    public function getEntitiesAction(Request $request, UserHelper $userHelper)
+    public function getEntitiesAction(Request $request, UserHelper $userHelper): Response
     {
         $response = parent::getEntitiesAction($request, $userHelper);
 
@@ -115,19 +121,22 @@ class CampaignApiController extends CommonApiController
     /**
      * Adds a lead to a campaign.
      *
-     * @param int $id     Campaign ID
-     * @param int $leadId Lead ID
+     * @param int        $id     Campaign ID
      *
-     * @return Response
-     *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function addLeadAction($id, $leadId)
+    #[Route(
+        path: '/api/campaigns/{id}/contact/{leadId}/add',
+        name: 'mautic_api_campaignaddcontact',
+        requirements: ['id' => '\d+', 'leadId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function addLeadAction(int $id, int|string $leadId): Response
     {
         $entity = $this->model->getEntity($id);
         if (null !== $entity) {
-            $leadModel = $this->getModel('lead');
-            $lead      = $leadModel->getEntity($leadId);
+            $lead = $this->leadModel->getEntity($leadId);
 
             if (null == $lead) {
                 return $this->notFound();
@@ -150,13 +159,17 @@ class CampaignApiController extends CommonApiController
      * Removes given lead from a campaign.
      *
      * @param int $id     Campaign ID
-     * @param int $leadId Lead ID
      *
-     * @return Response
-     *
-     * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+     * @throws NotFoundHttpException
      */
-    public function removeLeadAction($id, $leadId)
+    #[Route(
+        path: '/api/campaigns/{id}/contact/{leadId}/remove',
+        name: 'mautic_api_campaignremovecontact',
+        requirements: ['id' => '\d+', 'leadId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function removeLeadAction(int $id, int|string $leadId): Response
     {
         $entity = $this->model->getEntity($id);
         if (null !== $entity) {
@@ -179,9 +192,8 @@ class CampaignApiController extends CommonApiController
      * @param Campaign             $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method = $this->requestStack->getCurrentRequest()->getMethod();
 
@@ -195,6 +207,12 @@ class CampaignApiController extends CommonApiController
                 $msg = $this->translator->trans('mautic.campaign.form.sources.notempty', [], 'validators');
 
                 return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
+            }
+        }
+
+        foreach (['lists', 'forms'] as $source) {
+            if (isset($parameters[$source]) && !is_array($parameters[$source])) {
+                return $this->returnError('$campaign['.$source.'] must be an array', Response::HTTP_BAD_REQUEST);
             }
         }
 
@@ -276,7 +294,6 @@ class CampaignApiController extends CommonApiController
             $errors = [];
             foreach ($eventViolations as $violationList) {
                 foreach ($violationList as $violation) {
-                    \assert($violation instanceof ConstraintViolationInterface);
                     $errors[] = [
                         'code'    => $violation->getCode(),
                         'message' => $violation->getMessage(),
@@ -299,25 +316,23 @@ class CampaignApiController extends CommonApiController
             $this->model->setCanvasSettings($entity, $parameters['canvasSettings']);
         }
 
-        if (Request::METHOD_PUT === $method && !empty($deletedEvents)) {
+        if (Request::METHOD_PUT === $method && [] !== $deletedEvents) {
             $this->eventModel->deleteEvents($entity->getEvents()->toArray(), $deletedEvents);
         }
+
+        return null;
     }
 
     /**
      * Change the array structure.
-     *
-     * @param array $events
      */
-    public function modifyCampaignEventArray($events): array
+    private function modifyCampaignEventArray(array $events): array
     {
         $updatedEvents = [];
 
-        if ($events && is_array($events)) {
-            foreach ($events as $event) {
-                if (!empty($event['id'])) {
-                    $updatedEvents[$event['id']] = 'ignore';
-                }
+        foreach ($events as $event) {
+            if (!empty($event['id'])) {
+                $updatedEvents[$event['id']] = 'ignore';
             }
         }
 
@@ -326,10 +341,15 @@ class CampaignApiController extends CommonApiController
 
     /**
      * Obtains a list of campaign contacts.
-     *
-     * @return Response
      */
-    public function getContactsAction(Request $request, $id)
+    #[Route(
+        path: '/api/campaigns/{id}/contacts',
+        name: 'mautic_api_campaigngetcontacts',
+        requirements: ['id' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function getContactsAction(Request $request, int $id): Response
     {
         $entity = $this->model->getEntity($id);
 
@@ -359,7 +379,7 @@ class CampaignApiController extends CommonApiController
         ];
 
         return $this->forward(
-            'Mautic\CoreBundle\Controller\Api\StatsApiController::listAction',
+            StatsApiController::class.'::listAction',
             [
                 'table'     => 'campaign_leads',
                 'itemsName' => 'contacts',
@@ -371,7 +391,14 @@ class CampaignApiController extends CommonApiController
         );
     }
 
-    public function cloneCampaignAction($campaignId)
+    #[Route(
+        path: '/api/campaigns/clone/{campaignId}',
+        name: 'mautic_api_contact_clone_campaign',
+        requirements: ['campaignId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
+    public function cloneCampaignAction(int $campaignId): Response
     {
         if (empty($campaignId) || false == intval($campaignId)) {
             return $this->notFound();
@@ -396,7 +423,7 @@ class CampaignApiController extends CommonApiController
         $headers['Location'] = $this->generateUrl(
             $route,
             array_merge(['id' => $entity->getId()], $this->routeParams),
-            true
+            UrlGeneratorInterface::ABSOLUTE_URL
         );
 
         $view = $this->view([$this->entityNameOne => $entity], Response::HTTP_OK, $headers);
@@ -409,7 +436,14 @@ class CampaignApiController extends CommonApiController
     /**
      * Get a list of events.
      */
-    public function exportCampaignAction(Request $request, int $campaignId): Response
+    #[Route(
+        path: '/api/campaigns/export/{campaignId}',
+        name: 'mautic_api_export_campaign',
+        requirements: ['campaignId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['GET']
+    )]
+    public function exportCampaignAction(int $campaignId): Response
     {
         // Check if the campaign exists
         $campaign = $this->model->getEntity($campaignId);
@@ -434,6 +468,12 @@ class CampaignApiController extends CommonApiController
         return $this->handleView($view);
     }
 
+    #[Route(
+        path: '/api/campaigns/import',
+        name: 'mautic_api_import_campaign',
+        defaults: ['_format' => 'json'],
+        methods: ['POST']
+    )]
     public function importCampaignAction(Request $request, UserHelper $userHelper, ImportHelper $importHelper): Response
     {
         // Check if user has permission to import campaigns
@@ -454,6 +494,12 @@ class CampaignApiController extends CommonApiController
             }
 
             $uploadedFile = array_values($files)[0];
+
+            if (!$uploadedFile instanceof UploadedFile) {
+                return $this->handleView(
+                    $this->view(['error' => $this->translator->trans('mautic.campaign.api.import.incorrect_zip_file', [], 'messages')], Response::HTTP_BAD_REQUEST)
+                );
+            }
 
             if (!$uploadedFile->isValid()) {
                 return $this->handleView(
@@ -488,9 +534,14 @@ class CampaignApiController extends CommonApiController
         $importHelper->recursiveRemoveEmailaddress($data);
         $userId = $userHelper->getUser()->getId();
 
-        foreach ($data as $entity) {
-            $event  = new EntityImportEvent(Campaign::ENTITY_NAME, $entity, $userId);
-            $this->dispatcher->dispatch($event);
+        try {
+            foreach ($data as $entity) {
+                $event  = new EntityImportEvent(Campaign::ENTITY_NAME, $entity, $userId);
+                $this->dispatcher->dispatch($event);
+            }
+        } catch (InvalidImportAliasException $e) {
+            // Like an archive that can't be read
+            return $this->handleView($this->view(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST));
         }
         $view = $this->view([$this->translator->trans('mautic.campaign.campaign.import.finished', [], 'messages')], Response::HTTP_CREATED);
         $this->setSerializationContext($view);

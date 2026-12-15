@@ -7,7 +7,6 @@ namespace Mautic\IntegrationsBundle\Sync\Helper;
 use Mautic\IntegrationsBundle\Entity\ObjectMapping;
 use Mautic\IntegrationsBundle\Entity\ObjectMappingRepository;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\MappingManualDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\RemappedObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
@@ -20,15 +19,15 @@ use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotSupportedException;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectProvider;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\MauticSyncDataExchange;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-class MappingHelper
+final readonly class MappingHelper
 {
     public function __construct(
-        private readonly FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
-        private readonly ObjectMappingRepository $objectMappingRepository,
-        private readonly ObjectProvider $objectProvider,
-        private readonly EventDispatcherInterface $dispatcher,
+        private FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
+        private ObjectMappingRepository $objectMappingRepository,
+        private ObjectProvider $objectProvider,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -64,14 +63,13 @@ class MappingHelper
         foreach ($uniqueIdentifierFields as $field => $fieldLabel) {
             try {
                 $integrationField = $mappingManualDAO->getIntegrationMappedField($integrationObjectDAO->getObject(), $internalObjectName, $field);
-                if ($integrationValue = $integrationObjectDAO->getField($integrationField)) {
-                    $identifiers[$field] = $integrationValue->getValue()->getNormalizedValue();
-                }
+                $integrationValue = $integrationObjectDAO->getField($integrationField);
+                $identifiers[$field] = $integrationValue->getValue()->getNormalizedValue();
             } catch (FieldNotFoundException) {
             }
         }
 
-        if (empty($identifiers)) {
+        if ([] === $identifiers) {
             // No fields found to search for contact so return null
             return new ObjectDAO($internalObjectName, null);
         }
@@ -87,10 +85,7 @@ class MappingHelper
 
         $event->setFieldValues($identifiers);
 
-        $this->dispatcher->dispatch(
-            $event,
-            IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS,
-        );
+        $this->dispatcher->dispatch($event);
 
         $foundObjects = $event->getFoundObjects();
 
@@ -230,7 +225,7 @@ class MappingHelper
 
         $this->saveObjectMapping($objectMapping);
 
-        // Make the ObjectMapping available to the IntegrationEvents::INTEGRATION_BATCH_SYNC_COMPLETED_* events
+        // Make the ObjectMapping available to the IntegrationToMauticSyncCompletedEvent / MauticToIntegrationSyncCompletedEvent events
         $updatedObjectMappingDAO->setObjectMapping($objectMapping);
     }
 }

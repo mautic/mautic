@@ -16,11 +16,16 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
     name: DeleteContactSecondaryCompaniesCommand::NAME,
-    description: "Deletes all contact\'s secondary companies."
+    description: "Deletes all contact\'s secondary companies.",
+    help: <<<'TXT'
+The <info>%command.name%</info> command deletes non-primary companies of every contact.
+
+<info>php %command.full_name%</info>
+TXT
 )]
-class DeleteContactSecondaryCompaniesCommand extends Command
+final class DeleteContactSecondaryCompaniesCommand extends Command
 {
-    public const NAME                    = 'mautic:contact:delete:secondary-companies';
+    public const string NAME                    = 'mautic:contact:delete:secondary-companies';
 
     public function __construct(
         private readonly LoggerInterface $logger,
@@ -29,18 +34,6 @@ class DeleteContactSecondaryCompaniesCommand extends Command
         private readonly CompanyLeadRepository $companyLeadsRepository,
     ) {
         parent::__construct();
-    }
-
-    protected function configure(): void
-    {
-        $this
-            ->setHelp(
-                <<<'EOT'
-The <info>%command.name%</info> command deletes non-primary companies of every contact.
-
-<info>php %command.full_name%</info>
-EOT
-            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -56,8 +49,8 @@ EOT
 
         try {
             $this->companyLeadsRepository->removeAllSecondaryCompanies();
-        } catch (ORMException $e) {
-            $errorMessage = $this->translator->trans('mautic.lead.command.error', ['%name%' => self::NAME, '%error%' => $e->getMessage()]);
+        } catch (ORMException $ormException) {
+            $errorMessage = $this->translator->trans('mautic.lead.command.error', ['%name%' => self::NAME, '%error%' => $ormException->getMessage()]);
             $output->writeln($errorMessage);
             $this->logger->error($errorMessage);
         }

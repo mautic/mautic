@@ -5,7 +5,9 @@ namespace MauticPlugin\MauticFullContactBundle\Helper;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
@@ -13,32 +15,30 @@ use MauticPlugin\MauticFullContactBundle\Integration\FullContactIntegration;
 use MauticPlugin\MauticFullContactBundle\Services\FullContact_Company;
 use MauticPlugin\MauticFullContactBundle\Services\FullContact_Person;
 use Monolog\Logger;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
+use Symfony\Component\Routing\DependencyInjection\Router;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-class LookupHelper
+final class LookupHelper
 {
     /**
      * @var bool|FullContactIntegration
      */
-    protected $integration;
+    private $integration;
 
     public function __construct(
         IntegrationHelper $integrationHelper,
-        protected UserHelper $userHelper,
-        protected Logger $logger,
-        protected Router $router,
-        protected LeadModel $leadModel,
-        protected CompanyModel $companyModel,
+        private readonly UserHelper $userHelper,
+        private readonly Logger $logger,
+        private readonly Router $router,
+        private readonly LeadModel $leadModel,
+        private readonly CompanyModel $companyModel,
+        private readonly LeadRepository $leadRepository,
+        private readonly CompanyRepository $companyRepository,
     ) {
         $this->integration  = $integrationHelper->getIntegrationObject('FullContact');
     }
 
-    /**
-     * @param bool $notify
-     * @param bool $checkAuto
-     */
-    public function lookupContact(Lead $lead, $notify = false, $checkAuto = false): void
+    public function lookupContact(Lead $lead, bool $notify = false, bool $checkAuto = false): void
     {
         if (!$lead->getEmail()) {
             return;
@@ -68,7 +68,7 @@ class LookupHelper
                         $lead->setSocialCache($cache);
 
                         if ($checkAuto) {
-                            $this->leadModel->getRepository()->saveEntity($lead);
+                            $this->leadRepository->saveEntity($lead);
                         } else {
                             $this->leadModel->saveEntity($lead);
                         }
@@ -80,11 +80,7 @@ class LookupHelper
         }
     }
 
-    /**
-     * @param bool $notify
-     * @param bool $checkAuto
-     */
-    public function lookupCompany(Company $company, $notify = false, $checkAuto = false): void
+    public function lookupCompany(Company $company, bool $notify = false, bool $checkAuto = false): void
     {
         if (!$website = $company->getFieldValue('companywebsite')) {
             return;
@@ -114,7 +110,7 @@ class LookupHelper
                         ];
                         $company->setSocialCache($cache);
                         if ($checkAuto) {
-                            $this->companyModel->getRepository()->saveEntity($company);
+                            $this->companyRepository->saveEntity($company);
                         } else {
                             $this->companyModel->saveEntity($company);
                         }
@@ -127,7 +123,7 @@ class LookupHelper
     }
 
     /**
-     * @return array{notify: mixed, entity: mixed, type: mixed}|false
+     * @return array{notify: string|false, entity: Lead|Company, type: 'company'|'person'}|false
      */
     public function validateRequest($oid): array|false
     {
@@ -165,7 +161,7 @@ class LookupHelper
         return false;
     }
 
-    protected function getFullContact(bool $person = true): false|FullContact_Person|FullContact_Company
+    private function getFullContact(bool $person = true): false|FullContact_Person|FullContact_Company
     {
         if (!$this->integration || !$this->integration->getIntegrationSettings()->getIsPublished()) {
             return false;
@@ -177,7 +173,10 @@ class LookupHelper
         return ($person) ? new FullContact_Person($keys['apikey']) : new FullContact_Company($keys['apikey']);
     }
 
-    protected function getCache($entity, $notify): array
+    /**
+     * @return array{string, string, non-empty-array<mixed>}
+     */
+    private function getCache(Lead|Company $entity, bool $notify): array
     {
         $user      = $this->userHelper->getUser();
         $nonce     = substr(EncryptionHelper::generateKey(), 0, 16);
@@ -185,9 +184,7 @@ class LookupHelper
         $webhookId = $cacheId.'#'.$user->getId().'#'.$nonce;
 
         $cache = $entity->getSocialCache();
-        if (!isset($cache['fullcontact'])) {
-            $cache['fullcontact'] = [];
-        }
+        $cache['fullcontact'] ??= [];
 
         $cache['fullcontact']['nonce'] = $nonce;
 

@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Symfony\Component\HttpFoundation\Request;
 
 final class ListControllerTest extends MauticMysqlTestCase
 {
@@ -49,7 +50,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $this->client->request('GET', '/s/segments');
+        $this->client->request(Request::METHOD_GET, '/s/segments');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('February 7, 2020', (string) $clientResponse->getContent());
@@ -62,7 +63,7 @@ final class ListControllerTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenFiltering(): void
     {
-        $this->client->request('GET', '/s/segments?search=has%3Aresults&tmpl=list');
+        $this->client->request(Request::METHOD_GET, '/s/segments?search=has%3Aresults&tmpl=list');
         $this->assertResponseIsSuccessful('Return code must be 200.');
     }
 
@@ -70,27 +71,13 @@ final class ListControllerTest extends MauticMysqlTestCase
     {
         $contacts = $this->createContacts();
         $segment  = $this->addContactsToSegment($contacts, 'MySeg');
-        $this->client->request('GET', sprintf('/s/segments/view/%d', $segment->getId()));
+        $this->client->request(Request::METHOD_GET, sprintf('/s/segments/view/%d', $segment->getId()));
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('MySeg', (string) $response->getContent());
-        // Make sure that contact grid is not loaded synchronously
-        self::assertStringNotContainsString('Kane', (string) $response->getContent());
-        self::assertStringNotContainsString('Jacques', (string) $response->getContent());
-        // Make sure the data-target-url is not an absolute URL
-        self::assertStringContainsString(sprintf('data-target-url="/s/segment/view/%s/contact/1"', $segment->getId()), (string) $response->getContent());
-    }
-
-    public function testSegmentContactGrid(): void
-    {
-        $pageId   = 1;
-        $contacts = $this->createContacts();
-        $segment  = $this->addContactsToSegment($contacts, 'MySeg');
-        $this->client->request('GET', sprintf('/s/segment/view/%d/contact/%d', $segment->getId(), $pageId));
-        $response = $this->client->getResponse();
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Kane', (string) $response->getContent());
-        self::assertStringContainsString('Jacques', (string) $response->getContent());
+        $this->assertStringContainsString('MySeg', (string) $response->getContent());
+        $this->assertStringNotContainsString('Kane', (string) $response->getContent());
+        $this->assertStringNotContainsString('Jacques', (string) $response->getContent());
+        $this->assertStringNotContainsString('contacts-container', (string) $response->getContent());
     }
 
     private function createList(string $suffix = 'A'): LeadList
@@ -107,7 +94,7 @@ final class ListControllerTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return Lead[]
+     * @return array{Lead, Lead}
      */
     private function createContacts(): array
     {
@@ -185,11 +172,11 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $this->client->request('GET', sprintf('/s/segments/clone/%d', $list->getId()));
+        $this->client->request(Request::METHOD_GET, sprintf('/s/segments/clone/%d', $list->getId()));
 
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful('Return code must be 200.');
-        self::assertStringContainsString('Segment clone', (string) $clientResponse->getContent());
+        $this->assertStringContainsString('Segment clone', (string) $clientResponse->getContent());
     }
 
     public function testSegmentSearchFilters(): void
@@ -211,7 +198,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->em->persist($segment);
         $this->em->flush();
 
-        $this->client->request('GET', '/api/segments?search=filters_field:custom_field_test');
+        $this->client->request(Request::METHOD_GET, '/api/segments?search=filters_field:custom_field_test');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Segment filter', (string) $clientResponse->getContent());

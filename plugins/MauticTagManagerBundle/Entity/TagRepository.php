@@ -5,10 +5,21 @@ declare(strict_types=1);
 namespace MauticPlugin\MauticTagManagerBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Entity\TagRepository as BaseTagRepository;
 
-class TagRepository extends BaseTagRepository
+final class TagRepository extends BaseTagRepository
 {
+    /**
+     * The plugin has no Tag entity of its own, so the one it reads has to be named:
+     * CommonRepository otherwise derives it from this class's own name.
+     */
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, Tag::class);
+    }
+
     /**
      * @return string[][]
      */
@@ -24,7 +35,7 @@ class TagRepository extends BaseTagRepository
         return 'lt';
     }
 
-    public function countOccurrences($tag): int
+    public function countOccurrences(string $tag): int
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -36,12 +47,24 @@ class TagRepository extends BaseTagRepository
         return $q->executeQuery()->rowCount();
     }
 
+    public function getTagByName(string $tag): ?Tag
+    {
+        $qb = $this->createQueryBuilder($this->getTableAlias());
+        $qb->where($qb->expr()->eq($this->getTableAlias().'.tag', ':tag'))
+            ->setParameter('tag', $tag)
+            ->setMaxResults(1);
+
+        return $qb->getQuery()->getOneOrNullResult();
+    }
+
     /**
      * Get a count of leads that belong to the tag.
      *
-     * @return array
+     * @param int|int[] $tagIds
+     *
+     * @return int|array<int, int>
      */
-    public function countByLeads($tagIds)
+    public function countByLeads($tagIds): int|array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -69,9 +92,7 @@ class TagRepository extends BaseTagRepository
 
         // Ensure lists without leads have a value
         foreach ($tagIds as $l) {
-            if (!isset($return[$l])) {
-                $return[$l] = 0;
-            }
+            $return[$l] ??= 0;
         }
 
         return ($returnArray) ? $return : $return[$tagIds[0]];

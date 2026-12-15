@@ -6,17 +6,14 @@ namespace Mautic\IntegrationsBundle\Sync\Notification\Helper;
 
 use Doctrine\DBAL\Connection;
 
-class CompanyHelper
+final readonly class CompanyHelper
 {
     public function __construct(
-        private readonly Connection $connection,
+        private Connection $connection,
     ) {
     }
 
-    /**
-     * @return string|bool
-     */
-    public function getCompanyName(int $id)
+    public function getCompanyName(int $id): string|false|null
     {
         return $this->connection->createQueryBuilder()
             ->select('c.companyname')

@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Command;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
-use PHPUnit\Framework\Assert;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -30,13 +28,12 @@ final class DeleteOrphanSubmissionRecordsFromResultsTableCommandTest extends Mau
             $this->submitForm($form);
         }
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
         // Ensure the submission was created properly.
         $submissions = $submissionRepository->findBy(['form' => $form['id']]);
 
-        Assert::assertCount($timesFormSubmitted, $submissions);
+        $this->assertCount($timesFormSubmitted, $submissions);
 
         foreach ($submissions as $submission) {
             $submissionRepository->deleteEntity($submission);
@@ -44,7 +41,7 @@ final class DeleteOrphanSubmissionRecordsFromResultsTableCommandTest extends Mau
 
         $submissions = $submissionRepository->findBy(['form' => $form['id']]);
 
-        Assert::assertCount(0, $submissions);
+        $this->assertCount(0, $submissions);
 
         $kernel      = self::$kernel;
         $application = new Application($kernel);

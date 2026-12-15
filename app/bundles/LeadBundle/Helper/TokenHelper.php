@@ -6,26 +6,22 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\ParamsLoaderHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
 
-class TokenHelper
+final class TokenHelper
 {
-    public const REGEX = '/({|%7B)contactfield=(.*?)(}|%7D)/';
+    public const string REGEX = '/({|%7B)(contact|company)field=(.*?)(}|%7D)/';
 
-    private const DATETIME_REGEX = '/({|%7B)datetime=(.*?)(}|%7D)/';
+    private const string DATETIME_REGEX = '/({|%7B)datetime=(.*?)(}|%7D)/';
 
-    /**
-     * @var array
-     */
-    private static $parameters;
+    private static ?array $parameters = null;
 
     /**
      * @param string $content
-     * @param array  $lead
      * @param bool   $replace If true, search/replace will be executed on $content and the modified $content returned
      *                        rather than an array of found matches
      *
      * @return array|string
      */
-    public static function findLeadTokens($content, $lead, $replace = false)
+    public static function findLeadTokens($content, array|null $lead, bool $replace = false)
     {
         if (!$lead) {
             return $replace ? $content : [];
@@ -37,7 +33,7 @@ class TokenHelper
         $foundDateMatches = preg_match_all(self::DATETIME_REGEX, $content, $dateMatches);
 
         if ($foundMatches || $foundDateMatches) {
-            foreach ($matches[2] as $key => $match) {
+            foreach ($matches[3] as $key => $match) {
                 $token = $matches[0][$key];
 
                 if (isset($tokenList[$token])) {
@@ -77,14 +73,14 @@ class TokenHelper
     {
         $foundMatches = preg_match(self::REGEX, $content, $matches);
 
-        return $foundMatches ? self::getFieldAlias($matches[2]) : '';
+        return $foundMatches ? self::getFieldAlias($matches[3]) : '';
     }
 
     /**
      * Returns correct token value from provided list of tokens and the concrete token.
      *
-     * @param array  $tokens like ['{contactfield=website}' => 'https://mautic.org']
-     * @param string $token  like '{contactfield=website|https://default.url}'
+     * @param array<string, mixed> $tokens like ['{contactfield=website}' => 'https://mautic.org']
+     * @param string               $token  like '{contactfield=website|https://default.url}'
      *
      * @return string empty string if no match
      */
@@ -98,6 +94,8 @@ class TokenHelper
     }
 
     /**
+     * @param array<string, mixed> $lead
+     *
      * @return mixed
      */
     private static function getTokenValue(array $lead, string $alias, string $defaultValue)
@@ -145,7 +143,7 @@ class TokenHelper
                     break;
             }
         }
-        if (in_array($defaultValue, ['true', 'date', 'time', 'datetime', 'label'])) {
+        if (in_array($defaultValue, ['true', 'date', 'time', 'datetime', 'label'], true)) {
             return $value;
         }
 
@@ -174,19 +172,19 @@ class TokenHelper
      */
     private static function getParameter(string $parameter)
     {
-        if (null === self::$parameters) {
-            self::$parameters = (new ParamsLoaderHelper())->getParameters();
+        if ([] === self::$parameters) {
+            self::$parameters = new ParamsLoaderHelper()->getParameters();
         }
 
         return self::$parameters[$parameter];
     }
 
     /**
-     * @param mixed $value
+     * @param mixed[]|string|int|float|bool $value
      *
      * @return mixed|string
      */
-    private static function getNormalizeValue(string $alias, $value)
+    private static function getNormalizeValue(string $alias, array|string|int|float|bool $value)
     {
         $field = array_merge(LeadRepository::getLeadFieldRepository()->getFields()[$alias], ['value' => $value]);
 

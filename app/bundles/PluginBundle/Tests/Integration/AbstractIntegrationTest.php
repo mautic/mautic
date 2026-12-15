@@ -9,9 +9,12 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\RequestOptions;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Http\Message\ResponseInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class AbstractIntegrationTest extends AbstractIntegrationTestCase
 {
     public function testPopulatedLeadDataReturnsIntAndNotDncEntityForMauticContactIsContactableByEmail(): void
@@ -36,6 +39,7 @@ final class AbstractIntegrationTest extends AbstractIntegrationTestCase
                 $this->integrationEntityModel,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                $this->identifyCompanyHelper,
             ])
             ->onlyMethods(['getName', 'getAuthenticationType', 'getAvailableLeadFields'])
             ->getMock();
@@ -68,7 +72,7 @@ final class AbstractIntegrationTest extends AbstractIntegrationTestCase
      * @param mixed[] $parameters
      * @param mixed[] $settings
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('requestProvider')]
+    #[DataProvider('requestProvider')]
     public function testMakeRequest(string $uri, array $parameters, string $method, array $settings, object $assertRequest): void
     {
         /** @var MockObject&AbstractIntegration $integration */
@@ -91,6 +95,7 @@ final class AbstractIntegrationTest extends AbstractIntegrationTestCase
                 $this->integrationEntityModel,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                $this->identifyCompanyHelper,
             ])
             ->onlyMethods(['getName', 'getAuthenticationType', 'makeHttpClient'])
             ->getMock();

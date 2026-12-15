@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Command;
 
+use Doctrine\DBAL\Exception;
 use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Command\ModeratedCommand;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -18,15 +20,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
     name: SummarizeCommand::NAME,
     description: 'Builds historical campaign summary statistics if they do not already exist.'
 )]
-class SummarizeCommand extends ModeratedCommand
+final class SummarizeCommand extends ModeratedCommand
 {
     use WriteCountTrait;
 
-    public const NAME = 'mautic:campaigns:summarize';
+    public const string NAME = 'mautic:campaigns:summarize';
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private SummaryModel $summaryModel,
+        private readonly TranslatorInterface $translator,
+        private readonly SummaryModel $summaryModel,
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
     ) {
@@ -60,12 +62,12 @@ class SummarizeCommand extends ModeratedCommand
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         if (!$this->checkRunStatus($input, $output)) {
-            return \Symfony\Component\Console\Command\Command::SUCCESS;
+            return Command::SUCCESS;
         }
 
         $batchLimit = (int) $input->getOption('batch-limit');
@@ -80,6 +82,6 @@ class SummarizeCommand extends ModeratedCommand
 
         $this->completeRun();
 
-        return \Symfony\Component\Console\Command\Command::SUCCESS;
+        return Command::SUCCESS;
     }
 }

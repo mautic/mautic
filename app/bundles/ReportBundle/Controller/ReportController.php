@@ -2,7 +2,7 @@
 
 namespace Mautic\ReportBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\EventListener\ReportSubscriber;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -11,22 +11,50 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\ReportBundle\Crate\ReportDataResult;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Form\Type\DynamicFiltersType;
+use Mautic\ReportBundle\Helper\ReportSearchScopeProvider;
 use Mautic\ReportBundle\Model\ExportResponse;
 use Mautic\ReportBundle\Model\ReportModel;
 use Mautic\ReportBundle\Scheduler\Model\FileHandler;
-use Symfony\Component\HttpFoundation;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class ReportController extends FormController
+final class ReportController extends AbstractFormController
 {
-    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, int $page = 1): Response
-    {
-        /** @var ReportModel $model */
-        $model = $this->getModel('report');
+    private ReportModel $reportModel;
 
+    #[Required]
+    public function autowireReportController(
+        ReportModel $reportModel,
+    ): void {
+        $this->reportModel = $reportModel;
+    }
+
+    #[Route(
+        path: '/s/reports/{objectAction}/{objectId}',
+        name: 'mautic_report_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/reports/{page}',
+        name: 'mautic_report_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, ReportSearchScopeProvider $reportSearchScopeProvider, int $page = 1): Response
+    {
         // set some permissions
         $permissions = $this->security->isGranted(
             [
@@ -53,7 +81,7 @@ class ReportController extends FormController
 
         $limit  = $pageHelper->getLimit();
         $start  = $pageHelper->getStart();
-        $search = $request->get('search', $request->getSession()->get('mautic.report.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.report.filter', '');
         $filter = ['string' => $search, 'force' => []];
         $request->getSession()->set('mautic.report.filter', $search);
 
@@ -68,7 +96,7 @@ class ReportController extends FormController
         $orderBy    = $request->getSession()->get('mautic.report.orderby', 'r.dateModified');
         $orderByDir = $request->getSession()->get('mautic.report.orderbydir', $this->getDefaultOrderDirection());
 
-        $reports    = $model->getEntities(
+        $reports    = $this->reportModel->getEntities(
             [
                 'start'      => $start,
                 'limit'      => $limit,
@@ -88,7 +116,7 @@ class ReportController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',
@@ -102,15 +130,17 @@ class ReportController extends FormController
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'searchValue' => $search,
-                    'items'       => $reports,
+                    'searchValue'     => $search,
+                    'searchScopes'    => $reportSearchScopeProvider->getScopes(),
+                    'items'           => $reports,
                     'totalItems'  => $count,
                     'page'        => $page,
                     'limit'       => $limit,
                     'permissions' => $permissions,
-                    'model'       => $model,
-                    'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'model'       => $this->reportModel,
+                    'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'security'    => $this->security,
+                    'focusStatsAvailable' => array_key_exists('focus_stats', $this->reportModel->getTableData()),
                 ],
                 'contentTemplate' => '@MauticReport/Report/list.html.twig',
                 'passthroughVars' => [
@@ -125,9 +155,9 @@ class ReportController extends FormController
     /**
      * @param int $objectId
      */
-    public function cloneAction(ReportModel $model, Request $request, $objectId): Response
+    public function cloneAction(Request $request, $objectId): Response
     {
-        $entity = $model->getEntity($objectId);
+        $entity = $this->reportModel->getEntity($objectId);
 
         if ($entity) {
             if (!$this->security->isGranted('report:reports:create')
@@ -145,15 +175,10 @@ class ReportController extends FormController
             $entity->setIsPublished(false);
         }
 
-        return $this->newAction($model, $request, $entity);
+        return $this->newAction($request, $entity);
     }
 
-    /**
-     * Deletes the entity.
-     *
-     * @return array<string, string|array<string, string>>|bool|HttpFoundation\JsonResponse|HttpFoundation\RedirectResponse|Response
-     */
-    public function deleteAction(Request $request, int $objectId)
+    public function deleteAction(Request $request, int $objectId): bool|Response
     {
         $page      = $request->getSession()->get('mautic.report.page', 1);
         $returnUrl = $this->generateUrl('mautic_report_index', ['page' => $page]);
@@ -162,7 +187,7 @@ class ReportController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_report_index',
                 'mauticContent' => 'report',
@@ -170,23 +195,20 @@ class ReportController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('report');
-            \assert($model instanceof ReportModel);
-            $entity = $model->getEntity($objectId);
+            $entity = $this->reportModel->getEntity($objectId);
 
             $check = $this->checkEntityAccess(
                 $postActionVars,
                 $entity,
                 $objectId,
                 ['report:reports:deleteown', 'report:reports:deleteother'],
-                $model,
                 'report'
             );
             if (true !== $check) {
                 return $check;
             }
 
-            $model->deleteEntity($entity);
+            $this->reportModel->deleteEntity($entity);
 
             $identifier = $this->translator->trans($entity->getName());
             $flashes[]  = [
@@ -221,7 +243,7 @@ class ReportController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_report_index',
                 'mauticContent' => 'report',
@@ -229,14 +251,12 @@ class ReportController extends FormController
         ];
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            $model = $this->getModel('report');
-            \assert($model instanceof ReportModel);
             $ids       = json_decode($request->query->get('ids', '{}'));
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
+                $entity = $this->reportModel->getEntity($objectId);
 
                 if (null === $entity) {
                     $flashes[] = [
@@ -251,7 +271,7 @@ class ReportController extends FormController
                 )
                 ) {
                     $flashes[] = $this->getAccessDeniedFlash();
-                } elseif ($model->isLocked($entity)) {
+                } elseif ($this->reportModel->isLocked($entity)) {
                     $flashes[] = $this->isLocked($postActionVars, $entity, 'report', true);
                 } else {
                     $deleteIds[] = $objectId;
@@ -259,8 +279,8 @@ class ReportController extends FormController
             }
 
             // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ([] !== $deleteIds) {
+                $entities = $this->reportModel->deleteEntities($deleteIds);
 
                 $flashes[] = [
                     'type'    => 'notice',
@@ -287,14 +307,10 @@ class ReportController extends FormController
      *
      * @param int  $objectId   Item ID
      * @param bool $ignorePost Flag to ignore POST data
-     *
-     * @return HttpFoundation\JsonResponse|HttpFoundation\RedirectResponse|Response
      */
-    public function editAction(Request $request, int $objectId, $ignorePost = false)
+    public function editAction(Request $request, int $objectId, bool $ignorePost = false): false|Response
     {
-        $model = $this->getModel('report');
-        \assert($model instanceof ReportModel);
-        $entity  = $model->getEntity($objectId);
+        $entity  = $this->reportModel->getEntity($objectId);
         $session = $request->getSession();
         $page    = $session->get('mautic.report.page', 1);
 
@@ -304,7 +320,7 @@ class ReportController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_report_index',
                 'mauticContent' => 'report',
@@ -317,7 +333,6 @@ class ReportController extends FormController
             $entity,
             $objectId,
             ['report:reports:viewown', 'report:reports:viewother'],
-            $model,
             'report'
         );
         if (true !== $check) {
@@ -326,7 +341,7 @@ class ReportController extends FormController
 
         // Create the form
         $action = $this->generateUrl('mautic_report_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $this->reportModel->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -337,6 +352,7 @@ class ReportController extends FormController
                 $entity->setColumns([]);
                 $oldSchedule = $entity->isScheduled() ? $entity->getSchedule() : null;
 
+                $newSchedule                             = [];
                 $newSchedule['schedule_unit']            = $request->request->all()['report']['scheduleUnit'];
                 $newSchedule['schedule_day']             = $request->request->all()['report']['scheduleDay'];
                 $newSchedule['schedule_month_frequency'] = $request->request->all()['report']['scheduleMonthFrequency'];
@@ -349,7 +365,7 @@ class ReportController extends FormController
                 $entity->setGraphs([]);
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->reportModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                     $this->addFlashMessage(
                         'mautic.core.notice.updated',
@@ -373,7 +389,7 @@ class ReportController extends FormController
                         ]
                     );
                     $viewParams = ['objectId' => $entity->getId()];
-                    $template   = 'Mautic\ReportBundle\Controller\ReportController::viewAction';
+                    $template   = self::class.'::viewAction';
                 } else {
                     // reset old columns
                     $entity->setColumns($oldColumns);
@@ -381,11 +397,11 @@ class ReportController extends FormController
                 }
             } else {
                 // unlock the entity
-                $model->unlockEntity($entity);
+                $this->reportModel->unlockEntity($entity);
 
                 $returnUrl  = $this->generateUrl('mautic_report_index', ['page' => $page]);
                 $viewParams = ['report' => $page];
-                $template   = 'Mautic\ReportBundle\Controller\ReportController::indexAction';
+                $template   = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -406,11 +422,11 @@ class ReportController extends FormController
             }
             if ($valid) {
                 // Rebuild the form for updated columns
-                $form = $model->createForm($entity, $this->formFactory, $action);
+                $form = $this->reportModel->createForm($entity, $action);
             }
         } else {
             // lock the entity
-            $model->lockEntity($entity);
+            $this->reportModel->lockEntity($entity);
         }
 
         return $this->delegateView(
@@ -435,21 +451,21 @@ class ReportController extends FormController
         );
     }
 
-    public function newAction(ReportModel $model, Request $request, ?Report $entity = null): Response
+    public function newAction(Request $request, ?Report $entity = null): Response
     {
         if (!$this->security->isGranted('report:reports:create')) {
             $this->throwAccessDenied();
         }
 
         if (!$entity instanceof Report) {
-            $entity = $model->getEntity();
+            $entity = $this->reportModel->getEntity();
         }
 
         $session = $request->getSession();
         $page    = $session->get('mautic.report.page', 1);
 
         $action = $this->generateUrl('mautic_report_action', ['objectAction' => 'new']);
-        $form   = $model->createForm($entity, $this->formFactory, $action);
+        $form   = $this->reportModel->createForm($entity, $action);
 
         // /Check for a submitted form and process it
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -457,7 +473,7 @@ class ReportController extends FormController
             if (!$cancelled = $this->isFormCancelled($form)) {
                 if ($valid = $this->isFormValid($form)) {
                     // form is valid so process the data
-                    $model->saveEntity($entity);
+                    $this->reportModel->saveEntity($entity);
 
                     $this->addFlashMessage(
                         'mautic.core.notice.created',
@@ -481,12 +497,12 @@ class ReportController extends FormController
 
                     $viewParameters = ['objectId' => $entity->getId()];
                     $returnUrl      = $this->generateUrl('mautic_report_view', $viewParameters);
-                    $template       = 'Mautic\ReportBundle\Controller\ReportController::viewAction';
+                    $template       = self::class.'::viewAction';
                 }
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_report_index', $viewParameters);
-                $template       = 'Mautic\ReportBundle\Controller\ReportController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -527,16 +543,16 @@ class ReportController extends FormController
 
     /**
      * Shows a report.
-     *
-     * @param int $objectId   Report ID
-     * @param int $reportPage
      */
-    public function viewAction(Request $request, $objectId, $reportPage = 1): Response
+    #[Route(
+        path: '/s/reports/view/{objectId}/{reportPage}',
+        name: 'mautic_report_view',
+        requirements: ['reportPage' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['reportPage' => 1, 'objectId' => 0],
+    )]
+    public function viewAction(Request $request, int|string $objectId, int $reportPage = 1): Response
     {
-        $model = $this->getModel('report');
-        \assert($model instanceof ReportModel);
-        $entity   = $model->getEntity($objectId);
-        $security = $this->security;
+        $entity   = $this->reportModel->getEntity($objectId);
 
         if (null === $entity) {
             $page = $request->getSession()->get('mautic.report.page', 1);
@@ -545,7 +561,7 @@ class ReportController extends FormController
                 [
                     'returnUrl'       => $this->generateUrl('mautic_report_index', ['page' => $page]),
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',
@@ -560,7 +576,7 @@ class ReportController extends FormController
                 ]
             );
         }
-        if (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
+        if (!$this->security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
             $this->throwAccessDenied();
         }
 
@@ -602,7 +618,7 @@ class ReportController extends FormController
         }
 
         // Setup dynamic filters
-        $filterDefinitions = $model->getFilterList($entity->getSource());
+        $filterDefinitions = $this->reportModel->getFilterList($entity->getSource());
         /** @var array $dynamicFilters */
         $dynamicFilters = $session->get('mautic.report.'.$objectId.'.filters', []);
         $filterSettings = [];
@@ -658,7 +674,7 @@ class ReportController extends FormController
             ]
         );
 
-        $reportData = $model->getReportData(
+        $reportData = $this->reportModel->getReportData(
             $entity,
             $this->formFactory,
             [
@@ -684,9 +700,9 @@ class ReportController extends FormController
                     'reportPage'       => $reportPage,
                     'graphs'           => $reportData['graphs'],
                     'reportDataResult' => $reportDataResult,
-                    'tmpl'             => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'             => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'limit'            => $reportData['limit'],
-                    'permissions'      => $security->isGranted(
+                    'permissions'      => $this->security->isGranted(
                         [
                             'report:reports:viewown',
                             'report:reports:viewother',
@@ -730,10 +746,8 @@ class ReportController extends FormController
      *
      * @param array<mixed> $postActionVars
      * @param array<mixed> $permissions
-     *
-     * @return array<string, string|array<string, string>>|bool|HttpFoundation\JsonResponse|HttpFoundation\RedirectResponse|Response
      */
-    private function checkEntityAccess(array $postActionVars, ?Report $entity, int $objectId, array $permissions, ReportModel $model, string $modelName)
+    private function checkEntityAccess(array $postActionVars, ?Report $entity, int $objectId, array $permissions, string $modelName): bool|JsonResponse|RedirectResponse|Response
     {
         if (null === $entity) {
             return $this->postActionRedirect(
@@ -753,7 +767,7 @@ class ReportController extends FormController
         }
         if (!$this->security->hasEntityAccess($permissions[0], $permissions[1], $entity->getCreatedBy())) {
             $this->throwAccessDenied();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->reportModel->isLocked($entity)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $entity, $modelName);
         }
@@ -762,19 +776,17 @@ class ReportController extends FormController
     }
 
     /**
-     * @param int    $objectId
-     * @param string $format
-     *
-     * @return Response
-     *
      * @throws \Exception
      */
-    public function exportAction(Request $request, $objectId, $format = 'csv')
+    #[Route(
+        path: '/s/reports/view/{objectId}/export/{format}',
+        name: 'mautic_report_export',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['format' => 'csv', 'objectId' => 0],
+    )]
+    public function exportAction(Request $request, int|string $objectId, string $format = 'csv'): Response
     {
-        /** @var ReportModel $model */
-        $model    = $this->getModel('report');
-        $entity   = $model->getEntity($objectId);
-        $security = $this->security;
+        $entity   = $this->reportModel->getEntity($objectId);
 
         if (null === $entity) {
             $page = $request->getSession()->get('mautic.report.page', 1);
@@ -783,7 +795,7 @@ class ReportController extends FormController
                 [
                     'returnUrl'       => $this->generateUrl('mautic_report_index', ['page' => $page]),
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',
@@ -798,17 +810,17 @@ class ReportController extends FormController
                 ]
             );
         }
-        if (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
+        if (!$this->security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
             $this->throwAccessDenied();
         } elseif (!$this->security->isAdmin() && !$this->security->isGranted('report:export:enable', 'MATCH_ONE')) {
             $this->throwAccessDenied();
         }
 
         $session  = $request->getSession();
-        $fromDate = $session->get('mautic.report.date.from', (new \DateTime('-30 days'))->format('Y-m-d'));
-        $toDate   = $session->get('mautic.report.date.to', (new \DateTime())->format('Y-m-d'));
+        $fromDate = $session->get('mautic.report.date.from', new \DateTime('-30 days')->format('Y-m-d'));
+        $toDate   = $session->get('mautic.report.date.to', new \DateTime()->format('Y-m-d'));
 
-        $date    = (new DateTimeHelper())->toLocalString();
+        $date    = new DateTimeHelper()->toLocalString();
         $name    = str_replace(' ', '_', $date).'_'.InputHelper::alphanum($entity->getName(), false, '-');
         $options = ['dateFrom' => new \DateTime($fromDate), 'dateTo' => new \DateTime($toDate)];
 
@@ -816,8 +828,8 @@ class ReportController extends FormController
         $options['dynamicFilters'] = $dynamicFilters;
 
         if ('csv' === $format) {
-            $response = new HttpFoundation\StreamedResponse(
-                function () use ($model, $entity, $format, $options): void {
+            $response = new StreamedResponse(
+                function () use ($entity, $format, $options): void {
                     $options['paginate']        = true;
                     $options['ignoreGraphData'] = true;
                     $options['limit']           = (int) $this->coreParametersHelper->get('report_export_batch_size', 1000);
@@ -826,7 +838,7 @@ class ReportController extends FormController
                     $batchTotals                = [];
                     $batchDataSize              = 0;
                     do {
-                        $reportData = $model->getReportData($entity, null, $options);
+                        $reportData = $this->reportModel->getReportData($entity, null, $options);
 
                         // Calculate number of pages only once
                         if (1 === $options['page']) {
@@ -844,7 +856,7 @@ class ReportController extends FormController
                         // Note this so that it's not recalculated on each batch
                         $options['totalResults'] = $reportData['totalResults'];
 
-                        $model->exportResults($format, $entity, $reportDataResult, $handle, $options['page']);
+                        $this->reportModel->exportResults($format, $entity, $reportDataResult, $handle, $options['page']);
                         ++$options['page'];
                     } while (!empty($reportData['data']));
 
@@ -857,9 +869,9 @@ class ReportController extends FormController
             if ('xlsx' === $format) {
                 $options['ignoreGraphData'] = true;
             }
-            $reportData       = $model->getReportData($entity, null, $options);
+            $reportData       = $this->reportModel->getReportData($entity, null, $options);
             $reportDataResult = new ReportDataResult($reportData);
-            $response         = $model->exportResults($format, $entity, $reportDataResult);
+            $response         = $this->reportModel->exportResults($format, $entity, $reportDataResult);
         }
 
         return $response;
@@ -867,32 +879,28 @@ class ReportController extends FormController
 
     /**
      * @param int    $reportId
-     * @param string $format
-     *
-     * @return BinaryFileResponse
      *
      * @throws \Exception
      */
-    public function downloadAction(FileHandler $fileHandler, $reportId, $format = 'csv')
+    #[Route(
+        path: '/s/reports/download/{reportId}/{format}',
+        name: 'mautic_report_download',
+        defaults: ['format' => 'csv'],
+    )]
+    public function downloadAction(FileHandler $fileHandler, $reportId, string $format = 'csv'): Response|BinaryFileResponse
     {
         if ('csv' !== $format) {
             throw new \Exception($this->translator->trans('mautic.format.invalid', ['%format%' => $format, '%validFormats%' => 'csv']));
         }
 
-        /** @var ReportModel $model */
-        $model = $this->getModel('report');
-
         /** @var Report $report */
-        $report = $model->getEntity($reportId);
-
-        /** @var \Mautic\CoreBundle\Security\Permissions\CorePermissions $security */
-        $security = $this->security;
+        $report = $this->reportModel->getEntity($reportId);
 
         if (empty($report)) {
             return $this->notFound($this->translator->trans('mautic.report.notfound', ['%id%' => $reportId]));
         }
 
-        if (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $report->getCreatedBy())) {
+        if (!$this->security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $report->getCreatedBy())) {
             $this->throwAccessDenied();
         }
 
@@ -902,7 +910,7 @@ class ReportController extends FormController
             } else {
                 $message = 'mautic.report.download.missing.but.scheduled';
                 $report->setAsScheduledNow($this->user->getEmail());
-                $model->saveEntity($report);
+                $this->reportModel->saveEntity($report);
             }
 
             return $this->notFound($this->translator->trans($message, ['%id%' => $reportId]));

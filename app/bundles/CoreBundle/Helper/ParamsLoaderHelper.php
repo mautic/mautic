@@ -1,23 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Helper;
 
 use Mautic\Middleware\ConfigAwareTrait;
 
-class ParamsLoaderHelper
+final class ParamsLoaderHelper
 {
     use ConfigAwareTrait;
 
-    private $parameters = [];
+    private array $parameters = [];
 
     /**
      * Get parameters for static method.
-     *
-     * @return array
      */
-    public function getParameters()
+    public function getParameters(): array
     {
-        if (empty($this->parameters)) {
+        if ([] === $this->parameters) {
             $this->parameters = $this->getConfig();
         }
 

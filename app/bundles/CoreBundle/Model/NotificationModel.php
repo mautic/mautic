@@ -2,69 +2,65 @@
 
 namespace Mautic\CoreBundle\Model;
 
-use Doctrine\ORM\EntityManager;
 use Mautic\CoreBundle\Entity\Notification;
 use Mautic\CoreBundle\Entity\NotificationRepository;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\EmojiHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UpdateHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\UserBundle\Entity\User;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\HttpFoundation\Session\Session;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\HttpFoundation\Session\SessionInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Notification>
  */
 class NotificationModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'core.notification';
+    }
+
     /**
      * @var bool
      */
     protected $disableUpdates;
 
-    public function __construct(
-        protected PathsHelper $pathsHelper,
-        protected UpdateHelper $updateHelper,
-        CoreParametersHelper $coreParametersHelper,
-        EntityManager $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        private readonly RequestStack $requestStack,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    protected PathsHelper $pathsHelper;
+
+    protected UpdateHelper $updateHelper;
+
+    private RequestStack $requestStack;
+
+    private NotificationRepository $notificationRepository;
+
+    #[Required]
+    public function autowireNotificationModel(
+        PathsHelper $pathsHelper,
+        UpdateHelper $updateHelper,
+        RequestStack $requestStack,
+        NotificationRepository $notificationRepository,
+    ): void {
+        $this->pathsHelper             = $pathsHelper;
+        $this->updateHelper            = $updateHelper;
+        $this->requestStack            = $requestStack;
+        $this->notificationRepository  = $notificationRepository;
     }
 
-    private function getSession(): Session
+    private function getSession(): SessionInterface
     {
-        $session = $this->requestStack->getSession();
-        \assert($session instanceof Session);
-
-        return $session;
+        return $this->requestStack->getSession();
     }
 
-    /**
-     * @param bool $disableUpdates
-     */
-    public function setDisableUpdates($disableUpdates): void
+    public function setDisableUpdates(bool $disableUpdates): void
     {
         $this->disableUpdates = $disableUpdates;
     }
 
     public function getRepository(): NotificationRepository
     {
-        return $this->em->getRepository(Notification::class);
+        return $this->notificationRepository;
     }
 
     /**
@@ -84,7 +80,7 @@ class NotificationModel extends FormModel
     public function addNotification(
         $message,
         $type = null,
-        $isRead = false,
+        bool $isRead = false,
         $header = null,
         $iconClass = null,
         ?\DateTime $datetime = null,
@@ -92,9 +88,7 @@ class NotificationModel extends FormModel
         ?string $deduplicateValue = null,
         ?\DateTime $deduplicateDateTimeFrom = null,
     ): void {
-        if (null === $user) {
-            $user = $this->userHelper->getUser();
-        }
+        $user ??= $this->userHelper->getUser();
 
         if (null === $user || !$user->getId()) {
             // ensure notifications aren't written for non users
@@ -112,8 +106,8 @@ class NotificationModel extends FormModel
         $notification = new Notification();
         $notification->setType($type);
         $notification->setIsRead($isRead);
-        $notification->setHeader(EmojiHelper::toHtml(InputHelper::strict_html($header)));
-        $notification->setMessage(EmojiHelper::toHtml(InputHelper::strict_html($message)));
+        $notification->setHeader(InputHelper::strict_html($header));
+        $notification->setMessage(InputHelper::strict_html($message));
         $notification->setIconClass($iconClass);
         $notification->setUser($user);
         if (null == $datetime) {
@@ -129,7 +123,7 @@ class NotificationModel extends FormModel
      */
     public function markAllRead(): void
     {
-        $this->getRepository()->markAllReadForUser($this->userHelper->getUser()->getId());
+        $this->notificationRepository->markAllReadForUser($this->userHelper->getUser()->getId());
     }
 
     /**
@@ -138,18 +132,17 @@ class NotificationModel extends FormModel
      * @param int  $id    Notification to clear; will clear all if empty
      * @param ?int $limit Maximum number of notifications to clear if $id is empty
      */
-    public function clearNotification($id, $limit = null): void
+    public function clearNotification($id, ?int $limit = null): void
     {
-        $this->getRepository()->clearNotificationsForUser($this->userHelper->getUser()->getId(), $id, $limit);
+        $this->notificationRepository->clearNotificationsForUser($this->userHelper->getUser()->getId(), $id, $limit);
     }
 
     /**
      * Get content for notifications.
      *
-     * @param bool $includeRead
-     * @param int  $limit
+     * @return array{array<mixed>, bool, ''|array{isNew: bool, message: string}}
      */
-    public function getNotificationContent($afterId = null, $includeRead = false, $limit = null): array
+    public function getNotificationContent($afterId = null, bool $includeRead = false, ?int $limit = null): array
     {
         if ($this->userHelper->getUser()->isGuest()) {
             return [[], false, ''];
@@ -158,7 +151,7 @@ class NotificationModel extends FormModel
         $showNewIndicator = false;
         $userId           = ($this->userHelper->getUser()) ? $this->userHelper->getUser()->getId() : 0;
 
-        $notifications = $this->getRepository()->getNotifications($userId, $afterId, $includeRead, null, $limit);
+        $notifications = $this->notificationRepository->getNotifications($userId, $afterId, $includeRead, null, $limit);
 
         // determine if the new message indicator should be shown
         foreach ($notifications as $n) {
@@ -213,6 +206,6 @@ class NotificationModel extends FormModel
 
     private function isDuplicate(int $userId, string $deduplicate, ?\DateTime $from = null): bool
     {
-        return $this->getRepository()->isDuplicate($userId, $deduplicate, $from ?? new \DateTime('-1 day'));
+        return $this->notificationRepository->isDuplicate($userId, $deduplicate, $from ?? new \DateTime('-1 day'));
     }
 }

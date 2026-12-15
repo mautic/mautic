@@ -4,23 +4,22 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Functional\Entity;
 
-use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class AuditLogRepositoryTest extends MauticMysqlTestCase
 {
     /**
      * @param mixed[] $filters
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataForGetAuditLogsForLeads')]
+    #[DataProvider('dataForGetAuditLogsForLeads')]
     public function testGetAuditLogsForSingleLead(array $filters, int $expectedCount): void
     {
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get('mautic.lead.model.lead');
+        $contactModel = $this->getService(LeadModel::class);
 
         $contact = new Lead();
         $contact->setEmail('john@doe.com');
@@ -39,8 +38,7 @@ final class AuditLogRepositoryTest extends MauticMysqlTestCase
         $this->em->persist($doNotContact);
         $contact->addDoNotContactEntry($doNotContact);
 
-        /** @var AuditLogRepository $alRepo */
-        $alRepo = $this->em->getRepository(AuditLog::class);
+        $alRepo = $this->getService(AuditLogRepository::class);
 
         $this->assertCount($expectedCount, $alRepo->getAuditLogsForLeads([$contact->getId()], $filters));
     }

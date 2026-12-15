@@ -2,47 +2,46 @@
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\BuildJsEvent;
+use Mautic\CoreBundle\Event\BuildJsScope;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class BuildJsSubscriber implements EventSubscriberInterface
+final readonly class BuildJsSubscriber
 {
     public function __construct(
-        private readonly AssetsHelper $assetsHelper,
-        private readonly TranslatorInterface $translator,
-        private readonly RequestStack $requestStack,
-        private readonly RouterInterface $router,
+        private AssetsHelper $assetsHelper,
+        private TranslatorInterface $translator,
+        private RequestStack $requestStack,
+        private RouterInterface $router,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::BUILD_MAUTIC_JS => ['onBuildJs', 200],
-        ];
-    }
-
     /**
-     * Adds the MauticJS definition and core
-     * JS functions for use in Bundles. This
-     * must retain top priority of 1000.
+     * Adds DWC helpers after page-event setup and before page-event delivery.
      */
+    #[AsEventListener(
+        event: BuildJsEvent::class,
+        priority: 200
+    )]
     public function onBuildJs(BuildJsEvent $event): void
     {
-        $dwcUrl = $this->router->generate('mautic_api_dynamicContent_action', ['objectAlias' => 'slotNamePlaceholder'], UrlGeneratorInterface::ABSOLUTE_URL);
-
+        $request       = $this->requestStack->getCurrentRequest();
+        $dwcUrl        = $this->router->generate('mautic_api_dynamicContent_action', ['objectAlias' => 'slotNamePlaceholder'], UrlGeneratorInterface::ABSOLUTE_URL);
+        $mauticBaseUrl = json_encode($request->getSchemeAndHttpHost().$request->getBaseUrl(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $js = <<<JS
         
-           // call variable if doesnt exist
-            if (typeof MauticDomain == 'undefined') {
-                var MauticDomain = '{$this->requestStack->getCurrentRequest()->getSchemeAndHttpHost()}';
-            }            
+           // register the current instance origin for form message allowlisting
+            if (!Array.isArray(window.MauticDomains)) {
+                window.MauticDomains = [];
+            }
+            if (window.MauticDomains.indexOf('{$this->requestStack->getCurrentRequest()->getSchemeAndHttpHost()}') === -1) {
+                window.MauticDomains.push('{$this->requestStack->getCurrentRequest()->getSchemeAndHttpHost()}');
+            }
             if (typeof MauticLang == 'undefined') {
                 var MauticLang = {
                      'submittingMessage': "{$this->translator->trans('mautic.form.submission.pleasewait')}"
@@ -69,44 +68,95 @@ MauticJS.replaceDynamicContent = function (params) {
                     var dwcContent = response.content;
                     node.innerHTML = dwcContent;
 
-                    if (response.id && response.sid) {
-                        MauticJS.setTrackedContact(response);
-                    }
-
-                    // form load library
-                    if (dwcContent.search("mauticform_wrapper") > 0) {
-                        // if doesn't exist
-                        if (typeof MauticSDK == 'undefined') {
-                            MauticJS.insertScript('{$this->assetsHelper->getUrl('media/js/mautic-form.js', null, null, true)}');
-                            
-                            // check initialize form library
-                            var fileInterval = setInterval(function() {
-                                if (typeof MauticSDK != 'undefined') {
-                                    MauticSDK.onLoad(); 
-                                    clearInterval(fileInterval); // clear interval
-                                 }
-                             }, 100); // check every 100ms
-                        } else {
-                            MauticSDK.onLoad();
-                         }
-                    }
-
-                    var m;
-                    var regEx = /<script[^>]+src="?([^"\s]+)"?\s/g;                    
-                    
-                    while (m = regEx.exec(dwcContent)) {
-                        if ((m[1]).search("/focus/") > 0) {
-                            MauticJS.insertScript(m[1]);
-                        }
-                    }
+                    MauticJS.onDynamicContentResponse(response);
+                    MauticJS.enhanceDynamicContent(dwcContent);
                 }
             });
         });
     }
 };
 
+// Tracking overrides this hook before PageBundle drains the pre-delivery queue.
+MauticJS.onDynamicContentResponse = function() {};
+
+MauticJS.enhanceDynamicContent = function(dwcContent) {
+    // form load library
+    MauticJS.initializeForms(dwcContent);
+
+    var container = document.createElement('template');
+    var mauticBaseUrl = new URL({$mauticBaseUrl});
+    var focusBasePath = mauticBaseUrl.pathname.replace(/\/$/, '') + '/focus/';
+    container.innerHTML = dwcContent;
+    var focusScripts = container.content.querySelectorAll('script[src]');
+
+    MauticJS.iterateCollection(focusScripts)(function(script) {
+        try {
+            var focusUrl = new URL(script.getAttribute('src'), mauticBaseUrl.href.replace(/\/$/, '') + '/');
+            var focusPath = focusUrl.pathname.substring(focusBasePath.length);
+            var isFocusScript = focusUrl.pathname.indexOf(focusBasePath) === 0 && /^[1-9]\d*\.js$/.test(focusPath);
+
+            // The Focus script loads its tracking only once Mautic tracking is enabled
+            if (focusUrl.origin === mauticBaseUrl.origin && isFocusScript) {
+                MauticJS.insertScript(focusUrl.href);
+            }
+        } catch (error) {
+            // Ignore invalid script URLs.
+        }
+    });
+};
+
+MauticJS.initializeForms = function(content) {
+    if (content.search("mauticform_wrapper") !== -1) {
+        // if doesn't exist
+        if (typeof MauticSDK == 'undefined') {
+            if (typeof MauticSDKLoaded == 'undefined') {
+                window.MauticSDKLoaded = true;
+                MauticJS.insertScript('{$this->assetsHelper->getUrl('media/js/mautic-form.js', null, null, true)}');
+
+                // check initialize form library
+                var fileInterval = setInterval(function() {
+                    if (typeof MauticSDK != 'undefined') {
+                        MauticSDK.onLoad();
+                        clearInterval(fileInterval); // clear interval
+                     }
+                 }, 100); // check every 100ms
+            }
+        } else {
+            MauticSDK.onLoad();
+         }
+    }
+};
+
+MauticJS.documentReady(function() {
+    var fallbackForms = document.querySelectorAll('.mautic-slot form[data-mautic-form], [data-slot="dwc"] form[data-mautic-form]');
+    var initializationRequested = false;
+    MauticJS.iterateCollection(fallbackForms)(function(form) {
+        var formId = form.getAttribute('data-mautic-form');
+        if (!initializationRequested && !document.getElementById('mauticform_' + formId + '_messenger')) {
+            initializationRequested = true;
+            MauticJS.initializeForms('mauticform_wrapper');
+        }
+    });
+});
+
 MauticJS.beforeFirstEventDelivery(MauticJS.replaceDynamicContent);
 JS;
-        $event->appendJs($js, 'Mautic Dynamic Content');
+        $event->appendJsForScope($js, BuildJsScope::ESSENTIAL, 'Mautic Dynamic Content');
+
+        $js = <<<'JS_WRAP'
+        (function(window) {
+        var MauticJS = window.MauticJS;
+        if (!MauticJS || MauticJS.runtimeReady !== true) {
+            return;
+        }
+        
+        MauticJS.onDynamicContentResponse = function(response) {
+            if (response.id && response.sid) {
+                MauticJS.setTrackedContact(response);
+            }
+        };
+        })(window);
+        JS_WRAP;
+        $event->appendJsForScope($js, BuildJsScope::TRACKING, 'Mautic Dynamic Content Tracking');
     }
 }

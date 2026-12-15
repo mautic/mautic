@@ -10,9 +10,9 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Form\Type\ReportWidgetType;
 use Mautic\ReportBundle\Model\ReportModel;
 
-class DashboardSubscriber extends MainDashboardSubscriber
+final class DashboardSubscriber extends MainDashboardSubscriber
 {
-    private const TABLE_ROW_LIMIT = 10;
+    private const int TABLE_ROW_LIMIT = 10;
 
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -26,7 +26,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'report' => [
             'formAlias' => ReportWidgetType::class,
         ],
@@ -34,17 +34,15 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'report:reports:viewown',
         'report:reports:viewother',
     ];
 
     public function __construct(
-        protected ReportModel $reportModel,
-        protected CorePermissions $security,
+        private readonly ReportModel $reportModel,
+        private readonly CorePermissions $security,
     ) {
     }
 
@@ -68,9 +66,7 @@ class DashboardSubscriber extends MainDashboardSubscriber
 
                     if (isset($reportData['graphs'][$graph])) {
                         $graphData = $reportData['graphs'][$graph];
-                        if (!isset($graphData['data'])) {
-                            $graphData['data'] = $reportData['data'];
-                        }
+                        $graphData['data'] ??= $reportData['data'];
 
                         $templateData = $this->prepareTemplateData($graphData, $widget, $report, $params, $reportData['columns']);
                         $event->setTemplateData($templateData);

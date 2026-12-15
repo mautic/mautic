@@ -2,14 +2,16 @@
 
 namespace Mautic\LeadBundle\Tests\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
+use Mautic\UserBundle\Entity\User;
 
-class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadSegmentsData extends Fixture implements OrderedFixtureInterface
 {
     public function __construct(
         private readonly ListModel $listModel,
@@ -146,8 +148,8 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
                     ],
                 ],
                 'populate'        => true,
-                'manually_add'    => [$this->getReference('lead-1')->id, $this->getReference('lead-2')->id, $this->getReference('lead-3')->id],
-                'manually_remove' => [$this->getReference('lead-4')->id, $this->getReference('lead-5')->id],
+                'manually_add'    => [$this->getReference('lead-1', Lead::class)->getId(), $this->getReference('lead-2', Lead::class)->getId(), $this->getReference('lead-3', Lead::class)->getId()],
+                'manually_remove' => [$this->getReference('lead-4', Lead::class)->getId(), $this->getReference('lead-5', Lead::class)->getId()],
             ],
             [ // ID 10
                 'name'     => 'Include segment membership with filters',
@@ -910,7 +912,7 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
                         'type'       => 'datetime',
                         'operator'   => 'gte',
                         'properties' => [
-                            'filter' => (new \DateTime())->format('Y-m-d H:i'),
+                            'filter' => new \DateTime()->format('Y-m-d H:i'),
                         ],
                     ],
                 ],
@@ -946,7 +948,7 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
                         'type'       => 'datetime',
                         'operator'   => 'gte',
                         'properties' => [
-                            'filter' => (new \DateTime())->format('Y-m-d H:i'),
+                            'filter' => new \DateTime()->format('Y-m-d H:i'),
                         ],
                     ],
                 ],
@@ -1060,6 +1062,46 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
                 ],
                 'populate' => false,
             ],
+            [ // ID 53
+                'name'    => 'segment with In The Last Filter',
+                'alias'   => 'segment-test-with-in-the-last-filter',
+                'public'  => true,
+                'filters' => [
+                    [
+                        'glue'     => 'and',
+                        'object'   => 'lead',
+                        'type'     => 'date',
+                        'field'    => 'date_added',
+                        'operator' => 'inLast',
+                        'filter'   => [
+                            'interval' => '2',
+                            'unit'     => 'day',
+                        ],
+                        'display'  => '',
+                    ],
+                ],
+                'populate' => true,
+            ],
+            [ // ID 54
+                'name'    => 'segment with In The Next Filter',
+                'alias'   => 'segment-test-with-in-the-next-filter',
+                'public'  => true,
+                'filters' => [
+                    [
+                        'glue'     => 'and',
+                        'object'   => 'lead',
+                        'type'     => 'date',
+                        'field'    => 'date_added',
+                        'operator' => 'inNext',
+                        'filter'   => [
+                            'interval' => '2',
+                            'unit'     => 'day',
+                        ],
+                        'display'  => '',
+                    ],
+                ],
+                'populate' => true,
+            ],
         ];
 
         foreach ($segments as $segmentConfig) {
@@ -1067,9 +1109,12 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
         }
     }
 
-    protected function createSegment(array $listConfig, ObjectManager $manager)
+    /**
+     * @param array<string, mixed> $listConfig
+     */
+    private function createSegment(array $listConfig, ObjectManager $manager): void
     {
-        $adminUser = $this->getReference('admin-user');
+        $adminUser = $this->getReference('admin-user', User::class);
 
         $list = new LeadList();
         $list->setName($listConfig['name']);
@@ -1101,10 +1146,7 @@ class LoadSegmentsData extends AbstractFixture implements OrderedFixtureInterfac
         }
     }
 
-    /**
-     * @return int
-     */
-    public function getOrder()
+    public function getOrder(): int
     {
         return 7;
     }

@@ -2,7 +2,6 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
 use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CoreBundle\Helper\ArrayHelper;
@@ -11,25 +10,19 @@ use Mautic\LeadBundle\Form\Type\CampaignActionRemoveDNCType;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\LeadModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class CampaignActionDNCSubscriber implements EventSubscriberInterface
+final readonly class CampaignActionDNCSubscriber
 {
     public function __construct(
-        private readonly DoNotContact $doNotContact,
-        private readonly LeadModel $leadModel,
+        private DoNotContact $doNotContact,
+        private LeadModel $leadModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD                  => ['configureAction', 0],
-            LeadEvents::ON_CAMPAIGN_ACTION_ADD_DONOTCONTACT    => ['addDoNotContact', 0],
-            LeadEvents::ON_CAMPAIGN_ACTION_REMOVE_DONOTCONTACT => ['removeDoNotContact', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function configureAction(CampaignBuilderEvent $event): void
     {
         $event->addAction(
@@ -53,6 +46,9 @@ class CampaignActionDNCSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_ACTION_ADD_DONOTCONTACT,
+    )]
     public function addDoNotContact(PendingEvent $event): void
     {
         $config          = $event->getEvent()->getProperties();
@@ -78,6 +74,9 @@ class CampaignActionDNCSubscriber implements EventSubscriberInterface
         $event->passAll();
     }
 
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_ACTION_REMOVE_DONOTCONTACT,
+    )]
     public function removeDoNotContact(PendingEvent $event): void
     {
         $config          = $event->getEvent()->getProperties();

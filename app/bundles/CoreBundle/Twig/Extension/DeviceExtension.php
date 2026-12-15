@@ -8,8 +8,11 @@ use DeviceDetector\Parser\Device\AbstractDeviceParser;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
-class DeviceExtension extends AbstractExtension
+final class DeviceExtension extends AbstractExtension
 {
+    /**
+     * @return TwigFunction[]
+     */
     public function getFunctions(): array
     {
         return [

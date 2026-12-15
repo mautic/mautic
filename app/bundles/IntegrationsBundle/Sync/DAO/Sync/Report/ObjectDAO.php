@@ -6,20 +6,16 @@ namespace Mautic\IntegrationsBundle\Sync\DAO\Sync\Report;
 
 use Mautic\IntegrationsBundle\Sync\Exception\FieldNotFoundException;
 
-class ObjectDAO
+final class ObjectDAO
 {
     /**
      * @var FieldDAO[]
      */
     private array $fields = [];
 
-    /**
-     * @param string $object
-     * @param mixed  $objectId
-     */
     public function __construct(
-        private $object,
-        private $objectId,
+        private readonly string $object,
+        private readonly int|string|null $objectId,
         private ?\DateTimeInterface $changeDateTime = null,
     ) {
     }
@@ -43,30 +39,20 @@ class ObjectDAO
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getObjectId()
+    public function getObjectId(): int|string|null
     {
         return $this->objectId;
     }
 
-    /**
-     * @return string
-     */
-    public function getObject()
+    public function getObject(): string
     {
         return $this->object;
     }
 
     /**
-     * @param string $name
-     *
-     * @return FieldDAO|null
-     *
      * @throws FieldNotFoundException
      */
-    public function getField($name)
+    public function getField(string $name): FieldDAO
     {
         if (!isset($this->fields[$name])) {
             throw new FieldNotFoundException($name, $this->object);

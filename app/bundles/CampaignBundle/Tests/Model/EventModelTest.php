@@ -5,21 +5,25 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CampaignBundle\CampaignEvents;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Event\DeleteEvent;
 use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EventModelTest extends TestCase
 {
     /**
@@ -32,16 +36,15 @@ final class EventModelTest extends TestCase
      */
     private MockObject $dispatcherMock;
 
-    private MockObject|EventModel $eventModel;
+    private EventModel $eventModel;
 
     protected function setUp(): void
     {
-        $entityManagerMock         = $this->createMock(EntityManagerInterface::class);
         $this->eventRepositoryMock = $this->createMock(EventRepository::class);
         $this->dispatcherMock      = $this->createMock(EventDispatcherInterface::class);
 
         $this->eventModel          = new EventModel(
-            $entityManagerMock,
+            $this->createStub(EntityManagerInterface::class),
             $this->createStub(CorePermissions::class),
             $this->dispatcherMock,
             $this->createStub(UrlGeneratorInterface::class),
@@ -51,10 +54,11 @@ final class EventModelTest extends TestCase
             $this->createStub(CoreParametersHelper::class)
         );
 
-        $entityManagerMock
-            ->method('getRepository')
-            ->with(Event::class)
-            ->willReturn($this->eventRepositoryMock);
+        $this->eventModel->autowireEventModel(
+            $this->eventRepositoryMock,
+            $this->createStub(CampaignRepository::class),
+            $this->createStub(LeadEventLogRepository::class)
+        );
     }
 
     public function testThatClonedEventsDoNotAttemptNullingParentInDeleteEvents(): void
@@ -107,7 +111,7 @@ final class EventModelTest extends TestCase
         $this->dispatcherMock
             ->expects($this->once())
             ->method('dispatch')
-            ->with(new DeleteEvent([$idToDelete]), CampaignEvents::ON_EVENT_DELETE);
+            ->with(new DeleteEvent([$idToDelete]));
 
         $this->eventModel->deleteEvents($currentEvents, $deletedEvents);
     }
@@ -118,8 +122,8 @@ final class EventModelTest extends TestCase
             'new1',
         ];
 
-        $redirectEvent = $this->createMock(Event::class);
-        $redirectEvent->method('getId')->willReturn(123);
+        $redirectEvent = new Event();
+        ReflectionHelper::setEntityId($redirectEvent, 123);
 
         $deletedEvents = [
             ['id' => 'new1', 'redirectEvent' => null],
@@ -145,7 +149,7 @@ final class EventModelTest extends TestCase
         $this->dispatcherMock
             ->expects($this->once())
             ->method('dispatch')
-            ->with(new DeleteEvent(['old1']), CampaignEvents::ON_EVENT_DELETE);
+            ->with(new DeleteEvent(['old1']));
 
         $this->eventModel->deleteEvents($currentEvents, $deletedEvents);
     }
@@ -158,9 +162,11 @@ final class EventModelTest extends TestCase
             ->onlyMethods(['getRepository', 'deleteEventsByEventIds'])
             ->getMock();
 
-        $mockModel->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($this->eventRepositoryMock);
+        $mockModel->autowireEventModel(
+            $this->eventRepositoryMock,
+            $this->createStub(CampaignRepository::class),
+            $this->createStub(LeadEventLogRepository::class),
+        );
 
         $campaignEvents = ['1', '2', '3'];
 

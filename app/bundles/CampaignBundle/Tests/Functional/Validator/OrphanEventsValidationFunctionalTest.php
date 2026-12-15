@@ -10,13 +10,12 @@ use Mautic\CampaignBundle\Tests\Functional\Controller\CampaignControllerTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\LeadList;
-use PHPUnit\Framework\Assert;
 
 final class OrphanEventsValidationFunctionalTest extends MauticMysqlTestCase
 {
     use CampaignControllerTrait;
 
-    private const ORPHAN_EVENTS_ERROR_MESSAGE =
+    private const string ORPHAN_EVENTS_ERROR_MESSAGE =
         'One or more events are orphaned and must be linked to a node before proceeding';
 
     public function testCampaignWithConnectedEventsShouldSaveSuccessfully(): void
@@ -268,16 +267,13 @@ final class OrphanEventsValidationFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         // Verify the validation error message is displayed
-        Assert::assertStringContainsString(
-            self::ORPHAN_EVENTS_ERROR_MESSAGE,
-            $newCrawler->text()
-        );
+        $this->assertStringContainsString(self::ORPHAN_EVENTS_ERROR_MESSAGE, $newCrawler->text());
 
         // Verify the campaign version was not incremented (save was prevented)
         $this->em->clear();
         $campaign = $this->em->find(Campaign::class, $campaign->getId());
         $this->assertInstanceOf(Campaign::class, $campaign);
-        Assert::assertSame($originalVersion, $campaign->getVersion());
+        $this->assertSame($originalVersion, $campaign->getVersion());
     }
 
     private function addConnectedEventToCampaign(Campaign $campaign, string $sourceType = 'lists'): void

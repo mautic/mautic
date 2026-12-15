@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Tests\Security\Authenticator;
 
 use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Mautic\PluginBundle\Integration\AbstractSsoServiceIntegration;
+use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Event\AuthenticationEvent;
+use Mautic\UserBundle\Event\FormAuthenticationEvent;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Authenticator\Passport\Badge\PasswordStrengthBadge;
 use Mautic\UserBundle\Security\Authenticator\SsoAuthenticator;
 use Mautic\UserBundle\Security\Provider\UserProvider;
-use Mautic\UserBundle\UserEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -29,9 +30,10 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordC
 use Symfony\Component\Security\Http\HttpUtils;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SsoAuthenticatorTest extends TestCase
 {
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideIsPost')]
+    #[DataProvider('provideIsPost')]
     public function testIsPost(string $method, bool $isPost, bool $expected): void
     {
         $path              = '/path';
@@ -57,7 +59,7 @@ final class SsoAuthenticatorTest extends TestCase
         $request->server->set('REQUEST_METHOD', $method);
 
         if ($expected) {
-            $httpUtils->method('checkRequestPath')
+            $httpUtils->expects($this->once())->method('checkRequestPath')
                 ->with($request, $path)
                 ->willReturn(true);
 
@@ -68,7 +70,7 @@ final class SsoAuthenticatorTest extends TestCase
             }
         }
 
-        self::assertSame($expected, $authenticator->supports($request));
+        $this->assertSame($expected, $authenticator->supports($request));
     }
 
     public static function provideIsPost(): \Generator
@@ -79,7 +81,7 @@ final class SsoAuthenticatorTest extends TestCase
         yield 'is POST and not POST only' => [Request::METHOD_POST, false, true];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideCheckPath')]
+    #[DataProvider('provideCheckPath')]
     public function testCheckPath(bool $expected): void
     {
         $path              = '/path';
@@ -110,7 +112,7 @@ final class SsoAuthenticatorTest extends TestCase
             ->with($request, $path)
             ->willReturn($expected);
 
-        self::assertSame($expected, $authenticator->supports($request));
+        $this->assertSame($expected, $authenticator->supports($request));
     }
 
     public static function provideCheckPath(): \Generator
@@ -119,7 +121,7 @@ final class SsoAuthenticatorTest extends TestCase
         yield 'Is not correct path' => [false];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideFormOnly')]
+    #[DataProvider('provideFormOnly')]
     public function testFormOnly(string $mimeType, bool $isForm, bool $expected): void
     {
         $path              = '/path';
@@ -152,7 +154,7 @@ final class SsoAuthenticatorTest extends TestCase
             ->with($request, $path)
             ->willReturn(true);
 
-        self::assertSame($expected, $authenticator->supports($request));
+        $this->assertSame($expected, $authenticator->supports($request));
     }
 
     public static function provideFormOnly(): \Generator
@@ -163,7 +165,7 @@ final class SsoAuthenticatorTest extends TestCase
         yield 'is form and not form only' => ['application/x-www-form-urlencoded', false, true];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideRequestIntegrationParameter')]
+    #[DataProvider('provideRequestIntegrationParameter')]
     public function testHasRequestIntegrationParameter(?bool $addToPost, bool $isPost, bool $expected): void
     {
         $path              = '/path';
@@ -201,7 +203,7 @@ final class SsoAuthenticatorTest extends TestCase
             ->with($request, $path)
             ->willReturn(true);
 
-        self::assertSame($expected, $authenticator->supports($request));
+        $this->assertSame($expected, $authenticator->supports($request));
     }
 
     public static function provideRequestIntegrationParameter(): \Generator
@@ -213,7 +215,7 @@ final class SsoAuthenticatorTest extends TestCase
         yield 'has no POST or GET parameter and is not POST only' => [null, false, false];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provideEnableCsrf')]
+    #[DataProvider('provideEnableCsrf')]
     public function testBadges(bool $enableCsrf): void
     {
         $username          = 'mautic';
@@ -251,32 +253,32 @@ final class SsoAuthenticatorTest extends TestCase
 
         $passport = $authenticator->authenticate($request);
         $badges   = $passport->getBadges();
-        self::assertCount($enableCsrf ? 4 : 3, $badges);
+        $this->assertCount($enableCsrf ? 4 : 3, $badges);
 
         $userBadge = $passport->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($username, $userBadge->getUserIdentifier());
+        $this->assertSame($username, $userBadge->getUserIdentifier());
 
         $passwordBadge = $passport->getBadge(PasswordCredentials::class);
         $this->assertInstanceOf(PasswordCredentials::class, $passwordBadge);
-        self::assertSame($password, $passwordBadge->getPassword());
+        $this->assertSame($password, $passwordBadge->getPassword());
 
-        self::assertTrue($passport->hasBadge(RememberMeBadge::class));
+        $this->assertTrue($passport->hasBadge(RememberMeBadge::class));
 
         // Badge will be added later by PasswordStrengthSubscriber
         $passwordStrengthBadge = $passport->getBadge(PasswordStrengthBadge::class);
-        self::assertNull($passwordStrengthBadge);
+        $this->assertNotInstanceOf(PasswordStrengthBadge::class, $passwordStrengthBadge);
 
         if (!$enableCsrf) {
-            self::assertFalse($passport->hasBadge(CsrfTokenBadge::class));
+            $this->assertFalse($passport->hasBadge(CsrfTokenBadge::class));
 
             return;
         }
 
         $csrfTokenBadge = $passport->getBadge(CsrfTokenBadge::class);
         $this->assertInstanceOf(CsrfTokenBadge::class, $csrfTokenBadge);
-        self::assertSame($csrfToken, $csrfTokenBadge->getCsrfToken());
-        self::assertSame('authenticate', $csrfTokenBadge->getCsrfTokenId());
+        $this->assertSame($csrfToken, $csrfTokenBadge->getCsrfToken());
+        $this->assertSame('authenticate', $csrfTokenBadge->getCsrfTokenId());
     }
 
     public static function provideEnableCsrf(): \Generator
@@ -303,7 +305,7 @@ final class SsoAuthenticatorTest extends TestCase
             ->method('set')
             ->with(SecurityRequestAttributes::LAST_USERNAME, $username);
 
-        $integrations = [$this->createStub(AbstractSsoServiceIntegration::class)];
+        $integrations = [$this->createStub(UnifiedIntegrationInterface::class)];
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_form'], false, null, true)
@@ -316,7 +318,7 @@ final class SsoAuthenticatorTest extends TestCase
 
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_FORM_AUTHENTICATION)
+            ->with(FormAuthenticationEvent::class)
             ->willReturn(false);
 
         $authenticator = new SsoAuthenticator(
@@ -340,7 +342,7 @@ final class SsoAuthenticatorTest extends TestCase
 
         $userBadge = $passport->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($username, $userBadge->getUserIdentifier());
+        $this->assertSame($username, $userBadge->getUserIdentifier());
 
         $this->expectException(UserNotFoundException::class);
 
@@ -365,16 +367,13 @@ final class SsoAuthenticatorTest extends TestCase
             ->method('set')
             ->with(SecurityRequestAttributes::LAST_USERNAME, $username);
 
-        $integrations = [$this->createStub(AbstractSsoServiceIntegration::class)];
+        $integrations = [$this->createStub(UnifiedIntegrationInterface::class)];
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_form'], false, null, true)
             ->willReturn($integrations);
 
-        $user = $this->createMock(User::class);
-        $user->expects($this->once())
-            ->method('getRoles')
-            ->willReturn([]);
+        $user = new User();
         $userProvider->expects($this->once())
             ->method('loadUserByIdentifier')
             ->with($username)
@@ -382,7 +381,7 @@ final class SsoAuthenticatorTest extends TestCase
 
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_FORM_AUTHENTICATION)
+            ->with(FormAuthenticationEvent::class)
             ->willReturn(false);
 
         $authenticator = new SsoAuthenticator(
@@ -406,8 +405,8 @@ final class SsoAuthenticatorTest extends TestCase
 
         $userBadge = $passport->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($username, $userBadge->getUserIdentifier());
-        self::assertSame($user, $userBadge->getUser());
+        $this->assertSame($username, $userBadge->getUserIdentifier());
+        $this->assertSame($user, $userBadge->getUser());
     }
 
     public function testAuthenticateListenerForcesFailure(): void
@@ -416,7 +415,9 @@ final class SsoAuthenticatorTest extends TestCase
         $password          = 'pw';
         $integration       = 'integration';
         $csrfToken         = 'token';
-        $userRoles         = ['ROLE'];
+        $user              = new User();
+        $user->setUsername($username);
+        $userRoles         = $user->getRoles();
         $options           = ['post_only' => true];
         $failedMessage     = 'Failure';
         $httpUtils         = $this->createStub(HttpUtils::class);
@@ -430,16 +431,12 @@ final class SsoAuthenticatorTest extends TestCase
             ->method('set')
             ->with(SecurityRequestAttributes::LAST_USERNAME, $username);
 
-        $integrations = [$this->createStub(AbstractSsoServiceIntegration::class)];
+        $integrations = [$this->createStub(UnifiedIntegrationInterface::class)];
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_form'], false, null, true)
             ->willReturn($integrations);
 
-        $user = $this->createMock(User::class);
-        $user->expects($this->once())
-            ->method('getRoles')
-            ->willReturn($userRoles);
         $userProvider->expects($this->once())
             ->method('loadUserByIdentifier')
             ->with($username)
@@ -460,7 +457,7 @@ final class SsoAuthenticatorTest extends TestCase
             $userRoles,
         );
 
-        $callEvent = new AuthenticationEvent(
+        $callEvent = new FormAuthenticationEvent(
             $user,
             $token,
             $userProvider,
@@ -476,11 +473,11 @@ final class SsoAuthenticatorTest extends TestCase
 
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_FORM_AUTHENTICATION)
+            ->with(FormAuthenticationEvent::class)
             ->willReturn(true);
         $dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($callEvent, UserEvents::USER_FORM_AUTHENTICATION)
+            ->with($callEvent)
             ->willReturn($returnEvent);
 
         $authenticator = new SsoAuthenticator(
@@ -497,7 +494,7 @@ final class SsoAuthenticatorTest extends TestCase
 
         $userBadge = $passport->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($username, $userBadge->getUserIdentifier());
+        $this->assertSame($username, $userBadge->getUserIdentifier());
 
         $this->expectException(AuthenticationException::class);
         $this->expectExceptionMessage($failedMessage);
@@ -523,13 +520,13 @@ final class SsoAuthenticatorTest extends TestCase
             ->method('set')
             ->with(SecurityRequestAttributes::LAST_USERNAME, $username);
 
-        $integrations = [$this->createStub(AbstractSsoServiceIntegration::class)];
+        $integrations = [$this->createStub(UnifiedIntegrationInterface::class)];
         $integrationHelper->expects($this->once())
             ->method('getIntegrationObjects')
             ->with($integration, ['sso_form'], false, null, true)
             ->willReturn($integrations);
 
-        $user = $this->createStub(User::class);
+        $user = new User();
         $userProvider->expects($this->once())
             ->method('loadUserByIdentifier')
             ->with($username)
@@ -550,7 +547,7 @@ final class SsoAuthenticatorTest extends TestCase
             [],
         );
 
-        $callEvent = new AuthenticationEvent(
+        $callEvent = new FormAuthenticationEvent(
             $username,
             $token,
             $userProvider,
@@ -565,11 +562,11 @@ final class SsoAuthenticatorTest extends TestCase
 
         $dispatcher->expects($this->once())
             ->method('hasListeners')
-            ->with(UserEvents::USER_FORM_AUTHENTICATION)
+            ->with(FormAuthenticationEvent::class)
             ->willReturn(true);
         $dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with($callEvent, UserEvents::USER_FORM_AUTHENTICATION)
+            ->with($callEvent)
             ->willReturn($returnEvent);
 
         $authenticator = new SsoAuthenticator(
@@ -586,8 +583,8 @@ final class SsoAuthenticatorTest extends TestCase
 
         $userBadge = $passport->getBadge(UserBadge::class);
         $this->assertInstanceOf(UserBadge::class, $userBadge);
-        self::assertSame($username, $userBadge->getUserIdentifier());
+        $this->assertSame($username, $userBadge->getUserIdentifier());
 
-        self::assertSame($user, $userBadge->getUser());
+        $this->assertSame($user, $userBadge->getUser());
     }
 }

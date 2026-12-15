@@ -30,9 +30,7 @@ abstract class AbstractCacheProvider implements CacheProviderInterface
 
     public function getSimpleCache(): Psr16Cache
     {
-        if (null === $this->psr16) {
-            $this->psr16 = new Psr16Cache($this->getCacheAdapter());
-        }
+        $this->psr16 ??= new Psr16Cache($this->getCacheAdapter());
 
         return $this->psr16;
     }
@@ -47,7 +45,7 @@ abstract class AbstractCacheProvider implements CacheProviderInterface
         return $this->getCacheAdapter()->getItems($keys);
     }
 
-    public function hasItem($key): bool
+    public function hasItem(string $key): bool
     {
         return $this->getCacheAdapter()->hasItem($key);
     }
@@ -57,7 +55,7 @@ abstract class AbstractCacheProvider implements CacheProviderInterface
         return $this->getCacheAdapter()->clear();
     }
 
-    public function deleteItem($key): bool
+    public function deleteItem(string $key): bool
     {
         return $this->getCacheAdapter()->deleteItem($key);
     }

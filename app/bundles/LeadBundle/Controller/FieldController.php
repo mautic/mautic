@@ -2,7 +2,8 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Doctrine\DBAL\Exception;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Exception\DeleteEntitiesDependencyException;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
 use Mautic\CoreBundle\Exception\SchemaException;
@@ -10,21 +11,47 @@ use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Field\Exception\AbortColumnCreateException;
 use Mautic\LeadBundle\Field\Exception\AbortColumnUpdateException;
 use Mautic\LeadBundle\Helper\FieldAliasHelper;
+use Mautic\LeadBundle\Helper\FieldSearchScopeProvider;
 use Mautic\LeadBundle\Model\FieldModel;
 use Symfony\Component\Form\FormError;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Service\Attribute\Required;
 
-class FieldController extends FormController
+final class FieldController extends AbstractFormController
 {
+    private FieldModel $fieldModel;
+
+    #[Required]
+    public function autowireFieldController(
+        FieldModel $fieldModel,
+    ): void {
+        $this->fieldModel = $fieldModel;
+    }
+
+    #[Route(
+        path: '/s/contacts/fields/{objectAction}/{objectId}',
+        name: 'mautic_contactfield_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     /**
      * Generate's default list view.
-     *
-     * @param int $page
      */
-    public function indexAction(Request $request, FieldModel $fieldModel, $page = 1): Response
+    #[Route(
+        path: '/s/contacts/fields/{page}',
+        name: 'mautic_contactfield_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
+    public function indexAction(Request $request, FieldModel $fieldModel, FieldSearchScopeProvider $fieldSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
         $permissions = $this->security->isGranted(['lead:fields:view', 'lead:fields:full'], 'RETURN_ARRAY');
@@ -38,7 +65,7 @@ class FieldController extends FormController
         $this->setListFilters();
 
         $limit  = $session->get('mautic.leadfield.limit', $this->coreParametersHelper->get('default_pagelimit'));
-        $search = $request->get('search', $session->get('mautic.leadfield.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.leadfield.filter', '');
         $session->set('mautic.leadfield.filter', $search);
 
         // do some default filtering
@@ -81,7 +108,7 @@ class FieldController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_contactfield_index',
                     'mauticContent' => 'leadfield',
@@ -92,13 +119,15 @@ class FieldController extends FormController
         // set what page currently on so that we can return here after form submission/cancellation
         $session->set('mautic.leadfield.page', $page);
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView([
             'viewParameters' => [
-                'items'       => $fields,
-                'searchValue' => $search,
-                'permissions' => $permissions,
+                'items'        => $fields,
+                'searchValue'  => $search,
+                'searchScopes' => $fieldSearchScopeProvider->getScopes(),
+                'filters'      => [],
+                'permissions'  => $permissions,
                 'tmpl'        => $tmpl,
                 'totalItems'  => $count,
                 'limit'       => $limit,
@@ -115,10 +144,8 @@ class FieldController extends FormController
 
     /**
      * Generate's new form and processes post data.
-     *
-     * @return JsonResponse|RedirectResponse|Response
      */
-    public function newAction(Request $request, ?LeadField $entity = null)
+    public function newAction(Request $request, ?LeadField $entity = null): Response
     {
         if (!$this->security->isGranted('lead:fields:full')) {
             $this->throwAccessDenied();
@@ -126,14 +153,11 @@ class FieldController extends FormController
 
         // retrieve the entity
         $field = $entity instanceof LeadField ? $entity : new LeadField();
-
-        /** @var FieldModel $model */
-        $model = $this->getModel('lead.field');
         // set the return URL for post actions
         $returnUrl = $this->generateUrl('mautic_contactfield_index');
         $action    = $this->generateUrl('mautic_contactfield_action', ['objectAction' => 'new']);
         // get the user form factory
-        $form = $model->createForm($field, $this->formFactory, $action);
+        $form = $this->fieldModel->createForm($field, $action);
 
         // /Check for a submitted form and process it
         if ('POST' === $request->getMethod()) {
@@ -142,7 +166,7 @@ class FieldController extends FormController
                 if ($valid = $this->isFormValid($form)) {
                     $requestData = $request->request->all();
                     if (isset($requestData['leadfield']['properties'])) {
-                        $result = $model->setFieldProperties($field, $requestData['leadfield']['properties']);
+                        $result = $this->fieldModel->setFieldProperties($field, $requestData['leadfield']['properties']);
                         if (true !== $result) {
                             // set the error
                             $form->get('properties')->addError(
@@ -158,8 +182,8 @@ class FieldController extends FormController
                         $flashMessage = 'mautic.core.notice.created';
                         try {
                             // form is valid so process the data
-                            $model->saveEntity($field);
-                        } catch (\Doctrine\DBAL\Exception $ee) {
+                            $this->fieldModel->saveEntity($field);
+                        } catch (Exception $ee) {
                             $flashMessage = $ee->getMessage();
                         } catch (AbortColumnCreateException) {
                             $flashMessage = $this->translator->trans('mautic.lead.field.pushed_to_background');
@@ -197,7 +221,7 @@ class FieldController extends FormController
                 return $this->postActionRedirect(
                     [
                         'returnUrl'       => $returnUrl,
-                        'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+                        'contentTemplate' => self::class.'::indexAction',
                         'passthroughVars' => [
                             'activeLink'    => '#mautic_contactfield_index',
                             'mauticContent' => 'leadfield',
@@ -210,7 +234,7 @@ class FieldController extends FormController
             }
             // some bug in Symfony prevents repopulating list options on errors
             $field   = $form->getData();
-            $newForm = $model->createForm($field, $this->formFactory, $action);
+            $newForm = $this->fieldModel->createForm($field, $action);
             $this->copyErrorsRecursively($form, $newForm);
             $form = $newForm;
         }
@@ -233,27 +257,20 @@ class FieldController extends FormController
 
     /**
      * Generate's edit form and processes post data.
-     *
-     * @param bool|false $ignorePost
-     *
-     * @return array|JsonResponse|RedirectResponse|Response
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false)
+    public function editAction(Request $request, int $objectId, bool $ignorePost = false): Response
     {
         if (!$this->security->isGranted('lead:fields:full')) {
             $this->throwAccessDenied();
         }
-
-        /** @var FieldModel $model */
-        $model = $this->getModel('lead.field');
-        $field = $model->getEntity($objectId);
+        $field = $this->fieldModel->getEntity($objectId);
 
         // set the return URL
         $returnUrl = $this->generateUrl('mautic_contactfield_index');
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contactfield_index',
                 'mauticContent' => 'leadfield',
@@ -273,13 +290,13 @@ class FieldController extends FormController
                 ])
             );
         }
-        if ($model->isLocked($field)) {
+        if ($this->fieldModel->isLocked($field)) {
             // deny access if the entity is locked
             return $this->isLocked($postActionVars, $field, 'lead.field');
         }
 
         $action = $this->generateUrl('mautic_contactfield_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $model->createForm($field, $this->formFactory, $action);
+        $form   = $this->fieldModel->createForm($field, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -288,7 +305,7 @@ class FieldController extends FormController
                 if ($valid = $this->isFormValid($form)) {
                     $requestData = $request->request->all();
                     if (isset($requestData['leadfield']['properties'])) {
-                        $result = $model->setFieldProperties($field, $requestData['leadfield']['properties']);
+                        $result = $this->fieldModel->setFieldProperties($field, $requestData['leadfield']['properties']);
                         if (true !== $result) {
                             // set the error
                             $form->get('properties')->addError(new FormError(
@@ -303,7 +320,7 @@ class FieldController extends FormController
 
                         // form is valid so process the data
                         try {
-                            $model->saveEntity($field, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                            $this->fieldModel->saveEntity($field, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
                         } catch (AbortColumnUpdateException) {
                             $flashMessage = $this->translator->trans('mautic.lead.field.update_pushed_to_background');
                         } catch (SchemaException $e) {
@@ -324,14 +341,16 @@ class FieldController extends FormController
                 }
             } else {
                 // unlock the entity
-                $model->unlockEntity($field);
+                $this->fieldModel->unlockEntity($field);
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
                 return $this->postActionRedirect(
-                    array_merge($postActionVars, [
+                    array_merge(
+                        $postActionVars,
+                        [
                         'viewParameters'  => ['objectId' => $field->getId()],
-                        'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+                        'contentTemplate' => self::class.'::indexAction',
                     ]
                     )
                 );
@@ -339,17 +358,17 @@ class FieldController extends FormController
             if ($valid) {
                 // Rebuild the form with new action so that apply doesn't keep creating a clone
                 $action = $this->generateUrl('mautic_contactfield_action', ['objectAction' => 'edit', 'objectId' => $field->getId()]);
-                $form   = $model->createForm($field, $this->formFactory, $action);
+                $form   = $this->fieldModel->createForm($field, $action);
             } else {
                 // some bug in Symfony prevents repopulating list options on errors
                 $field   = $form->getData();
-                $newForm = $model->createForm($field, $this->formFactory, $action);
+                $newForm = $this->fieldModel->createForm($field, $action);
                 $this->copyErrorsRecursively($form, $newForm);
                 $form = $newForm;
             }
         } else {
             // lock the entity
-            $model->lockEntity($field);
+            $this->fieldModel->lockEntity($field);
         }
 
         return $this->delegateView([
@@ -368,7 +387,7 @@ class FieldController extends FormController
     /**
      * Clone an entity.
      */
-    public function cloneAction(Request $request, FieldAliasHelper $fieldAliasHelper, FieldModel $fieldModel, $objectId): RedirectResponse|Response
+    public function cloneAction(FieldAliasHelper $fieldAliasHelper, FieldModel $fieldModel, $objectId): RedirectResponse|Response
     {
         $entity = $fieldModel->getEntity($objectId);
 
@@ -381,7 +400,7 @@ class FieldController extends FormController
         $fieldAliasHelper->makeAliasUnique($clone);
 
         $action    = $this->generateUrl('mautic_contactfield_action', ['objectAction' => 'new']);
-        $form      = $fieldModel->createForm($clone, $this->formFactory, $action);
+        $form      = $fieldModel->createForm($clone, $action);
 
         return $this->delegateView([
             'viewParameters' => [
@@ -399,10 +418,8 @@ class FieldController extends FormController
 
     /**
      * Delete a field.
-     *
-     * @return Response
      */
-    public function deleteAction(Request $request, $objectId)
+    public function deleteAction(Request $request, $objectId): Response
     {
         if (!$this->security->isGranted('lead:fields:full')) {
             $this->throwAccessDenied();
@@ -413,7 +430,7 @@ class FieldController extends FormController
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contactfield_index',
                 'mauticContent' => 'lead',
@@ -421,9 +438,7 @@ class FieldController extends FormController
         ];
 
         if ('POST' === $request->getMethod()) {
-            /** @var FieldModel $model */
-            $model = $this->getModel('lead.field');
-            $field = $model->getEntity($objectId);
+            $field = $this->fieldModel->getEntity($objectId);
 
             if (null === $field) {
                 $flashes[] = [
@@ -431,7 +446,7 @@ class FieldController extends FormController
                     'msg'     => 'mautic.lead.field.error.notfound',
                     'msgVars' => ['%id%' => $objectId],
                 ];
-            } elseif ($model->isLocked($field)) {
+            } elseif ($this->fieldModel->isLocked($field)) {
                 return $this->isLocked($postActionVars, $field, 'lead.field');
             } elseif ($field->isFixed()) {
                 // cannot delete fixed fields
@@ -439,7 +454,7 @@ class FieldController extends FormController
             }
 
             try {
-                $model->deleteEntity($field);
+                $this->fieldModel->deleteEntity($field);
                 $flashes[] = [
                     'type'    => 'notice',
                     'msg'     => 'mautic.core.notice.deleted',
@@ -479,7 +494,7 @@ class FieldController extends FormController
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\FieldController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_contactfield_index',
                 'mauticContent' => 'lead',
@@ -487,22 +502,22 @@ class FieldController extends FormController
         ];
 
         if ('POST' === $request->getMethod()) {
-            /** @var FieldModel $model */
-            $model     = $this->getModel('lead.field');
             $ids       = json_decode($request->query->get('ids', '{}'));
             $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
-                $flashes = array_merge($flashes,
-                    $this->checkEntityForDeletion($objectId, $deleteIds, $postActionVars));
+                $flashes = array_merge(
+                    $flashes,
+                    $this->checkEntityForDeletion($objectId, $deleteIds, $postActionVars)
+                );
             }
 
             // Delete everything we are able to
             if ([] !== $deleteIds) {
                 try {
-                    $entities = $model->deleteEntities($deleteIds);
-                    if ($entities) {
+                    $entities = $this->fieldModel->deleteEntities($deleteIds);
+                    if ([] !== $entities) {
                         $flashes[] = [
                             'type'    => 'notice',
                             'msg'     => 'mautic.lead.field.notice.batch_deleted',
@@ -535,9 +550,7 @@ class FieldController extends FormController
      */
     private function checkEntityForDeletion(int $objectId, array &$deleteIds, array $postActionVars): array
     {
-        /** @var FieldModel $model */
-        $model     = $this->getModel('lead.field');
-        $entity    = $model->getEntity($objectId);
+        $entity    = $this->fieldModel->getEntity($objectId);
         $flashes   = [];
         if (null === $entity) {
             $flashes[] = [
@@ -547,7 +560,7 @@ class FieldController extends FormController
             ];
         } elseif ($entity->isFixed()) {
             $flashes[] = $this->getAccessDeniedFlash();
-        } elseif ($model->isLocked($entity)) {
+        } elseif ($this->fieldModel->isLocked($entity)) {
             $flashes[] = $this->isLocked($postActionVars, $entity, 'lead.field', true);
         } else {
             $deleteIds[] = $objectId;

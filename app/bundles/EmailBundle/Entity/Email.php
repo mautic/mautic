@@ -12,14 +12,14 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
-use Doctrine\ORM\Events;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 use Mautic\CoreBundle\Entity\DynamicContentEntityTrait;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
@@ -46,6 +46,10 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: EmailRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\HasLifecycleCallbacks]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('email:emails:viewown')"),
@@ -65,210 +69,256 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-/**
- * @use VariantEntityTrait<Email>
- * @use TranslationEntityTrait<Email>
- */
-class Email extends FormEntity implements VariantEntityInterface, TranslationEntityInterface, UuidInterface, OptimisticLockInterface
+#[EmailLists]
+#[EntityEvent]
+#[ScheduleDateRange]
+#[ValidEmailLinks]
+#[ORM\AssociationOverrides([new ORM\AssociationOverride(
+    name: 'projects',
+    joinColumns: [new ORM\JoinColumn(name: 'email_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
+    joinTable: new ORM\JoinTable(name: 'email_projects_xref'),
+)])]
+class Email extends FormEntity implements VariantEntityInterface, TranslationEntityInterface, UuidInterface, OptimisticLockInterface, IdentifierInterface
 {
+    /** @use VariantEntityTrait<Email> */
     use VariantEntityTrait;
+
+    /** @use TranslationEntityTrait<Email> */
     use TranslationEntityTrait;
+
     use DynamicContentEntityTrait;
     use UuidTrait;
     use ProjectTrait;
     use OptimisticLockTrait;
 
-    public const ENTITY_NAME = 'email';
+    public const string ENTITY_NAME = 'email';
 
-    public const MAX_NAME_SUBJECT_LENGTH = 190;
+    public const int MAX_NAME_SUBJECT_LENGTH = 190;
 
-    public const TABLE_NAME = 'emails';
+    public const string TABLE_NAME = 'emails';
 
-    private const SETTINGS_PREFIX = 'settings_';
+    private const string SETTINGS_PREFIX = 'settings_';
 
     /**
      * @var int
      */
     #[Groups(['email:read', 'download:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[NotBlank(message: 'mautic.core.name.required')]
+    #[Length(max: self::MAX_NAME_SUBJECT_LENGTH, maxMessage: 'mautic.email.name.length')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[NotBlank(message: 'mautic.core.subject.required')]
+    #[Length(max: self::MAX_NAME_SUBJECT_LENGTH, maxMessage: 'mautic.email.subject.length')]
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     private $subject;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $useOwnerAsMailer;
+    #[ORM\Column(name: 'use_owner_as_mailer', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $useOwnerAsMailer = null;
 
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'send_to_dnc', type: Types::BOOLEAN, options: ['default' => 0])]
     private bool $sendToDnc = false;
 
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[Length(max: 130, maxMessage: 'mautic.email.preheader_text.length')]
+    #[ORM\Column(name: 'preheader_text', type: Types::STRING, length: 191, nullable: true)]
     private ?string $preheaderText = null;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'from_address', type: Types::STRING, length: 191, nullable: true)]
     private $fromAddress;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'from_name', type: Types::STRING, length: 191, nullable: true)]
     private $fromName;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[\Symfony\Component\Validator\Constraints\Email(message: 'mautic.core.email.required')]
+    #[ORM\Column(name: 'reply_to_address', type: Types::STRING, length: 191, nullable: true)]
     private $replyToAddress;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[\Symfony\Component\Validator\Constraints\Email(message: 'mautic.core.email.required')]
+    #[ORM\Column(name: 'bcc_address', type: Types::STRING, length: 191, nullable: true)]
     private $bccAddress;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: Types::STRING, length: 191, nullable: true)]
     private $template;
 
     /**
      * @var array
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $content = [];
 
     /**
      * @var array
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'utm_tags', type: ArrayType::ARRAY, nullable: true)]
     private $utmTags = [];
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'plain_text', type: Types::TEXT, nullable: true)]
     private $plainText;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'custom_html', type: Types::TEXT, nullable: true)]
     private $customHtml;
 
     /**
      * @var string|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'email_type', type: Types::TEXT, nullable: true)]
     private $emailType = 'template';
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $publishUp;
+    #[ORM\Column(name: 'publish_up', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishUp = null;
 
-    /**
-     * @var \DateTimeInterface|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $publishDown;
+    #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $publishDown = null;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $publicPreview = false;
+    #[ORM\Column(name: 'public_preview', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $publicPreview = false;
 
     /**
      * @var int
      */
     #[Groups(['email:read', 'download:read'])]
+    #[ORM\Column(name: 'read_count', type: Types::INTEGER)]
     private $readCount = 0;
 
     /**
      * @var int
      */
     #[Groups(['email:read', 'download:read'])]
+    #[ORM\Column(name: 'sent_count', type: Types::INTEGER)]
     private $sentCount = 0;
 
     /**
      * @var int
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: Types::INTEGER)]
     private $revision = 1;
 
-    /**
-     * @var Category|null
-     */
     #[Groups(['email:read', 'email:write'])]
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     /**
      * @var ArrayCollection<LeadList>
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\ManyToMany(targetEntity: LeadList::class, fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\JoinTable(name: 'email_list_xref')]
+    #[ORM\JoinColumn(name: 'email_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'leadlist_id', nullable: false, onDelete: 'CASCADE')]
     private $lists;
 
     /**
      * @var ArrayCollection<LeadList>
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\ManyToMany(targetEntity: LeadList::class, fetch: 'EXTRA_LAZY', indexBy: 'id')]
+    #[ORM\JoinTable(name: 'email_list_excluded')]
+    #[ORM\JoinColumn(name: 'email_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'leadlist_id', nullable: false, onDelete: 'CASCADE')]
     private $excludedLists;
 
     /**
      * @var ArrayCollection<Stat>
      */
+    #[ORM\OneToMany(targetEntity: Stat::class, mappedBy: 'email', cascade: ['persist'], fetch: 'EXTRA_LAZY', indexBy: 'id')]
     private $stats;
 
     /**
-     * @var int
+     * Get's incremented every time an email is sent the same as the sentCount.
+     * But unlike sentCount it will be incremented only when the email is a variant.
+     * And unlike sentCount it will be cleared when a variant is updated.
      */
     #[Groups(['email:read', 'download:read'])]
-    private $variantSentCount = 0;
+    #[ORM\Column(name: 'variant_sent_count', type: Types::INTEGER)]
+    private int $variantSentCount = 0;
 
     /**
-     * @var int
+     * Get's incremented every time an email is read the same as the readCount.
+     * But unlike readCount it will be incremented only when the email is a variant.
+     * And unlike readCount it will be cleared when a variant is updated.
      */
     #[Groups(['email:read', 'download:read'])]
-    private $variantReadCount = 0;
+    #[ORM\Column(name: 'variant_read_count', type: Types::INTEGER)]
+    private int $variantReadCount = 0;
 
-    /**
-     * @var Form|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $unsubscribeForm;
+    #[ORM\ManyToOne(targetEntity: Form::class)]
+    #[ORM\JoinColumn(name: 'unsubscribeform_id', onDelete: 'SET NULL')]
+    private ?Form $unsubscribeForm = null;
 
-    /**
-     * @var Page|null
-     */
     #[Groups(['email:read', 'email:write', 'download:read'])]
-    private $preferenceCenter;
+    #[ORM\ManyToOne(targetEntity: Page::class)]
+    #[ORM\JoinColumn(name: 'preference_center_id', onDelete: 'SET NULL')]
+    private ?Page $preferenceCenter = null;
 
     /**
      * @var ArrayCollection<Asset>
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\ManyToMany(targetEntity: Asset::class, fetch: 'EXTRA_LAZY')]
+    #[ORM\JoinTable(name: 'email_assets_xref')]
+    #[ORM\JoinColumn(name: 'email_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'asset_id', nullable: false, onDelete: 'CASCADE')]
     private $assetAttachments;
 
     /**
@@ -280,6 +330,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
      * @var array
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: Types::JSON)]
     private $headers = [];
 
     /**
@@ -293,6 +344,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     #[Groups(['email:read', 'download:read'])]
     private $queuedCount = 0;
 
+    #[ORM\OneToOne(targetEntity: EmailDraft::class, mappedBy: 'email', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private ?EmailDraft $draft = null;
 
     private bool $isCloned = false;
@@ -305,6 +357,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private $clonedId;
 
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'continue_sending', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $continueSending = false;
 
     #[Groups(['email:read', 'email:write', 'download:read'])]
@@ -314,6 +367,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
      * @var mixed[]|null
      */
     #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $settings = null;
 
     public function __clone()
@@ -359,191 +413,14 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $this->stats = new ArrayCollection();
     }
 
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(EmailRepository::class)
-            ->addLifecycleEvent('cleanUrlsInContent', Events::preUpdate)
-            ->addLifecycleEvent('cleanUrlsInContent', Events::prePersist);
-
-        $builder->addIdColumns();
-        $builder->addNullableField('subject', Types::TEXT);
-        $builder->addNullableField('preheaderText', Types::STRING, 'preheader_text');
-        $builder->addNullableField('fromAddress', Types::STRING, 'from_address');
-        $builder->addNullableField('fromName', Types::STRING, 'from_name');
-        $builder->addNullableField('replyToAddress', Types::STRING, 'reply_to_address');
-        $builder->addNullableField('bccAddress', Types::STRING, 'bcc_address');
-        $builder->addNullableField('useOwnerAsMailer', Types::BOOLEAN, 'use_owner_as_mailer');
-
-        $builder->createField('sendToDnc', Types::BOOLEAN)
-            ->columnName('send_to_dnc')
-            ->option('default', 0)
-            ->build();
-
-        $builder->addNullableField('template', Types::STRING);
-        $builder->addNullableField('content', Types::ARRAY);
-        $builder->addNullableField('utmTags', Types::ARRAY, 'utm_tags');
-        $builder->addNullableField('plainText', Types::TEXT, 'plain_text');
-        $builder->addNullableField('customHtml', Types::TEXT, 'custom_html');
-        $builder->addNullableField('emailType', Types::TEXT, 'email_type');
-        $builder->addPublishDates();
-        $builder->addField('continueSending', Types::BOOLEAN, [
-            'columnName' => 'continue_sending',
-            'nullable'   => false,
-            'options'    => [
-                'default' => false,
-            ],
-        ]);
-        $builder->addNamedField('readCount', Types::INTEGER, 'read_count');
-        $builder->addNamedField('sentCount', Types::INTEGER, 'sent_count');
-        $builder->addNamedField('variantSentCount', Types::INTEGER, 'variant_sent_count');
-        $builder->addNamedField('variantReadCount', Types::INTEGER, 'variant_read_count');
-        $builder->addField('revision', Types::INTEGER);
-        $builder->addCategory();
-
-        $builder->createManyToMany('lists', LeadList::class)
-            ->setJoinTable('email_list_xref')
-            ->setIndexBy('id')
-            ->addInverseJoinColumn('leadlist_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('email_id', 'id', false, false, 'CASCADE')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createManyToMany('excludedLists', LeadList::class)
-            ->setJoinTable('email_list_excluded')
-            ->setIndexBy('id')
-            ->addInverseJoinColumn('leadlist_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('email_id', 'id', false, false, 'CASCADE')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->createOneToMany('stats', 'Stat')
-            ->setIndexBy('id')
-            ->mappedBy('email')
-            ->cascadePersist()
-            ->fetchExtraLazy()
-            ->build();
-
-        self::addTranslationMetadata($builder, self::class);
-        self::addVariantMetadata($builder, self::class);
-        self::addDynamicContentMetadata($builder);
-
-        $builder->createManyToOne('unsubscribeForm', Form::class)
-            ->addJoinColumn('unsubscribeform_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->createManyToOne('preferenceCenter', Page::class)
-            ->addJoinColumn('preference_center_id', 'id', true, false, 'SET NULL')
-            ->build();
-
-        $builder->createManyToMany('assetAttachments', Asset::class)
-            ->setJoinTable('email_assets_xref')
-            ->addInverseJoinColumn('asset_id', 'id', false, false, 'CASCADE')
-            ->addJoinColumn('email_id', 'id', false, false, 'CASCADE')
-            ->fetchExtraLazy()
-            ->build();
-
-        $builder->addField('headers', Types::JSON);
-
-        $builder->addNullableField('publicPreview', Types::BOOLEAN, 'public_preview');
-
-        $builder->createOneToOne('draft', EmailDraft::class)
-            ->mappedBy('email')
-            ->fetchExtraLazy()
-            ->cascadeAll()
-            ->build();
-
-        $builder->createField('settings', Types::JSON)
-            ->columnName('settings')
-            ->nullable()
-            ->build();
-
-        static::addUuidField($builder);
-        self::addProjectsField($builder, 'email_projects_xref', 'email_id');
-        self::addVersionField($builder);
-    }
-
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
         $metadata->addPropertyConstraint(
-            'name',
-            new NotBlank(
-                [
-                    'message' => 'mautic.core.name.required',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'name',
-            new Length(
-                [
-                    'max'        => self::MAX_NAME_SUBJECT_LENGTH,
-                    'maxMessage' => 'mautic.email.name.length',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'subject',
-            new NotBlank(
-                [
-                    'message' => 'mautic.core.subject.required',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'subject',
-            new Length(
-                [
-                    'max'        => self::MAX_NAME_SUBJECT_LENGTH,
-                    'maxMessage' => 'mautic.email.subject.length',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'preheaderText',
-            new Length(
-                [
-                    'max'        => 130,
-                    'maxMessage' => 'mautic.email.preheader_text.length',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
             'fromAddress',
-            new EmailOrEmailTokenList(['allowMultiple' => false]),
-        );
-
-        $metadata->addPropertyConstraint(
-            'replyToAddress',
-            new \Symfony\Component\Validator\Constraints\Email(
-                [
-                    'message' => 'mautic.core.email.required',
-                ]
-            )
-        );
-
-        $metadata->addPropertyConstraint(
-            'bccAddress',
-            new \Symfony\Component\Validator\Constraints\Email(
-                [
-                    'message' => 'mautic.core.email.required',
-                ]
-            )
+            new EmailOrEmailTokenList(allowMultiple: false),
         );
 
         $metadata->addPropertyConstraint('subject', new TextOnlyDynamicContent());
-
-        $metadata->addConstraint(new EmailLists());
-        $metadata->addConstraint(new EntityEvent());
-        $metadata->addConstraint(new ScheduleDateRange());
-        $metadata->addConstraint(new ValidEmailLinks());
 
         $metadata->addConstraint(new Callback(
             function (Email $email, ExecutionContextInterface $context): void {
@@ -624,12 +501,24 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         self::addProjectsInLoadApiMetadata($metadata, 'email');
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
 
+        if ('variantSettings' == $prop) {
+            $tmpValue = [];
+            foreach ($this->getSettingsKeys() as $key) {
+                if (array_key_exists($key, $val)) {
+                    $tmpValue[$key] = $val[$key];
+                }
+            }
+            $val = $tmpValue;
+        }
+
         if ('variantParent' == $prop || 'translationParent' == $prop || 'category' == $prop || 'list' == $prop) {
+            /** @var VariantEntityInterface|TranslationEntityInterface|Category|null $current */
+            /** @var VariantEntityInterface|TranslationEntityInterface|Category|null $val */
             $currentId = ($current) ? $current->getId() : '';
             $newId     = ($val) ? $val->getId() : null;
             if ($currentId != $newId) {
@@ -648,10 +537,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->name;
     }
 
-    /**
-     * @param ?string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -667,10 +553,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->description;
     }
 
-    /**
-     * @param ?string $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -678,7 +561,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    public function setId(int $id): Email
+    public function setId(int $id): self
     {
         $this->id = $id;
 
@@ -693,15 +576,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->id;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    public function setCategory($category): static
+    public function setCategory(?Category $category): static
     {
         $this->isChanged('category', $category);
         $this->category = $category;
@@ -709,10 +589,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getContent()
+    public function getContent(): array|string
     {
         return $this->content;
     }
@@ -725,18 +602,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getUtmTags()
+    public function getUtmTags(): array
     {
         return $this->utmTags;
     }
 
-    /**
-     * @param array $utmTags
-     */
-    public function setUtmTags($utmTags): static
+    public function setUtmTags(array $utmTags): static
     {
         $this->isChanged('utmTags', $utmTags);
         $this->utmTags = $utmTags;
@@ -747,12 +618,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * @return int
      */
-    public function getReadCount($includeVariants = false)
+    public function getReadCount(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getReadCount') : $this->readCount;
     }
 
-    public function setReadCount($readCount): static
+    public function setReadCount(?int $readCount): static
     {
         $this->readCount = $readCount;
 
@@ -762,6 +633,13 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     public function getIsClone(): bool
     {
         return $this->isCloned;
+    }
+
+    public function setIsClone(bool $isCloned): self
+    {
+        $this->isCloned = $isCloned;
+
+        return $this;
     }
 
     /**
@@ -802,7 +680,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->subject;
     }
 
-    public function setSubject($subject): static
+    public function setSubject(?string $subject): static
     {
         $this->isChanged('subject', $subject);
         $this->subject = $subject;
@@ -810,18 +688,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getUseOwnerAsMailer()
+    public function getUseOwnerAsMailer(): ?bool
     {
         return $this->useOwnerAsMailer;
     }
 
-    /**
-     * @param bool $useOwnerAsMailer
-     */
-    public function setUseOwnerAsMailer($useOwnerAsMailer): static
+    public function setUseOwnerAsMailer(?bool $useOwnerAsMailer): static
     {
         $this->useOwnerAsMailer = $useOwnerAsMailer;
 
@@ -833,7 +705,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->sendToDnc;
     }
 
-    public function setSendToDnc(bool $sendToDnc): Email
+    public function setSendToDnc(bool $sendToDnc): self
     {
         $this->isChanged('sendToDnc', $sendToDnc);
         $this->sendToDnc = $sendToDnc;
@@ -849,10 +721,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->fromAddress;
     }
 
-    /**
-     * @param mixed $fromAddress
-     */
-    public function setFromAddress($fromAddress): static
+    public function setFromAddress(?string $fromAddress): static
     {
         $this->isChanged('fromAddress', $fromAddress);
         $this->fromAddress = $fromAddress;
@@ -868,10 +737,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->fromName;
     }
 
-    /**
-     * @param mixed $fromName
-     */
-    public function setFromName($fromName): static
+    public function setFromName(?string $fromName): static
     {
         $this->isChanged('fromName', $fromName);
         $this->fromName = $fromName;
@@ -887,10 +753,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->replyToAddress;
     }
 
-    /**
-     * @param mixed $replyToAddress
-     */
-    public function setReplyToAddress($replyToAddress): static
+    public function setReplyToAddress(?string $replyToAddress): static
     {
         $this->isChanged('replyToAddress', $replyToAddress);
         $this->replyToAddress = $replyToAddress;
@@ -903,7 +766,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->preheaderText;
     }
 
-    public function setPreheaderText(?string $preheaderText): Email
+    public function setPreheaderText(?string $preheaderText): self
     {
         $this->isChanged('preheaderText', $preheaderText);
         $this->preheaderText = $preheaderText;
@@ -919,10 +782,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->bccAddress;
     }
 
-    /**
-     * @param mixed $bccAddress
-     */
-    public function setBccAddress($bccAddress): static
+    public function setBccAddress(?string $bccAddress): static
     {
         $this->isChanged('bccAddress', $bccAddress);
         $this->bccAddress = $bccAddress;
@@ -938,7 +798,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->template;
     }
 
-    public function setTemplate($template): static
+    public function setTemplate(?string $template): static
     {
         $this->isChanged('template', $template);
         $this->template = $template;
@@ -946,19 +806,16 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishDown()
+    public function getPublishDown(): ?\DateTimeInterface
     {
-        if ($this->isSegmentEmail() && !$this->isContinueSending()) {
+        if ($this->isSegmentEmail() && !$this->continueSending) {
             return null;
         }
 
         return $this->publishDown;
     }
 
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -966,15 +823,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return \DateTimeInterface|null
-     */
-    public function getPublishUp()
+    public function getPublishUp(): ?\DateTimeInterface
     {
         return $this->publishUp;
     }
 
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -983,31 +837,39 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     }
 
     /**
-     * @param bool $includeVariants
-     *
      * @return int
      */
-    public function getSentCount($includeVariants = false)
+    public function getSentCount(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getSentCount') : $this->sentCount;
     }
 
-    public function setSentCount($sentCount): static
+    public function setSentCount(?int $sentCount): static
     {
         $this->sentCount = $sentCount;
 
         return $this;
     }
 
+    public function increaseSentCount(): void
+    {
+        ++$this->sentCount;
+    }
+
     /**
      * @return int
      */
-    public function getVariantSentCount($includeVariants = false)
+    public function getVariantSentCount(bool $includeVariants = false)
     {
         return ($includeVariants) ? $this->getAccumulativeVariantCount('getVariantSentCount') : $this->variantSentCount;
     }
 
-    public function setVariantSentCount($variantSentCount): static
+    public function increaseVariantSentCount(): void
+    {
+        ++$this->variantSentCount;
+    }
+
+    public function setVariantSentCount(int $variantSentCount): static
     {
         $this->variantSentCount = $variantSentCount;
 
@@ -1015,9 +877,9 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     }
 
     /**
-     * @return ArrayCollection<int, LeadList>
+     * @return Collection<int, LeadList>
      */
-    public function getLists()
+    public function getLists(): Collection
     {
         return $this->lists;
     }
@@ -1076,7 +938,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->plainText;
     }
 
-    public function setPlainText($plainText): static
+    public function setPlainText(?string $plainText): static
     {
         $this->plainText = $plainText;
 
@@ -1101,15 +963,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return int
-     */
-    public function getVariantReadCount()
+    public function getVariantReadCount(): int
     {
         return $this->variantReadCount;
     }
 
-    public function setVariantReadCount($variantReadCount): static
+    public function setVariantReadCount(int $variantReadCount): static
     {
         $this->variantReadCount = $variantReadCount;
 
@@ -1117,9 +976,9 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     }
 
     /**
-     * @return ArrayCollection<int, Stat>
+     * @return Collection<int, Stat>
      */
-    public function getStats()
+    public function getStats(): Collection
     {
         return $this->stats;
     }
@@ -1132,17 +991,14 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->customHtml;
     }
 
-    public function setCustomHtml($customHtml): static
+    public function setCustomHtml(?string $customHtml): static
     {
         $this->customHtml = $customHtml;
 
         return $this;
     }
 
-    /**
-     * @return Form|null
-     */
-    public function getUnsubscribeForm()
+    public function getUnsubscribeForm(): ?Form
     {
         return $this->unsubscribeForm;
     }
@@ -1154,10 +1010,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this;
     }
 
-    /**
-     * @return Page|null
-     */
-    public function getPreferenceCenter()
+    public function getPreferenceCenter(): ?Page
     {
         return $this->preferenceCenter;
     }
@@ -1178,10 +1031,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->emailType;
     }
 
-    /**
-     * @param mixed $emailType
-     */
-    public function setEmailType($emailType): static
+    public function setEmailType(?string $emailType): static
     {
         $this->emailType = $emailType;
 
@@ -1207,25 +1057,19 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     }
 
     /**
-     * @return Collection
+     * @return Collection<int, Asset>
      */
-    public function getAssetAttachments()
+    public function getAssetAttachments(): Collection
     {
         return $this->assetAttachments;
     }
 
-    /**
-     * @return array
-     */
-    public function getHeaders()
+    public function getHeaders(): array
     {
         return $this->headers;
     }
 
-    /**
-     * @param array $headers
-     */
-    public function setHeaders($headers): static
+    public function setHeaders(array $headers): static
     {
         $this->headers = $headers;
 
@@ -1235,6 +1079,8 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * Lifecycle callback to clean URLs in the content.
      */
+    #[ORM\PreUpdate]
+    #[ORM\PrePersist]
     public function cleanUrlsInContent(): void
     {
         if (is_string($this->plainText)) {
@@ -1261,7 +1107,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * Calculate Read Percentage for each Email.
      */
-    public function getReadPercentage($includevariants = false): float|int
+    public function getReadPercentage(bool $includevariants = false): float|int
     {
         if ($this->getSentCount($includevariants) > 0) {
             return round($this->getReadCount($includevariants) / $this->getSentCount($includevariants) * 100, 2);
@@ -1270,26 +1116,17 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return 0;
     }
 
-    /**
-     * @return bool
-     */
-    public function getPublicPreview()
+    public function getPublicPreview(): ?bool
     {
         return $this->publicPreview;
     }
 
-    /**
-     * @return bool
-     */
-    public function isPublicPreview()
+    public function isPublicPreview(): ?bool
     {
         return $this->publicPreview;
     }
 
-    /**
-     * @param bool $publicPreview
-     */
-    public function setPublicPreview($publicPreview): static
+    public function setPublicPreview(?bool $publicPreview): static
     {
         $this->isChanged('publicPreview', $publicPreview);
         $this->publicPreview = $publicPreview;
@@ -1340,24 +1177,24 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
 
     public function isBackgroundSending(): bool
     {
-        return $this->isPublished() && !empty($this->getPublishUp()) && ($this->getPublishUp() < new \DateTime());
+        return $this->isPublished() && $this->publishUp instanceof \DateTimeInterface && ($this->publishUp < new \DateTime());
     }
 
     public function isSegmentEmail(): bool
     {
-        return 'list' === $this->getEmailType();
+        return 'list' === $this->emailType;
     }
 
     private function listsChangedAdd(string $property, ?int $id): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = array_unique(array_merge($this->changes[$property][1], [$id]));
+        $this->recordListChanges($property, array_unique(array_merge($this->changes[$property][1], [$id])));
     }
 
     private function listsChangedRemove(string $property, ?int $id): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = array_diff($this->changes[$property][1], [$id]);
+        $this->recordListChanges($property, array_diff($this->changes[$property][1], [$id]));
     }
 
     public function getDraft(): ?EmailDraft
@@ -1372,12 +1209,12 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
 
     public function hasDraft(): bool
     {
-        return null !== $this->getDraft();
+        return null !== $this->draft;
     }
 
     public function getDraftContent(): ?string
     {
-        return $this->getDraft()?->getHtml();
+        return $this->draft?->getHtml();
     }
 
     /**
@@ -1386,7 +1223,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private function listsChangedSet(string $property, array $ids): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = $ids;
+        $this->recordListChanges($property, $ids);
     }
 
     private function initListChanges(string $property): void
@@ -1448,11 +1285,15 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
             case 'published':
             case 'unpublished':
                 if ($this->isSegmentEmail() && $this->getIsPublished()) {
-                    if (!$this->isContinueSending() && !$this->getPendingCount() && $this->getSentCount(true)) {
+                    if (!$this->continueSending && !$this->pendingCount && $this->getSentCount(true)) {
                         return 'sent';
                     }
 
-                    if ($this->getPendingCount()) {
+                    if ($this->pendingCount) {
+                        if (null === $this->getPublishUp()) {
+                            return 'ready_to_send';
+                        }
+
                         return 'sending';
                     }
                 }
@@ -1464,7 +1305,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
 
     public function shouldCheckForUnpublishEmail(): bool
     {
-        if ($this->isContinueSending()) {
+        if ($this->continueSending) {
             return false;
         }
 
@@ -1496,7 +1337,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * @param array<mixed> $settings
      */
-    public function setSettings(array $settings): Email
+    public function setSettings(array $settings): self
     {
         $this->isChanged('settings', $settings);
         $this->settings = $settings;
@@ -1534,5 +1375,23 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private function translateSettingsKey(string $name): string
     {
         return str_replace(self::SETTINGS_PREFIX, '', $name);
+    }
+
+    /**
+     * @param array<int> $ids
+     */
+    private function recordListChanges(string $property, array $ids): void
+    {
+        $oldList = array_unique($this->changes[$property][0]);
+        sort($oldList);
+
+        $currentList = array_unique($ids);
+        sort($currentList);
+
+        if ($oldList !== $currentList) {
+            $this->changes[$property][1] = $ids;
+        } else {
+            unset($this->changes[$property]);
+        }
     }
 }

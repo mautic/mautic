@@ -12,38 +12,33 @@ use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\FormModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
-final class FormImportExportSubscriber implements EventSubscriberInterface
+final readonly class FormImportExportSubscriber
 {
     use ImportExportTrait;
 
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private FormRepository $formRepository,
         private FormModel $formModel,
         private AuditLogModel $auditLogModel,
         private IpLookupHelper $ipLookupHelper,
         private EventDispatcherInterface $dispatcher,
-        private DenormalizerInterface $serializer,
+        private ImportEntityDenormalizer $serializer,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onFormExport', 0],
-            EntityImportEvent::class        => ['onFormImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onFormExport(EntityExportEvent $event): void
     {
         if (Form::ENTITY_NAME !== $event->getEntityName()) {
@@ -53,7 +48,7 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
         $formId       = $event->getEntityId();
 
         $form = $this->formModel->getEntity($formId);
-        if (!$form) {
+        if (!$form instanceof Form) {
             return;
         }
 
@@ -67,7 +62,6 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
             'cached_html'          => $form->getCachedHtml(),
             'post_action'          => $form->getPostAction(),
             'template'             => $form->getTemplate(),
-            'form_type'            => $form->getFormType(), // @phpstan-ignore-line
             'render_style'         => $form->getRenderStyle(),
             'post_action_property' => $form->getPostActionProperty(),
             'form_attr'            => $form->getFormAttributes(),
@@ -85,7 +79,7 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
             $this->mergeExportData($data, $subEvent);
 
             $event->addDependencyEntity(Form::ENTITY_NAME, [
-                Form::ENTITY_NAME       => (int) $formId,
+                Form::ENTITY_NAME       => $formId,
                 Field::ENTITY_NAME      => (int) $field->getId(),
             ]);
         }
@@ -97,7 +91,7 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
             $this->mergeExportData($data, $subEvent);
 
             $event->addDependencyEntity(Form::ENTITY_NAME, [
-                Form::ENTITY_NAME       => (int) $formId,
+                Form::ENTITY_NAME       => $formId,
                 Action::ENTITY_NAME     => (int) $action->getId(),
             ]);
         }
@@ -107,6 +101,9 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onFormImport(EntityImportEvent $event): void
     {
         if (Form::ENTITY_NAME !== $event->getEntityName() || !$event->getEntityData()) {
@@ -119,7 +116,7 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
         ];
 
         foreach ($event->getEntityData() as $formData) {
-            $form  = $this->entityManager->getRepository(Form::class)->findOneBy(['uuid' => $formData['uuid']]);
+            $form  = $this->formRepository->findOneBy(['uuid' => $formData['uuid']]);
             $isNew = !$form;
 
             $form ??= new Form();
@@ -147,6 +144,9 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (Form::ENTITY_NAME !== $event->getEntityName()) {
@@ -159,9 +159,9 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
             return;
         }
         foreach ($summary['ids'] as $id) {
-            $entity = $this->entityManager->getRepository(Form::class)->find($id);
+            $entity = $this->formRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof Form) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, ['deletedEntity' => Form::class], 'form');
             }
@@ -170,6 +170,9 @@ final class FormImportExportSubscriber implements EventSubscriberInterface
         $this->entityManager->flush();
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(

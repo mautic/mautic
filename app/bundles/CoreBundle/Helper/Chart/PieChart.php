@@ -2,19 +2,17 @@
 
 namespace Mautic\CoreBundle\Helper\Chart;
 
-class PieChart extends AbstractChart implements ChartInterface
+final class PieChart extends AbstractChart implements ChartInterface
 {
     /**
      * Holds the suma of the all dataset values.
-     *
-     * @var float
      */
-    protected $totalCount = 0;
+    private int $totalCount = 0;
 
     /**
      * @return array{labels: mixed[], datasets: mixed[]}
      */
-    public function render($withCounts = true): array
+    public function render(bool $withCounts = true): array
     {
         $data = ['data' => [], 'backgroundColor' => [], 'hoverBackgroundColor' => []];
 
@@ -38,9 +36,8 @@ class PieChart extends AbstractChart implements ChartInterface
      * Define a dataset by name and count number. Method will add the rest.
      *
      * @param string $label
-     * @param int    $value
      */
-    public function setDataset($label, $value): static
+    public function setDataset($label, int $value): static
     {
         $this->totalCount += $value;
         $this->datasets[] = $value;
@@ -51,13 +48,8 @@ class PieChart extends AbstractChart implements ChartInterface
 
     /**
      * Adds to the label also the value and the percentage.
-     *
-     * @param string $label
-     * @param int    $value
-     *
-     * @return string
      */
-    public function buildFullLabel($label, $value)
+    public function buildFullLabel(string $label, int $value): string
     {
         if (!$this->totalCount) {
             return $label;

@@ -22,7 +22,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @template T of object
  */
-abstract class AbstractCommonModel implements MauticModelInterface
+abstract class AbstractCommonModel implements MauticModelInterface, SearchCommandListInterface
 {
     public function __construct(
         protected EntityManagerInterface $em,
@@ -39,19 +39,17 @@ abstract class AbstractCommonModel implements MauticModelInterface
     /**
      * Retrieve the supported search commands for a repository.
      *
-     * @return array
+     * @return mixed[]
      */
-    public function getSupportedSearchCommands()
+    public function getSupportedSearchCommands(): array
     {
         return [];
     }
 
     /**
      * Retrieve the search command list for a repository.
-     *
-     * @return array
      */
-    public function getCommandList()
+    public function getCommandList(): array
     {
         $repo = $this->getRepository();
 
@@ -63,23 +61,19 @@ abstract class AbstractCommonModel implements MauticModelInterface
      *
      * @return CommonRepository<T>
      */
-    public function getRepository()
+    public function getRepository(): CommonRepository
     {
         static $commonRepo;
 
-        if (null === $commonRepo) {
-            $commonRepo = $this->em->getRepository(FormEntity::class);
-        }
+        $commonRepo ??= $this->em->getRepository(FormEntity::class);
 
         return $commonRepo;
     }
 
     /**
      * Retrieve the permissions base.
-     *
-     * @return string
      */
-    public function getPermissionBase()
+    public function getPermissionBase(): string
     {
         return '';
     }
@@ -89,23 +83,23 @@ abstract class AbstractCommonModel implements MauticModelInterface
      *
      * @param array $args [start, limit, filter, orderBy, orderByDir]
      *
-     * @return object[]|array<int,mixed>|iterable<object>|\Doctrine\ORM\Internal\Hydration\IterableResult<object>|Paginator<object>|SimplePaginator<mixed>
+     * @return iterable<T>|Paginator<T>|SimplePaginator<T>
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         // set the translator
-        $repo = $this->getRepository();
+        $repository = $this->getRepository();
 
-        $repo->setTranslator($this->translator);
-        $repo->setCurrentUser($this->userHelper->getUser());
+        $repository->setCurrentUser($this->userHelper->getUser());
 
-        return $repo->getEntities($args);
+        return $repository->getEntities($args);
     }
 
     /**
      * Get a specific entity.
      *
      * @param string|int|mixed[]|null $id
+     * @return T|null
      */
     public function getEntity($id = null): ?object
     {
@@ -126,19 +120,17 @@ abstract class AbstractCommonModel implements MauticModelInterface
      *
      * @return string
      */
-    public function encodeArrayForUrl($array)
+    public function encodeArrayForUrl(array $array)
     {
-        return ClickthroughHelper::encodeArrayForUrl((array) $array);
+        return ClickthroughHelper::encodeArrayForUrl($array);
     }
 
     /**
      * Decode a string appended to URL into an array.
      *
-     * @param bool $urlDecode
-     *
      * @return mixed
      */
-    public function decodeArrayFromUrl($string, $urlDecode = true)
+    public function decodeArrayFromUrl($string, bool $urlDecode = true)
     {
         try {
             return ClickthroughHelper::decodeArrayFromUrl($string, $urlDecode);
@@ -148,27 +140,21 @@ abstract class AbstractCommonModel implements MauticModelInterface
     }
 
     /**
-     * @param bool  $absolute
-     * @param array $clickthrough
-     *
      * @return string
      */
-    public function buildUrl(string $route, array $routeParams = [], $absolute = true, $clickthrough = [])
+    public function buildUrl(string $route, array $routeParams = [], bool $absolute = true, array $clickthrough = [])
     {
         $referenceType = ($absolute) ? UrlGeneratorInterface::ABSOLUTE_URL : UrlGeneratorInterface::ABSOLUTE_PATH;
         $url           = $this->router->generate($route, $routeParams, $referenceType);
 
-        return $url.((!empty($clickthrough)) ? '?ct='.$this->encodeArrayForUrl($clickthrough) : '');
+        return $url.(($clickthrough !== []) ? '?ct='.$this->encodeArrayForUrl($clickthrough) : '');
     }
 
     /**
      * Retrieve entity based on id/alias slugs.
-     *
-     * @param string $slug
-     *
-     * @return object|bool
+     * @return T|null
      */
-    public function getEntityBySlugs($slug)
+    public function getEntityBySlugs(string $slug): ?object
     {
         $slugs    = explode('/', $slug);
         $idSlug   = '';
@@ -207,12 +193,12 @@ abstract class AbstractCommonModel implements MauticModelInterface
         }
 
         if ($lang && !isset($locales[$lang])) {
-            // Language doesn't exist so return false
+            // Language doesn't exist so return null
 
-            return false;
+            return null;
         }
 
-        $entity = false;
+        $entity = null;
         if (str_contains($idSlug, ':')) {
             $parts = explode(':', $idSlug);
             if (2 === count($parts)) {
@@ -276,7 +262,7 @@ abstract class AbstractCommonModel implements MauticModelInterface
         $isGranted      = false;
         $permissionBase = $this->getPermissionBase();
         if ($this->security->checkPermissionExists("{$permissionBase}:viewown")) {
-            $isGranted = $this->security->isGranted("{$permissionBase}:viewown");
+            return $this->security->isGranted("{$permissionBase}:viewown");
         }
 
         return $isGranted;
@@ -291,7 +277,7 @@ abstract class AbstractCommonModel implements MauticModelInterface
         $isGranted      = false;
         $permissionBase = $this->getPermissionBase();
         if ($this->security->checkPermissionExists("{$permissionBase}:viewother")) {
-            $isGranted = $this->security->isGranted(["{$permissionBase}:viewother"]);
+            return $this->security->isGranted(["{$permissionBase}:viewother"]);
         }
 
         return $isGranted;

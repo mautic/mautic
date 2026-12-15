@@ -6,15 +6,10 @@ use Mautic\CoreBundle\Security\Permissions\AbstractPermissions;
 use Mautic\UserBundle\Form\Type\PermissionListType;
 use Symfony\Component\Form\FormBuilderInterface;
 
-class EmailPermissions extends AbstractPermissions
+final class EmailPermissions extends AbstractPermissions
 {
-    /**
-     * @param mixed[] $params
-     */
-    public function __construct(array $params)
+    public function __construct()
     {
-        parent::__construct($params);
-
         $this->addStandardPermissions('categories');
         $this->addExtendedPermissions('emails');
         $this->permissions['emails']['sendtodnc'] = 1;
@@ -39,9 +34,8 @@ class EmailPermissions extends AbstractPermissions
      * @param string               $level
      * @param FormBuilderInterface $builder
      * @param mixed[]              $data
-     * @param bool                 $includePublish
      */
-    protected function addExtendedFormFields($bundle, $level, &$builder, $data, $includePublish = true): void
+    protected function addExtendedFormFields($bundle, $level, $builder, array $data, bool $includePublish = true): void
     {
         $choices = [
             'mautic.core.permissions.viewown'     => 'viewown',

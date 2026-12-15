@@ -5,10 +5,10 @@ namespace Mautic\EmailBundle\MonitoredEmail\Processor\Bounce;
 use Mautic\EmailBundle\MonitoredEmail\Exception\BounceNotFound;
 use Mautic\EmailBundle\MonitoredEmail\Message;
 
-class Parser
+final readonly class Parser
 {
     public function __construct(
-        private readonly Message $message,
+        private Message $message,
     ) {
     }
 
@@ -21,11 +21,9 @@ class Parser
     }
 
     /**
-     * @return BouncedEmail
-     *
      * @throws BounceNotFound
      */
-    public function parse()
+    public function parse(): BouncedEmail
     {
         $bouncerAddress = null;
         foreach ($this->message->to as $to => $name) {

@@ -7,8 +7,11 @@ namespace Mautic\IntegrationsBundle\Event;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\ObjectInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class InternalObjectEvent extends Event
+final class InternalObjectEvent extends Event
 {
+    /**
+     * @var ObjectInterface[]
+     */
     private array $objects = [];
 
     public function addObject(ObjectInterface $object): void

@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 final class RoleControllerFunctionalTest extends MauticMysqlTestCase
 {
+    private const string ROLE_NAME_FIELD        = 'role[name]';
+
+    private const string ROLE_DESCRIPTION_FIELD = 'role[description]';
+
     public function testNewRoleAction(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/roles/new');
@@ -20,8 +27,8 @@ final class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $desc = 'Role Description';
 
         $form = $saveButton->form();
-        $form['role[name]']->setValue($name);
-        $form['role[description]']->setValue($desc);
+        $form[self::ROLE_NAME_FIELD]->setValue($name);
+        $form[self::ROLE_DESCRIPTION_FIELD]->setValue($desc);
 
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
@@ -45,12 +52,142 @@ final class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $updatedName = 'Test Role Updated';
 
         $form = $saveButton->form();
-        $form['role[name]']->setValue($updatedName);
+        $form[self::ROLE_NAME_FIELD]->setValue($updatedName);
 
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
         $this->assertStringContainsString($updatedName, (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testCloneRoleAction(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/roles/new');
+        $this->assertResponseIsSuccessful('Precondition: user can access role creation');
+
+        $role = new Role();
+        $role->setName('Original Role');
+        $role->setDescription('Original Description');
+        $role->setRawPermissions([
+            'stale' => [],
+        ]);
+
+        $permission = new Permission();
+        $permission->setBundle('user');
+        $permission->setName('roles');
+        $permission->setRole($role);
+        $permission->setBitwise(20);
+
+        $this->em->persist($role);
+        $this->em->persist($permission);
+        $this->em->flush();
+
+        $rolesBefore = $this->getService(RoleRepository::class)->count([]);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/roles/clone/'.$role->getId());
+        $this->assertResponseIsSuccessful($this->client->getResponse()->getContent());
+
+        $newName      = 'Cloned Role';
+        $saveButton   = $crawler->selectButton('role[buttons][apply]');
+        $this->assertGreaterThan(0, $saveButton->count(), 'Expected Apply button on clone form');
+        $form         = $saveButton->form();
+        $form[self::ROLE_NAME_FIELD]->setValue($newName);
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful($this->client->getResponse()->getContent());
+
+        $this->assertStringContainsString($newName, (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('Original Description', (string) $this->client->getResponse()->getContent());
+
+        $rolesAfterCount = $this->getService(RoleRepository::class)->count([]);
+        $this->assertSame($rolesBefore + 1, $rolesAfterCount);
+
+        $clonedRole = $this->getService(RoleRepository::class)->findOneBy(['name' => $newName]);
+        $this->assertInstanceOf(Role::class, $clonedRole);
+        $this->assertSame(['view', 'edit'], $clonedRole->getRawPermissions()['user:roles']);
+    }
+
+    public function testCloneRoleActionRendersInvalidFormAgain(): void
+    {
+        $role = new Role();
+        $role->setName('Role with invalid clone');
+        $this->em->persist($role);
+        $this->em->flush();
+
+        $rolesBefore = $this->getService(RoleRepository::class)->count([]);
+        $crawler     = $this->client->request(Request::METHOD_GET, '/s/roles/clone/'.$role->getId());
+        $form        = $crawler->selectButton('role[buttons][apply]')->form();
+        $form[self::ROLE_NAME_FIELD]->setValue('');
+
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($rolesBefore, $this->getService(RoleRepository::class)->count([]));
+        $this->assertGreaterThan(0, $this->client->getCrawler()->selectButton('role[buttons][apply]')->count());
+    }
+
+    public function testCloneRoleActionReturnsToTheListWhenCancelled(): void
+    {
+        $role = new Role();
+        $role->setName('Role not cloned');
+        $this->em->persist($role);
+        $this->em->flush();
+
+        $rolesBefore = $this->getService(RoleRepository::class)->count([]);
+        $crawler     = $this->client->request(Request::METHOD_GET, '/s/roles/clone/'.$role->getId());
+        $cancelButton = $crawler->selectButton('role[buttons][cancel]');
+
+        $this->client->submit($cancelButton->form());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($rolesBefore, $this->getService(RoleRepository::class)->count([]));
+    }
+
+    public function testCloneRoleActionReportsMissingRole(): void
+    {
+        $missingRoleId = 999999;
+
+        $this->client->request(Request::METHOD_GET, '/s/roles/clone/'.$missingRoleId);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(
+            sprintf('Role not found with an ID of <strong>%d</strong>.', $missingRoleId),
+            (string) $this->client->getResponse()->getContent()
+        );
+    }
+
+    public function testCloneRoleActionRequiresCreatePermission(): void
+    {
+        $role = $this->loginRoleViewer('clone_role_viewer');
+        $this->client->request(Request::METHOD_GET, '/s/roles/clone/'.$role->getId());
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+    }
+
+    public function testDeleteRoleActionRequiresDeletePermission(): void
+    {
+        $role = $this->loginRoleViewer('delete_role_viewer');
+
+        $this->client->request(Request::METHOD_GET, '/s/roles/delete/'.$role->getId());
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+    }
+
+    public function testBatchDeleteRoleActionChecksDeletePermission(): void
+    {
+        $this->loginRoleViewer('batch_delete_role_viewer');
+
+        $targetRole = new Role();
+        $targetRole->setName('Role not batch deleted');
+        $this->em->persist($targetRole);
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            '/s/roles/batchDelete/0?ids='.rawurlencode((string) json_encode([$targetRole->getId()]))
+        );
+
+        $this->assertResponseIsSuccessful();
+        $this->assertInstanceOf(Role::class, $this->getService(RoleRepository::class)->find($targetRole->getId()));
     }
 
     public function testIndexActionCanSortByUserCount(): void
@@ -76,14 +213,14 @@ final class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($this->createUser('user3', $role2));
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', '/s/roles?tmpl=list&search='.$uniquePrefix.'&orderby=user_count&orderbydir=DESC');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/roles?tmpl=list&search='.$uniquePrefix.'&orderby=user_count&orderbydir=DESC');
         $rows    = $crawler->filter('#roleTable tbody tr');
 
         $this->assertSame($uniquePrefix.' 1', trim($rows->eq(0)->filter('td')->eq(1)->text()));
         $this->assertSame($uniquePrefix.' 2', trim($rows->eq(1)->filter('td')->eq(1)->text()));
         $this->assertSame($uniquePrefix.' 3', trim($rows->eq(2)->filter('td')->eq(1)->text()));
 
-        $crawler = $this->client->request('GET', '/s/roles?tmpl=list&search='.$uniquePrefix.'&orderby=user_count&orderbydir=ASC');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/roles?tmpl=list&search='.$uniquePrefix.'&orderby=user_count&orderbydir=ASC');
         $rows    = $crawler->filter('#roleTable tbody tr');
 
         $this->assertSame($uniquePrefix.' 3', trim($rows->eq(0)->filter('td')->eq(1)->text()));
@@ -102,5 +239,27 @@ final class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $user->setRole($role);
 
         return $user;
+    }
+
+    private function loginRoleViewer(string $username): Role
+    {
+        $role = new Role();
+        $role->setName('Role viewer '.$username);
+
+        $permission = new Permission();
+        $permission->setBundle('user');
+        $permission->setName('roles');
+        $permission->setRole($role);
+        $permission->setBitwise(4);
+
+        $user = $this->createUser($username, $role);
+        $this->em->persist($role);
+        $this->em->persist($permission);
+        $this->em->persist($user);
+        $this->em->flush();
+
+        $this->loginUser($user);
+
+        return $role;
     }
 }

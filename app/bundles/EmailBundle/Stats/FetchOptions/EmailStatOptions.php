@@ -4,7 +4,7 @@ namespace Mautic\EmailBundle\Stats\FetchOptions;
 
 use Mautic\StatsBundle\Event\Options\FetchOptions;
 
-class EmailStatOptions extends FetchOptions
+final class EmailStatOptions extends FetchOptions
 {
     private array $ids = [];
 
@@ -27,10 +27,7 @@ class EmailStatOptions extends FetchOptions
 
     private bool $canViewOthers = false;
 
-    /**
-     * @var string
-     */
-    private $unit;
+    private ?string $unit = null;
 
     public function setEmailIds(array $ids): static
     {
@@ -122,18 +119,12 @@ class EmailStatOptions extends FetchOptions
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUnit()
+    public function getUnit(): ?string
     {
         return $this->unit;
     }
 
-    /**
-     * @param string $unit
-     */
-    public function setUnit($unit): static
+    public function setUnit(string $unit): static
     {
         $this->unit = $unit;
 

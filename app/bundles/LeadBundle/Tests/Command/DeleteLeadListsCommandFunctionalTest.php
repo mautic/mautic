@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Model\ListModel;
 
 final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
@@ -30,28 +31,27 @@ final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
         // Run segments update command.
         $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segmentId]);
 
-        /** @var ListModel $listModel */
-        $listModel = $this->getContainer()->get('mautic.lead.model.list');
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentId);
-        self::assertSame(5, $leadCount);
+        $listModel = $this->getService(ListModel::class);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentId);
+        $this->assertSame(5, $leadCount);
 
         $listModel->deleteEntity($segment);
         $this->em->flush();
         $this->em->refresh($segment);
 
-        self::assertNull($listModel->getEntity($segmentId));
+        $this->assertNotInstanceOf(LeadList::class, $listModel->getEntity($segmentId));
 
         $deletedEntity = $listModel->getSoftDeletedEntity($segmentId);
         $this->assertInstanceOf(LeadList::class, $deletedEntity);
-        self::assertSame($segmentId, $deletedEntity->getId());
+        $this->assertSame($segmentId, $deletedEntity->getId());
 
         $this->testSymfonyCommand(DeleteLeadListsCommand::COMMAND_NAME, ['list-id' => $segmentId]);
 
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentId);
-        self::assertSame(0, $leadCount);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentId);
+        $this->assertSame(0, $leadCount);
 
         $deletedEntity = $listModel->getSoftDeletedEntity($segmentId);
-        self::assertNull($deletedEntity);
+        $this->assertNotInstanceOf(LeadList::class, $deletedEntity);
     }
 
     public function testSegmentDeleteCommandWithoutArgs(): void
@@ -65,10 +65,9 @@ final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
         // Run segments update command.
         $this->testSymfonyCommand('mautic:segments:update');
 
-        /** @var ListModel $listModel */
-        $listModel = $this->getContainer()->get('mautic.lead.model.list');
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentBId);
-        self::assertSame(5, $leadCount);
+        $listModel = $this->getService(ListModel::class);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentBId);
+        $this->assertSame(5, $leadCount);
 
         // Test segments delete command without ids
         $listModel->deleteEntities([$segmentBId, $segmentCId]);
@@ -76,19 +75,19 @@ final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
         $this->em->refresh($segmentB);
         $this->em->refresh($segmentC);
 
-        self::assertNull($listModel->getEntity($segmentBId));
+        $this->assertNotInstanceOf(LeadList::class, $listModel->getEntity($segmentBId));
 
         $deletedEntity = $listModel->getSoftDeletedEntity($segmentBId);
         $this->assertInstanceOf(LeadList::class, $deletedEntity);
-        self::assertSame($segmentBId, $deletedEntity->getId());
+        $this->assertSame($segmentBId, $deletedEntity->getId());
         // command without  args --list-id
         $this->testSymfonyCommand(DeleteLeadListsCommand::COMMAND_NAME);
 
-        $leadCount = $listModel->getListLeadRepository()->getContactsCountBySegment($segmentBId);
-        self::assertSame(0, $leadCount);
+        $leadCount = $this->getService(ListLeadRepository::class)->getContactsCountBySegment($segmentBId);
+        $this->assertSame(0, $leadCount);
 
         $deletedEntity = $listModel->getSoftDeletedEntity($segmentBId);
-        self::assertNull($deletedEntity);
+        $this->assertNotInstanceOf(LeadList::class, $deletedEntity);
     }
 
     /**
@@ -97,8 +96,7 @@ final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
     private function saveContacts(): array
     {
         // Add 5 contacts
-        /** @var LeadRepository $contactRepo */
-        $contactRepo = $this->em->getRepository(Lead::class);
+        $contactRepo = $this->getService(LeadRepository::class);
         $contacts    = [];
 
         for ($i = 1; $i <= 5; ++$i) {
@@ -115,8 +113,7 @@ final class DeleteLeadListsCommandFunctionalTest extends MauticMysqlTestCase
     private function saveSegment(string $name, string $alias): LeadList
     {
         // Add 1 segment
-        $segmentRepo = $this->em->getRepository(LeadList::class);
-        $this->assertInstanceOf(LeadListRepository::class, $segmentRepo);
+        $segmentRepo = $this->getService(LeadListRepository::class);
 
         $segment = new LeadList();
         $filters = [

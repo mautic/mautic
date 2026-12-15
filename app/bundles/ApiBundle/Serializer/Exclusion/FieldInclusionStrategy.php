@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\ApiBundle\Serializer\Exclusion;
 
 use JMS\Serializer\Context;
@@ -10,19 +12,13 @@ use JMS\Serializer\Metadata\PropertyMetadata;
 /**
  * Include specific fields at a specific level.
  */
-class FieldInclusionStrategy implements ExclusionStrategyInterface
+final readonly class FieldInclusionStrategy implements ExclusionStrategyInterface
 {
-    private readonly int $level;
-
-    /**
-     * @param int $level
-     */
     public function __construct(
-        private readonly array $fields,
-        $level = 3,
-        private $path = null,
+        private array $fields,
+        private int $level = 3,
+        private ?string $path = null,
     ) {
-        $this->level  = (int) $level;
     }
 
     public function shouldSkipClass(ClassMetadata $metadata, Context $navigatorContext): bool

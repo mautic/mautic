@@ -6,14 +6,24 @@ namespace Mautic\FormBundle\Tests\Model;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use PHPUnit\Framework\Assert;
+use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Tracker\ContactTracker;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
 {
     protected $useCleanupRollback = false;
+
+    protected function setUp(): void
+    {
+        // These submissions are from tracked visitors, whatever the installer set
+        $this->configParams['form_track_submitters'] = true;
+
+        parent::setUp();
+    }
 
     public function testSaveSubmissionChangeCompanyField(): void
     {
@@ -22,18 +32,18 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->submitFormWithCompanies($formId, $formAlias, 'test@acquia.cz', 'Luk', 'Doe', 'Acquia', 'Keplerova');
 
         // Check the address.
-        $companyRepository = $this->em->getRepository(Company::class);
+        $companyRepository = $this->getService(CompanyRepository::class);
         $companiesOriginal = $companyRepository->findBy(['address1' => 'Keplerova']);
-        Assert::assertCount(1, $companiesOriginal);
+        $this->assertCount(1, $companiesOriginal);
 
         // Create contact with the same company but different address.
         $this->submitFormWithCompanies($formId, $formAlias, 'test2@acquia.cz', 'Luk', 'Syk', 'Acquia', 'Krejpskeho');
 
         // Check that the address is changed.
         $companiesOld = $companyRepository->findBy(['address1' => 'Keplerova']);
-        Assert::assertCount(0, $companiesOld);
+        $this->assertCount(0, $companiesOld);
         $companiesNew = $companyRepository->findBy(['address1' => 'Krejpskeho']);
-        Assert::assertCount(1, $companiesNew);
+        $this->assertCount(1, $companiesNew);
     }
 
     public function testSaveSubmissionChangeContactField(): void
@@ -43,18 +53,57 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $this->submitFormWithoutCompanies($formId, $formAlias, 'test@acquia.cz', 'Luk', 'Doe Smith');
 
         // Check the contact.
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
         $contactsOriginal  = $contactRepository->findBy(['lastname' => 'Doe Smith']);
-        Assert::assertCount(1, $contactsOriginal);
+        $this->assertCount(1, $contactsOriginal);
 
         // Create contact with the same email but different lastname.
         $this->submitFormWithoutCompanies($formId, $formAlias, 'test@acquia.cz', 'Luk', 'Sykora');
 
         // Check that the address is changed.
         $contactsOld = $contactRepository->findBy(['lastname' => 'Doe Smith']);
-        Assert::assertCount(0, $contactsOld);
+        $this->assertCount(0, $contactsOld);
         $contactsNew = $contactRepository->findBy(['lastname' => 'Sykora']);
-        Assert::assertCount(1, $contactsNew);
+        $this->assertCount(1, $contactsNew);
+    }
+
+    public function testExistingContactWinsMergeWhenTrackedAnonymousContactSubmitsMatchingForm(): void
+    {
+        [$formId, $formAlias] = $this->createFormWithoutCompanies();
+
+        $existingContact = new Lead();
+        $existingContact->setEmail('existing.winner@example.com')
+            ->setFirstname('Existing')
+            ->setLastname('Contact');
+        $this->em->persist($existingContact);
+
+        $anonymousContact = new Lead();
+        $anonymousContact->setFirstname('Anonymous');
+        $this->em->persist($anonymousContact);
+        $this->em->flush();
+
+        $existingContactId  = $existingContact->getId();
+        $anonymousContactId = $anonymousContact->getId();
+
+        $this->logoutUser();
+
+        /** @var ContactTracker $contactTracker */
+        $contactTracker = $this->getService(ContactTracker::class);
+        $contactTracker->setTrackedContact($anonymousContact);
+
+        $this->submitFormWithoutCompanies($formId, $formAlias, 'existing.winner@example.com', 'Updated', 'Winner');
+
+        $this->em->clear();
+
+        $this->assertSame($existingContactId, $this->getSubmissionLeadId($formId));
+        $this->assertSame(1, $this->countLeadRowsById($existingContactId));
+        $this->assertSame(0, $this->countLeadRowsById($anonymousContactId));
+
+        $contact = $this->getContainer()->get(LeadRepository::class)->find($existingContactId);
+        $this->assertInstanceOf(Lead::class, $contact);
+        $this->assertSame('existing.winner@example.com', $contact->getEmail());
+        $this->assertSame('Updated', $contact->getFirstname());
+        $this->assertSame('Winner', $contact->getLastname());
     }
 
     /**
@@ -152,7 +201,7 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $payload
+     * @param array<array<string, mixed>, mixed> $payload
      *
      * @return array{int,string}
      */
@@ -202,5 +251,21 @@ final class SubmissionModelFunctionalTest extends MauticMysqlTestCase
         $form->setValues($values);
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
+    }
+
+    private function getSubmissionLeadId(int $formId): int
+    {
+        return (int) $this->connection->fetchOne(
+            'SELECT lead_id FROM '.MAUTIC_TABLE_PREFIX.'form_submissions WHERE form_id = ?',
+            [$formId]
+        );
+    }
+
+    private function countLeadRowsById(int $leadId): int
+    {
+        return (int) $this->connection->fetchOne(
+            'SELECT COUNT(*) FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id = ?',
+            [$leadId]
+        );
     }
 }

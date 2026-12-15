@@ -10,12 +10,9 @@ use Doctrine\DBAL\Types\Type;
 /**
  * Type that creates a read-only generated (virtual) column.
  */
-class GeneratedType extends Type
+final class GeneratedType extends Type
 {
-    /**
-     * @var string
-     */
-    public const GENERATED = 'generated';
+    public const string GENERATED = 'generated';
 
     public function getSQLDeclaration(array $fieldDeclaration, AbstractPlatform $platform): string
     {
@@ -23,29 +20,13 @@ class GeneratedType extends Type
         return '';
     }
 
-    /**
-     * @param mixed $value
-     *
-     * @return mixed
-     */
-    public function convertToPHPValue($value, AbstractPlatform $platform)
+    public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
     {
         return $value;
     }
 
-    /**
-     * @param mixed $value
-     */
-    public function convertToDatabaseValue($value, AbstractPlatform $platform)
+    public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): mixed
     {
         return null;
-    }
-
-    /**
-     * @return string
-     */
-    public function getName()
-    {
-        return self::GENERATED;
     }
 }

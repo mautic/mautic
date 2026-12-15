@@ -2,6 +2,7 @@
 
 namespace Mautic\PluginBundle\Form\Type;
 
+use Mautic\IntegrationsBundle\Integration\Interfaces\PushContactInterface;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -14,7 +15,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 /**
  * @extends AbstractType<mixed>
  */
-class IntegrationsListType extends AbstractType
+final class IntegrationsListType extends AbstractType
 {
     public function __construct(
         private readonly IntegrationHelper $integrationHelper,
@@ -31,9 +32,7 @@ class IntegrationsListType extends AbstractType
 
             if ($settings->isPublished()) {
                 $pluginName = $settings->getPlugin()->getName();
-                if (!isset($integrations[$pluginName])) {
-                    $integrations[$pluginName] = [];
-                }
+                $integrations[$pluginName] ??= [];
                 $integrations[$pluginName][$object->getDisplayName()] = $object->getName();
             }
         }
@@ -44,7 +43,7 @@ class IntegrationsListType extends AbstractType
             [
                 'choices'    => $integrations,
                 'expanded'   => false,
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'multiple'   => false,
                 'label'      => 'mautic.integration.integration',
                 'attr'       => [
@@ -55,7 +54,7 @@ class IntegrationsListType extends AbstractType
                 'required'    => true,
                 'constraints' => [
                     new NotBlank(
-                        ['message' => 'mautic.core.value.required']
+                        message: 'mautic.core.value.required'
                     ),
                 ],
             ]
@@ -66,6 +65,23 @@ class IntegrationsListType extends AbstractType
             $form            = $event->getForm();
             $statusChoices   = [];
             $campaignChoices = [];
+
+            $integrationObject = isset($data['integration'], $integrationObjects[$data['integration']]) ? $integrationObjects[$data['integration']] : null;
+            if ($integrationObject instanceof PushContactInterface) {
+                $form->add(
+                    'config',
+                    $integrationObject->getPushContactConfigFormName(),
+                    [
+                        'label' => false,
+                        'attr'  => [
+                            'class' => 'integration-config-container',
+                        ],
+                        'data'  => $data['config'] ?? [],
+                    ]
+                );
+
+                return;
+            }
 
             if (!empty($data['integration'])) {
                 $integrationObject = $this->integrationHelper->getIntegrationObject($data['integration']);

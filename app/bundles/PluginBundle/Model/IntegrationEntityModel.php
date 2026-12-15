@@ -4,31 +4,36 @@ namespace Mautic\PluginBundle\Model;
 
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\PluginBundle\Entity\IntegrationEntity;
+use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Integration\IntegrationObject;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<IntegrationEntity>
  */
-class IntegrationEntityModel extends FormModel
+final class IntegrationEntityModel extends FormModel
 {
-    public function getIntegrationEntityRepository()
+    public static function getName(): string
     {
-        return $this->em->getRepository(IntegrationEntity::class);
+        return 'plugin.integration_entity';
     }
 
-    public function logDataSync(IntegrationObject $integrationObject): void
-    {
+    private IntegrationEntityRepository $integrationEntityRepository;
+
+    #[Required]
+    public function autowireIntegrationEntityModel(
+        IntegrationEntityRepository $integrationEntityRepository,
+    ): void {
+        $this->integrationEntityRepository = $integrationEntityRepository;
     }
 
-    public function getSyncedRecords(IntegrationObject $integrationObject, $integrationName, $recordList, $internalEntityId = null)
+    public function getSyncedRecords(IntegrationObject $integrationObject, $integrationName, $recordList, $internalEntityId = null): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($recordList)) {
             return [];
         }
 
-        $integrationEntityRepo = $this->getIntegrationEntityRepository();
-
-        return $integrationEntityRepo->getIntegrationsEntityId(
+        return $this->integrationEntityRepository->getIntegrationsEntityId(
             $integrationName,
             $integrationObject->getType(),
             $integrationObject->getInternalType(),
@@ -42,23 +47,7 @@ class IntegrationEntityModel extends FormModel
         );
     }
 
-    /**
-     * @return array<mixed, array<'id', mixed>>
-     */
-    public function getRecordList($integrationObject): array
-    {
-        $recordList = [];
-
-        foreach ($integrationObject->getRecords() as $record) {
-            $recordList[$record['Id']] = [
-                'id' => $record['Id'],
-            ];
-        }
-
-        return $recordList;
-    }
-
-    public function formatListOfContacts($recordList): ?string
+    public function formatListOfContacts(array|string $recordList): ?string
     {
         if (empty($recordList)) {
             return null;
@@ -69,14 +58,13 @@ class IntegrationEntityModel extends FormModel
         return '"'.$csList.'"';
     }
 
-    public function getMauticContactsById($mauticContactIds, $integrationName, $internalObject)
+    public function getMauticContactsById($mauticContactIds, $integrationName, $internalObject): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($mauticContactIds)) {
             return [];
         }
-        $integrationEntityRepo = $this->getIntegrationEntityRepository();
 
-        return $integrationEntityRepo->getIntegrationsEntityId(
+        return $this->integrationEntityRepository->getIntegrationsEntityId(
             $integrationName,
             null,
             $internalObject,
@@ -91,13 +79,11 @@ class IntegrationEntityModel extends FormModel
     }
 
     /**
-     * @param int $id
-     *
      * @return IntegrationEntity|null
      */
-    public function getEntityByIdAndSetSyncDate($id, \DateTime $dateTime)
+    public function getEntityByIdAndSetSyncDate(int $id, \DateTime $dateTime): ?object
     {
-        $entity = $this->getIntegrationEntityRepository()->find($id);
+        $entity = $this->integrationEntityRepository->find($id);
         if ($entity) {
             $entity->setLastSyncDate($dateTime);
         }

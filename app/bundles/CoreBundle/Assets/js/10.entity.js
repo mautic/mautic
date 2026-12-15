@@ -35,10 +35,22 @@ Mautic.getEntityId = function() {
  */
 Mautic.reorderTableData = function (name, orderby, tmpl, target, baseUrl) {
     if (typeof baseUrl == 'undefined') {
+        // A pending list search updates the page URL when its response is rendered.
+        var searchRequest = Mautic.liveSearchXhr;
+        if (searchRequest && searchRequest.listTarget === target && searchRequest.state() === 'pending') {
+            searchRequest.always(function () {
+                // Rejections can be synchronous; let cleanup and a replacement search finish first.
+                setTimeout(function () {
+                    Mautic.reorderTableData(name, orderby, tmpl, target);
+                }, 0);
+            });
+            return;
+        }
         baseUrl = window.location.pathname;
 
         // Reset to first page by modifying the path
         baseUrl = baseUrl.replace(/\/\d+$/, '/1');
+        baseUrl += window.location.search;
     }
 
     // Start building the query parameters
@@ -56,7 +68,8 @@ Mautic.reorderTableData = function (name, orderby, tmpl, target, baseUrl) {
         params.push('orderby=' + encodeURIComponent(orderby));
     }
 
-    var route = baseUrl + (params.length ? '?' + params.join('&') : '');
+    var queryGlue = baseUrl.indexOf('?') === -1 ? '?' : '&';
+    var route = baseUrl + (params.length ? queryGlue + params.join('&') : '');
 
     Mautic.loadContent(route, '', 'POST', target);
 };
@@ -124,12 +137,16 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
     //only submit if the element exists, its a livesearch, or on button click
 
     if (el.length && (e.data.livesearch || mQuery(e.target).prop('tagName') == 'BUTTON' || mQuery(e.target).parent().prop('tagName') == 'BUTTON')) {
-        var value = el.val().trim();
+        const scopeChange = e.data && e.data.scopeChange;
+        const inputBeforeClear = el.val().trim();
+        let value = inputBeforeClear;
+        const scopeSelect = mQuery("select[data-livesearch-scope-for='" + elId + "']");
+        const isClearButton = mQuery(e.target).prop('tagName') === 'BUTTON' || mQuery(e.target).parent().prop('tagName') === 'BUTTON';
         //should the content be cleared?
-        if (!value) {
+        if (!value && !scopeChange) {
             //force action since we have no content
             action = 'clear';
-        } else if (action == 'clear') {
+        } else if (action == 'clear' && !scopeChange) {
             el.val('');
             el.typeahead('val', '');
             value = '';
@@ -156,12 +173,38 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                 Mautic['liveSearchXhr'].abort('searchCompleted');
             }
 
-            var btn = "button[data-livesearch-parent='" + elId + "']";
-            if (mQuery(btn).length && !mQuery(btn).hasClass('btn-nospin') && !Mautic.filterButtonClicked) {
-                Mautic.startIconSpinOnEvent(btn);
-            }
+        if (scopeSelect.length) {
+            if (action === 'clear' && !scopeChange) {
+                if (isClearButton) {
+                    scopeSelect.find('option[value=""]:not(:disabled)').first().prop('selected', true);
+                    Mautic.refreshSearchScopeChosen(scopeSelect);
+                    value = '';
+                } else {
+                    const command = scopeSelect.val() || '';
+                    value = command ? Mautic.composeScopedSearchValue(command, '') : '';
+                }
 
-            var tmpl = mQuery('#' + elId).data('tmpl');
+                MauticVars.lastSearchStr = value;
+            } else if (scopeChange) {
+                // submitSearchScopeChange already composed the final search string
+                value = MauticVars.lastSearchStr || '';
+            } else {
+                if (!Mautic.filterCommands || Mautic.filterCommands.length === 0) {
+                    Mautic.initFilterCommands();
+                }
+
+                const filterCommands = Mautic.getActiveFilterCommands(value);
+                let scopedInputValue = Mautic.removeFilterCommands(value);
+                scopedInputValue = Mautic.normalizeSearchScopeInputValue(scopeSelect, scopedInputValue);
+                value = Mautic.composeScopedSearchValue(scopeSelect.val(), scopedInputValue);
+
+                if (filterCommands.length) {
+                    value = (value + ' ' + filterCommands.join(' ')).trim();
+                }
+            }
+        }
+
+        var tmpl = mQuery('#' + elId).data('tmpl');
             if (!tmpl) {
                 tmpl = 'list';
             }
@@ -183,7 +226,16 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                 showLoadingBar: showLoading,
                 url: route,
                 type: "GET",
-                data: searchName + "=" + encodeURIComponent(value) + tmplParam,
+                data: (function () {
+                    let requestData = searchName + "=" + encodeURIComponent(value) + tmplParam;
+                    const filters = el.attr('data-filters');
+
+                    if (filters !== undefined) {
+                        requestData += "&filters=" + encodeURIComponent(filters);
+                    }
+
+                    return requestData;
+                })(),
                 dataType: "json",
                 success: function (response) {
                     //cache the response
@@ -195,17 +247,6 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                     response.overlayEnabled = overlayEnabled;
                     response.overlayTarget = overlayTarget;
 
-                    //update the buttons class and action
-                    if (mQuery(btn).length) {
-                        if (action == 'clear') {
-                            mQuery(btn).attr('data-livesearch-action', 'search');
-                            mQuery(btn).children('i').first().removeClass('ri-eraser-line').addClass('ri-search-line');
-                        } else {
-                            mQuery(btn).attr('data-livesearch-action', 'clear');
-                            mQuery(btn).children('i').first().removeClass('ri-search-line').addClass('ri-eraser-line');
-                        }
-                    }
-
                     if (inModal) {
                         Mautic.processModalContent(response);
                         Mautic.stopModalLoadingBar(modalTarget);
@@ -216,23 +257,12 @@ Mautic.filterList = function (e, elId, route, target, liveCacheVar, action, over
                 },
                 error: function (request, textStatus, errorThrown) {
                     Mautic.processAjaxError(request, textStatus, errorThrown);
-
-                    //update the buttons class and action
-                    if (mQuery(btn).length) {
-                        if (action == 'clear') {
-                            mQuery(btn).attr('data-livesearch-action', 'search');
-                            mQuery(btn).children('i').first().removeClass('ri-eraser-line').addClass('ri-search-line');
-                        } else {
-                            mQuery(btn).attr('data-livesearch-action', 'clear');
-                            mQuery(btn).children('i').first().removeClass('ri-search-line').addClass('ri-eraser-line');
-                        }
-                    }
                 },
                 complete: function() {
                     delete Mautic.liveSearchXhr;
-                    delete Mautic.filterButtonClicked;
                 }
             });
+            Mautic.liveSearchXhr.listTarget = target;
         }
     }
 };
@@ -254,18 +284,18 @@ Mautic.setSearchFilter = function (el, searchId, string) {
         var current = mQuery('#list-search').typeahead('val') + " " + filter;
     }
 
-    //append the filter
-    mQuery(searchId).typeahead('val', current);
+    var searchEl = mQuery(searchId);
+    Mautic.applySearchScopeState(searchEl, current);
+    MauticVars.lastSearchStr = current;
 
     //submit search
     var e = mQuery.Event("keypress", {which: 13});
-    e.data = {};
-    e.data.livesearch = true;
+    e.data = {livesearch: true, scopeChange: true};
     Mautic.filterList(
         e,
-        'list-search',
-        mQuery(searchId).attr('data-action'),
-        mQuery(searchId).attr('data-target'),
+        searchEl.attr('id'),
+        searchEl.attr('data-action'),
+        searchEl.attr('data-target'),
         'liveCache'
     );
 };
@@ -301,7 +331,7 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
     element.removeClass('ri-toggle-fill ri-toggle-line').addClass('ri-spin ri-loader-3-line');
 
     //destroy tooltips so it can be regenerated
-    element.tooltip('destroy');
+    element.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     //clear the lookup cache
     MauticVars.liveCache = new Array();
 
@@ -312,7 +342,7 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
     if (extra) {
         extra = '&' + extra;
     }
-    element.tooltip('destroy');
+    element.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     mQuery.ajax({
         url: mauticAjaxUrl,
         type: "POST",
@@ -322,8 +352,9 @@ Mautic.togglePublishStatus = function (event, el, model, id, extra, backdrop) {
             if (response.reload) {
                 Mautic.redirectWithBackdrop(window.location);
             } else if (response.statusHtml) {
-                element.replaceWith(response.statusHtml);
-                element.tooltip({html: true, container: 'body'});
+                const statusElement = mQuery(response.statusHtml);
+                element.replaceWith(statusElement);
+                statusElement.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true, container: 'body'}));
             }
         },
         error: function (request, textStatus, errorThrown) {
@@ -370,7 +401,7 @@ Mautic.batchActionPrecheck = function(container) {
         container = '';
     }
 
-    return mQuery(container + ' input[class=list-checkbox]:checked').length;
+    return mQuery(container + ' input.list-checkbox:checked').length;
 };
 
 /**
@@ -381,7 +412,7 @@ Mautic.batchActionPrecheck = function(container) {
  * @returns {*}
  */
 Mautic.getCheckedListIds = function(el, stringify) {
-    var checkboxes = 'input[class=list-checkbox]:checked';
+    var checkboxes = 'input.list-checkbox:checked';
 
     // Check for a target
     if (typeof el != 'undefined' && el) {

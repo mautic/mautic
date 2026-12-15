@@ -3,22 +3,22 @@
 namespace Mautic\SmsBundle\Broadcast;
 
 use Doctrine\DBAL\Query\QueryBuilder;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\ContactLimiterTrait;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\SmsBundle\Entity\Sms;
-use Mautic\SmsBundle\Model\SmsModel;
+use Mautic\SmsBundle\Entity\SmsRepository;
 
-class BroadcastQuery
+final class BroadcastQuery
 {
     use ContactLimiterTrait;
 
     private QueryBuilder $query;
 
     public function __construct(
-        private EntityManager $entityManager,
-        private SmsModel $smsModel,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly SmsRepository $smsRepository,
     ) {
     }
 
@@ -31,20 +31,17 @@ class BroadcastQuery
         return $query->executeQuery()->fetchAllAssociative();
     }
 
-    /**
-     * @return bool|string
-     */
-    public function getPendingCount(Sms $sms)
+    public function getPendingCount(Sms $sms): int
     {
         $query = $this->getBasicQuery($sms);
         $query->select('COUNT(DISTINCT l.id)');
 
-        return $query->executeQuery()->fetchOne();
+        return (int) $query->executeQuery()->fetchOne();
     }
 
     public function getBasicQuery(Sms $sms): QueryBuilder
     {
-        $this->query = $this->smsModel->getRepository()->getSegmentsContactsQuery($sms->getId());
+        $this->query = $this->smsRepository->getSegmentsContactsQuery($sms->getId());
         $this->query->andWhere(
             $this->query->expr()->or(
                 $this->query->expr()->or(
@@ -73,7 +70,7 @@ class BroadcastQuery
             ->where(
                 $statQb->expr()->and(
                     $statQb->expr()->eq('stat.lead_id', 'l.id'),
-                    $statQb->expr()->eq('stat.sms_id', $smsId)
+                    $statQb->expr()->eq('stat.sms_id', (string) $smsId)
                 )
             );
 

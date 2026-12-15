@@ -8,7 +8,7 @@ use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSub
 use Mautic\EmailBundle\Form\Type\DashboardBestHoursWidgetType;
 use Mautic\EmailBundle\Model\EmailModel;
 
-class DashboardBestHoursSubscriber extends MainDashboardSubscriber
+final class DashboardBestHoursSubscriber extends MainDashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -22,7 +22,7 @@ class DashboardBestHoursSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'emails.best.hours' => [
             'formAlias' => DashboardBestHoursWidgetType::class,
         ],
@@ -30,16 +30,14 @@ class DashboardBestHoursSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'email:emails:viewown',
         'email:emails:viewother',
     ];
 
     public function __construct(
-        protected EmailModel $emailModel,
+        private readonly EmailModel $emailModel,
     ) {
     }
 

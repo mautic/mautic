@@ -5,7 +5,6 @@ namespace Mautic\ChannelBundle\Controller\Api;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\ApiBundle\Controller\CommonApiController;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Entity\Message;
 use Mautic\ChannelBundle\Event\ChannelEvent;
 use Mautic\ChannelBundle\Model\MessageModel;
@@ -23,7 +22,7 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * @extends CommonApiController<Message>
  */
-class MessageApiController extends CommonApiController
+final class MessageApiController extends CommonApiController
 {
     /**
      * @var MessageModel|null
@@ -42,9 +41,8 @@ class MessageApiController extends CommonApiController
         ModelFactory $modelFactory,
         EventDispatcherInterface $dispatcher,
         CoreParametersHelper $coreParametersHelper,
+        MessageModel $messageModel,
     ) {
-        $messageModel = $modelFactory->getModel('channel.message');
-        \assert($messageModel instanceof MessageModel);
         $this->model            = $messageModel;
         $this->entityClass      = Message::class;
         $this->entityNameOne    = 'message';
@@ -61,9 +59,7 @@ class MessageApiController extends CommonApiController
         if ('PATCH' === $this->requestStack->getCurrentRequest()->getMethod() && !isset($params['channels'])) {
             return;
         }
-        if (!isset($params['channels'])) {
-            $params['channels'] = [];
-        }
+        $params['channels'] ??= [];
 
         $channels = $this->model->getChannels();
 
@@ -82,9 +78,15 @@ class MessageApiController extends CommonApiController
      */
     protected function preSerializeEntity(object $entity, string $action = 'view'): void
     {
-        $event = $this->dispatcher->dispatch(new ChannelEvent(), ChannelEvents::ADD_CHANNEL);
+        $event    = $this->dispatcher->dispatch(new ChannelEvent());
+        $channels = $event->getChannelConfigs();
 
         foreach ($entity->getChannels() as $channel) {
+            // Preserve historical channels without resolving entities from removed plugins.
+            if (!isset($channels[$channel->getChannel()])) {
+                continue;
+            }
+
             $repository = $event->getRepositoryName($channel->getChannel());
             $nameColumn = $event->getNameColumn($channel->getChannel());
             $name       = $this->model->getChannelName($channel->getChannelId(), $repository, $nameColumn);

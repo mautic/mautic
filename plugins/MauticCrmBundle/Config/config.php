@@ -1,5 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
+use MauticPlugin\MauticCrmBundle\Controller\PublicController;
+
 return [
     'name'        => 'CRM',
     'description' => 'Enables integration with Mautic supported CRMs.',
@@ -9,26 +13,9 @@ return [
         'public' => [
             'mautic_integration_contacts' => [
                 'path'         => '/plugin/{integration}/contact_data',
-                'controller'   => 'MauticPlugin\MauticCrmBundle\Controller\PublicController::contactDataAction',
+                'controller'   => PublicController::class.'::contactDataAction',
                 'requirements' => [
                     'integration' => '.+',
-                ],
-            ],
-            'mautic_integration_companies' => [
-                'path'         => '/plugin/{integration}/company_data',
-                'controller'   => 'MauticPlugin\MauticCrmBundle\Controller\PublicController::companyDataAction',
-                'requirements' => [
-                    'integration' => '.+',
-                ],
-            ],
-        ],
-    ],
-    'services' => [
-        'other' => [
-            'mautic_integration.service.transport' => [
-                'class'     => MauticPlugin\MauticCrmBundle\Services\Transport::class,
-                'arguments' => [
-                    'mautic.http.client',
                 ],
             ],
         ],

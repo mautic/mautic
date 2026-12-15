@@ -13,22 +13,22 @@ use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Model\RedirectModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PageModelTest extends MauticMysqlTestCase
 {
     private HitRepository $pageHitRepository;
 
-    private const DO_NOT_TRACK_IP = '218.30.65.10';
+    private const string DO_NOT_TRACK_IP = '218.30.65.10';
 
-    private const BOT_BLOCKED_IP = '218.30.65.11';
+    private const string BOT_BLOCKED_IP = '218.30.65.11';
 
-    private const IP_NOT_IN_ANY_BLOCK_LIST = '218.30.65.12';
+    private const string IP_NOT_IN_ANY_BLOCK_LIST = '218.30.65.12';
 
-    private const IP_NOT_IN_ANY_BLOCK_LIST2 = '218.30.65.111';
+    private const string IP_NOT_IN_ANY_BLOCK_LIST2 = '218.30.65.111';
 
-    private const BOT_BLOCKED_USER_AGENTS = [
+    private const array BOT_BLOCKED_USER_AGENTS = [
         'AHC/2.1',
         'Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.9.0.6) Gecko/2009011913 Firefox/3.0.6',
         'Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)',
@@ -45,7 +45,7 @@ final class PageModelTest extends MauticMysqlTestCase
         $this->configParams['bot_helper_blocked_user_agents']  = self::BOT_BLOCKED_USER_AGENTS;
         $this->configParams['site_url']                        = 'https://mautic-cloud.local';
         parent::setUp();
-        $this->pageHitRepository = $this->em->getRepository(Hit::class);
+        $this->pageHitRepository = $this->getService(HitRepository::class);
         $this->logoutUser();
     }
 
@@ -63,12 +63,11 @@ final class PageModelTest extends MauticMysqlTestCase
             'mautic_device_id' => 'some_device_id',
         ];
         $this->client->request(Request::METHOD_POST, '/mtc/event', $requestParameters);
-        /** @var Hit $pageHit */
         $pageHit = $this->pageHitRepository->findOneBy([]);
-        Assert::assertInstanceOf(Hit::class, $pageHit);
-        Assert::assertStringStartsWith($pageHit->getUrlTitle(), $requestParameters['page_title']);
-        Assert::assertStringStartsWith($pageHit->getPageLanguage(), $requestParameters['page_language']);
-        Assert::assertStringStartsWith($pageHit->getUrl(), $requestParameters['page_url']);
+        $this->assertInstanceOf(Hit::class, $pageHit);
+        $this->assertStringStartsWith($pageHit->getUrlTitle(), $requestParameters['page_title']);
+        $this->assertStringStartsWith($pageHit->getPageLanguage(), $requestParameters['page_language']);
+        $this->assertStringStartsWith($pageHit->getUrl(), $requestParameters['page_url']);
     }
 
     public function generateRandomString(int $length): string
@@ -93,7 +92,7 @@ final class PageModelTest extends MauticMysqlTestCase
         return $result;
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('pageHitBotScenariosProvider')]
+    #[DataProvider('pageHitBotScenariosProvider')]
     public function testItNotRegistersPageHitsFromBot(string $trackingHash, string $sentBefore, string $userAgent, string $ipAddress, bool $isHit): void
     {
         $lead = new Lead();
@@ -147,16 +146,15 @@ final class PageModelTest extends MauticMysqlTestCase
             'REMOTE_ADDR'     => $ipAddress,
         ];
         $this->client->request(Request::METHOD_POST, '/mtc/event', $requestParameters, [], $server);
-        /** @var Hit $pageHit */
         $pageHit = $this->pageHitRepository->findOneBy([]);
 
         if ($isHit) {
-            Assert::assertInstanceOf(Hit::class, $pageHit);
-            Assert::assertStringStartsWith($pageHit->getUrlTitle(), $requestParameters['page_title']);
-            Assert::assertStringStartsWith($pageHit->getPageLanguage(), $requestParameters['page_language']);
-            Assert::assertStringStartsWith($pageHit->getUrl(), $requestParameters['page_url']);
+            $this->assertInstanceOf(Hit::class, $pageHit);
+            $this->assertStringStartsWith($pageHit->getUrlTitle(), $requestParameters['page_title']);
+            $this->assertStringStartsWith($pageHit->getPageLanguage(), $requestParameters['page_language']);
+            $this->assertStringStartsWith($pageHit->getUrl(), $requestParameters['page_url']);
         } else {
-            Assert::assertNull($pageHit);
+            $this->assertNull($pageHit);
         }
     }
 
@@ -178,7 +176,7 @@ final class PageModelTest extends MauticMysqlTestCase
         yield 'Permanently blocked User Agent' => ['test_hash_bot_ratio_10', '-80 second', 'MSNBOT', self::IP_NOT_IN_ANY_BLOCK_LIST2, false];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('pageHitBotScenariosProvider')]
+    #[DataProvider('pageHitBotScenariosProvider')]
     public function testRedirect(string $trackingHash, string $sentBefore, string $userAgent, string $ipAddress, bool $isHit): void
     {
         $lead = new Lead();
@@ -229,8 +227,7 @@ final class PageModelTest extends MauticMysqlTestCase
         $this->em->persist($redirect);
         $this->em->flush();
 
-        /** @var RedirectModel $redirectModel */
-        $redirectModel = $this->getContainer()->get('mautic.page.model.redirect');
+        $redirectModel = $this->getService(RedirectModel::class);
         $redirectURL   = $redirectModel->generateRedirectUrl($redirect, $clickThrough);
         // Send Request
         $server = [
@@ -239,14 +236,13 @@ final class PageModelTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(Request::METHOD_GET, $redirectURL, [], [], $server);
-        /** @var Hit $pageHit */
         $pageHit = $this->pageHitRepository->findOneBy([]);
 
         if ($isHit) {
-            Assert::assertInstanceOf(Hit::class, $pageHit);
-            Assert::assertStringStartsWith($pageHit->getUrl(), $page->getRedirectUrl());
+            $this->assertInstanceOf(Hit::class, $pageHit);
+            $this->assertStringStartsWith($pageHit->getUrl(), $page->getRedirectUrl());
         } else {
-            Assert::assertNull($pageHit);
+            $this->assertNull($pageHit);
         }
     }
 }

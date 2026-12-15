@@ -7,20 +7,20 @@ namespace Mautic\LeadBundle\Deduplicate;
 use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
-use Mautic\LeadBundle\Model\FieldModel;
 
-class ContactDeduper
+final class ContactDeduper
 {
     use DeduperTrait;
 
     public function __construct(
-        FieldModel $fieldModel,
+        FieldList $fieldList,
         FieldsWithUniqueIdentifier $fieldsWithUniqueIdentifier,
-        private ContactMerger $contactMerger,
-        private LeadRepository $leadRepository,
+        private readonly ContactMerger $contactMerger,
+        private readonly LeadRepository $leadRepository,
     ) {
-        $this->fieldModel                 = $fieldModel;
+        $this->fieldList                  = $fieldList;
         $this->fieldsWithUniqueIdentifier = $fieldsWithUniqueIdentifier;
     }
 
@@ -92,7 +92,7 @@ class ContactDeduper
      */
     public function mergeContacts(array $duplicates): void
     {
-        if (empty($duplicates)) {
+        if ([] === $duplicates) {
             return;
         }
 
@@ -110,11 +110,11 @@ class ContactDeduper
     /**
      * @return Lead[]
      */
-    public function checkForDuplicateContacts(array $queryFields, bool $mergeNewerIntoOlder = false)
+    public function checkForDuplicateContacts(array $queryFields, bool $mergeNewerIntoOlder = false): array
     {
         $duplicates = [];
         $uniqueData = $this->getUniqueData($queryFields);
-        if (!empty($uniqueData)) {
+        if ([] !== $uniqueData) {
             $duplicates = $this->leadRepository->getLeadsByUniqueFields($uniqueData);
 
             // By default, duplicates are ordered by newest first

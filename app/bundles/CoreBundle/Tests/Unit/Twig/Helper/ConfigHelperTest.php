@@ -7,8 +7,9 @@ namespace Mautic\CoreBundle\Tests\Unit\Twig\Helper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Twig\Helper\ConfigHelper;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\TestCase;
 
-final class ConfigHelperTest extends \PHPUnit\Framework\TestCase
+final class ConfigHelperTest extends TestCase
 {
     public function testGet(): void
     {
@@ -17,7 +18,7 @@ final class ConfigHelperTest extends \PHPUnit\Framework\TestCase
             {
             }
 
-            public function get($name, $default = null): string
+            public function get(string $name, mixed $default = null): string
             {
                 Assert::assertEquals('param_a', $name);
 
@@ -27,7 +28,7 @@ final class ConfigHelperTest extends \PHPUnit\Framework\TestCase
 
         $helper = new ConfigHelper($coreParametersHelper);
 
-        Assert::assertEquals('value A', $helper->get('param_a'));
+        $this->assertEquals('value A', $helper->get('param_a'));
     }
 
     public function testGetName(): void
@@ -40,6 +41,6 @@ final class ConfigHelperTest extends \PHPUnit\Framework\TestCase
 
         $helper = new ConfigHelper($coreParametersHelper);
 
-        Assert::assertSame('config', $helper->getName());
+        $this->assertSame('config', $helper->getName());
     }
 }

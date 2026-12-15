@@ -6,7 +6,7 @@ use Mautic\CoreBundle\DependencyInjection\Builder\Metadata\ConfigMetadata;
 use Mautic\CoreBundle\DependencyInjection\Builder\Metadata\EntityMetadata;
 use Mautic\CoreBundle\DependencyInjection\Builder\Metadata\PermissionClassMetadata;
 
-class BundleMetadataBuilder
+final class BundleMetadataBuilder
 {
     private array $ipLookupServices = [];
 
@@ -20,7 +20,7 @@ class BundleMetadataBuilder
 
     public function __construct(
         private readonly array $symfonyBundles,
-        private array $paths,
+        private readonly array $paths,
     ) {
         $this->buildMetadata();
     }
@@ -104,6 +104,9 @@ class BundleMetadataBuilder
         return $metadata->toArray();
     }
 
+    /**
+     * @return array<string, bool|string|null>
+     */
     private function getMetadata(bool $isPlugin, string $namespace, string $symfonyBundle, string $bundleName, string $relativePath): array
     {
         return [
@@ -127,7 +130,7 @@ class BundleMetadataBuilder
             $this->ipLookupServices = array_merge($foundIpLookupServices, $this->ipLookupServices);
         }
 
-        (new PermissionClassMetadata($metadata))->build();
+        new PermissionClassMetadata($metadata)->build();
 
         $this->buildMappings($metadata);
     }

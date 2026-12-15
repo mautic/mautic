@@ -27,10 +27,7 @@ final class FieldCollection extends \ArrayIterator
         return $choices;
     }
 
-    /**
-     * @return FieldCrate|null
-     */
-    public function getFieldByKey(string $key, bool $throwExceptionIfNotFound = true)
+    public function getFieldByKey(string $key, bool $throwExceptionIfNotFound = true): ?FieldCrate
     {
         /** @var FieldCrate $field */
         foreach ($this as $field) {
@@ -49,7 +46,7 @@ final class FieldCollection extends \ArrayIterator
     /**
      * @param string[] $keys
      */
-    public function removeFieldsWithKeys(array $keys, ?string $keyToKeep = null): FieldCollection
+    public function removeFieldsWithKeys(array $keys, ?string $keyToKeep = null): self
     {
         return new self(
             array_filter(

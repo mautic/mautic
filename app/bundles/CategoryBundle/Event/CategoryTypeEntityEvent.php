@@ -11,7 +11,7 @@ final class CategoryTypeEntityEvent extends CommonEvent
     /**
      * @var array<mixed>
      */
-    protected array $types = [];
+    private array $types = [];
 
     /**
      * Returns the array of Category Type Entity.
@@ -33,9 +33,7 @@ final class CategoryTypeEntityEvent extends CommonEvent
     public function addCategoryTypeEntity(string $type, ?array $data): void
     {
         if (!empty($data)) {
-            if (!isset($data['label'])) {
-                $data['label'] = 'mautic.'.$type.'.'.$type;
-            }
+            $data['label'] ??= 'mautic.'.$type.'.'.$type;
             $this->types[$type] = $data;
         }
     }

@@ -12,6 +12,7 @@ use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Validator\CustomFieldValidator;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Validator\Context\ExecutionContext;
@@ -30,7 +31,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             /**
              * @param mixed[] $parameters
              */
-            public function addViolation($message, array $parameters = []): void
+            public function addViolation(string|\Stringable $message, array $parameters = []): void
             {
                 ++$this->violationCount;
             }
@@ -68,13 +69,12 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             new CustomFieldValidator($fieldModel, $translator)
         );
 
-        $validator->initialize($context);
-        $validator->validate('john@doe.com, jane@doe.com', new EmailOrEmailTokenList(['allowMultiple' => false]));
+        $validator->validateInContext('john@doe.com, jane@doe.com', new EmailOrEmailTokenList(allowMultiple: false), $context);
 
-        Assert::assertSame(1, $context->violationCount);
+        $this->assertSame(1, $context->violationCount);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('provider')]
+    #[DataProvider('provider')]
     public function testNoEmailsProvided(?string $value, int $expectedViolationCount, callable $getFieldMocker, callable $violationResult): void
     {
         $context = new class() extends ExecutionContext {
@@ -92,7 +92,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             /**
              * @param mixed[] $parameters
              */
-            public function addViolation($message, array $parameters = []): void
+            public function addViolation(string|\Stringable $message, array $parameters = []): void
             {
                 ++$this->violationCount;
                 ($this->violationResult)($message, $parameters);
@@ -140,10 +140,9 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
             new CustomFieldValidator($fieldModel, $translator)
         );
 
-        $emaiOrEmailTokenListValidator->initialize($context);
-        $emaiOrEmailTokenListValidator->validate($value, new EmailOrEmailTokenList());
+        $emaiOrEmailTokenListValidator->validateInContext($value, new EmailOrEmailTokenList(), $context);
 
-        Assert::assertSame($expectedViolationCount, $context->violationCount);
+        $this->assertSame($expectedViolationCount, $context->violationCount);
     }
 
     /**
@@ -187,7 +186,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'somestring',
-                        '%details%' => '\'somestring\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'somestring' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );
@@ -218,7 +217,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'somestring',
-                        '%details%' => '\'somestring\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'somestring' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );
@@ -325,7 +324,7 @@ final class EmailOrEmailTokenListValidatorTest extends TestCase
                 Assert::assertSame(
                     [
                         '%value%'   => 'jone@doe.email {contactfield=somefield}',
-                        '%details%' => '\'jone@doe.email {contactfield=somefield}\' is not a valid contact field token. A valid token example: \'{contactfield=firstname|John}\'',
+                        '%details%' => "'jone@doe.email {contactfield=somefield}' is not a valid contact field token. A valid token example: '{contactfield=firstname|John}'",
                     ],
                     $parameters
                 );

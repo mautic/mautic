@@ -9,14 +9,14 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 /**
  * @extends CommonRepository<Group>
  */
-class GroupRepository extends CommonRepository
+final class GroupRepository extends CommonRepository
 {
     public function getTableAlias(): string
     {
         return 'pl';
     }
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         // Without qb it returns entities indexed by id instead of array indexes
         $args['qb'] = $this->createQueryBuilder($this->getTableAlias());

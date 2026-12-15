@@ -2,14 +2,16 @@
 
 namespace Mautic\CoreBundle\Helper;
 
+use Mautic\CoreBundle\Configurator\Step\StepInterface;
 use Mautic\CoreBundle\Exception\BadConfigurationException;
 use Mautic\CoreBundle\Exception\FileExistsException;
 use Mautic\CoreBundle\Exception\FileNotFoundException;
-use Mautic\CoreBundle\Twig\Helper\ThemeHelper as twigThemeHelper;
+use Mautic\CoreBundle\Twig\Helper\ThemeHelper as TwigThemeHelper;
 use Mautic\CoreBundle\Twig\Sandbox\ThemeSandboxPolicy;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -18,9 +20,9 @@ use Twig\Error\RuntimeError;
 use Twig\Extension\SandboxExtension;
 use Twig\RuntimeLoader\RuntimeLoaderInterface;
 
-class ThemeHelper implements ThemeHelperInterface
+final class ThemeHelper implements ThemeHelperInterface
 {
-    public const HIDDEN_THEMES_TXT = 'hidden-themes.txt';
+    public const string HIDDEN_THEMES_TXT = 'hidden-themes.txt';
 
     /**
      * @var array<string, mixed[]>
@@ -32,15 +34,15 @@ class ThemeHelper implements ThemeHelperInterface
      */
     private array $themesInfo = [];
 
+    /**
+     * @var array<StepInterface>
+     */
     private array $steps = [];
 
-    /**
-     * @var string
-     */
-    private $defaultTheme;
+    private ?string $defaultTheme = null;
 
     /**
-     * @var twigThemeHelper[]
+     * @var TwigThemeHelper[]
      */
     private array $themeHelpers = [];
 
@@ -57,7 +59,7 @@ class ThemeHelper implements ThemeHelperInterface
      *
      * @var string[]
      */
-    protected $defaultThemes = [
+    private array $defaultThemes = [
         '_1-2-1-2-column',
         '_1-2-1-column',
         '_1-2-column',
@@ -119,7 +121,7 @@ class ThemeHelper implements ThemeHelperInterface
         $this->finder                    = clone $finder;
     }
 
-    public function getDefaultThemes()
+    public function getDefaultThemes(): array
     {
         return $this->defaultThemes;
     }
@@ -132,18 +134,18 @@ class ThemeHelper implements ThemeHelperInterface
         $this->defaultThemes = array_merge($this->defaultThemes, $themes);
     }
 
-    public function setDefaultTheme($defaultTheme): void
+    public function setDefaultTheme(string $defaultTheme): void
     {
         $this->defaultTheme = $defaultTheme;
     }
 
-    public function createThemeHelper($themeName): twigThemeHelper
+    public function createThemeHelper(string $themeName): TwigThemeHelper
     {
         if ('current' === $themeName) {
             $themeName = $this->defaultTheme;
         }
 
-        return new twigThemeHelper($this->pathsHelper, $themeName);
+        return new TwigThemeHelper($this->pathsHelper, $themeName);
     }
 
     private function getDirectoryName(string $newName): string
@@ -201,7 +203,7 @@ class ThemeHelper implements ThemeHelperInterface
         $this->updateConfig($root.$theme, $dirName);
     }
 
-    public function delete($theme): void
+    public function delete(string $theme): void
     {
         $root   = $this->pathsHelper->getSystemPath('themes', true).'/';
         $themes = $this->getInstalledThemes();
@@ -211,7 +213,7 @@ class ThemeHelper implements ThemeHelperInterface
             throw new FileNotFoundException($theme.' not found!');
         }
 
-        if (in_array($theme, $this->getDefaultThemes(), true)) {
+        if (in_array($theme, $this->defaultThemes, true)) {
             $this->addToHidden($theme);
 
             return;
@@ -255,7 +257,7 @@ class ThemeHelper implements ThemeHelperInterface
         return $minors;
     }
 
-    public function checkForTwigTemplate($template): string
+    public function checkForTwigTemplate(string $template): string
     {
         if ($this->twig->getLoader()->exists($template)) {
             return $template;
@@ -265,7 +267,7 @@ class ThemeHelper implements ThemeHelperInterface
         return $this->findThemeWithTemplate($template);
     }
 
-    public function getInstalledThemes($specificFeature = 'all', $extended = false, $ignoreCache = false, $includeDirs = true)
+    public function getInstalledThemes(string $specificFeature = 'all', bool $extended = false, bool $ignoreCache = false, bool $includeDirs = true): array
     {
         // Use a concatenated key since $includeDirs changes what's returned ($includeDirs used by API controller to prevent from exposing file paths)
         $key = $specificFeature.(int) $includeDirs;
@@ -280,7 +282,7 @@ class ThemeHelper implements ThemeHelperInterface
         return $this->themes[$key];
     }
 
-    public function getTheme($theme = 'current', $throwException = false)
+    public function getTheme(string $theme = 'current', bool $throwException = false): TwigThemeHelper
     {
         if (empty($this->themeHelpers[$theme])) {
             try {
@@ -329,7 +331,7 @@ class ThemeHelper implements ThemeHelperInterface
 
         $themeName = basename($zipFile, '.zip');
 
-        if (in_array($themeName, $this->getDefaultThemes())) {
+        if (in_array($themeName, $this->defaultThemes)) {
             throw new \Exception($this->translator->trans('mautic.core.theme.default.cannot.overwrite', ['%name%' => $themeName], 'validators'));
         }
 
@@ -344,16 +346,21 @@ class ThemeHelper implements ThemeHelperInterface
         $requiredFiles      = ['config.json', 'html/message.html.twig'];
         $foundRequiredFiles = [];
         $allowedFiles       = [];
+        $zipEntries         = [];
         $allowedExtensions  = $this->coreParametersHelper->get('theme_import_allowed_extensions');
 
         $config = [];
         for ($i = 0; $i < $zipper->numFiles; ++$i) {
             $entry = $zipper->getNameIndex($i);
-            if (str_starts_with($entry, '/')) {
-                $entry = substr($entry, 1);
+            $entry = str_replace('\\', '/', $entry);
+
+            if ($this->isUnsafeArchivePath($entry)) {
+                $zipper->close();
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
             }
 
-            $extension = pathinfo($entry, PATHINFO_EXTENSION);
+            $zipEntries[] = $entry;
+            $extension    = pathinfo($entry, PATHINFO_EXTENSION);
 
             // Check for required files
             if (in_array($entry, $requiredFiles)) {
@@ -365,7 +372,7 @@ class ThemeHelper implements ThemeHelperInterface
                 $allowedFiles[] = $entry;
             }
 
-            if ('config.json' === $entry) {
+            if ('config.json' === basename($entry)) {
                 $config = json_decode($zipper->getFromName($entry), true);
             }
         }
@@ -381,18 +388,171 @@ class ThemeHelper implements ThemeHelperInterface
             }
         }
 
+        $archivePrefix = $this->getThemeArchivePrefix($zipEntries, $requiredFiles);
         if ($missingFiles = array_diff($requiredFiles, $foundRequiredFiles)) {
-            throw new FileNotFoundException($this->translator->trans('mautic.core.theme.missing.files', ['%files%' => implode(', ', $missingFiles)], 'validators'));
+            if (null === $archivePrefix) {
+                throw new FileNotFoundException($this->translator->trans('mautic.core.theme.missing.files', ['%files%' => implode(', ', $missingFiles)], 'validators'));
+            }
+
+            foreach ($missingFiles as $missingFile) {
+                if (in_array($archivePrefix.'/'.$missingFile, $zipEntries, true)) {
+                    $foundRequiredFiles[] = $missingFile;
+                }
+            }
+
+            $missingFiles = array_diff($requiredFiles, $foundRequiredFiles);
+            if ($missingFiles !== []) {
+                throw new FileNotFoundException($this->translator->trans('mautic.core.theme.missing.files', ['%files%' => implode(', ', $missingFiles)], 'validators'));
+            }
         }
 
-        // Extract the archive file now
-        if (!$zipper->extractTo($themePath, $allowedFiles)) {
-            throw new \Exception('mautic.core.update.error_extracting_package');
+        if (!is_dir($themePath) && !mkdir($themePath, 0755, true) && !is_dir($themePath)) {
+            $zipper->close();
+            throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+        }
+
+        foreach ($allowedFiles as $file) {
+            $targetFile = $file;
+            if (null !== $archivePrefix && str_starts_with($file, $archivePrefix.'/')) {
+                $targetFile = substr($file, strlen($archivePrefix) + 1);
+            }
+
+            try {
+                $destination = $this->getSafeThemeDestination($themePath, $targetFile);
+            } catch (\Exception) {
+                $zipper->close();
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+            }
+
+            if (str_ends_with($file, '/')) {
+                if (!is_dir($destination) && !mkdir($destination, 0755, true) && !is_dir($destination)) {
+                    $zipper->close();
+                    throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+                }
+
+                continue;
+            }
+
+            $stream = $zipper->getStream($file);
+            if (!$stream) {
+                $zipper->close();
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+            }
+
+            $destinationDir = dirname($destination);
+            if (!is_dir($destinationDir) && !mkdir($destinationDir, 0755, true) && !is_dir($destinationDir)) {
+                fclose($stream);
+                $zipper->close();
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+            }
+
+            $target = fopen($destination, 'wb');
+            if (!$target) {
+                fclose($stream);
+                $zipper->close();
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+            }
+
+            while (!feof($stream)) {
+                $chunk = fread($stream, 8192);
+                if (false === $chunk) {
+                    fclose($target);
+                    fclose($stream);
+                    $zipper->close();
+                    throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+                }
+
+                if ('' !== $chunk) {
+                    fwrite($target, $chunk);
+                }
+            }
+
+            fclose($target);
+            fclose($stream);
         }
         $zipper->close();
         unlink($zipFile);
 
         return true;
+    }
+
+    /**
+     * Reject absolute paths and parent-directory segments that could escape the theme directory.
+     */
+    private function isUnsafeArchivePath(string $path): bool
+    {
+        if ('' === $path) {
+            return false;
+        }
+
+        $normalized = str_replace('\\', '/', $path);
+        if (Path::isAbsolute($normalized)) {
+            return true;
+        }
+
+        $trimmed = rtrim($normalized, '/');
+
+        return '' !== $trimmed && in_array('..', explode('/', $trimmed), true);
+    }
+
+    /**
+     * Build a destination path under the theme directory, rejecting zip-slip escapes.
+     *
+     * @throws \Exception
+     */
+    private function getSafeThemeDestination(string $themePath, string $relativePath): string
+    {
+        if ($this->isUnsafeArchivePath($relativePath)) {
+            throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+        }
+
+        $themeRoot   = Path::canonicalize($themePath);
+        $destination = Path::canonicalize($themePath.'/'.$relativePath);
+
+        if ($destination !== $themeRoot && !Path::isBasePath($themeRoot, $destination)) {
+            throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+        }
+
+        return $destination;
+    }
+
+    /**
+     * @param string[] $zipEntries
+     * @param string[] $requiredFiles
+     */
+    private function getThemeArchivePrefix(array $zipEntries, array $requiredFiles): ?string
+    {
+        $prefixes = [];
+
+        foreach ($zipEntries as $entry) {
+            if (str_ends_with($entry, '/')) {
+                continue;
+            }
+
+            $parts = explode('/', $entry, 2);
+            if (2 !== count($parts)) {
+                return null;
+            }
+
+            $prefixes[$parts[0]] = true;
+        }
+
+        if (1 !== count($prefixes)) {
+            return null;
+        }
+
+        $prefix = array_key_first($prefixes);
+        if (null === $prefix) {
+            return null;
+        }
+
+        foreach ($requiredFiles as $requiredFile) {
+            if (!in_array($prefix.'/'.$requiredFile, $zipEntries, true)) {
+                return null;
+            }
+        }
+
+        return $prefix;
     }
 
     /**
@@ -430,9 +590,9 @@ class ThemeHelper implements ThemeHelperInterface
                 }
             }
 
-            $this->sandboxEnv->addRuntimeLoader(new class($this->twig) implements RuntimeLoaderInterface {
+            $this->sandboxEnv->addRuntimeLoader(new readonly class($this->twig) implements RuntimeLoaderInterface {
                 public function __construct(
-                    private readonly Environment $twig,
+                    private Environment $twig,
                 ) {
                 }
 
@@ -475,7 +635,7 @@ class ThemeHelper implements ThemeHelperInterface
         };
     }
 
-    public function zip($themeName): string
+    public function zip(string $themeName): string
     {
         $themePath = $this->pathsHelper->getSystemPath('themes', true).'/'.$themeName;
         $tmpPath   = $this->pathsHelper->getSystemPath('tmp', true).'/tmp_'.$themeName.'.zip';
@@ -594,6 +754,9 @@ class ThemeHelper implements ThemeHelperInterface
         $this->sortThemesInfo($key);
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     private function shouldLoadTheme(array $config, string $featureRequested): bool
     {
         if ('all' === $featureRequested) {
@@ -679,7 +842,7 @@ class ThemeHelper implements ThemeHelperInterface
      */
     public function toggleVisibility(string $themeName): void
     {
-        if (!in_array($themeName, $this->getDefaultThemes(), true)) {
+        if (!in_array($themeName, $this->defaultThemes, true)) {
             return;
         }
 
@@ -731,7 +894,7 @@ class ThemeHelper implements ThemeHelperInterface
         if (false !== $keyToRemove) {
             unset($hiddenThemes[$keyToRemove]);
 
-            if (empty($hiddenThemes)) {
+            if ([] === $hiddenThemes) {
                 $this->filesystem->remove($hidden);
             } else {
                 $this->filesystem->dumpFile($hidden, sprintf('|%s', implode('|', $hiddenThemes)));

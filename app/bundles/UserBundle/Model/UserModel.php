@@ -2,7 +2,8 @@
 
 namespace Mautic\UserBundle\Model;
 
-use Doctrine\ORM\EntityManager;
+use Doctrine\DBAL\Exception;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\FormModel;
@@ -10,40 +11,44 @@ use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserInvite;
-use Mautic\UserBundle\Entity\UserInviteRepositoryInterface;
+use Mautic\UserBundle\Entity\UserInviteRepository;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Entity\UserToken;
 use Mautic\UserBundle\Enum\UserTokenAuthorizator;
-use Mautic\UserBundle\Event\UserEvent;
 use Mautic\UserBundle\Exception\PasswordResetTokenCreationFailedException;
 use Mautic\UserBundle\Form\Type\UserType;
 use Mautic\UserBundle\Model\UserToken\UserTokenServiceInterface;
-use Mautic\UserBundle\UserEvents;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
 
 /**
  * @extends FormModel<User>
  */
-class UserModel extends FormModel implements GlobalSearchInterface
+final class UserModel extends FormModel implements GlobalSearchInterface
 {
-    private const INVITE_TOKEN_SELECTOR_BYTES = 16;
+    public static function getName(): string
+    {
+        return 'user.user';
+    }
 
-    private const INVITE_TOKEN_VERIFIER_BYTES = 32;
+    private const int INVITE_TOKEN_SELECTOR_BYTES = 16;
+
+    private const int INVITE_TOKEN_VERIFIER_BYTES = 32;
 
     public function __construct(
-        protected MailHelper $mailHelper,
+        private readonly MailHelper $mailHelper,
         private readonly UserTokenServiceInterface $userTokenService,
-        EntityManager $em,
+        EntityManagerInterface $em,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
@@ -52,13 +57,18 @@ class UserModel extends FormModel implements GlobalSearchInterface
         LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
         private readonly Environment $twig,
+        private readonly UserRepository $userRepository,
+        private readonly PermissionRepository $permissionRepository,
+        private readonly RoleRepository $roleRepository,
+        private readonly UserInviteRepository $userInviteRepository,
+        private readonly UserPasswordHasherInterface $userPasswordHasher,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function getRepository(): UserRepository
     {
-        return $this->em->getRepository(User::class);
+        return $this->userRepository;
     }
 
     public function getPermissionBase(): string
@@ -67,9 +77,11 @@ class UserModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param User $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function saveEntity($entity, $unlock = true): void
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         if (!$entity instanceof User) {
             throw new MethodNotAllowedHttpException(['User'], $this->translator->trans('mautic.user.entity.must.be.user', [], 'validators'));
@@ -80,26 +92,18 @@ class UserModel extends FormModel implements GlobalSearchInterface
 
     /**
      * Get a list of users for an autocomplete input.
-     *
-     * @param string $search
-     * @param int    $limit
-     * @param int    $start
-     * @param array  $permissionLimiter
-     *
-     * @return array
      */
-    public function getUserList($search = '', $limit = 10, $start = 0, $permissionLimiter = [])
+    public function getUserList(string $search = '', int $limit = 10, int $start = 0, array $permissionLimiter = []): array
     {
-        return $this->getRepository()->getUserList($search, $limit, $start, $permissionLimiter);
+        return $this->userRepository->getUserList($search, $limit, $start, $permissionLimiter);
     }
 
     /**
      * Checks for a new password and rehashes if necessary.
      *
-     * @param string     $submittedPassword
-     * @param bool|false $validate
+     * @param string $submittedPassword
      */
-    public function checkNewPassword(User $entity, UserPasswordHasherInterface $hasher, $submittedPassword, $validate = false): ?string
+    public function checkNewPassword(User $entity, $submittedPassword, bool $validate = false): ?string
     {
         if ($validate) {
             if (strlen($submittedPassword) < 6) {
@@ -109,13 +113,16 @@ class UserModel extends FormModel implements GlobalSearchInterface
 
         if (!empty($submittedPassword)) {
             // hash the clear password submitted via the form
-            return $hasher->hashPassword($entity, $submittedPassword);
+            return $this->userPasswordHasher->hashPassword($entity, $submittedPassword);
         }
 
         return $entity->getPassword();
     }
 
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): \Symfony\Component\Form\FormInterface
+    /**
+     * @param User|array<string, mixed> $entity
+     */
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof User) {
             throw new MethodNotAllowedHttpException(['User'], $this->translator->trans('mautic.user.entity.must.be.user', [], 'validators'));
@@ -124,7 +131,7 @@ class UserModel extends FormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(UserType::class, $entity, $options);
+        return $this->formFactory->create(UserType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?User
@@ -138,84 +145,34 @@ class UserModel extends FormModel implements GlobalSearchInterface
         if ($entity) {
             // add user's permissions
             $entity->setActivePermissions(
-                $this->em->getRepository(\Mautic\UserBundle\Entity\Permission::class)->getPermissionsByRole($entity->getRole())
+                $this->permissionRepository->getPermissionsByRole($entity->getRole())
             );
         }
 
         return $entity;
     }
 
-    /**
-     * @return User|null
-     */
-    public function getSystemAdministrator()
+    public function getSystemAdministrator(): ?User
     {
-        $adminRole = $this->em->getRepository(Role::class)->findOneBy(['isAdmin' => true]);
+        $adminRole = $this->roleRepository->findOneBy(['isAdmin' => true]);
 
-        return $this->getRepository()->findOneBy(
-            [
-                'role'        => $adminRole,
-                'isPublished' => true,
-            ]
-        );
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof User) {
-            throw new MethodNotAllowedHttpException(['User'], $this->translator->trans('mautic.user.entity.must.be.user', [], 'validators'));
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = UserEvents::USER_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = UserEvents::USER_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = UserEvents::USER_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = UserEvents::USER_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new UserEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
+        return $this->userRepository->findOneBy([
+            'role'        => $adminRole,
+            'isPublished' => true,
+        ]);
     }
 
     /**
      * Get list of entities for autopopulate fields.
-     *
-     * @param string $type
-     * @param string $filter
-     * @param int    $limit
-     *
-     * @return array
      */
-    public function getLookupResults($type, $filter = '', $limit = 10)
+    public function getLookupResults(string $type, ?string $filter = '', int|string|null $limit = 10): array
     {
         $results = [];
 
         return match ($type) {
-            'role'     => $this->em->getRepository(Role::class)->getRoleList($filter, $limit),
-            'user'     => $this->em->getRepository(User::class)->getUserList($filter, $limit),
-            'position' => $this->em->getRepository(User::class)->getPositionList($filter, $limit),
+            'role'     => $this->roleRepository->getRoleList($filter, $limit),
+            'user'     => $this->userRepository->getUserList($filter, $limit),
+            'position' => $this->userRepository->getPositionList($filter, $limit),
             default    => $results,
         };
     }
@@ -225,23 +182,20 @@ class UserModel extends FormModel implements GlobalSearchInterface
      *
      * @param string $newPassword
      */
-    public function resetPassword(User $user, UserPasswordHasherInterface $hasher, $newPassword): void
+    public function resetPassword(User $user, $newPassword): void
     {
-        $hashedPassword = $this->checkNewPassword($user, $hasher, $newPassword);
+        $hashedPassword = $this->checkNewPassword($user, $newPassword);
 
         $user->setPassword($hashedPassword);
         $this->saveEntity($user);
     }
 
-    /**
-     * @return UserToken
-     */
-    protected function getResetToken(User $user)
+    private function getResetToken(User $user): UserToken
     {
         $userToken = new UserToken();
         $userToken->setUser($user)
             ->setAuthorizator(UserTokenAuthorizator::RESET_PASSWORD_AUTHORIZATOR)
-            ->setExpiration((new \DateTime())->add(new \DateInterval('PT24H')))
+            ->setExpiration(new \DateTime()->add(new \DateInterval('PT24H')))
             ->setOneTimeOnly();
 
         return $this->userTokenService->generateSecret($userToken, 64);
@@ -273,7 +227,7 @@ class UserModel extends FormModel implements GlobalSearchInterface
         $this->em->persist($resetToken);
         try {
             $this->em->flush();
-        } catch (\Doctrine\DBAL\Exception $exception) {
+        } catch (Exception $exception) {
             $this->logger->error($this->translator->trans('mautic.user.password.reset.token.creation.database.error', [], 'messages').': '.$exception->getMessage());
             throw new PasswordResetTokenCreationFailedException($this->translator->trans('mautic.user.password.reset.token.creation.failed'), 0, $exception);
         }
@@ -376,7 +330,7 @@ class UserModel extends FormModel implements GlobalSearchInterface
 
         $user->setPreferences($preferences);
 
-        $this->getRepository()->saveEntity($user);
+        $this->userRepository->saveEntity($user);
     }
 
     /**
@@ -397,23 +351,23 @@ class UserModel extends FormModel implements GlobalSearchInterface
      */
     public function getOwnerListChoices(): array
     {
-        return $this->getRepository()->getOwnerListChoices();
+        return $this->userRepository->getOwnerListChoices();
     }
 
     public function hasUserWithEmail(string $email): bool
     {
-        return null !== $this->getRepository()->findOneBy(['email' => $email]);
+        return null !== $this->userRepository->findOneBy(['email' => $email]);
     }
 
     public function createInvite(string $email, Role $role): UserInvite
     {
         $inviteToken = $this->createInviteToken();
-        $invite      = (new UserInvite($role))
+        $invite      = new UserInvite($role)
             ->setEmail($email)
             ->setTokenSelector($inviteToken['selector'])
             ->setTokenVerifierHash(password_hash($inviteToken['verifier'], PASSWORD_DEFAULT))
-            ->setExpiration((new \DateTime())->add(new \DateInterval('PT48H')));
-        $this->getUserInviteRepository()->revokeOutstandingInvites($email);
+            ->setExpiration(new \DateTime()->add(new \DateInterval('PT48H')));
+        $this->userInviteRepository->revokeOutstandingInvites($email);
         $this->em->persist($invite);
         $this->em->flush();
 
@@ -441,7 +395,7 @@ class UserModel extends FormModel implements GlobalSearchInterface
             return null;
         }
 
-        $invite = $this->getUserInviteRepository()->findOneByTokenSelector($inviteToken['selector']);
+        $invite = $this->userInviteRepository->findOneByTokenSelector($inviteToken['selector']);
         if (null === $invite) {
             $this->logInvalidInvite('token selector was not found', null, $inviteToken['selector']);
 
@@ -507,14 +461,6 @@ class UserModel extends FormModel implements GlobalSearchInterface
             'selector' => $selector,
             'verifier' => $verifier,
         ];
-    }
-
-    private function getUserInviteRepository(): UserInviteRepositoryInterface
-    {
-        $repository = $this->em->getRepository(UserInvite::class);
-        \assert($repository instanceof UserInviteRepositoryInterface);
-
-        return $repository;
     }
 
     private function logInvalidInvite(string $reason, ?UserInvite $invite = null, ?string $selector = null): void

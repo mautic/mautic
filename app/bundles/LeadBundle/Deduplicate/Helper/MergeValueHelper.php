@@ -1,23 +1,22 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Deduplicate\Helper;
 
 use Mautic\LeadBundle\Deduplicate\Exception\ValueNotMergeableException;
 
-class MergeValueHelper
+final class MergeValueHelper
 {
     /**
-     * @param mixed $newerValue
-     * @param mixed $olderValue
-     * @param mixed $currentValue
-     * @param mixed $defaultValue
-     * @param bool  $newIsAnonymous
-     *
-     * @return mixed
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $newerValue
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $olderValue
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $currentValue
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $defaultValue
      *
      * @throws ValueNotMergeableException
      */
-    public static function getMergeValue($newerValue, $olderValue, $currentValue = null, $defaultValue = null, $newIsAnonymous = false)
+    public static function getMergeValue(\DateTimeInterface|array|string|int|float|bool|null $newerValue, \DateTimeInterface|array|string|int|float|bool|null $olderValue, \DateTimeInterface|array|string|int|float|bool|null $currentValue = null, \DateTimeInterface|array|string|int|float|bool|null $defaultValue = null, bool $newIsAnonymous = false): \DateTimeInterface|string|int|float|bool|array|null
     {
         if ($newerValue === $olderValue) {
             throw new ValueNotMergeableException($newerValue, $olderValue);

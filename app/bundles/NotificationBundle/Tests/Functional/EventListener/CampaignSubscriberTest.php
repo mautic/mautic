@@ -9,34 +9,29 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event as CampaignEvent;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use Mautic\NotificationBundle\Api\AbstractNotificationApi;
+use Mautic\NotificationBundle\Api\OneSignalApi;
 use Mautic\NotificationBundle\Entity\Notification;
+use Mautic\NotificationBundle\Entity\NotificationRepository;
 use Mautic\NotificationBundle\EventListener\CampaignSubscriber;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
+use Mautic\NotificationBundle\Model\NotificationModel;
 use Mautic\NotificationBundle\Tests\NotificationTrait;
 use PHPUnit\Framework\Assert;
 use Psr\Http\Message\RequestInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CampaignSubscriberTest extends MauticMysqlTestCase
 {
     use NotificationTrait;
 
-    /**
-     * @var string
-     */
-    private const REST_API_ID = 'restApiID';
-
-    /**
-     * @var string
-     */
-    private const API_ID = 'apiID';
-
-    /**
-     * @var string
-     */
-    private const ONESIGNAL_API_BASE_URL = 'https://onesignal.com/api/v1/notifications';
+    private const string ONESIGNAL_API_BASE_URL = 'https://onesignal.com/api/v1/notifications';
 
     public function testLeadNotContactable(): void
     {
@@ -414,10 +409,10 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
 
     public function testNotificationsSentInBatches(): void
     {
-        $subscriber                                    = new class(static::getContainer()->get('mautic.helper.integration'), static::getContainer()->get('mautic.notification.model.notification'), static::getContainer()->get('mautic.notification.api'), static::getContainer()->get('event_dispatcher'), static::getContainer()->get('mautic.lead.model.dnc'), static::getContainer()->get('translator')) extends CampaignSubscriber {
-            protected const MAX_PLAYER_IDS_PER_REQUEST = 2;
+        $subscriber = new class($this->getService(OneSignalIntegrationHelper::class), $this->getService(NotificationModel::class), $this->getService(OneSignalApi::class), $this->getService(EventDispatcherInterface::class), $this->getService(DoNotContactModel::class), $this->getService(TranslatorInterface::class), $this->getService(NotificationRepository::class)) extends CampaignSubscriber {
+            protected const int MAX_PLAYER_IDS_PER_REQUEST = 2;
         };
-        static::getContainer()->set('mautic.notification.campaignbundle.subscriber', $subscriber);
+        self::getContainer()->set(CampaignSubscriber::class, $subscriber);
 
         $notification = $this->createNotification($this->em);
         $this->em->flush();
@@ -504,7 +499,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $expectedData
+     * @param array<array<string, mixed>, mixed> $expectedData
      */
     private function responseDataAssertion(
         array $expectedData,
@@ -537,14 +532,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
      */
     private function getExpectedResponsePushIds(array $pushIds, Notification $notification): array
     {
-        return array_merge(
-            ['include_player_ids' => $pushIds],
-            [
-                'contents' => ['en' => $notification->getMessage()],
-                'headings' => ['en' => $notification->getHeading()],
-                'app_id'   => self::API_ID,
-            ]
-        );
+        return ['include_player_ids' => $pushIds, 'contents' => ['en' => $notification->getMessage()], 'headings' => ['en' => $notification->getHeading()], 'app_id' => self::API_ID];
     }
 
     private function noMoreRequestAssertion(): callable
@@ -557,7 +545,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
     private function convertToTrackedUrl(Notification $notification, Lead $leadOne): string
     {
         /** @var AbstractNotificationApi $api */
-        $api          = static::getContainer()->get('mautic.notification.api');
+        $api          = $this->getService(OneSignalApi::class);
         $clickThrough = [
             'notification' => $notification->getId(),
             'lead'         => $leadOne->getId(),
@@ -569,35 +557,35 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
     private function assertEventLogPassed(CampaignEvent $event, Lead $leadOne): void
     {
         $log = $this->findEventLog($event, $leadOne);
-        Assert::assertFalse($log->getIsScheduled());
+        $this->assertFalse($log->getIsScheduled());
 
         $metadata = $log->getMetadata();
-        Assert::assertIsArray($metadata);
-        Assert::assertArrayHasKey('status', $metadata);
-        Assert::assertSame('mautic.notification.timeline.status.delivered', $metadata['status']);
+        $this->assertIsArray($metadata);
+        $this->assertArrayHasKey('status', $metadata);
+        $this->assertSame('mautic.notification.timeline.status.delivered', $metadata['status']);
     }
 
     private function assertEventLogFailed(CampaignEvent $event, Lead $leadOne, ?string $reason, bool $isScheduled = false): void
     {
         $log = $this->findEventLog($event, $leadOne);
-        Assert::assertSame($isScheduled, $log->getIsScheduled());
+        $this->assertSame($isScheduled, $log->getIsScheduled());
 
         $metadata = $log->getMetadata();
-        Assert::assertIsArray($metadata);
-        Assert::assertArrayHasKey('failed', $metadata);
-        Assert::assertSame(1, $metadata['failed']);
-        Assert::assertArrayHasKey('reason', $metadata);
-        Assert::assertSame($reason, $metadata['reason']);
+        $this->assertIsArray($metadata);
+        $this->assertArrayHasKey('failed', $metadata);
+        $this->assertSame(1, $metadata['failed']);
+        $this->assertArrayHasKey('reason', $metadata);
+        $this->assertSame($reason, $metadata['reason']);
     }
 
     private function findEventLog(CampaignEvent $event, Lead $leadOne): LeadEventLog
     {
-        $log = $this->em->getRepository(LeadEventLog::class)->findOneBy([
+        $log = $this->getService(LeadEventLogRepository::class)->findOneBy([
             'event'    => $event->getId(),
             'lead'     => $leadOne,
             'rotation' => 1,
         ]);
-        Assert::assertNotNull($log);
+        $this->assertInstanceOf(LeadEventLog::class, $log);
 
         return $log;
     }

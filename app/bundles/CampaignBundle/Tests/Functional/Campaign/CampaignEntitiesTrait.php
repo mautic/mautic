@@ -18,7 +18,11 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
+use Symfony\Component\DependencyInjection\Container;
 
+/**
+ * @method Container getContainer()
+ */
 trait CampaignEntitiesTrait
 {
     /**
@@ -34,8 +38,7 @@ trait CampaignEntitiesTrait
         $field->setAlias($fieldDetails['alias']);
         $field->setProperties($fieldDetails['properties']);
 
-        $fieldModel = self::getContainer()->get('mautic.lead.model.field');
-        \assert($fieldModel instanceof FieldModel);
+        $fieldModel = self::getContainer()->get(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 
@@ -67,7 +70,7 @@ trait CampaignEntitiesTrait
         array $additionalValue,
         int $index,
     ): Lead {
-        $fieldValue      = !empty($fieldDetails) ?
+        $fieldValue      = [] !== $fieldDetails ?
             array_merge($fieldDetails, ['value' => array_merge(['v'.$index], $additionalValue)]) : [];
         $leadFieldValue  = 'lead' === $object ? $fieldValue : [];
         $lead            = $this->createLead('l'.$index, $leadFieldValue);
@@ -85,11 +88,11 @@ trait CampaignEntitiesTrait
      */
     protected function createLead(string $leadName, array $customField = []): Lead
     {
-        $contactRepo = $this->em->getRepository(Lead::class);
-        \assert($contactRepo instanceof LeadRepository);
+        $leadRepository = $this->getContainer()->get(LeadRepository::class);
+
         $lead        = new Lead();
         $lead->setFirstname($leadName);
-        if (!empty($customField)) {
+        if ([] !== $customField) {
             $lead->setFields([
                 $customField['group'] => [
                     $customField['alias'] => [
@@ -99,11 +102,10 @@ trait CampaignEntitiesTrait
                     ],
                 ],
             ]);
-            $leadModel = self::getContainer()->get('mautic.lead.model.lead');
-            \assert($leadModel instanceof LeadModel);
+            $leadModel = self::getContainer()->get(LeadModel::class);
             $leadModel->setFieldValues($lead, [$customField['alias'] => $customField['value']]);
         }
-        $contactRepo->saveEntity($lead);
+        $leadRepository->saveEntity($lead);
 
         return $lead;
     }
@@ -113,11 +115,11 @@ trait CampaignEntitiesTrait
      */
     public function createCompany(string $name, array $customField = []): Company
     {
-        $companyRepo = $this->em->getRepository(Company::class);
-        \assert($companyRepo instanceof CompanyRepository);
+        $companyRepository = $this->getContainer()->get(CompanyRepository::class);
+
         $company = new Company();
         $company->setName($name);
-        if (!empty($customField)) {
+        if ([] !== $customField) {
             $company->setFields([
                 $customField['group'] => [
                     $customField['alias'] => [
@@ -126,11 +128,10 @@ trait CampaignEntitiesTrait
                     ],
                 ],
             ]);
-            $companyModel = self::getContainer()->get('mautic.lead.model.company');
-            \assert($companyModel instanceof CompanyModel);
+            $companyModel = self::getContainer()->get(CompanyModel::class);
             $companyModel->setFieldValues($company, [$customField['alias'] => $customField['value']]);
         }
-        $companyRepo->saveEntity($company);
+        $companyRepository->saveEntity($company);
 
         return $company;
     }

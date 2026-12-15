@@ -2,14 +2,19 @@
 
 namespace Mautic\LeadBundle\Segment\Stat;
 
-use Mautic\LeadBundle\Model\ListModel;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Segment\Stat\ChartQuery\SegmentContactsLineChartQuery;
 
-class SegmentChartQueryFactory
+final readonly class SegmentChartQueryFactory
 {
-    public function getContactsTotal(SegmentContactsLineChartQuery $query, ListModel $listModel): array
+    public function __construct(
+        private LeadListRepository $leadListRepository,
+    ) {
+    }
+
+    public function getContactsTotal(SegmentContactsLineChartQuery $query): array
     {
-        $total = $listModel->getRepository()->getLeadCount($query->getSegmentId());
+        $total = $this->leadListRepository->getLeadCount($query->getSegmentId());
 
         return $query->getTotalStats($total);
     }

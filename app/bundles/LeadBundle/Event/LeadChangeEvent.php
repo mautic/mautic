@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class LeadChangeEvent extends Event
+final class LeadChangeEvent extends Event
 {
     public function __construct(
         private readonly Lead $oldLead,
-        private $oldTrackingId,
+        private readonly string $oldTrackingId,
         private readonly Lead $newLead,
         private $newTrackingId,
     ) {
@@ -20,10 +22,7 @@ class LeadChangeEvent extends Event
         return $this->oldLead;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getOldTrackingId()
+    public function getOldTrackingId(): string
     {
         return $this->oldTrackingId;
     }

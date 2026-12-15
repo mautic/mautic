@@ -9,7 +9,9 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Security\Permissions\VirtualPermissions;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CorePermissionsTest extends MauticMysqlTestCase
 {
@@ -22,18 +24,16 @@ final class CorePermissionsTest extends MauticMysqlTestCase
         yield 'Permission declined' => [false];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataVirtualPermission')]
+    #[DataProvider('dataVirtualPermission')]
     public function testVirtualPermission(bool $grant): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'sales']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
-        /** @var CorePermissions $permissions */
-        $permissions = self::getContainer()->get('mautic.security');
-        $this->assertInstanceOf(CorePermissions::class, $permissions);
+        $permissions = $this->getService(CorePermissions::class);
         $permissions->setPermissionObject($this->createVirtualPermission($grant));
 
-        Assert::assertSame($grant, $permissions->isGranted('test:group:action', 'MATCH_ALL', $user));
+        $this->assertSame($grant, $permissions->isGranted('test:group:action', 'MATCH_ALL', $user));
     }
 
     private function createVirtualPermission(bool $grant): AbstractPermissions
@@ -57,7 +57,7 @@ final class CorePermissionsTest extends MauticMysqlTestCase
             /**
              * @param mixed[] $userPermissions
              */
-            public function isGranted($userPermissions, $name, $level): bool
+            public function isGranted(array $userPermissions, $name, $level): bool
             {
                 throw new \BadMethodCallException('This method should not be invoked.');
             }

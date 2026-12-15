@@ -4,30 +4,36 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Model;
 
+use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Exception\ORMException;
+use Mautic\CoreBundle\Exception\OrmException as MauticOrmException;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\ReflectionHelper;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\ImportRepository;
-use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Exception\ImportDelayedException;
 use Mautic\LeadBundle\Exception\ImportFailedException;
 use Mautic\LeadBundle\Helper\Progress;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\ImportModel;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\LeadBundle\Tests\Fixtures\Model\ImportModelMock;
 use Mautic\LeadBundle\Tests\StandardImportTestHelper;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ImportModelTest extends StandardImportTestHelper
 {
     public function testInitEventLog(): void
@@ -45,11 +51,11 @@ final class ImportModelTest extends StandardImportTestHelper
             ->setOriginalFile($fileName);
         $log = $model->initEventLog($entity, $line);
 
-        Assert::assertSame($userId, $log->getUserId());
-        Assert::assertSame($userName, $log->getUserName());
-        Assert::assertSame('lead', $log->getBundle());
-        Assert::assertSame('import', $log->getObject());
-        Assert::assertSame(['line' => $line, 'file' => $fileName], $log->getProperties());
+        $this->assertSame($userId, $log->getUserId());
+        $this->assertSame($userName, $log->getUserName());
+        $this->assertSame('lead', $log->getBundle());
+        $this->assertSame('import', $log->getObject());
+        $this->assertSame(['line' => $line, 'file' => $fileName], $log->getProperties());
     }
 
     public function testProcess(): void
@@ -65,31 +71,21 @@ final class ImportModelTest extends StandardImportTestHelper
                     $event->setWasMerged(false);
 
                     return true;
-                }),
-                LeadEvents::IMPORT_ON_PROCESS
+                })
             );
 
         $entity->start();
         $model->process($entity, new Progress());
         $entity->end();
 
-        Assert::assertEquals(100, $entity->getProgressPercentage());
-        Assert::assertSame(4, $entity->getInsertedCount());
-        Assert::assertSame(2, $entity->getIgnoredCount());
-        Assert::assertSame(Import::IMPORTED, $entity->getStatus());
+        $this->assertEquals(100, $entity->getProgressPercentage());
+        $this->assertSame(4, $entity->getInsertedCount());
+        $this->assertSame(2, $entity->getIgnoredCount());
+        $this->assertSame(Import::IMPORTED, $entity->getStatus());
     }
 
     public function testCheckParallelImportLimitWhenMore(): void
     {
-        $model  = $this->getMockBuilder(ImportModel::class)
-            ->onlyMethods(['getParallelImportLimit', 'getRepository'])
-            ->disableOriginalConstructor()
-            ->getMock();
-
-        $model->expects($this->once())
-            ->method('getParallelImportLimit')
-            ->willReturn(4);
-
         $repository = $this->getMockBuilder(ImportRepository::class)
             ->onlyMethods(['countImportsWithStatuses'])
             ->disableOriginalConstructor()
@@ -99,19 +95,25 @@ final class ImportModelTest extends StandardImportTestHelper
             ->method('countImportsWithStatuses')
             ->willReturn(5);
 
-        $model->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($repository);
+        $model  = $this->getMockBuilder(ImportModel::class)
+            ->onlyMethods(['getParallelImportLimit', 'getRepository'])
+            ->disableOriginalConstructor()
+            ->getMock();
 
+        $model->expects($this->once())
+            ->method('getParallelImportLimit')
+            ->willReturn(4);
+
+        ReflectionHelper::setValue($model, 'importRepository', $repository);
         $result = $model->checkParallelImportLimit();
 
-        Assert::assertFalse($result);
+        $this->assertFalse($result);
     }
 
     public function testCheckParallelImportLimitWhenEqual(): void
     {
         $model  = $this->getMockBuilder(ImportModel::class)
-            ->onlyMethods(['getParallelImportLimit', 'getRepository'])
+            ->onlyMethods(['getParallelImportLimit'])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -128,19 +130,17 @@ final class ImportModelTest extends StandardImportTestHelper
             ->method('countImportsWithStatuses')
             ->willReturn(4);
 
-        $model->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($repository);
+        ReflectionHelper::setValue($model, 'importRepository', $repository);
 
         $result = $model->checkParallelImportLimit();
 
-        Assert::assertFalse($result);
+        $this->assertFalse($result);
     }
 
     public function testCheckParallelImportLimitWhenLess(): void
     {
         $model  = $this->getMockBuilder(ImportModel::class)
-            ->onlyMethods(['getParallelImportLimit', 'getRepository'])
+            ->onlyMethods(['getParallelImportLimit'])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -157,23 +157,21 @@ final class ImportModelTest extends StandardImportTestHelper
             ->method('countImportsWithStatuses')
             ->willReturn(5);
 
-        $model->expects($this->once())
-            ->method('getRepository')
-            ->willReturn($repository);
+        ReflectionHelper::setValue($model, 'importRepository', $repository);
 
         $result = $model->checkParallelImportLimit();
 
-        Assert::assertTrue($result);
+        $this->assertTrue($result);
     }
 
     public function testBeginImportWhenParallelLimitHit(): void
     {
-        $model = $this->getMockBuilder(\Mautic\LeadBundle\Tests\Fixtures\Model\ImportModel::class)
+        $model = $this->getMockBuilder(ImportModelMock::class)
             ->onlyMethods(['checkParallelImportLimit', 'setGhostImportsAsFailed', 'saveEntity', 'getParallelImportLimit'])
             ->disableOriginalConstructor()
             ->getMock();
 
-        $model->setTranslator($this->getTranslatorMock());
+        $model->setTranslator($this->createStub(Translator::class));
 
         $model->method('checkParallelImportLimit')
             ->willReturn(false);
@@ -194,22 +192,22 @@ final class ImportModelTest extends StandardImportTestHelper
             // This is expected
         }
 
-        Assert::assertEquals(0, $entity->getProgressPercentage());
-        Assert::assertSame(0, $entity->getInsertedCount());
-        Assert::assertSame(0, $entity->getIgnoredCount());
-        Assert::assertSame(Import::DELAYED, $entity->getStatus());
+        $this->assertEquals(0, $entity->getProgressPercentage());
+        $this->assertSame(0, $entity->getInsertedCount());
+        $this->assertSame(0, $entity->getIgnoredCount());
+        $this->assertSame(Import::DELAYED, $entity->getStatus());
 
         $model->expects($this->never())->method('saveEntity');
     }
 
     public function testBeginImportWhenDatabaseException(): void
     {
-        $model = $this->getMockBuilder(\Mautic\LeadBundle\Tests\Fixtures\Model\ImportModel::class)
+        $model = $this->getMockBuilder(ImportModelMock::class)
             ->onlyMethods(['checkParallelImportLimit', 'setGhostImportsAsFailed', 'saveEntity', 'logDebug', 'process'])
             ->disableOriginalConstructor()
             ->getMock();
 
-        $model->setTranslator($this->getTranslatorMock());
+        $model->setTranslator($this->createStub(Translator::class));
 
         $model->expects($this->once())
             ->method('checkParallelImportLimit')
@@ -217,7 +215,7 @@ final class ImportModelTest extends StandardImportTestHelper
 
         $model->expects($this->once())
             ->method('process')
-            ->willThrowException(new ORMException());
+            ->willThrowException(new MauticOrmException());
 
         $entity = $this->initImportEntity(['canProceed']);
 
@@ -231,10 +229,10 @@ final class ImportModelTest extends StandardImportTestHelper
             // This is expected
         }
 
-        Assert::assertEquals(0, $entity->getProgressPercentage());
-        Assert::assertSame(0, $entity->getInsertedCount());
-        Assert::assertSame(0, $entity->getIgnoredCount());
-        Assert::assertSame(Import::DELAYED, $entity->getStatus());
+        $this->assertEquals(0, $entity->getProgressPercentage());
+        $this->assertSame(0, $entity->getInsertedCount());
+        $this->assertSame(0, $entity->getIgnoredCount());
+        $this->assertSame(Import::DELAYED, $entity->getStatus());
 
         $model->expects($this->never())->method('saveEntity');
     }
@@ -243,10 +241,6 @@ final class ImportModelTest extends StandardImportTestHelper
     {
         $model    = $this->initImportModel();
         $testData = [
-            [
-                'row' => '',
-                'res' => true,
-            ],
             [
                 'row' => [],
                 'res' => true,
@@ -270,11 +264,7 @@ final class ImportModelTest extends StandardImportTestHelper
         ];
 
         foreach ($testData as $test) {
-            Assert::assertSame(
-                $test['res'],
-                $model->isEmptyCsvRow($test['row']),
-                'Failed on row '.var_export($test['row'], true)
-            );
+            $this->assertSame($test['res'], $model->isEmptyCsvRow($test['row']), 'Failed on row '.var_export($test['row'], true));
         }
     }
 
@@ -297,11 +287,7 @@ final class ImportModelTest extends StandardImportTestHelper
         ];
 
         foreach ($testData as $test) {
-            Assert::assertSame(
-                $test['res'],
-                $model->trimArrayValues($test['row']),
-                'Failed on row '.var_export($test['row'], true)
-            );
+            $this->assertSame($test['res'], $model->trimArrayValues($test['row']), 'Failed on row '.var_export($test['row'], true));
         }
     }
 
@@ -334,12 +320,8 @@ final class ImportModelTest extends StandardImportTestHelper
 
         foreach ($testData as $test) {
             $res = $model->hasMoreValuesThanColumns($test['row'], $columns);
-            Assert::assertSame(
-                $test['res'],
-                $res,
-                'Failed on row '.var_export($test['row'], true)
-            );
-            Assert::assertSame($test['mod'], $test['row']);
+            $this->assertSame($test['res'], $res, 'Failed on row '.var_export($test['row'], true));
+            $this->assertSame($test['mod'], $test['row']);
         }
     }
 
@@ -364,22 +346,22 @@ final class ImportModelTest extends StandardImportTestHelper
         $progress = new Progress();
         // Each batch should have the last line imported recorded as limit + 1
         $model->process($import, $progress, 100);
-        Assert::assertEquals(101, $import->getLastLineImported());
+        $this->assertEquals(101, $import->getLastLineImported());
         $model->process($import, $progress, 100);
-        Assert::assertEquals(201, $import->getLastLineImported());
+        $this->assertEquals(201, $import->getLastLineImported());
         $model->process($import, $progress, 100);
-        Assert::assertEquals(301, $import->getLastLineImported());
+        $this->assertEquals(301, $import->getLastLineImported());
         $model->process($import, $progress, 100);
-        Assert::assertEquals(401, $import->getLastLineImported());
+        $this->assertEquals(401, $import->getLastLineImported());
         $model->process($import, $progress, 100);
-        Assert::assertEquals(501, $import->getLastLineImported());
+        $this->assertEquals(501, $import->getLastLineImported());
         $model->process($import, $progress, 100);
 
         // 512 is an empty line in the CSV
-        Assert::assertEquals(512, $import->getLastLineImported());
+        $this->assertEquals(512, $import->getLastLineImported());
 
         // Excluding the header but including the empty row in 512, there are 511 rows
-        Assert::assertSame(511, $import->getProcessedRows());
+        $this->assertSame(511, $import->getProcessedRows());
 
         $import->end();
     }
@@ -394,13 +376,10 @@ final class ImportModelTest extends StandardImportTestHelper
         $this->expectException(ORMException::class);
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->willThrowException(new ORMException('Some DB error'));
+            ->willThrowException(new MauticOrmException('Some DB error'));
 
         $import->start();
         $importModel->process($import, new Progress());
-        $import->end();
-
-        Assert::assertSame(Import::FAILED, $import->getStatus());
     }
 
     public function testWhenWarningsAvailableInProcessEventLog(): void
@@ -417,24 +396,23 @@ final class ImportModelTest extends StandardImportTestHelper
                     $event->addWarning('test warning message');
 
                     return true;
-                }),
-                LeadEvents::IMPORT_ON_PROCESS
+                })
             );
 
         $entity->start();
         $model->process($entity, new Progress());
         $entity->end();
 
-        Assert::assertEquals(100, $entity->getProgressPercentage());
-        Assert::assertSame(Import::IMPORTED, $entity->getStatus());
+        $this->assertEquals(100, $entity->getProgressPercentage());
+        $this->assertSame(Import::IMPORTED, $entity->getStatus());
     }
 
     public function testWhenImportUnpublishedInBetweenImportProcess(): void
     {
-        $translator           = $this->getTranslatorMock();
-        $pathsHelper          = $this->getPathsHelperMock();
-        $this->entityManager  = $this->getEntityManagerMock();
-        $coreParametersHelper = $this->getCoreParametersHelperMock();
+        $translator           = $this->createStub(Translator::class);
+        $pathsHelper          = $this->createStub(PathsHelper::class);
+        $this->entityManager  = $this->createMock(EntityManager::class);
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
 
         /** @var MockObject&UserHelper $userHelper */
         $userHelper = $this->createStub(UserHelper::class);
@@ -446,16 +424,7 @@ final class ImportModelTest extends StandardImportTestHelper
         $importRepository = $this->createMock(ImportRepository::class);
 
         $importRepository->expects($this->exactly(3))->method('getValue')
-            ->willReturnOnConsecutiveCalls(true, false, false);
-
-        $this->entityManager
-            ->method('getRepository')
-            ->willReturnMap(
-                [
-                    [LeadEventLog::class, $logRepository],
-                    [Import::class, $importRepository],
-                ]
-            );
+            ->willReturnOnConsecutiveCalls('some value', null, null);
 
         $this->entityManager
             ->method('isOpen')
@@ -466,10 +435,6 @@ final class ImportModelTest extends StandardImportTestHelper
             ->disableOriginalConstructor()
             ->setConstructorArgs([16 => $this->entityManager])
             ->getMock();
-
-        $leadModel
-            ->method('getEventLogRepository')
-            ->willReturn($logRepository);
 
         /** @var MockObject&CompanyModel $companyModel */
         $companyModel = $this->getMockBuilder(CompanyModel::class)
@@ -493,8 +458,7 @@ final class ImportModelTest extends StandardImportTestHelper
                     $event->setWasMerged(false);
 
                     return true;
-                }),
-                LeadEvents::IMPORT_ON_PROCESS,
+                })
             );
 
         $importModel = new ImportModel(
@@ -510,7 +474,9 @@ final class ImportModelTest extends StandardImportTestHelper
             $translator,
             $userHelper,
             $this->createStub(LoggerInterface::class),
-            new ProcessSignalService()
+            new ProcessSignalService(),
+            $importRepository,
+            $logRepository,
         );
 
         $this->setUpBeforeClass();
@@ -527,7 +493,7 @@ final class ImportModelTest extends StandardImportTestHelper
         $importModel->process($entity, new Progress());
         $entity->end();
 
-        Assert::assertSame(4, $entity->getInsertedCount());
-        Assert::assertSame(Import::STOPPED, $entity->getStatus());
+        $this->assertSame(4, $entity->getInsertedCount());
+        $this->assertSame(Import::STOPPED, $entity->getStatus());
     }
 }

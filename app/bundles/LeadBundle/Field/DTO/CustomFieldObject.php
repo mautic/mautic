@@ -7,8 +7,11 @@ namespace Mautic\LeadBundle\Field\DTO;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Exception\InvalidObjectTypeException;
 
-class CustomFieldObject
+final class CustomFieldObject
 {
+    /**
+     * @var array<string, string>
+     */
     private array $objects = [
         'lead'    => 'leads',
         'company' => 'companies',

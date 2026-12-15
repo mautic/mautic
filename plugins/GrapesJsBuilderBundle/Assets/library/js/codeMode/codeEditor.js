@@ -83,29 +83,42 @@ class CodeEditor {
    */
   updateCode() {
     const code = this.codeEditor.editor.getValue();
-    // validate MJML code
-    if (ContentService.isMjmlMode(this.editor)) {
-      MjmlService.mjmlToHtml(code);
-    }
+    const isMjmlMode = ContentService.isMjmlMode(this.editor);
+    let updateSuccessful = false;
+
+    let beforeTriggered = false;
 
     try {
+      if (isMjmlMode) {
+        // Validate MJML code inside the existing error boundary so invalid
+        // source is reported instead of silently aborting the update.
+        MjmlService.mjmlToHtml(code);
+        this.editor.trigger('mautic:code-editor-update:before', code);
+        beforeTriggered = true;
+      }
+
       // delete canvas and set new content
       this.editor.DomComponents.getWrapper().set('content', '');
-      this.editor.setComponents(code.trim())
+      this.editor.setComponents(code.trim());
 
       // Reinitialize the content only in MJML mode after parsing MJML.
       // This can be removed once the issue with self-closing tags is resolved in grapesjs-mjml.
       // See: https://github.com/GrapesJS/mjml/issues/149
-      if (ContentService.isMjmlMode(this.editor)) {
+      if (isMjmlMode) {
         const parsedContent = MjmlService.getEditorMjmlContent(this.editor);
         this.editor.setComponents(parsedContent);
       }
 
+      updateSuccessful = true;
       this.editor.trigger('mautic:code-editor-update');
 
       this.editor.Modal.close();
     } catch (e) {
       window.alert(`${Mautic.translate('grapesjsbuilder.sourceSyntaxError')}\n${e.message}`);
+    } finally {
+      if (isMjmlMode && beforeTriggered) {
+        this.editor.trigger('mautic:code-editor-update:complete', updateSuccessful);
+      }
     }
   }
 

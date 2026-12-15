@@ -9,28 +9,23 @@ use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumn;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumnInterface;
 use Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface;
 use Mautic\CoreBundle\Doctrine\Provider\VersionProviderInterface;
+use Mautic\CoreBundle\Doctrine\Schema\ColumnIntrospector;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Stopwatch\Stopwatch;
 
-class MigrationCommandSubscriber implements EventSubscriberInterface
+final readonly class MigrationCommandSubscriber
 {
     public function __construct(
-        private readonly VersionProviderInterface $versionProvider,
-        private readonly GeneratedColumnsProviderInterface $generatedColumnsProvider,
-        private readonly Connection $connection,
+        private VersionProviderInterface $versionProvider,
+        private GeneratedColumnsProviderInterface $generatedColumnsProvider,
+        private Connection $connection,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ConsoleEvents::TERMINATE => ['addGeneratedColumns'],
-        ];
-    }
-
+    #[AsEventListener(event: ConsoleEvents::TERMINATE)]
     public function addGeneratedColumns(ConsoleTerminateEvent $event): void
     {
         $command = $event->getCommand();
@@ -58,9 +53,7 @@ class MigrationCommandSubscriber implements EventSubscriberInterface
 
             $tableName = $generatedColumn->getTableName();
 
-            if (!isset($groupedByTableName[$tableName])) {
-                $groupedByTableName[$tableName] = [];
-            }
+            $groupedByTableName[$tableName] ??= [];
 
             $groupedByTableName[$tableName][$generatedColumn->getColumnName()] = $generatedColumn;
         }
@@ -94,7 +87,7 @@ class MigrationCommandSubscriber implements EventSubscriberInterface
 
     private function generatedColumnExistsInSchema(GeneratedColumn $generatedColumn): bool
     {
-        $tableColumns = $this->connection->createSchemaManager()->listTableColumns($generatedColumn->getTableName());
+        $tableColumns = ColumnIntrospector::listColumns($this->connection->createSchemaManager(), $generatedColumn->getTableName());
 
         return isset($tableColumns[$generatedColumn->getColumnName()]);
     }

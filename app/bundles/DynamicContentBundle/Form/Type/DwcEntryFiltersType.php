@@ -19,13 +19,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * @extends AbstractType<mixed>
  */
-class DwcEntryFiltersType extends AbstractType
+final class DwcEntryFiltersType extends AbstractType
 {
     use FilterTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private ListModel $listModel,
+        private readonly TranslatorInterface $translator,
+        private readonly ListModel $listModel,
     ) {
     }
 

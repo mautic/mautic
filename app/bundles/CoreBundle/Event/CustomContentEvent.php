@@ -1,39 +1,34 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Event;
 
 use Symfony\Contracts\EventDispatcher\Event;
 
-class CustomContentEvent extends Event
+final class CustomContentEvent extends Event
 {
     /**
-     * @var array
+     * @var string[]
      */
-    protected $content = [];
+    private array $content = [];
 
     /**
-     * @var array
+     * @var array<mixed, array<string, string|mixed[]>>
      */
-    protected $templates = [];
+    private array $templates = [];
 
-    /**
-     * @param string      $viewName
-     * @param string|null $context
-     */
     public function __construct(
-        protected $viewName,
-        protected $context = null,
-        protected array $vars = [],
+        private readonly ?string $viewName,
+        private readonly ?string $context = null,
+        private readonly array $vars = [],
     ) {
     }
 
     /**
      * Check if the context is applicable.
-     *
-     * @param string      $viewName
-     * @param string|null $context
      */
-    public function checkContext($viewName, $context): bool
+    public function checkContext(string $viewName, string $context): bool
     {
         return $viewName === $this->viewName && $context === $this->context;
     }
@@ -46,10 +41,7 @@ class CustomContentEvent extends Event
         $this->content[] = $content;
     }
 
-    /**
-     * @param string $template
-     */
-    public function addTemplate($template, array $vars = []): void
+    public function addTemplate(string $template, array $vars = []): void
     {
         $this->templates[] = [
             'template' => $template,
@@ -57,18 +49,12 @@ class CustomContentEvent extends Event
         ];
     }
 
-    /**
-     * @return mixed
-     */
-    public function getViewName()
+    public function getViewName(): ?string
     {
         return $this->viewName;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getContext()
+    public function getContext(): ?string
     {
         return $this->context;
     }
@@ -79,17 +65,17 @@ class CustomContentEvent extends Event
     }
 
     /**
-     * @return array
+     * @return string[]
      */
-    public function getContent()
+    public function getContent(): array
     {
         return $this->content;
     }
 
     /**
-     * @return array
+     * @return array<mixed, array<string, string|mixed[]>>
      */
-    public function getTemplates()
+    public function getTemplates(): array
     {
         return $this->templates;
     }

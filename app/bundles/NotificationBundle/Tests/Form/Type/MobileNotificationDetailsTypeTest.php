@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace Mautic\NotificationBundle\Tests\Form\Type;
 
 use Mautic\NotificationBundle\Form\Type\MobileNotificationDetailsType;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
+use Mautic\NotificationBundle\Integration\OneSignalIntegration;
 use Mautic\PluginBundle\Entity\Integration;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
-use Mautic\PluginBundle\Integration\AbstractIntegration;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\FormExtensionInterface;
 use Symfony\Component\Form\PreloadedExtension;
 use Symfony\Component\Form\Test\TypeTestCase;
 use Symfony\Component\Validator\Validation;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MobileNotificationDetailsTypeTest extends TypeTestCase
 {
-    /**
-     * @var MockObject&Integration
-     */
-    private MockObject $integrationSettings;
+    private Integration $integrationSettings;
 
     /**
      * @return array<FormExtensionInterface>
@@ -30,16 +29,13 @@ final class MobileNotificationDetailsTypeTest extends TypeTestCase
         $validatorBuilder = Validation::createValidatorBuilder();
         $validatorBuilder->addMethodMapping('loadValidatorMetadata');
 
-        $this->integrationSettings = $this->createMock(Integration::class);
+        $this->integrationSettings = new Integration();
 
-        // @phpstan-ignore-next-line
-        $integration = $this->createMock(AbstractIntegration::class);
-        $integration->method('getIntegrationSettings')
-            ->willReturn($this->integrationSettings);
+        $integration = new OneSignalIntegration();
+        $integration->setIntegrationSettings($this->integrationSettings);
 
-        $integrationHelper = $this->createMock(IntegrationHelper::class);
-        $integrationHelper->method('getIntegrationObject')
-            ->with('OneSignal')
+        $integrationHelper = $this->createStub(OneSignalIntegrationHelper::class);
+        $integrationHelper->method('getIntegration')
             ->willReturn($integration);
 
         return [
@@ -52,35 +48,33 @@ final class MobileNotificationDetailsTypeTest extends TypeTestCase
 
     public function testNoPlatformsSelected(): void
     {
-        $this->integrationSettings->method('getFeatureSettings')
-            ->willReturn([]);
+        $this->integrationSettings->setFeatureSettings([]);
 
         $form = $this->factory->create(MobileNotificationDetailsType::class);
 
         $view = $form->createView();
         // test only field is "additional_data"
-        self::assertCount(1, $view->children);
-        self::assertArrayHasKey('additional_data', $view->children);
+        $this->assertCount(1, $view->children);
+        $this->assertArrayHasKey('additional_data', $view->children);
     }
 
     /**
      * @param array<int, string> $platforms
      * @param array<int, string> $settings
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('platformProvider')]
+    #[DataProvider('platformProvider')]
     public function testPlatformSelected(array $platforms, array $settings): void
     {
-        $this->integrationSettings->method('getFeatureSettings')
-            ->willReturn(['platforms' => $platforms]);
+        $this->integrationSettings->setFeatureSettings(['integration' => ['platforms' => $platforms]]);
 
         $form = $this->factory->create(MobileNotificationDetailsType::class);
 
         $view = $form->createView();
-        self::assertCount(1 + count($settings), $view->children);
-        self::assertArrayHasKey('additional_data', $view->children);
+        $this->assertCount(1 + count($settings), $view->children);
+        $this->assertArrayHasKey('additional_data', $view->children);
 
         foreach ($settings as $settingField) {
-            self::assertArrayHasKey($settingField, $view->children);
+            $this->assertArrayHasKey($settingField, $view->children);
         }
     }
 

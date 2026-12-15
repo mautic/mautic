@@ -3,10 +3,11 @@
 namespace Mautic\LeadBundle\Form\Type;
 
 use Doctrine\Common\Collections\Order;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\SortableListType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -37,7 +38,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 /**
  * @extends AbstractType<LeadField>
  */
-class FieldType extends AbstractType
+final class FieldType extends AbstractType
 {
     /**
      * @var string[]
@@ -48,10 +49,11 @@ class FieldType extends AbstractType
     ];
 
     public function __construct(
-        private readonly EntityManagerInterface $em,
+        private readonly LeadFieldRepository $leadFieldRepository,
         private readonly Translator $translator,
         private readonly IdentifierFields $identifierFields,
         private readonly IndexHelper $indexHelper,
+        private readonly FormFieldHelper $formFieldHelper,
     ) {
     }
 
@@ -59,17 +61,20 @@ class FieldType extends AbstractType
     {
         $builder->addEventSubscriber(new FormExitSubscriber('lead.field', $options));
 
+        /** @var LeadField $leadField */
+        $leadField = $options['data'];
+
         $builder->add(
             'label',
             TextType::class,
             [
                 'label'      => 'mautic.lead.field.label',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control', 'length' => 191],
             ]
         );
 
-        $disabled = (!empty($options['data'])) ? $options['data']->isFixed() : false;
+        $disabled = !empty($options['data']) && $leadField->isFixed();
 
         $builder->add(
             'group',
@@ -95,18 +100,16 @@ class FieldType extends AbstractType
             ]
         );
 
-        $new         = !(bool) $options['data']->getId();
-        $type        = $options['data']->getType();
-        $isIndex     = $options['data']->isIsIndex();
+        $new         = !(bool) $leadField->getId();
+        $type        = $leadField->getType();
+        $isIndex     = $leadField->isIsIndex();
         $default     = (empty($type)) ? 'text' : $type;
-        $fieldHelper = new FormFieldHelper();
-        $fieldHelper->setTranslator($this->translator);
 
         $builder->add(
             'type',
             ChoiceType::class,
             [
-                'choices'     => $fieldHelper->getChoiceList(),
+                'choices'     => $this->formFieldHelper->getChoiceList(),
                 'expanded'    => false,
                 'multiple'    => false,
                 'label'       => 'mautic.lead.field.type',
@@ -157,7 +160,7 @@ class FieldType extends AbstractType
                 [
                     'choices'    => $choices,
                     'label'      => 'mautic.core.defaultvalue',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => ['class' => 'form-control not-chosen'],
                     'required'   => false,
                     'mapped'     => false,
@@ -170,7 +173,7 @@ class FieldType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.defaultvalue',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => false,
                 'mapped'     => false,
@@ -182,7 +185,7 @@ class FieldType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.defaultvalue',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => false,
                 'mapped'     => false,
@@ -194,7 +197,7 @@ class FieldType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label'       => 'mautic.core.defaultvalue',
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'attr'        => ['class' => 'form-control'],
                 'required'    => false,
                 'mapped'      => false,
@@ -212,13 +215,13 @@ class FieldType extends AbstractType
             ]
         );
 
-        $disableDefaultValue = (!$new && in_array($options['data']->getAlias(), $this->identifierFields->getFieldList($options['data']->getObject())));
+        $disableDefaultValue = (!$new && in_array($leadField->getAlias(), $this->identifierFields->getFieldList($leadField->getObject())));
         $builder->add(
             'defaultValue',
             TextType::class,
             [
                 'label'      => 'mautic.core.defaultvalue',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.lead.field.help.defaultvalue',
@@ -236,8 +239,11 @@ class FieldType extends AbstractType
          * Used as as form modifier before trying to set data
          */
         $formModifier = function (FormEvent $event) use ($listChoices, $type, $options, $disableDefaultValue): array {
+            /** @var LeadField $leadField */
+            $leadField     = $options['data'];
             $cleaningRules = [];
             $form          = $event->getForm();
+            /** @var array<string, mixed>|LeadField $data */
             $data          = $event->getData();
             $type          = (is_array($data)) ? ($data['type'] ?? $type) : $data->getType();
             $constraints   = [];
@@ -256,7 +262,7 @@ class FieldType extends AbstractType
                         $properties = $data->getProperties();
                     }
 
-                    $propertiesList['list'] = isset($properties['list']) && 'lookup' === $type ? array_flip(array_filter($properties['list'])) : $properties['list'];
+                    $propertiesList = ['list' => isset($properties['list']) && 'lookup' === $type ? array_flip(array_filter($properties['list'])) : $properties['list']];
 
                     $form->add(
                         'properties',
@@ -276,12 +282,12 @@ class FieldType extends AbstractType
                         ChoiceType::class,
                         [
                             'label'       => 'mautic.core.defaultvalue',
-                            'label_attr'  => ['class' => 'control-label is-chosen'],
+                            'label_attr'  => ['class' => 'form-label is-chosen'],
                             'attr'        => ['class' => 'form-control'],
                             'required'    => false,
                             'choices'     => array_flip($list),
                             'multiple'    => 'multiselect' === $type,
-                            'data'        => 'multiselect' === $type && is_string($options['data']->getDefaultValue()) ? explode('|', $options['data']->getDefaultValue()) : $options['data']->getDefaultValue(),
+                            'data'        => 'multiselect' === $type && is_string($leadField->getDefaultValue()) ? explode('|', $leadField->getDefaultValue()) : $leadField->getDefaultValue(),
                             'disabled'    => $disableDefaultValue,
                             'constraints' => $constraints,
                         ]
@@ -297,7 +303,7 @@ class FieldType extends AbstractType
                         [
                             'choices'    => $listChoices[$type],
                             'label'      => 'mautic.core.defaultvalue',
-                            'label_attr' => ['class' => 'control-label'],
+                            'label_attr' => ['class' => 'form-label'],
                             'attr'       => ['class' => 'form-control'],
                             'required'   => false,
                             'disabled'   => $disableDefaultValue,
@@ -325,7 +331,7 @@ class FieldType extends AbstractType
                         YesNoButtonGroupType::class,
                         [
                             'label'       => 'mautic.core.defaultvalue',
-                            'label_attr'  => ['class' => 'control-label'],
+                            'label_attr'  => ['class' => 'form-label'],
                             'attr'        => ['class' => 'form-control'],
                             'required'    => false,
                             'data'        => $value,
@@ -375,7 +381,7 @@ class FieldType extends AbstractType
                                             $validator  = $context->getValidator();
                                             $violations = $validator->validate(
                                                 $object,
-                                                new Assert\Regex(['pattern' => '/(2[0-3]|[01][0-9]):([0-5][0-9])/'])
+                                                new Assert\Regex(pattern: '/(2[0-3]|[01][0-9]):([0-5][0-9])/')
                                             );
 
                                             if (count($violations) > 0) {
@@ -393,7 +399,7 @@ class FieldType extends AbstractType
                         TextType::class,
                         [
                             'label'       => 'mautic.core.defaultvalue',
-                            'label_attr'  => ['class' => 'control-label'],
+                            'label_attr'  => ['class' => 'form-label'],
                             'attr'        => [
                                 'class'       => 'form-control',
                                 'data-toggle' => $type,
@@ -414,7 +420,7 @@ class FieldType extends AbstractType
                         TextType::class,
                         [
                             'label'      => 'mautic.core.defaultvalue',
-                            'label_attr' => ['class' => 'control-label'],
+                            'label_attr' => ['class' => 'form-label'],
                             'attr'       => [
                                 'class' => 'form-control',
                                 'type'  => $type,
@@ -435,14 +441,11 @@ class FieldType extends AbstractType
         };
 
         $setupOrderField = function (FormInterface $form, ?string $object = null, ?string $group = null) use ($builder, $disabled): void {
-            /** @var LeadFieldRepository $leadFieldRepository */
-            $leadFieldRepository = $this->em->getRepository(LeadField::class);
-
             $options = [
                 'label'         => 'mautic.core.order.field',
                 'class'         => LeadField::class,
                 'choice_label'  => 'label',
-                'label_attr'    => ['class' => 'control-label'],
+                'label_attr'    => ['class' => 'form-label'],
                 'attr'          => [
                     'class'   => 'form-control',
                     'tooltip' => $disabled ? 'mautic.core.order.field.tooltip.disabled' : 'mautic.core.order.field.tooltip',
@@ -453,7 +456,7 @@ class FieldType extends AbstractType
             ];
             // There's no need to filter list during FormEvents::PRE_SUBMIT.
             if ($object && $group) {
-                $options['query_builder'] = fn (EntityRepository $er) => $er->createQueryBuilder('f')
+                $options['query_builder'] = fn (EntityRepository $er): QueryBuilder => $er->createQueryBuilder('f')
                     ->orderBy('f.order', Order::Ascending->value)
                     ->where('f.object = :object')
                     ->setParameter('object', $object)
@@ -463,7 +466,7 @@ class FieldType extends AbstractType
             }
 
             // get order list
-            $transformer = new FieldToOrderTransformer($leadFieldRepository);
+            $transformer = new FieldToOrderTransformer($this->leadFieldRepository);
             $form->add(
                 $builder->create(
                     'order',
@@ -488,7 +491,7 @@ class FieldType extends AbstractType
             function (FormEvent $event) use ($formModifier, $disableDefaultValue, $setupOrderField): void {
                 $data          = $event->getData();
                 $cleaningRules = $formModifier($event);
-                $masks         = !empty($cleaningRules) ? $cleaningRules : 'clean';
+                $masks         = [] !== $cleaningRules ? $cleaningRules : 'clean';
                 // clean the data
                 $data = InputHelper::_($data, $masks);
 
@@ -511,7 +514,7 @@ class FieldType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.alias',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'length'  => 25,
@@ -523,13 +526,13 @@ class FieldType extends AbstractType
         );
 
         $attr = [];
-        if ($options['data']->getColumnIsNotCreated()) {
+        if ($leadField->getColumnIsNotCreated()) {
             $attr = [
                 'tooltip' => 'mautic.lead.field.being_created_in_background',
             ];
         }
 
-        if ($options['data']->getColumnIsNotRemoved()) {
+        if ($leadField->getColumnIsNotRemoved()) {
             if (array_key_exists('tooltip', $attr)) {
                 $attr['tooltip'] .= ' mautic.lead.field.being_removed_in_background';
             } else {
@@ -541,9 +544,9 @@ class FieldType extends AbstractType
             'isPublished',
             YesNoButtonGroupType::class,
             [
-                'disabled' => $options['data']->disablePublishChange(),
+                'disabled' => $leadField->disablePublishChange(),
                 'attr'     => $attr,
-                'data'     => ('email' == $options['data']->getAlias()) ? true : $options['data']->getIsPublished(),
+                'data'     => ('email' == $leadField->getAlias()) ? true : $leadField->getIsPublished(),
                 'label'    => 'mautic.core.form.available',
             ]
         );
@@ -586,8 +589,8 @@ class FieldType extends AbstractType
 
         $constraints = [];
 
-        if (false === $options['data']->isIsindex() && false === $this->indexHelper->isNewIndexAllowed()) {
-            $constraints[] = new IsFalse(['message' => 'mautic.lead.field.form.index_count.error']);
+        if (false === $leadField->isIsindex() && false === $this->indexHelper->isNewIndexAllowed()) {
+            $constraints[] = new IsFalse(message: 'mautic.lead.field.form.index_count.error');
         }
 
         $builder->add(
@@ -595,7 +598,7 @@ class FieldType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label'      => 'mautic.lead.field.indexable',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'yes_label'  => 'mautic.lead.field.indexable.yes',
                 'no_label'   => 'mautic.lead.field.indexable.no',
                 'attr'       => [
@@ -608,7 +611,7 @@ class FieldType extends AbstractType
             ]
         );
 
-        $data = $options['data']->isUniqueIdentifier();
+        $data = $leadField->isUniqueIdentifier();
         $builder->add(
             'isUniqueIdentifer',
             YesNoButtonGroupType::class,
@@ -635,22 +638,18 @@ class FieldType extends AbstractType
 
         $builder->add(
             'object',
-            ChoiceType::class,
+            SegmentedControlType::class,
             [
                 'choices' => [
                     'mautic.lead.contact'    => 'lead',
                     'mautic.company.company' => 'company',
                 ],
-                'expanded'    => false,
-                'multiple'    => false,
-                'label'       => 'mautic.lead.field.object',
-                'placeholder' => false,
-                'attr'        => [
-                    'class'    => 'form-control',
+                'label'      => 'mautic.lead.field.object',
+                'attr'       => [
                     'onchange' => 'Mautic.updateLeadFieldOrderChoiceList();',
                 ],
-                'required'    => false,
-                'disabled'    => ($disabled || !$new),
+                'required'   => false,
+                'disabled'   => ($disabled || !$new),
             ]
         );
 
@@ -693,8 +692,10 @@ class FieldType extends AbstractType
             return;
         }
 
+        /** @var FormInterface $root */
+        $root = $context->getRoot();
         /** @var LeadField $field */
-        $field = $context->getRoot()->getViewData();
+        $field = $root->getViewData();
 
         if (in_array($field->getType(), self::$fieldsWithNoLengthLimit)) {
             return;
@@ -726,7 +727,7 @@ class FieldType extends AbstractType
             NumberType::class,
             [
                 'label'       => 'mautic.lead.field.form.maximum.character.length',
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'attr'        => [
                     'class'        => 'form-control',
                     'data-show-on' => '{
@@ -734,8 +735,8 @@ class FieldType extends AbstractType
                      }',
                 ],
                 'constraints' => [
-                    new Assert\NotBlank(['groups' => 'indexableFieldWithLimits']),
-                    new Assert\Range(['min' => 1, 'max' => SchemaDefinition::MAX_VARCHAR_LENGTH, 'groups' => 'indexableFieldWithLimits']),
+                    new Assert\NotBlank(groups: ['indexableFieldWithLimits']),
+                    new Assert\Range(min: 1, max: SchemaDefinition::MAX_VARCHAR_LENGTH, groups: ['indexableFieldWithLimits']),
                 ],
             ]
         );

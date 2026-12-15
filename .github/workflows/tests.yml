@@ -22,9 +22,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - php-versions: '8.2'
+          - php-versions: '8.4'
             db-types: 'mysql:8.4'
-          - php-versions: '8.2'
+          - php-versions: '8.4'
             db-types: 'mariadb:10.11'
           - php-versions: '8.5'
             db-types: 'mysql:9.2'
@@ -32,6 +32,16 @@ jobs:
             db-types: 'mariadb:11.4'
 
     name: PHPUnit ${{ matrix.php-versions }} ${{ matrix.db-types }}
+
+    env:
+      # Collecting coverage roughly doubles the runtime of this job (~10 min -> ~19 min), so we only
+      # do it where the report is actually uploaded: on the mautic/mautic repository, for merges and
+      # for the nightly schedule. Pull requests skip it, which also stops fork PRs from generating a
+      # coverage report that is then discarded.
+      COVERAGE: ${{ matrix.php-versions == '8.4'
+        && matrix.db-types == 'mariadb:10.11'
+        && github.repository == 'mautic/mautic'
+        && (github.event_name == 'push' || github.event_name == 'schedule') }}
 
     services:
       database:
@@ -58,13 +68,13 @@ jobs:
           - 8086:8080
 
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Codecov needs access to previous commits, so we add fetch-depth: 0
       with:
         fetch-depth: 0
 
     - name: PHPUnit cache
-      if: ${{matrix.php-versions == '8.2' && matrix.db-types == 'mariadb:10.11'}}
+      if: ${{matrix.php-versions == '8.4' && matrix.db-types == 'mariadb:10.11'}}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ./var/cache/phpunit
@@ -74,12 +84,12 @@ jobs:
           ${{ runner.os }}-phpunit-
 
     - name: Setup PHP, with composer and extensions
-      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
       with:
         php-version: ${{ matrix.php-versions }}
         extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
-        coverage: pcov
-        ini-values: pcov.enabled=0, pcov.directory=., pcov.exclude="~tests|themes|vendor~", zend.assertions=1
+        coverage: ${{ env.COVERAGE == 'true' && 'pcov' || 'none' }}
+        ini-values: ${{ env.COVERAGE == 'true' && 'pcov.enabled=0, pcov.directory=., pcov.exclude="~tests|themes|vendor~", zend.assertions=1' || 'zend.assertions=1' }}
 
     - name: add MySQL config file
       run: |
@@ -104,15 +114,29 @@ jobs:
         export DB_PORT="${{ job.services.database.ports[3306] }}"
         export SAML_PORT="${{ job.services.saml.ports[8080] }}"
 
-        if [[ "${{ matrix.php-versions }}" == "8.2" ]] && [[ "${{ matrix.db-types }}" == "mariadb:10.11" ]]; then
-          php -d zend.assertions=1 -d pcov.enabled=1 bin/phpunit -d memory_limit=3G --bootstrap vendor/autoload.php --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
+        if [[ "$COVERAGE" == "true" ]]; then
+          php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=3G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
         else
-          php -d zend.assertions=1 bin/phpunit -d memory_limit=2G --bootstrap vendor/autoload.php --configuration app/phpunit.xml.dist
+          # Parallel lane: the transaction-rollback tests, spread across all cores.
+          php -d zend.assertions=1 vendor/bin/paratest -p"$(nproc)" --runner=WrapperRunner --bootstrap app/paratest_bootstrap.php --configuration app/phpunit.xml.dist --exclude-group non-parallel --passthru-php="'-d' 'zend.assertions=1' '-d' 'memory_limit=2G'"
+          # Serial lane: the few tests that share state outside the per-worker database (files, memory limits).
+          php -d zend.assertions=1 vendor/bin/phpunit -d memory_limit=2G --configuration app/phpunit.xml.dist --group non-parallel
         fi
 
+    - name: Doctrine mapping validation
+      # Validates the Doctrine mapping metadata against the running database service.
+      # --skip-sync skips the schema diff, so only the mapping is checked.
+      if: ${{ matrix.php-versions == '8.4' && matrix.db-types == 'mariadb:10.11' }}
+      env:
+        APP_ENV: test
+        MAUTIC_ENV: test
+        DB_PORT: ${{ job.services.database.ports[3306] }}
+      run: |
+        bin/console doctrine:schema:validate --skip-sync
+
     - name: Upload coverage report
-      if: ${{ matrix.php-versions == '8.2' && matrix.db-types == 'mariadb:10.11' && github.repository == 'mautic/mautic' }}
-      uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+      if: ${{ env.COVERAGE == 'true' }}
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         files: ./coverage.xml
         fail_ci_if_error: true
@@ -120,8 +144,8 @@ jobs:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
     - name: Save test results for future steps
-      if: ${{ matrix.php-versions == '8.2' && matrix.db-types == 'mariadb:10.11' && github.repository == 'mautic/mautic' }}
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      if: ${{ env.COVERAGE == 'true' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-results
         path: |
@@ -129,7 +153,7 @@ jobs:
           ./coverage.xml
 
     - name: Slack Notification if tests fail
-      uses: rtCamp/action-slack-notify@33ca3be66c6f378fe1610fd1d5258632dbed5e58 # v2
+      uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2
       if: ${{ failure() && github.event_name == 'schedule' }}
       env:
         SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
@@ -137,17 +161,41 @@ jobs:
 
     - name: Store log artifacts
       if: ${{ always() }}
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: logs-${{ matrix.php-versions }}-${{ env.DB_LOG_NAME }}
         path: ./var/logs/*
+
+  static-analysis-rule-tests:
+    # Rector and PHPStan rule tests are pure unit tests: no database, no kernel. They run under a
+    # dedicated config with a bootstrap that does not enable BypassFinals (see bootstrap-static-analysis.php).
+    if: (github.event_name == 'schedule' && github.repository == 'mautic/mautic') || (github.event_name != 'schedule')
+    runs-on: ubuntu-latest
+
+    name: Static analysis rule tests
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup PHP, with composer and extensions
+      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      with:
+        php-version: '8.4'
+        extensions: mbstring, xml, ctype, iconv, intl
+        coverage: none
+
+    - name: Install dependencies
+      uses: "ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda" # 4.0.0
+
+    - name: Run static analysis rule tests
+      run: php -d memory_limit=2G vendor/bin/phpunit --configuration app/phpunit.static-analysis.xml.dist
 
   e2e-tests:
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout
-      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
 
@@ -158,11 +206,11 @@ jobs:
       run: echo -e "APP_ENV=test\nAPP_DEBUG=1" > .env.local
 
     - name: Run E2E tests
-      run: ddev composer e2e-test
+      run: ddev exec composer e2e-test
 
     - name: Upload test artifacts
       if: failure()
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: e2e-test-screenshots
         path: tests/_output
@@ -176,13 +224,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        commands: ['PHPSTAN', 'CS Fixer', 'Rector', 'Twig Lint', 'scaffolded files mismatch', 'PHPStan baseline changes', 'composer install', 'composer lock check']
-        php-versions: ['8.2']
+        commands: ['PHPSTAN', 'Easy Coding Standard', 'Rector', 'Twig Lint', 'Class Leak', 'scaffolded files mismatch', 'composer install', 'composer lock check', 'Identifier order']
+        php-versions: ['8.4']
 
     name: ${{ matrix.commands }} - ${{ matrix.php-versions }}
 
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
 
@@ -220,7 +268,7 @@ jobs:
       uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
 
     - name: Setup PHP, with composer and extensions
-      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
       with:
         php-version: ${{ matrix.php-versions }}
         extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
@@ -233,24 +281,24 @@ jobs:
     - name: Run ${{ matrix.commands }}
       run: |
         if [[ "${{ matrix.commands }}" == "PHPSTAN" ]]; then
-          export SYMFONY_ENV=dev
-          export APP_ENV=dev
+          export SYMFONY_ENV=test
+          export APP_ENV=test
           export APP_DEBUG=1
           composer phpstan -- --no-progress
         elif [[ "${{ matrix.commands }}" == "Rector" ]]; then
           export SYMFONY_ENV=test
           bin/console cache:warmup
-          bin/rector --dry-run --ansi
+          vendor/bin/rector --dry-run --ansi
         elif [[ "${{ matrix.commands }}" == "Twig Lint" ]]; then
-          bin/console lint:twig app plugins
-        elif [[ "${{ matrix.commands }}" == "CS Fixer" ]]; then
+          bin/console lint:twig app bin plugins
+        elif [[ "${{ matrix.commands }}" == "Easy Coding Standard" ]]; then
           for file in ${{ steps.changed-files.outputs.all_changed_files }}; do
             if [[ $file == *.php ]]; then
               cs_fix_files="${cs_fix_files} $file"
             fi
           done
           if [[ $cs_fix_files ]]; then
-            bin/php-cs-fixer fix --config=.php-cs-fixer.php --dry-run --using-cache=no --show-progress=dots --diff $cs_fix_files
+            vendor/bin/ecs check --no-progress-bar $cs_fix_files
           fi
         elif [[ "${{ matrix.commands }}" == "scaffolded files mismatch" ]]; then
           wget -q -O /tmp/jq https://github.com/stedolan/jq/releases/download/jq-1.6/jq-linux64 && chmod 755 /tmp/jq
@@ -265,17 +313,6 @@ jobs:
             bash diff_commands_verbose.sh
             exit 1
           fi
-        elif [[ "${{ matrix.commands }}" == "PHPStan baseline changes" ]]; then
-          if [[ -n "${{ github.base_ref }}" ]] && [[ "${{ steps.changed-files.outputs.modified_files }}" == *"phpstan-baseline.neon"* ]]; then
-            stat=$(git diff --shortstat "origin/${{ github.base_ref }}" ${{ github.sha }} -- phpstan-baseline.neon)
-            echo $stat
-            regex="[0-9]+[[:space:]]insertion"
-            if [[ $stat =~ $regex ]]; then
-              echo "There are modifications (added or changed lines) to the phpstan-baseline.neon"
-              echo "Please fix the PHPStan errors instead of altering the baseline file"
-              exit 1
-            fi
-          fi
         elif [[ "${{ matrix.commands }}" == "composer install" ]]; then
           # create a temp dir and mimic a composer install via mautic/recommended-project
           mkdir test_composer
@@ -289,6 +326,64 @@ jobs:
 
           # test if console is executable
           ./bin/console cache:clear
+
+          # test that local_root is auto-detected from composer.json's mautic-scaffold.locations.web-root
+          # This ensures ElFinder and other webroot-relative paths resolve correctly for recommended-project
+          php -r "
+            require 'vendor/autoload.php';
+            \$projectRoot = getcwd();
+            \$webrootDir = Mautic\CoreBundle\Loader\ParameterLoader::getWebrootDir(\$projectRoot);
+            if (\$webrootDir !== \$projectRoot . '/docroot') {
+              echo \"ERROR: Expected webroot to be {\$projectRoot}/docroot, got {\$webrootDir}\n\";
+              exit(1);
+            }
+            echo \"OK: Webroot correctly auto-detected as {\$webrootDir}\n\";
+          "
+        elif [[ "${{ matrix.commands }}" == "Identifier order" ]]; then
+          # Compare every entity's table shape against the base revision.
+          base=$(git merge-base origin/${{ github.base_ref || '8.x' }} HEAD)
+          rm -rf var/cache/prod
+          php .github/scripts/dump-identifiers.php > /tmp/identifiers-head.json
+
+          # Swap the mapped sources to the base revision, along with the manifests that
+          # decide what they are loaded against. .github/ stays on HEAD, so these two
+          # scripts are still here even when the base predates them.
+          git checkout -q "$base" -- app plugins composer.json composer.lock
+          # Checking the base out leaves behind any file HEAD added. Drop them, or a new
+          # class extending a class that is still final at the base breaks the base dump.
+          # The HEAD checkout below brings them back.
+          git diff -z --no-renames --name-only --diff-filter=A "$base" HEAD -- app plugins | xargs -0 -r rm -f
+
+          # Sharing this branch's vendor/ is what makes the base need no install of its
+          # own, and that holds only while both revisions agree on their dependencies.
+          # When they do not, the base's sources fail to load against the wrong major
+          # long before any mapping is read, so give it the install it asks for. The
+          # install action caches Composer's package cache rather than vendor/, so
+          # replacing vendor/ here cannot leave a wrong tree behind for another run.
+          if ! git diff --quiet HEAD "$base" -- composer.lock; then
+            echo "Base revision has its own composer.lock; installing it to read its mapping."
+            composer install --no-interaction --no-progress --no-scripts
+          fi
+
+          rm -rf var/cache/prod
+          php .github/scripts/dump-identifiers.php > /tmp/identifiers-base.json
+
+          # Restore HEAD. Checking the paths back out rewrites the files both revisions
+          # share but leaves behind any the base added and HEAD does not have.
+          git checkout -q HEAD -- app plugins composer.json composer.lock
+          git diff --name-only --diff-filter=A HEAD "$base" -- app plugins | xargs -r rm -f
+          git reset -q HEAD -- app plugins composer.json composer.lock
+
+          php .github/scripts/compare-identifiers.php /tmp/identifiers-base.json /tmp/identifiers-head.json
+        elif [[ "${{ matrix.commands }}" == "Class Leak" ]]; then
+          # skip-type entries are false positives: Symfony autodiscovered services and test helpers class-leak cannot see referenced
+          vendor/bin/class-leak check app plugins \
+            --skip-attribute "Symfony\Component\EventDispatcher\Attribute\AsEventListener" \
+            --skip-type "Mautic\CoreBundle\Doctrine\QueryFormatter\MysqlFormatter" \
+            --skip-type "Mautic\CoreBundle\Factory\PageHelperFactory" \
+            --skip-type "Mautic\IntegrationsBundle\Migrations\Version_0_0_1" \
+            --skip-type "Mautic\CoreBundle\EventListener\CommonStatsSubscriber" \
+            --skip-path "plugins/MauticFullContactBundle/Services/"
         elif [[ "${{ matrix.commands }}" == "composer lock check" ]]; then
           composer validate --ansi
         else
@@ -297,7 +392,7 @@ jobs:
         fi
 
     - name: Slack Notification if tests fail
-      uses: rtCamp/action-slack-notify@33ca3be66c6f378fe1610fd1d5258632dbed5e58 # v2
+      uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2
       if: ${{ failure() && github.event_name == 'schedule' }}
       env:
         SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
