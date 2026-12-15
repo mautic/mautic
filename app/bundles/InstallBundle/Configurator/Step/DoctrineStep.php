@@ -14,12 +14,12 @@ final class DoctrineStep implements StepInterface
     /**
      * Database driver.
      */
-    public $driver = 'pdo_mysql';
+    public ?string $driver = 'pdo_mysql';
 
     /**
      * Database host.
      */
-    public $host = 'localhost';
+    public ?string $host = 'localhost';
 
     /**
      * Database host. Read Only Replica.
@@ -37,17 +37,17 @@ final class DoctrineStep implements StepInterface
     /**
      * Database connection port.
      */
-    public $port = 3306;
+    public int|string|null $port = 3306;
 
     /**
      * Database name.
      */
-    public $name;
+    public ?string $name = null;
 
     /**
      * Database user.
      */
-    public $user;
+    public ?string $user = null;
 
     /**
      * Database user's password.

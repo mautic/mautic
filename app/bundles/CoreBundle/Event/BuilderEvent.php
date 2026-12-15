@@ -11,9 +11,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 class BuilderEvent extends Event
 {
-    protected $tokens               = [];
+    protected array $tokens               = [];
 
-    protected $abTestWinnerCriteria = [];
+    protected array $abTestWinnerCriteria = [];
 
     /**
      * @var string|string[]
