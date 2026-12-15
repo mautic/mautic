@@ -508,7 +508,7 @@ class Field implements UuidInterface
         return $this->containerAttributes;
     }
 
-    public function setContainerAttributes($containerAttributes): static
+    public function setContainerAttributes(?string $containerAttributes): static
     {
         $this->containerAttributes = $containerAttributes;
 

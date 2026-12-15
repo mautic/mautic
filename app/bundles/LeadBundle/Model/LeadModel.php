@@ -1490,15 +1490,17 @@ class LeadModel extends FormModel
         $leadModified = false;
         $tagsDeleted = false;
 
+        $normalizedTags = array_map(strval(...), $tags);
+
         foreach ($currentTags as $tag) {
-            if (!in_array($tag->getId(), $tags)) {
+            $key = array_search((string) $tag->getId(), $normalizedTags, true);
+            if (false === $key) {
                 // Tag has been removed
                 $lead->removeTag($tag);
                 $leadModified = true;
                 $tagsDeleted = true;
             } else {
                 // Remove tag so that what's left are new tags
-                $key = array_search($tag->getId(), $tags);
                 unset($tags[$key]);
             }
         }

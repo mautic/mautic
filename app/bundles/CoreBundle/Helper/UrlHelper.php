@@ -33,10 +33,7 @@ final class UrlHelper
         return $url;
     }
 
-    /**
-     * @return string
-     */
-    public static function rel2abs($rel)
+    public static function rel2abs(string $rel): string
     {
         $path = '';
         $host = '';

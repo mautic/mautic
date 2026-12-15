@@ -1245,7 +1245,7 @@ final class SubmissionModel extends CommonFormModel
     /**
      * @return true|string|string[] True if valid; otherwise string with invalid reason
      */
-    private function validateFieldValue(Field $field, $value): true|string|array
+    private function validateFieldValue(Field $field, mixed $value): true|string|array
     {
         $standardValidation = $this->fieldHelper->validateFieldValue($field->getType(), $value, $field);
         if ([] !== $standardValidation) {

@@ -246,7 +246,7 @@ final class DBALMocker
         return $this->mockQueryBuilder;
     }
 
-    public function getMockResultStatement()
+    public function getMockResultStatement(): MockObject&Result
     {
         $resultMockBuilder = new MockBuilder($this->testCase, Result::class);
 

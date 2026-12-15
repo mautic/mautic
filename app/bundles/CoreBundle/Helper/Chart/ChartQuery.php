@@ -442,7 +442,7 @@ class ChartQuery extends AbstractChart
      * @param string               $uniqueColumn name
      * @param array<string, mixed> $options      for special behavior
      */
-    public function modifyCountQuery(TrackingQueryBuilder &$query, string $uniqueColumn, array $options = [], string $tablePrefix = 't')
+    public function modifyCountQuery(TrackingQueryBuilder &$query, string $uniqueColumn, array $options = [], string $tablePrefix = 't'): TrackingQueryBuilder
     {
         $query->select('COUNT('.$tablePrefix.'.'.$uniqueColumn.') AS count');
 

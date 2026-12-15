@@ -45,7 +45,7 @@ abstract class AbstractLookup
     /**
      * Executes the lookup of the IP address.
      */
-    abstract protected function lookup();
+    abstract protected function lookup(): void;
 
     public function __construct(
         protected ?string $auth = null,
@@ -57,7 +57,7 @@ abstract class AbstractLookup
     ) {
     }
 
-    public function setIpAddress($ip): static
+    public function setIpAddress(string $ip): static
     {
         $this->ip = $ip;
 
