@@ -15,7 +15,27 @@ async function main() {
   const url = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
   const { default: normalize } = await import(url);
 
+  const codeRabbitCases = [
+    ['NUMERIC_DECIMAL', 'font-family:&#34;Segoe UI&#34;;', "font-family:'Segoe UI';"],
+    ['NUMERIC_HEX', 'font-family:&#x22;Segoe UI&#x22;;', "font-family:'Segoe UI';"],
+    [
+      'CSS_COMMENT',
+      'font-family:&quot;Segoe UI&quot;; /* note */ color:red;',
+      "font-family:'Segoe UI'; /* note */ color:red;",
+    ],
+    [
+      'RAW_AMPERSAND',
+      "font-family:&quot;Segoe UI&quot;; content:'R&D';",
+      "font-family:'Segoe UI'; content:'R&D';",
+    ],
+  ];
+
   const cases = [
+    ...codeRabbitCases.map(([name, encoded, baseline]) => [
+      `CODERABBIT_${name}_NORMALIZATION`,
+      `<p style="${encoded}">x</p>`,
+      `<p style="${baseline}">x</p>`,
+    ]),
     [
       'BASIC',
       '<p style="font-family:&quot;Segoe UI&quot;, Arial;">x</p>',
@@ -99,7 +119,32 @@ async function main() {
     [
       'CSS_COMMENT',
       `<p style="/* &quot; */ font-family:&quot;Segoe UI&quot;;">x</p>`,
-      `<p style="/* &quot; */ font-family:&quot;Segoe UI&quot;;">x</p>`,
+      `<p style="/* &quot; */ font-family:'Segoe UI';">x</p>`,
+    ],
+    [
+      'CSS_COMMENT_CONTENTS_VERBATIM',
+      String.raw`<p style="/* &quot; &#34; &#x22; &apos; ' \ */ font-family:&#34;Segoe UI&#x22;; /* ' */">x</p>`,
+      String.raw`<p style="/* &quot; &#34; &#x22; &apos; ' \ */ font-family:'Segoe UI'; /* ' */">x</p>`,
+    ],
+    [
+      'CSS_COMMENT_ONLY',
+      `<p style="/* &quot; &#34; &#x22; ' */ color:red;">x</p>`,
+      `<p style="/* &quot; &#34; &#x22; ' */ color:red;">x</p>`,
+    ],
+    [
+      'RAW_DOUBLE_QUOTE_IN_CSS_COMMENT',
+      `<p style='/* " */ font-family:&quot;Segoe UI&quot;;'>x</p>`,
+      `<p style='/* " */ font-family:&quot;Segoe UI&quot;;'>x</p>`,
+    ],
+    [
+      'UNTERMINATED_CSS_COMMENT',
+      `<p style="font-family:&quot;Segoe UI&quot;; /* ' &quot;">x</p>`,
+      `<p style="font-family:&quot;Segoe UI&quot;; /* ' &quot;">x</p>`,
+    ],
+    [
+      'UNBALANCED_STRING_BEFORE_CSS_COMMENT',
+      `<p style="content:&quot;unfinished; /* ' */">x</p>`,
+      `<p style="content:&quot;unfinished; /* ' */">x</p>`,
     ],
     [
       'UNTERMINATED_CSS_STRING',
@@ -163,6 +208,70 @@ async function main() {
       String.raw`<p style="--label:\&quot;word\&quot;; font-family:'Segoe UI';">x</p>`,
     ],
   ];
+
+  const quoteCases = [
+    ['PADDED_DECIMAL', '&#00034;', '&#00034;'],
+    ['PADDED_HEX', '&#x00022;', '&#x00022;'],
+    ['UPPERCASE_PADDED_HEX', '&#X0022;', '&#X0022;'],
+    ['MIXED_QUOTE_REFERENCES', '&#034;', '&quot;'],
+    ['MIXED_NUMERIC_REFERENCES', '&#X0022;', '&#00034;'],
+  ].map(([name, open, close]) => [
+    name,
+    `font-family:${open}Segoe UI${close};`,
+    "font-family:'Segoe UI';",
+  ]);
+
+  const cssCases = [
+    [
+      'COMMENT_BEFORE_STRING',
+      '/* &quot; */ font-family:&quot;Segoe UI&quot;;',
+      "/* &quot; */ font-family:'Segoe UI';",
+    ],
+    [
+      'APOSTROPHE_IN_COMMENT',
+      "/* ' */ font-family:&quot;Segoe UI&quot;;",
+      "/* ' */ font-family:'Segoe UI';",
+    ],
+    [
+      'MULTIPLE_COMMENTS',
+      '/* one */ font-family:&quot;Segoe UI&quot;; /* two */ color:red;',
+      "/* one */ font-family:'Segoe UI'; /* two */ color:red;",
+    ],
+    ['COMMENT_IN_STRING', 'content:&quot;/* not a comment */&quot;;', "content:'/* not a comment */';"],
+    ['UNCLOSED_COMMENT_IN_STRING', 'content:&quot;/* text&quot;;', "content:'/* text';"],
+    ['RAW_AMPERSAND_IN_CONVERTED_STRING', 'content:&quot;R&D&quot;;', "content:'R&D';"],
+    ['RAW_WORD_AMPERSAND', 'content:&quot;Rock&Roll&quot;;', "content:'Rock&Roll';"],
+    ['RAW_URL_AMPERSAND', 'content:&quot;?a=1&b=2&quot;;', "content:'?a=1&b=2';"],
+    ['AMP_REFERENCE_IN_STRING', 'content:&quot;R&amp;D&quot;;', "content:'R&amp;D';"],
+  ];
+
+  for (const [name, encoded, baseline] of [...quoteCases, ...cssCases]) {
+    cases.push([name, `<p style="${encoded}">x</p>`, `<p style="${baseline}">x</p>`]);
+  }
+
+  for (const reference of [
+    '&NewLine;', '&Tab;', '&sol;', '&ast;', '&unknown;', '&copy;',
+    '&#10;', '&#x0a;', '&#92;', '&#x5c;', '&#00035;', '&#xZZ;',
+    '&#34', '&#x22', '&#', '&quot', '&apos', '&amp',
+    '&#34x;', '&#x22z;', '&quotword', '&aposword', '&ampword', '&quot=word',
+  ]) {
+    const input = `<p style="font-family:&quot;Segoe UI&quot;; content:'${reference}';">x</p>`;
+    cases.push([`UNSAFE_OR_AMBIGUOUS_REFERENCE_${reference}`, input, input]);
+  }
+
+  for (const reference of ['&#42;', '&sol;', '&NewLine;']) {
+    const input = `<p style="/* ${reference} */ font-family:&quot;Segoe UI&quot;;">x</p>`;
+    cases.push([`UNSAFE_REFERENCE_IN_COMMENT_${reference}`, input, input]);
+  }
+
+  const numericContext = '<!-- <p style="content:&#34;comment&#34;;"> -->'
+    + '<mj-style>p { content: "&#x22;"; }</mj-style>'
+    + '<p title="&#34;" style="font-family:&#34;Segoe UI&#34;;">&#x22;</p>';
+  cases.push([
+    'NUMERIC_MARKUP_PRESERVATION',
+    numericContext,
+    numericContext.replace('font-family:&#34;Segoe UI&#34;;', "font-family:'Segoe UI';"),
+  ]);
 
   const apostropheCases = [];
   for (const apostrophe of ["'", '&apos;', '&#39;', '&#039;', '&#x27;', '&#X0027;']) {
@@ -229,6 +338,9 @@ async function main() {
   assert.match(result.html, /Segoe UI/);
 
   const differentialCases = [
+    ...codeRabbitCases.map(([name, ...declarations]) => [`CODERABBIT_${name}`, ...declarations]),
+    ...quoteCases,
+    ...cssCases,
     ['FONT_FAMILY', 'font-family:&quot;Segoe UI&quot;, Arial;', "font-family:'Segoe UI', Arial;"],
     ['CONTENT', 'content:&quot;Hello&quot;;', "content:'Hello';"],
     [
@@ -277,6 +389,10 @@ async function main() {
     console.log(`${name}_DIFFERENTIAL_GATE=PASS`);
   }
 
+  for (const [name] of codeRabbitCases) {
+    console.log(`CODERABBIT_${name}_GATE=PASS`);
+  }
+
   assert.equal(
     convertedStyle('font-family:&quot;Segoe UI&quot;, Arial;', true, "'"),
     convertedStyle("font-family:'Segoe UI', Arial;", false),
@@ -288,6 +404,7 @@ async function main() {
 
   console.log('NORMALIZATION_CONTRACT_GATE=PASS');
   console.log('MJML_CONVERSION_GATE=PASS');
+  console.log('LEGACY_REGRESSION_GATE=PASS');
 }
 
 main().catch((error) => {

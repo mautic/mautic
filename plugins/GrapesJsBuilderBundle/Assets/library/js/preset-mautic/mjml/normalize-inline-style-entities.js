@@ -3,21 +3,24 @@
  * Preserve markup outside style attributes and leave ambiguous values unchanged.
  */
 export default function normalizeInlineStyleEntities(mjml) {
-  if (typeof mjml !== 'string' || !/&quot;/i.test(mjml)) {
+  const doubleQuote = /&(?:quot|#0*34|#x0*22);/i;
+  if (typeof mjml !== 'string' || !doubleQuote.test(mjml)) {
     return mjml;
   }
 
   const normalizeStyle = (value) => {
-    // Other references can hide CSS syntax. Leave those and comments untouched.
-    if (
-      !/&quot;/i.test(value) ||
-      /&(?!quot;|apos;|#0*(?:34|39);|amp;|#x0*(?:22|27);)/i.test(value) ||
-      value.includes('/*')
-    ) {
+    if (!doubleQuote.test(value)) {
       return value;
     }
 
-    const tokens = value.match(/&quot;|&apos;|&#(?:0*(?:34|39)|x0*(?:22|27));|[\s\S]/gi) || [];
+    // Unknown references can hide CSS syntax. Bare ampersands (such as R&D)
+    // are literal; incomplete numeric and quote references remain ambiguous.
+    const references = value.match(/&(?:#[^\s&;]*;?|[a-z][a-z0-9]*;|quot|apos|amp)/gi) || [];
+    if (references.some((reference) => !/^&(?:quot|apos|amp|#0*(?:34|39)|#x0*(?:22|27));$/i.test(reference))) {
+      return value;
+    }
+
+    const tokens = value.match(/&quot;|&apos;|&amp;|&#(?:0*(?:34|39)|x0*(?:22|27));|[\s\S]/gi) || [];
     let quote = null;
     let converting = false;
     let output = '';
@@ -26,10 +29,27 @@ export default function normalizeInlineStyleEntities(mjml) {
       const token = tokens[index];
       let character = token;
       if (token.length > 1) {
-        character = /^&(?:quot|#0*34|#x0*22);$/i.test(token) ? '"' : "'";
+        character = doubleQuote.test(token) ? '"' : /^&amp;$/i.test(token) ? '&' : "'";
       }
 
-      if (character === '\\') {
+      if (!quote && token === '/' && tokens[index + 1] === '*') {
+        const start = index;
+        index += 2;
+        while (index < tokens.length && !(tokens[index] === '*' && tokens[index + 1] === '/')) {
+          index += 1;
+        }
+        if (index >= tokens.length) {
+          return value;
+        }
+        const comment = tokens.slice(start, index + 2).join('');
+        // A literal HTML double quote would need re-encoding when the attribute
+        // delimiter changes. Preserve the whole value to keep comments verbatim.
+        if (comment.includes('"')) {
+          return value;
+        }
+        output += comment;
+        index += 1;
+      } else if (character === '\\') {
         // Copy escapes verbatim, including escaped quotes and paired backslashes.
         if (index + 1 >= tokens.length) {
           return value;
