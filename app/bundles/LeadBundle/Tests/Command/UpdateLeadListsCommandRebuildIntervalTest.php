@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mautic\LeadBundle\Tests\Command;
+
+use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
+use Symfony\Component\Console\Command\Command;
+
+final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCase
+{
+    public function testOnlyDueRebuildsTheSegmentsWhoseIntervalPassed(): void
+    {
+        $due         = $this->createSegment('due', 30, '-30 minutes');
+        $neverBuilt  = $this->createSegment('never-built', 30);
+        $notDue      = $this->createSegment('not-due', 30, '-10 minutes');
+        $noInterval  = $this->createSegment('no-interval', null);
+        $unpublished = $this->createSegment('unpublished', 30, isPublished: false);
+        $this->em->flush();
+
+        $this->assertSame([$due->getId(), $neverBuilt->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+
+        $this->assertNull($this->reload($noInterval)->getLastRebuildStartDate());
+        $this->assertNull($this->reload($unpublished)->getLastRebuildStartDate());
+        $this->assertNull($this->reload($notDue)->getLastBuiltTime());
+    }
+
+    public function testEveryOtherRunLeavesOutASegmentWhoseIntervalHasNotPassed(): void
+    {
+        $due        = $this->createSegment('due', 30, '-30 minutes');
+        $noInterval = $this->createSegment('no-interval', null);
+        $notDue     = $this->createSegment('not-due', 30, '-10 minutes');
+        $this->em->flush();
+
+        $this->assertSame([$due->getId(), $noInterval->getId()], $this->getRebuiltIds());
+        $this->assertSame([$noInterval->getId()], $this->getRebuiltIds());
+        $this->assertSame([$notDue->getId()], $this->getRebuiltIds(['--list-id' => $notDue->getId()]));
+    }
+
+    public function testOnlyDueRebuildsTheSegmentsItReadsFirstAndOnce(): void
+    {
+        $sharedParent  = $this->createSegment('z-shared-parent', null);
+        $dueParent     = $this->createSegment('y-due-parent', 30, '-30 minutes');
+        $notDueParent  = $this->createSegment('x-not-due-parent', 30, '-10 minutes');
+        $this->em->flush();
+
+        $firstChild  = $this->createSegment('a-first-child', 30, '-30 minutes', [$sharedParent, $dueParent, $notDueParent]);
+        $secondChild = $this->createSegment('b-second-child', 30, '-30 minutes', [$sharedParent]);
+        $this->em->flush();
+
+        $this->assertSame(
+            [$sharedParent->getId(), $dueParent->getId(), $firstChild->getId(), $secondChild->getId()],
+            $this->getRebuiltIds(['--only-due' => true])
+        );
+    }
+
+    public function testOnlyDueLeavesOutWhatAnUnpublishedSegmentReads(): void
+    {
+        $parent = $this->createSegment('z-parent', null);
+        $this->em->flush();
+        $this->createSegment('a-unpublished-child', 30, segmentsToRead: [$parent], isPublished: false);
+        $this->em->flush();
+
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    public function testAFailedRebuildWaitsForItsNextTurn(): void
+    {
+        $broken = $this->createSegment('broken', 30, '-30 minutes');
+        $broken->setFilters([$this->createFilter('field_that_does_not_exist', 'text', 'anything')]);
+        $this->em->flush();
+
+        $this->assertSame([$broken->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    public function testASegmentThatReadsAnUnfinishedOneWaitsForItsNextTurn(): void
+    {
+        $unfinishedParent = $this->createSegment('z-unfinished-parent', 30);
+        $unfinishedParent->setFilters([$this->createFilter('field_that_does_not_exist', 'text', 'anything')]);
+        $unfinishedParent->setLastBuiltDate(null);
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 30, '-30 minutes', [$unfinishedParent]);
+        $this->em->flush();
+
+        $this->assertSame([$unfinishedParent->getId(), $child->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertNull($this->reload($child)->getLastBuiltDate());
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    public function testAChangedSegmentDoesNotWaitForItsInterval(): void
+    {
+        $changed = $this->createSegment('changed', 1440, '-10 minutes');
+        $changed->setDateModified(new \DateTime('-5 minutes'));
+        $this->em->flush();
+
+        $this->assertSame([$changed->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    public function testOnlyDueAddsTheContactsThatMatchNow(): void
+    {
+        $segment = $this->createSegment('contacts', 30, '-30 minutes');
+        $contact = new Lead();
+        $contact->setFirstname('Anna');
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $this->testSymfonyCommand(UpdateLeadListsCommand::NAME, ['--only-due' => true]);
+
+        $this->assertSame(1, $this->getService(LeadListRepository::class)->getLeadCount($segment->getId()));
+        $this->assertNotNull($this->reload($segment)->getLastBuiltTime());
+    }
+
+    public function testExcludeAppliesToOnlyDue(): void
+    {
+        $excluded = $this->createSegment('excluded', 30);
+        $due      = $this->createSegment('due', 30);
+        $this->em->flush();
+
+        $this->assertSame([$due->getId()], $this->getRebuiltIds(['--only-due' => true, '--exclude' => [$excluded->getId()]]));
+    }
+
+    public function testOnlyDueRejectsAListId(): void
+    {
+        $segment = $this->createSegment('segment', 30);
+        $this->em->flush();
+
+        $commandTester = $this->testSymfonyCommand(UpdateLeadListsCommand::NAME, ['--only-due' => true, '--list-id' => $segment->getId()]);
+
+        $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
+        $this->assertStringContainsString('Use --only-due or --list-id, not both', $commandTester->getDisplay());
+        $this->assertNull($this->reload($segment)->getLastRebuildStartDate());
+    }
+
+    /**
+     * Runs the command and reads from its output which segments it rebuilt, in order.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return int[]
+     */
+    private function getRebuiltIds(array $options = []): array
+    {
+        $this->em->clear();
+        $commandTester = $this->testSymfonyCommand(UpdateLeadListsCommand::NAME, $options);
+        $commandTester->assertCommandIsSuccessful();
+        preg_match_all('/Rebuilding contacts for segment (\d+)/', $commandTester->getDisplay(), $matches);
+
+        return array_map(intval(...), $matches[1]);
+    }
+
+    /**
+     * Creates a segment of contacts named Anna, or of the members of other segments, last rebuilt at the given time.
+     *
+     * @param LeadList[] $segmentsToRead
+     */
+    private function createSegment(string $alias, ?int $intervalMinutes, ?string $lastStart = null, array $segmentsToRead = [], bool $isPublished = true): LeadList
+    {
+        $filters = [] === $segmentsToRead
+            ? [$this->createFilter('firstname', 'text', 'Anna', '=')]
+            : array_map(fn (LeadList $segment): array => $this->createFilter('leadlist', 'leadlist', [$segment->getId()], 'in'), $segmentsToRead);
+
+        $segment = new LeadList();
+        $segment->setName($alias);
+        $segment->setPublicName($alias);
+        $segment->setAlias($alias);
+        $segment->setFilters($filters);
+        $segment->setIsPublished($isPublished);
+        $segment->setRebuildIntervalMinutes($intervalMinutes);
+
+        if (null !== $lastStart) {
+            $segment->setLastRebuildStartDate(new \DateTime($lastStart));
+            $segment->setLastBuiltDate(new \DateTime($lastStart));
+        }
+
+        $this->em->persist($segment);
+
+        return $segment;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function createFilter(string $field, string $type, mixed $value, string $operator = '='): array
+    {
+        return [
+            'glue'       => 'and',
+            'object'     => 'lead',
+            'field'      => $field,
+            'type'       => $type,
+            'operator'   => $operator,
+            'properties' => ['filter' => $value],
+        ];
+    }
+
+    private function reload(LeadList $segment): LeadList
+    {
+        $this->em->clear();
+        $reloadedSegment = $this->getService(LeadListRepository::class)->getEntity($segment->getId());
+        $this->assertInstanceOf(LeadList::class, $reloadedSegment);
+
+        return $reloadedSegment;
+    }
+}
