@@ -150,6 +150,13 @@ final class DashboardControllerTest extends TestCase
         $this->controller->saveAction($this->request);
     }
 
+    public function testSaveIgnoresArrayLastNotificationId(): void
+    {
+        $this->request->query->set('mauticLastNotificationId', ['1']);
+
+        $this->testSaveWithPostAjaxWillSave();
+    }
+
     public function testSaveWithPostAjaxWillNotBeAbleToSave(): void
     {
         $this->makeAjaxPostRequest();

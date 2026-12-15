@@ -115,17 +115,15 @@ final class IpLookupHelper
     /**
      * Get an IpAddress entity for current session or for passed in IP address.
      *
-     * @param string $ip
-     *
      * @return IpAddress
      */
-    public function getIpAddress($ip = null)
+    public function getIpAddress(mixed $ip = null)
     {
         $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
 
         $ip ??= $this->getIpAddressFromRequest();
 
-        if (empty($ip) || !$this->ipIsValid($ip)) {
+        if (empty($ip) || !is_string($ip) || !$this->ipIsValid($ip)) {
             // assume local as the ip is empty
             $ip = '127.0.0.1';
         }
