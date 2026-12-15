@@ -1852,6 +1852,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\CampaignBundle\Entity\LeadEventLog` | `getCampaign()` | `?Mautic\CampaignBundle\Entity\Campaign` |
     | `Mautic\CampaignBundle\Entity\LeadEventLog` | `getIpAddress()` | `?Mautic\CoreBundle\Entity\IpAddress` |
     | `Mautic\CampaignBundle\Entity\Event` | `getCampaign()` | `?Mautic\CampaignBundle\Entity\Campaign` |
+    | `Mautic\EmailBundle\Event\EmailSendEvent` | `getPlainText()`, `getSubject()` | `?string` |
     | `Mautic\LeadBundle\Entity\Lead` | `getManipulator()` | `?Mautic\LeadBundle\DataObject\LeadManipulator` |
     | `Mautic\CoreBundle\Doctrine\QueryFormatter\AbstractFormatter` | `createFormatter()` | `self` (`AbstractFormatter`) |
     | `Mautic\CoreBundle\Controller\AbstractStandardFormController` | `getControllerBase()`, `getTemplateName()`, `getTranslatedString()` | `string` |

@@ -140,10 +140,8 @@ class EmailSendEvent extends CommonEvent
 
     /**
      * Get email content.
-     *
-     * @return string
      */
-    public function getPlainText()
+    public function getPlainText(): ?string
     {
         if (null !== $this->helper) {
             return $this->helper->getPlainText();
@@ -177,10 +175,7 @@ class EmailSendEvent extends CommonEvent
         }
     }
 
-    /**
-     * @return string
-     */
-    public function getSubject()
+    public function getSubject(): ?string
     {
         if (null !== $this->helper) {
             return $this->helper->getSubject();
