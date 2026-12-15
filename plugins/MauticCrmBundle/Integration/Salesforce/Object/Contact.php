@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object;
 
-final class Contact
+final readonly class Contact
 {
     public const string OBJECT = 'Contact';
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object;
 
-final class Lead
+final readonly class Lead
 {
     public const string OBJECT = 'Lead';
 
