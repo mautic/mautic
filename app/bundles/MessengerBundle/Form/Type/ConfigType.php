@@ -97,7 +97,7 @@ final class ConfigType extends AbstractType
                 // Symfony's MultiplierRetryStrategy throws
                 // InvalidArgumentException for any multiplier < 1, which would
                 // otherwise crash the queue worker after the form is saved.
-                'constraints' => $this->greaterThanOrEqualConstraint(1),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(1)],
             ]
         );
 
