@@ -1887,7 +1887,11 @@ class CommonRepository extends ServiceEntityRepository
 
         if (isset($filter->children)) {
             [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
-            if (!empty($filter->not) && '' !== (string) $expression) {
+            $hasExpression = $expression instanceof CompositeExpression || $expression instanceof Query\Expr\Composite
+                ? $expression->count() > 0
+                : !empty($expression);
+
+            if (!empty($filter->not) && $hasExpression) {
                 $expression = 'NOT ('.$expression.')';
             }
 

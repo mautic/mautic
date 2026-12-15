@@ -200,14 +200,24 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         return $methodRef->invokeArgs($this->repo, $args);
     }
 
-    public function testEmptyNegatedGroupDoesNotCreateAnInvalidNotExpression(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('emptyNegatedGroupProvider')]
+    public function testEmptyNegatedGroupDoesNotCreateAnInvalidNotExpression(array $children): void
     {
         [$expression, $parameters] = $this->callProtectedMethod('getSearchFilterExpression', [
             $this->qb,
-            (object) ['not' => 1, 'children' => []],
+            (object) ['not' => 1, 'children' => $children],
         ]);
         $this->assertSame('', (string) $expression);
         $this->assertSame([], $parameters);
+    }
+
+    /**
+     * @return iterable<string, array{array<int, object>}>
+     */
+    public static function emptyNegatedGroupProvider(): iterable
+    {
+        yield 'empty children' => [[]];
+        yield 'whitespace-only children' => [[(object) []]];
     }
 
     public function testEmptyFilterKeepsItsOrBoundary(): void
