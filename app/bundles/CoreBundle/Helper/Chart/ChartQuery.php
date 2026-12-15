@@ -540,10 +540,7 @@ class ChartQuery extends AbstractChart
         return (int) $data['count'];
     }
 
-    /**
-     * @return mixed
-     */
-    protected function prepareTable($table)
+    protected function prepareTable(string $table): string
     {
         if (MAUTIC_TABLE_PREFIX && str_starts_with($table, MAUTIC_TABLE_PREFIX)) {
             return $table;
