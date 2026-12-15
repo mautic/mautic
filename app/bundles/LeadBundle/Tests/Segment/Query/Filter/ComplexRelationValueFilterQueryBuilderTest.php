@@ -59,7 +59,7 @@ final class ComplexRelationValueFilterQueryBuilderTest extends AbstractRelationV
         $filter = $this->createFilter('unsupported', 'value');
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unsupported filter operator "unsupported".');
+        $this->expectExceptionMessageIsOrContains('Unsupported filter operator "unsupported".');
 
         $this->queryBuilder->applyQuery($queryBuilder, $filter);
     }

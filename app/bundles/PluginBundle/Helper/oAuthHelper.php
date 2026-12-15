@@ -176,7 +176,7 @@ final readonly class oAuthHelper
     /**
      * Returns an encoded string according to the RFC3986.
      */
-    public function encode($string): string
+    public function encode(string|int|float|bool|null $string): string
     {
         return str_replace('%7E', '~', rawurlencode($string));
     }

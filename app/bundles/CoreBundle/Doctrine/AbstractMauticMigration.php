@@ -79,7 +79,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      *
      * @return string
      */
-    protected function findPropertyName($table, $type, $suffix)
+    protected function findPropertyName(string $table, string $type, string $suffix)
     {
         /** @var \Doctrine\DBAL\Schema\AbstractSchemaManager|null */
         static $schemaManager;
@@ -152,7 +152,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      *
      * @return string
      */
-    protected function generatePropertyName($table, string $type, array $columnNames)
+    protected function generatePropertyName(string $table, string $type, array $columnNames)
     {
         $columnNames = array_merge([$this->prefix.$table], $columnNames);
         $hash        = implode(
@@ -171,7 +171,7 @@ abstract class AbstractMauticMigration extends AbstractMigration
      *
      * @return array{string, string} [idx, fk]
      */
-    protected function generateKeys($table, array $columnNames): array
+    protected function generateKeys(string $table, array $columnNames): array
     {
         return [
             $this->generatePropertyName($table, 'idx', $columnNames),

@@ -302,7 +302,7 @@ final class EventExecutionerTest extends TestCase
             ->with($failedLog);
 
         $this->expectException(\Exception::class);
-        $this->expectExceptionMessage('Test exception');
+        $this->expectExceptionMessageIsOrContains('Test exception');
 
         $this->getEventExecutioner()->executeLogs($event, $logs);
     }
