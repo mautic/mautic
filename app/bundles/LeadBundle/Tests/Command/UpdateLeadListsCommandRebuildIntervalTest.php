@@ -9,7 +9,9 @@ use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Lock\LockFactory;
 
 final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCase
 {
@@ -91,6 +93,35 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $this->assertSame([$unfinishedParent->getId(), $child->getId()], $this->getRebuiltIds(['--only-due' => true]));
         $this->assertNull($this->reload($child)->getLastBuiltDate());
         $this->assertSame([], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
+    #[DataProvider('parentIntervalProvider')]
+    public function testASegmentThatAnotherRunIsRebuildingIsLeftToThatRun(?int $parentInterval, ?string $parentStart): void
+    {
+        $parent = $this->createSegment('z-parent', $parentInterval, $parentStart);
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 30, '-30 minutes', [$parent]);
+        $this->em->flush();
+
+        $lockOfAnotherRun = $this->getService(LockFactory::class)->createLock(UpdateLeadListsCommand::LOCK_KEY_PREFIX.$parent->getId());
+        $this->assertTrue($lockOfAnotherRun->acquire());
+
+        $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertNull($this->reload($child)->getLastBuiltDate(), 'The child read a parent that was not complete, so it is not complete either.');
+
+        $lockOfAnotherRun->release();
+
+        $this->assertContains($parent->getId(), $this->getRebuiltIds(['--list-id' => $parent->getId()]));
+    }
+
+    /**
+     * @return iterable<string, array{?int, ?string}>
+     */
+    public static function parentIntervalProvider(): iterable
+    {
+        yield 'parent without an interval' => [null, null];
+        yield 'parent that is due' => [30, '-30 minutes'];
+        yield 'parent whose interval has not passed' => [30, '-1 minute'];
     }
 
     public function testAChangedSegmentDoesNotWaitForItsInterval(): void
