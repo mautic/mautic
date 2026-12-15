@@ -78,16 +78,17 @@ final class SegmentImportExportSubscriber
     {
         $leadListId  = (int) $leadList->getId();
         $segmentData = [
-            'id'                   => $leadListId,
-            'name'                 => $leadList->getName(),
-            'is_published'         => $leadList->getIsPublished(),
-            'description'          => $leadList->getDescription(),
-            'alias'                => $leadList->getAlias(),
-            'public_name'          => $leadList->getPublicName(),
-            'filters'              => $leadList->getFilters(),
-            'is_global'            => $leadList->getIsGlobal(),
-            'is_preference_center' => $leadList->getIsPreferenceCenter(),
-            'uuid'                 => $leadList->getUuid(),
+            'id'                       => $leadListId,
+            'name'                     => $leadList->getName(),
+            'is_published'             => $leadList->getIsPublished(),
+            'description'              => $leadList->getDescription(),
+            'alias'                    => $leadList->getAlias(),
+            'public_name'              => $leadList->getPublicName(),
+            'filters'                  => $leadList->getFilters(),
+            'is_global'                => $leadList->getIsGlobal(),
+            'is_preference_center'     => $leadList->getIsPreferenceCenter(),
+            'rebuild_interval_minutes' => $leadList->getRebuildIntervalMinutes(),
+            'uuid'                     => $leadList->getUuid(),
         ];
         $customFields   = $this->fieldModel->getLeadFieldCustomFields();
         $filters        = $leadList->getFilters();
