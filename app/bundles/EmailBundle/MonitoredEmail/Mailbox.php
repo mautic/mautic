@@ -539,17 +539,17 @@ final class Mailbox
     /**
      * Marks mails listed in mailId for deletion.
      */
-    public function deleteMail(string $mailId): bool
+    public function deleteMail(int|string $mailId): bool
     {
-        return imap_delete($this->getImapStream(), $mailId, FT_UID);
+        return imap_delete($this->getImapStream(), (string) $mailId, FT_UID);
     }
 
     /**
      * Move mail to another box.
      */
-    public function moveMail(string $mailId, string $mailBox): bool
+    public function moveMail(int|string $mailId, string $mailBox): bool
     {
-        return imap_mail_move($this->getImapStream(), $mailId, $mailBox, CP_UID) && $this->expungeDeletedMails();
+        return imap_mail_move($this->getImapStream(), (string) $mailId, $mailBox, CP_UID) && $this->expungeDeletedMails();
     }
 
     /**
