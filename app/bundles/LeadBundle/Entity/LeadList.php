@@ -70,6 +70,10 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
 
     public const string ENTITY_NAME = 'lists';
 
+    public const int MIN_REBUILD_INTERVAL_MINUTES = 15;
+
+    public const int MAX_REBUILD_INTERVAL_MINUTES = 1440;
+
     /**
      * @var int|null
      */
@@ -148,6 +152,14 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
     #[ORM\Column(name: 'last_built_time', type: 'float', nullable: true)]
     private ?float $lastBuiltTime = null;
 
+    #[Groups(['segment:read', 'segment:write', 'campaign:read', 'email:read', 'sms:read'])]
+    #[Assert\Range(notInRangeMessage: 'mautic.lead.list.rebuild_interval.out_of_range', min: self::MIN_REBUILD_INTERVAL_MINUTES, max: self::MAX_REBUILD_INTERVAL_MINUTES)]
+    #[ORM\Column(name: 'rebuild_interval_minutes', type: 'smallint', nullable: true, options: ['unsigned' => true])]
+    private ?int $rebuildIntervalMinutes = null;
+
+    #[ORM\Column(name: 'last_rebuild_start_date', type: 'datetime', nullable: true)]
+    private ?\DateTimeInterface $lastRebuildStartDate = null;
+
     #[Groups(['segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $deleted = null;
@@ -179,6 +191,7 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
                     'filters',
                     'isGlobal',
                     'isPreferenceCenter',
+                    'rebuildIntervalMinutes',
                 ]
             )
             ->build();
@@ -292,6 +305,29 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
         return null !== $this->getDateModified() && $this->getDateModified()->getTimestamp() >= $this->lastBuiltDate->getTimestamp();
     }
 
+    /**
+     * A segment without a rebuild interval is always due. One with an interval is due when it was changed since its last
+     * rebuild started, or when the interval has passed since then. A rebuild that did not finish is tried again after the
+     * shortest interval, so it neither waits a whole day nor runs on every call. The time is counted in clock minutes, so
+     * a cron run that starts a few seconds earlier than the last one does not skip its turn.
+     */
+    public function isRebuildDue(\DateTimeInterface $now): bool
+    {
+        if (null === $this->rebuildIntervalMinutes || null === $this->lastRebuildStartDate) {
+            return true;
+        }
+
+        $lastStartTimestamp = $this->lastRebuildStartDate->getTimestamp();
+
+        if (null !== $this->getDateModified() && $this->getDateModified()->getTimestamp() >= $lastStartTimestamp) {
+            return true;
+        }
+
+        $minutesToWait = null === $this->lastBuiltDate ? self::MIN_REBUILD_INTERVAL_MINUTES : $this->rebuildIntervalMinutes;
+
+        return intdiv($now->getTimestamp(), 60) - intdiv($lastStartTimestamp, 60) >= $minutesToWait;
+    }
+
     public function hasFilterTypeOf(string $type): bool
     {
         return array_any($this->getFilters(), fn ($filter): bool => $filter['type'] === $type);
@@ -358,7 +394,8 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
         $this->leads = new ArrayCollection();
         $this->setIsPublished(false);
         $this->setAlias('');
-        $this->lastBuiltDate = null;
+        $this->lastBuiltDate        = null;
+        $this->lastRebuildStartDate = null;
     }
 
     /**
@@ -429,6 +466,27 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
     public function setLastBuiltTime(?float $lastBuiltTime): void
     {
         $this->lastBuiltTime = $lastBuiltTime;
+    }
+
+    public function getRebuildIntervalMinutes(): ?int
+    {
+        return $this->rebuildIntervalMinutes;
+    }
+
+    public function setRebuildIntervalMinutes(?int $rebuildIntervalMinutes): void
+    {
+        $this->isChanged('rebuildIntervalMinutes', $rebuildIntervalMinutes);
+        $this->rebuildIntervalMinutes = $rebuildIntervalMinutes;
+    }
+
+    public function getLastRebuildStartDate(): ?\DateTimeInterface
+    {
+        return $this->lastRebuildStartDate;
+    }
+
+    public function setLastRebuildStartDate(?\DateTimeInterface $lastRebuildStartDate): void
+    {
+        $this->lastRebuildStartDate = $lastRebuildStartDate;
     }
 
     public function setDeleted(?\DateTimeInterface $deletedDate): void
