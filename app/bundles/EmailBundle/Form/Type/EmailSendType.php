@@ -85,7 +85,7 @@ final class EmailSendType extends AbstractType
                 ButtonType::class,
                 [
                     'attr' => [
-                        'class'   => 'btn btn-tertiary btn-sm btn-nospin mr-xs',
+                        'class'   => 'btn btn-tertiary btn-sm btn-nospin me-5',
                         'onclick' => 'Mautic.loadNewWindow({
                             "windowUrl": "'.$windowUrl.'"
                         })',
@@ -111,7 +111,7 @@ final class EmailSendType extends AbstractType
                 ButtonType::class,
                 [
                     'attr' => [
-                        'class'    => 'btn btn-tertiary btn-sm btn-nospin mr-xs',
+                        'class'    => 'btn btn-tertiary btn-sm btn-nospin me-5',
                         'onclick'  => 'Mautic.loadNewWindow(Mautic.standardEmailUrl({"windowUrl": "'.$windowUrlEdit.'","origin":"#'.$options['update_select'].'"}))',
                         'disabled' => !isset($options['data']['email']) && !isset($options['attr']['email']),
                         'icon'     => 'ri-edit-line',
@@ -128,7 +128,7 @@ final class EmailSendType extends AbstractType
                 ButtonType::class,
                 [
                     'attr' => [
-                        'class'    => 'btn btn-tertiary btn-sm btn-nospin mr-xs',
+                        'class'    => 'btn btn-tertiary btn-sm btn-nospin me-5',
                         'onclick'  => 'Mautic.loadNewWindow(Mautic.standardEmailUrl({"windowUrl": "'.$windowUrlPreview.'","origin":"#'.$options['update_select'].'"}))',
                         'disabled' => !isset($options['data']['email']) && !isset($options['attr']['email']),
                         'icon'     => 'ri-external-link-line',
@@ -162,10 +162,15 @@ final class EmailSendType extends AbstractType
                     'attempts',
                     NumberType::class,
                     [
-                        'label' => 'mautic.channel.message.send.attempts',
-                        'attr'  => [
-                            'class'        => 'form-control',
-                            'tooltip'      => 'mautic.channel.message.send.attempts.tooltip',
+                        'label'        => 'mautic.channel.message.send.attempts',
+                        'block_prefix' => 'quantity_stepper',
+                        'html5'        => true,
+                        'attr'         => [
+                            'tooltip' => 'mautic.channel.message.send.attempts.tooltip',
+                            'min'     => 0,
+                            'digits'  => 2,
+                            'size'    => 'sm',
+                            'step'    => 1,
                         ],
                         'data'       => $data,
                         'empty_data' => 0,

@@ -10,6 +10,7 @@
     <div id="page-list-wrapper" class="panel panel-default">
         {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
+            'searchPlaceholder': 'mautic.user.role.search.placeholder',
             'searchScopes': searchScopes|default([]),
             'searchScopeHint': searchScopeHint|default(null),
             'action': currentRoute,
@@ -27,14 +28,18 @@
                     'delete': permissions['delete']
                 }
             },
-            'quickFilters': [
-                {
-                    'search': 'mautic.user.user.searchcommand.isadmin',
-                    'label': 'mautic.user.role.form.isadmin',
-                    'tooltip': 'mautic.core.search.quickfilter.is_admin',
-                    'icon': 'ri-admin-line'
+            'quickFilters': {
+                'mautic.core.quick_filters.others': {
+                    'filters': [
+                        {
+                            'search': 'mautic.user.user.searchcommand.isadmin',
+                            'label': 'mautic.user.role.form.isadmin',
+                            'tooltip': 'mautic.core.search.quickfilter.is_admin',
+                            'icon': 'ri-admin-line'
+                        }
+                    ]
                 }
-            ]
+            }
         }) -}}
             <div class="page-list">
                 {{ block('listResults') }}

@@ -10,6 +10,7 @@
     <div id="page-list-wrapper" class="panel panel-default">
         {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
+            'searchPlaceholder': 'mautic.point.insight.search.placeholder',
             'searchScopes': searchScopes|default([]),
             'searchScopeHint': searchScopeHint|default(null),
             'action': currentRoute,
@@ -137,7 +138,7 @@
                 {% else %}
                     <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
                         {% set childContainer %}
-                            <div class="mb-md">
+                            <div class="mb-16">
                                 {% include '@MauticCore/Components/pictogram.html.twig' with {
                                     'pictogram': 'trophy',
                                     'size': '80'
@@ -159,7 +160,7 @@
                             }) }}
 
                             {% set triggersUseContainer %}
-                                <div class="mb-md">
+                                <div class="mb-16">
                                     {% include '@MauticCore/Components/pictogram.html.twig' with {
                                         'pictogram': 'select--product',
                                         'size': '64'

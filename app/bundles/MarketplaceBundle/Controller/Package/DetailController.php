@@ -75,6 +75,7 @@ final class DetailController extends CommonController
                 'returnUrl'      => $this->routeProvider->buildListRoute(),
                 'viewParameters' => [
                     'packageDetail'         => $packageDetail,
+                    'bannerUrl'             => $this->config->getBannerUrl($packageDetail->bannerUrl),
                     'isInstalled'           => $isInstalled,
                     'isComposerEnabled'     => $this->config->isComposerEnabled(),
                     'marketplaceWebsiteUrl' => $this->config->getMarketplaceWebsiteUrl(),
