@@ -277,9 +277,17 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
         return $this;
     }
 
+    /**
+     * A change of the filters forgets when the last rebuild started, so the segment is due at once.
+     */
     public function setFilters(array $filters): static
     {
         $this->isChanged('filters', $filters);
+
+        if ($this->filters !== $filters) {
+            $this->lastRebuildStartDate = null;
+        }
+
         $this->filters = $filters;
 
         return $this;
@@ -310,21 +318,15 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
     }
 
     /**
-     * A segment without a rebuild interval is always due. One with an interval is due when it was changed since its last
-     * rebuild started, or when the interval has passed since then. A rebuild that did not finish is tried again after the
-     * shortest interval, or after ten times the last build time when that is longer, so a slow segment that never
-     * finishes does not run all day. The time is counted in clock minutes, so a cron run that starts a few seconds
-     * earlier than the last one does not skip its turn.
+     * A segment without a rebuild interval is always due. One with an interval is due when its filters were changed since
+     * its last rebuild started, see setFilters(), or when the interval has passed since then. A rebuild that did not
+     * finish is tried again after the shortest interval, or after ten times the last build time when that is longer, so a
+     * slow segment that never finishes does not run all day. The time is counted in clock minutes, so a cron run that
+     * starts a few seconds earlier than the last one does not skip its turn.
      */
     public function isRebuildDue(\DateTimeInterface $now): bool
     {
         if (null === $this->rebuildIntervalMinutes || null === $this->lastRebuildStartDate) {
-            return true;
-        }
-
-        $lastStartTimestamp = $this->lastRebuildStartDate->getTimestamp();
-
-        if (null !== $this->getDateModified() && $this->getDateModified()->getTimestamp() >= $lastStartTimestamp) {
             return true;
         }
 
@@ -335,7 +337,7 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
             $minutesToWait       = min($this->rebuildIntervalMinutes, max(self::MIN_REBUILD_INTERVAL_MINUTES, $minutesForBuildTime));
         }
 
-        return intdiv($now->getTimestamp(), 60) - intdiv($lastStartTimestamp, 60) >= $minutesToWait;
+        return intdiv($now->getTimestamp(), 60) - intdiv($this->lastRebuildStartDate->getTimestamp(), 60) >= $minutesToWait;
     }
 
     /**
