@@ -123,7 +123,7 @@ Mautic.leadOnLoad = function (container, response) {
     }
 
     if (mQuery('#anonymousLeadButton').length) {
-        var searchValue = mQuery('#list-search').typeahead('val').toLowerCase();
+        var searchValue = Mautic.getContactListSearch().toLowerCase();
         var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
         if (searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1) {
@@ -1380,8 +1380,17 @@ Mautic.updateLeadList = function () {
     });
 };
 
+/**
+ * Returns the whole search of the contact list: the filter picked in the dropdown and the text in the search box.
+ */
+Mautic.getContactListSearch = function() {
+    const filterDropdown = mQuery("select[data-livesearch-scope-for='list-search']");
+
+    return Mautic.composeScopedSearchValue(filterDropdown.val(), mQuery('#list-search').typeahead('val'));
+};
+
 Mautic.toggleAnonymousLeads = function() {
-    var searchValue = mQuery('#list-search').typeahead('val');
+    var searchValue = Mautic.getContactListSearch();
     var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
     if (searchValue.toLowerCase().indexOf('!' + string) == 0) {
