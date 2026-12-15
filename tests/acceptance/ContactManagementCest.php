@@ -167,7 +167,7 @@ JS);
         ]);
 
         try {
-            foreach (['' => '', 'is:mine' => 'is:mine', 'email:known@example.com' => 'email'] as $search => $dropdownValue) {
+            foreach (['' => '', 'is:mine' => 'is:mine', 'is:mine !is:anonymous' => 'is:mine', 'email:known@example.com' => 'email'] as $search => $dropdownValue) {
                 $I->amOnPage(ContactPage::$URL.'?search='.urlencode($search));
                 $I->waitForElement('.twitter-typeahead '.ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
                 $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
