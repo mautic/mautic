@@ -97,7 +97,6 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     }
 
     /**
-     * @param string  $order
      * @param mixed[] $args
      */
     public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): QueryBuilder
