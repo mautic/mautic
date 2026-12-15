@@ -352,7 +352,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
     /**
      * A segment that filters on other segments must not be marked complete while
      * any of those dependencies still need rebuilding (e.g. after a capped run),
-     * or when another run was rebuilding one of them.
+     * when the last rebuild of one of them did not finish, or when another run
+     * was rebuilding one of them.
      */
     private function areSegmentFilterDependenciesComplete(LeadList $segment): bool
     {
@@ -370,6 +371,10 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                 }
 
                 if (isset($this->segmentIdsOfOtherRuns[$dependentListId]) || $dependentList->needsRebuild()) {
+                    return false;
+                }
+
+                if ($dependentList->isPublished() && !$dependentList->isLastRebuildFinished()) {
                     return false;
                 }
             }
