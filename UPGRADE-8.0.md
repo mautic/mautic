@@ -2197,7 +2197,7 @@ The following members now declare native types. Passed values must satisfy them,
 | `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BodyParser` | `getBounce()` `$contactEmail` | `?string` |
 | `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BodyParser` | `parse()` `$body`, `$knownEmail` | `string`, `?string` |
 | `Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BouncedEmail` | `getBounceAddress()` return, `setBounceAddress()` `$bounceAddress` | `?string`, `?string` |
-| `Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder` | `find()`, `findByAddress()` | `?string` |
+| `Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder` | `find()` `$contactEmail`, `findByAddress()` `$address` | `?string`, `?string` |
 
 #### Integration data and additional array parameters
 
