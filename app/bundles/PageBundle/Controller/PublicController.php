@@ -679,9 +679,10 @@ final class PublicController extends AbstractFormController
 
         $cookies = ['mautic_device_id', 'mtc_id', 'mautic_referer_id', 'mautic_session_id'];
 
-        // Contacts tracked before 2.13.0 also have a cookie named after their session ID that holds the contact ID
+        // Contacts tracked before 2.13.0 also have a cookie named after their session ID that holds the contact ID.
+        // Mautic made that ID from letters and digits only, so no other value gets to name a cookie to expire.
         $sessionId = $cookieHelper->getCookie('mautic_session_id');
-        if (is_string($sessionId) && '' !== $sessionId) {
+        if (is_string($sessionId) && 1 === preg_match('/^[A-Za-z0-9]{1,64}$/', $sessionId)) {
             $cookies[] = $sessionId;
         }
 
