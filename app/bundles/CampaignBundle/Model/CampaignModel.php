@@ -590,7 +590,7 @@ final class CampaignModel extends CommonFormModel implements GlobalSearchInterfa
     public function getCampaignLeads(Campaign $campaign, ?array $event = null): array
     {
         $campaignId = ($campaign instanceof Campaign) ? $campaign->getId() : $campaign;
-        $eventId    = (is_array($event) && isset($event['id'])) ? $event['id'] : $event;
+        $eventId    = $event['id'] ?? null;
 
         return $this->leadRepository->getLeads($campaignId, $eventId);
     }
