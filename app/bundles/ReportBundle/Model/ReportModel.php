@@ -23,12 +23,10 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Entity\ReportRepository;
 use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportDataEvent;
-use Mautic\ReportBundle\Event\ReportEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Event\ReportQueryEvent;
 use Mautic\ReportBundle\Generator\ReportGenerator;
 use Mautic\ReportBundle\Helper\ReportHelper;
-use Mautic\ReportBundle\ReportEvents;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -42,7 +40,6 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
 
 /**
@@ -145,47 +142,6 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @param Report $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Report) {
-            throw new MethodNotAllowedHttpException(['Report']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = ReportEvents::REPORT_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = ReportEvents::REPORT_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = ReportEvents::REPORT_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = ReportEvents::REPORT_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new ReportEvent($entity, $isNew);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 
     /**
@@ -369,16 +325,11 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Export report.
-     *
-     * @param string $format
-     * @param int    $page
-     *
-     * @return StreamedResponse|Response
+     * @param resource|null $handle
      *
      * @throws \Exception
      */
-    public function exportResults($format, Report $report, ReportDataResult $reportDataResult, $handle = null, $page = null)
+    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, mixed $handle = null, ?int $page = null): StreamedResponse|Response|null
     {
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.InputHelper::alphanum($report->getName(), false, '-');
@@ -388,7 +339,7 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
                 if (null !== $handle) {
                     $this->csvExporter->export($reportDataResult, $handle, $page);
 
-                    return;
+                    return null;
                 }
 
                 $response = new StreamedResponse(
@@ -480,15 +431,18 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
 
         $paginate        = !empty($options['paginate']);
         $reportPage      = $options['reportPage'] ?? 1;
-        $data            = $graphs            = [];
+        $data            = [];
+        $graphs            = [];
         $reportGenerator = new ReportGenerator($this->dispatcher, $this->getConnection(), $entity, $this->channelListHelper, $formFactory);
 
         $selectedColumns = $entity->getColumns();
-        $totalResults    = $limit    = 0;
+        $totalResults    = 0;
+        $limit    = 0;
 
         // Prepare the query builder
         $tableDetails      = $this->getTableData($entity->getSource());
-        $dataColumns       = $dataAggregatorColumns = [];
+        $dataColumns       = [];
+        $dataAggregatorColumns = [];
         $aggregatorColumns = ($aggregators = $entity->getAggregators()) ? $aggregators : [];
 
         foreach ($aggregatorColumns as $aggregatorColumn) {

@@ -14,6 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\EmailBundle\Validator as EmailAssert;
@@ -46,7 +47,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
     ]
 )]
 #[ReportAssert\ScheduleIsValid]
-class Report extends FormEntity implements SchedulerInterface, UuidInterface
+class Report extends FormEntity implements SchedulerInterface, UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
@@ -168,12 +169,9 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     #[ORM\Column(name: 'schedule_day', type: Types::STRING, length: 191, nullable: true)]
     private $scheduleDay;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['report:read', 'report:write'])]
     #[ORM\Column(name: 'schedule_month_frequency', type: Types::STRING, length: 191, nullable: true)]
-    private $scheduleMonthFrequency;
+    private ?string $scheduleMonthFrequency = null;
 
     private bool $hasScheduleChanged = false;
 
@@ -471,10 +469,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         return $this->settings;
     }
 
-    /**
-     * @return bool
-     */
-    public function isScheduled()
+    public function isScheduled(): bool
     {
         return $this->isScheduled;
     }
@@ -516,10 +511,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         $this->scheduleUnit = $scheduleUnit;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleDay()
+    public function getScheduleDay(): ?string
     {
         return $this->scheduleDay;
     }
@@ -531,10 +523,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         $this->scheduleDay = $scheduleDay;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleMonthFrequency()
+    public function getScheduleMonthFrequency(): ?string
     {
         return $this->scheduleMonthFrequency;
     }

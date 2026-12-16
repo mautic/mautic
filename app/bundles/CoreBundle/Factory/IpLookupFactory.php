@@ -21,7 +21,7 @@ final readonly class IpLookupFactory
     /**
      * @return AbstractLookup|null
      */
-    public function getService($service, $auth = null, array $ipLookupConfig = [])
+    public function getService(?string $service, ?string $auth = null, array $ipLookupConfig = [])
     {
         static $services = [];
 

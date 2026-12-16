@@ -139,8 +139,10 @@ class NotificationModel extends FormModel
 
     /**
      * Get content for notifications.
+     *
+     * @return array{array<mixed>, bool, ''|array{isNew: bool, message: string}}
      */
-    public function getNotificationContent($afterId = null, bool $includeRead = false, ?int $limit = null): array
+    public function getNotificationContent(int|string|null $afterId = null, bool $includeRead = false, ?int $limit = null): array
     {
         if ($this->userHelper->getUser()->isGuest()) {
             return [[], false, ''];

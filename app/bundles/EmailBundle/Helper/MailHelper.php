@@ -40,6 +40,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Header\UnstructuredHeader;
+use Symfony\Component\Mime\MimeTypes;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -129,17 +130,11 @@ final class MailHelper
 
     public array $metadata = [];
 
-    /**
-     * @var string
-     */
-    private $subject              = '';
+    private ?string $subject              = '';
 
     private ?string $subjectInitial = null;
 
-    /**
-     * @var string
-     */
-    private $plainText              = '';
+    private ?string $plainText              = '';
 
     private ?string $plainTextInitial = null;
 
@@ -447,8 +442,9 @@ final class MailHelper
 
                 break;
             case self::QUEUE_FULL_RESET:
-                $this->message        = $this->getMessageInstance();
-                $this->attachedAssets = [];
+                $this->message             = $this->getMessageInstance();
+                $this->attachedAssets      = [];
+                $this->embedImagesReplaces = [];
                 $this->clearErrors();
                 break;
             case self::QUEUE_RETURN_ERRORS:
@@ -573,6 +569,7 @@ final class MailHelper
             $this->email               = null;
             $this->copies              = [];
             $this->message             = $this->getMessageInstance();
+            $this->embedImagesReplaces = [];
             $this->subject             = '';
             $this->subjectInitial      = null;
             $this->plainText           = '';
@@ -671,7 +668,7 @@ final class MailHelper
      *
      * @param string $template
      */
-    public function setTemplate($template, array $vars = [], bool $returnContent = false, $charset = null): ?string
+    public function setTemplate($template, array $vars = [], bool $returnContent = false, ?string $charset = null): ?string
     {
         $content = $this->twig->render($template, $vars);
 
@@ -687,15 +684,12 @@ final class MailHelper
         return null;
     }
 
-    public function setSubject($subject): void
+    public function setSubject(?string $subject): void
     {
         $this->subject = $subject;
     }
 
-    /**
-     * @return string
-     */
-    public function getSubject()
+    public function getSubject(): ?string
     {
         return $this->subject;
     }
@@ -703,7 +697,7 @@ final class MailHelper
     /**
      * Set a plain text part.
      */
-    public function setPlainText($content): void
+    public function setPlainText(?string $content): void
     {
         $this->plainText = $content;
 
@@ -711,10 +705,7 @@ final class MailHelper
         $this->contentHash = md5($this->body['content'].$this->plainText);
     }
 
-    /**
-     * @return string
-     */
-    public function getPlainText()
+    public function getPlainText(): ?string
     {
         return $this->plainText;
     }
@@ -733,7 +724,7 @@ final class MailHelper
         $this->plainTextSet = true;
     }
 
-    public function setBody($content, string $contentType = 'text/html', $charset = null, bool $ignoreTrackingPixel = false): void
+    public function setBody(?string $content, string $contentType = 'text/html', ?string $charset = null, bool $ignoreTrackingPixel = false): void
     {
         if (!$ignoreTrackingPixel && $this->coreParametersHelper->get('mailer_append_tracking_pixel')) {
             // Append tracking pixel
@@ -775,15 +766,31 @@ final class MailHelper
 
                 $path = $match;
                 // if the path contains the site url, make it an absolute path, so it can be fetched.
-                if (str_starts_with($match, $this->coreParametersHelper->get('site_url'))) {
-                    $path = str_replace($this->coreParametersHelper->get('site_url'), '', $match);
-                    $path = $this->pathsHelper->getRootPath().$path;
+                $siteUrl = (string) $this->coreParametersHelper->get('site_url');
+                if (str_starts_with($match, $siteUrl)) {
+                    // Drop the query string and fragment (e.g. asset cache busters) and decode %20 etc. to get the file name.
+                    $path = preg_replace('/[?#].*$/s', '', substr($match, strlen($siteUrl)));
+                    $path = $this->pathsHelper->getRootPath().rawurldecode($path);
+                }
+
+                // A null byte (e.g. from %00) makes file_get_contents() throw instead of returning false.
+                if (str_contains($path, "\0")) {
+                    continue;
                 }
 
                 // Ingore the get_contents errors and use the path in the image src instead if it cannot be fetched.
                 if ($imageContent = @file_get_contents($path)) {
-                    $this->message->embed($imageContent, md5($match));
-                    $this->embedImagesReplaces[$match] = 'cid:'.md5($match);
+                    // Keep the URL if it isn't an image, embedding it would only add an unexpected attachment.
+                    $contentType = (string) new \finfo(FILEINFO_MIME_TYPE)->buffer($imageContent);
+                    if (!str_starts_with($contentType, 'image/')) {
+                        continue;
+                    }
+
+                    $extension = MimeTypes::getDefault()->getExtensions($contentType)[0] ?? null;
+                    $name      = md5($match).($extension ? '.'.$extension : '');
+
+                    $this->message->embed($imageContent, $name, $contentType);
+                    $this->embedImagesReplaces[$match] = 'cid:'.$name;
                 }
             }
             $content = strtr($content, $this->embedImagesReplaces);
@@ -812,8 +819,10 @@ final class MailHelper
 
     /**
      * Set to address(es).
+     *
+     * @param string|array<string|int, string|null> $addresses
      */
-    public function setTo($addresses, $name = null): bool
+    public function setTo(string|array $addresses, ?string $name = null): bool
     {
         $name = $this->cleanName($name);
 
@@ -821,7 +830,7 @@ final class MailHelper
             $addresses = [$addresses => $name];
         } elseif (0 === array_keys($addresses)[0]) {
             // We need an array of $email => $name pairs
-            $addresses = array_reduce($addresses, function (array $address, $item) use ($name): array {
+            $addresses = array_reduce($addresses, function (array $address, ?string $item) use ($name): array {
                 $address[$item] = $name;
 
                 return $address;
@@ -838,8 +847,8 @@ final class MailHelper
             $this->queuedRecipients = array_merge($this->queuedRecipients, $addresses);
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'to');
 
             return false;
         }
@@ -869,8 +878,8 @@ final class MailHelper
             $this->queuedRecipients[$address] = $name;
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'to');
 
             return false;
         }
@@ -911,8 +920,8 @@ final class MailHelper
             }
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, $type);
+        } catch (\Exception $exception) {
+            $this->logError($exception, $type);
 
             return false;
         }
@@ -943,8 +952,8 @@ final class MailHelper
             $this->message->addCc(new AddressDTO($address, $name ?? '')->toMailerAddress());
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'cc');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'cc');
 
             return false;
         }
@@ -975,8 +984,8 @@ final class MailHelper
             $this->message->addBcc(new AddressDTO($address, $name)->toMailerAddress());
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'bcc');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'bcc');
 
             return false;
         }
@@ -1021,8 +1030,8 @@ final class MailHelper
             foreach ((array) $addresses as $address) {
                 $this->message->replyTo(new AddressDTO($address, $name)->toMailerAddress());
             }
-        } catch (\Exception $e) {
-            $this->logError($e, 'reply to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'reply to');
         }
     }
 
@@ -1035,8 +1044,8 @@ final class MailHelper
     {
         try {
             $this->message->returnPath($address);
-        } catch (\Exception $e) {
-            $this->logError($e, 'return path');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'return path');
         }
     }
 
@@ -1063,8 +1072,8 @@ final class MailHelper
         try {
             $this->message->from($from->toMailerAddress());
             $this->message->sender($from->toMailerAddress());
-        } catch (\Exception $e) {
-            $this->logError($e, 'from');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'from');
         }
     }
 
@@ -1215,7 +1224,7 @@ final class MailHelper
         $this->headers = $headers;
     }
 
-    public function addCustomHeader($name, $value): void
+    public function addCustomHeader(string $name, string $value): void
     {
         $this->headers[$name] = $value;
     }
@@ -1507,7 +1516,7 @@ final class MailHelper
     /**
      * Queues the details to note if a lead received an asset if no errors are generated.
      */
-    private function queueAssetDownloadEntry($contactEmail = null, ?array $metadata = null): void
+    private function queueAssetDownloadEntry(?string $contactEmail = null, ?array $metadata = null): void
     {
         if ($this->internalSend || [] === $this->assets) {
             return;
@@ -1547,7 +1556,7 @@ final class MailHelper
     /**
      * @return Redirect|object|null
      */
-    public function getTrackableLink($url)
+    public function getTrackableLink(string $url)
     {
         // Ensure a valid URL and that it has not already been found
         if (!str_starts_with($url, 'http') && !str_starts_with($url, 'ftp')) {
@@ -1567,7 +1576,7 @@ final class MailHelper
     /**
      * @param string|null $emailAddress
      */
-    public function createEmailStat(bool $persist = true, $emailAddress = null, $listId = null): Stat
+    public function createEmailStat(bool $persist = true, $emailAddress = null, ?int $listId = null): Stat
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
@@ -1667,7 +1676,7 @@ final class MailHelper
     /**
      * Generate bounce email for the lead.
      */
-    public function generateBounceEmail($idHash = null): string|false
+    public function generateBounceEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 
@@ -1691,7 +1700,7 @@ final class MailHelper
     /**
      * Generate an unsubscribe email for the lead.
      */
-    public function generateUnsubscribeEmail($idHash = null): string|false
+    public function generateUnsubscribeEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 
@@ -1777,7 +1786,7 @@ final class MailHelper
                     if (in_array(strtolower($headerKey), ['from', 'to', 'cc', 'bcc', 'reply-to'])) {
                         // Handling headers that require MailboxListHeader
                         $headerValue = array_map(
-                            fn ($address): Address => new Address($address),
+                            fn (string $address): Address => new Address($address),
                             explode(',', $headerValue)
                         );
                     }

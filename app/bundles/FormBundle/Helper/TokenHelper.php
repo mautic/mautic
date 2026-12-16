@@ -15,7 +15,7 @@ final readonly class TokenHelper
     ) {
     }
 
-    public function findFormTokens($content): array
+    public function findFormTokens(string $content): array
     {
         $tokens = [];
 

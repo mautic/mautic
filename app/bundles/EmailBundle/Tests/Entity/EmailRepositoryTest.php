@@ -310,7 +310,7 @@ final class EmailRepositoryTest extends TestCase
 
         [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
 
-        $this->assertSame('(e.isPublished = :par1 AND e.publishDown IS NOT NULL AND e.publishDown <> \'\' AND e.publishDown < CURRENT_TIMESTAMP())', (string) $expr);
+        $this->assertSame("(e.isPublished = :par1 AND e.publishDown IS NOT NULL AND e.publishDown <> '' AND e.publishDown < CURRENT_TIMESTAMP())", (string) $expr);
         $this->assertSame(['par1' => true], $params);
     }
 
@@ -323,7 +323,7 @@ final class EmailRepositoryTest extends TestCase
 
         [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
 
-        $this->assertSame('(e.isPublished = :par1 AND e.publishUp IS NOT NULL AND e.publishUp <> \'\' AND e.publishUp > CURRENT_TIMESTAMP())', (string) $expr);
+        $this->assertSame("(e.isPublished = :par1 AND e.publishUp IS NOT NULL AND e.publishUp <> '' AND e.publishUp > CURRENT_TIMESTAMP())", (string) $expr);
         $this->assertSame(['par1' => true], $params);
     }
 
@@ -334,6 +334,31 @@ final class EmailRepositoryTest extends TestCase
         $this->assertContains('mautic.email.email.searchcommand.ispending', $commands);
         $this->assertContains('mautic.core.searchcommand.name', $commands);
         $this->assertContains('mautic.email.email.searchcommand.subject', $commands);
+    }
+
+    public function testAddSearchCommandWhereClauseHandlesEmailTypeFilters(): void
+    {
+        $method = new \ReflectionMethod(EmailRepository::class, 'addSearchCommandWhereClause');
+
+        $qb     = $this->connection->createQueryBuilder();
+        $filter = (object) ['command' => 'mautic.email.email.searchcommand.triggered', 'string' => '', 'not' => false, 'strict' => false];
+
+        [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
+
+        $this->assertStringStartsWith('e.emailType = :', (string) $expr);
+        $this->assertSame('template', array_values($params)[0]);
+
+        $qb     = $this->connection->createQueryBuilder();
+        $filter = (object) ['command' => 'mautic.email.email.searchcommand.segment', 'string' => '', 'not' => false, 'strict' => false];
+
+        [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
+
+        $this->assertStringStartsWith('e.emailType = :', (string) $expr);
+        $this->assertSame('list', array_values($params)[0]);
+
+        $commands = $this->repo->getSearchCommands();
+        $this->assertContains('mautic.email.email.searchcommand.triggered', $commands);
+        $this->assertContains('mautic.email.email.searchcommand.segment', $commands);
     }
 
     public function testAddSearchCommandWhereClauseHandlesNameFilter(): void

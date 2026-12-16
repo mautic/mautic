@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\SegmentCountCacheCommand;
 use Mautic\LeadBundle\Entity\DoNotContact;
@@ -282,12 +283,15 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $segment   = $this->saveSegment('Lead List 1', 'lead-list-1', $filters);
+        // modified in the past, so the build below is newer and the segment is not shown as "Building"
+        $segment = new LeadList();
+        $segment->setDateModified(new \DateTime('-1 minute'));
+
+        $segment   = $this->saveSegment('Lead List 1', 'lead-list-1', $filters, $segment);
         $segmentId = $segment->getId();
         $this->segmentCountCacheHelper->deleteSegmentContactCount($segmentId);
 
         // Check segment count UI for no contacts.
-        usleep(1000000);
         $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segmentId, '--env' => 'test']);
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
@@ -427,6 +431,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame('No Contacts', $response['content']['html']);
         $this->assertSame(0, $response['content']['leadCount']);
+        $this->assertArrayHasKey('statusCode', $response, 'Existing keys are: ' . implode(', ', array_keys($response)));
         $this->assertSame(Response::HTTP_NOT_FOUND, $response['statusCode']);
     }
 
@@ -697,6 +702,60 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $filterIconCount);
     }
 
+    public function testSegmentListShowsCategoryAfterName(): void
+    {
+        $categories = [
+            [
+                'title'         => 'Zebra',
+                'alias'         => 'zebra',
+                'segment_name'  => 'Zebra Segment',
+                'segment_alias' => 'zebra-segment',
+            ],
+            [
+                'title'         => 'Alpha',
+                'alias'         => 'alpha',
+                'segment_name'  => 'Alpha Segment',
+                'segment_alias' => 'alpha-segment',
+            ],
+        ];
+
+        foreach ($categories as $categoryData) {
+            $category = new Category();
+            $category->setTitle($categoryData['title']);
+            $category->setAlias($categoryData['alias']);
+            $category->setBundle('segment');
+            $this->em->persist($category);
+
+            $categorised = new LeadList()->setCategory($category);
+            $this->saveSegment($categoryData['segment_name'], $categoryData['segment_alias'], [], $categorised);
+        }
+
+        $this->saveSegment('Uncategorised', 'uncategorised', []);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments');
+
+        $this->assertCount(1, $crawler->filterXPath("//table[@id='leadListTable']//thead//th[3][contains(@class, 'col-leadlist-category')]"));
+
+        $texts = [];
+        foreach ($crawler->filterXPath("//table[@id='leadListTable']//tbody//tr") as $row) {
+            $rowCrawler = new Crawler($row);
+            $texts[trim($rowCrawler->filterXPath('.//td[2]//a')->text())] = $rowCrawler->filterXPath('.//td[3]')->text();
+        }
+
+        $this->assertStringContainsString('Zebra', $texts['Zebra Segment (zebra-segment)']);
+        $this->assertStringContainsString('Alpha', $texts['Alpha Segment (alpha-segment)']);
+        $this->assertSame($this->translator->trans('mautic.core.form.uncategorized'), trim($texts['Uncategorised (uncategorised)']));
+
+        foreach ([
+            'ASC'  => ['Uncategorised', 'Alpha Segment', 'Zebra Segment'],
+            'DESC' => ['Zebra Segment', 'Alpha Segment', 'Uncategorised'],
+        ] as $direction => $expected) {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/segments?orderby=cat.title&orderbydir='.$direction);
+            $names   = $crawler->filterXPath("//table[@id='leadListTable']//tbody//tr/td[2]//a")->each(static fn (Crawler $a): string => trim(explode(' (', $a->text())[0]));
+            $this->assertSame($expected, $names, $direction);
+        }
+    }
+
     public function testUnpublishedSegmentDoesNotShowRebuildingLabel(): void
     {
         // Create a segment that would normally show "Building" label
@@ -734,6 +793,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('No Contacts', $response['content']['html']);
         $this->assertSame('label label-gray col-count', $response['content']['className']);
         $this->assertSame(0, $response['content']['leadCount']);
+        $this->assertArrayHasKey('statusCode', $response, 'Existing keys are: ' . implode(', ', array_keys($response)));
         $this->assertSame(Response::HTTP_OK, $response['statusCode']);
     }
 
@@ -923,6 +983,32 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('1', (string) $html);
     }
 
+    public function testManuallyRemovedContactsStatLinksToSourceSearch(): void
+    {
+        $segment = $this->saveSegment('removed-test', 'removed-test');
+        $contact = new Lead();
+        $contact->setFirstname('Removed');
+        $this->em->persist($contact);
+        $this->em->flush();
+        $segmentContact = new ListLead();
+        $segmentContact->setList($segment);
+        $segmentContact->setLead($contact);
+        $segmentContact->setDateAdded(new \DateTime());
+        $segmentContact->setManuallyAdded(false);
+        $segmentContact->setManuallyRemoved(true);
+        $this->em->persist($segmentContact);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/segmentStats/'.$segment->getId());
+        $this->assertResponseIsSuccessful();
+
+        $card = $crawler->filter('a.tile--clickable[href*="segment_source:manually_removed"]');
+        $this->assertCount(1, $card);
+        $this->assertStringContainsString('Manually removed contacts', $card->text());
+        $this->assertStringContainsString('segment:removed-test', urldecode((string) $card->attr('href')));
+        $this->assertStringContainsString('1', $card->text());
+    }
+
     /**
      * @param array<mixed> $filter
      */
@@ -977,7 +1063,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
                 'unit'     => 'day',
             ],
             'foo',
-            'Please enter an integer.',
+            'This value is not a valid integer.',
         ];
 
         yield [
@@ -987,7 +1073,7 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
                 'unit'     => 'day',
             ],
             '2.5',
-            'Please enter an integer.',
+            'This value is not a valid integer.',
         ];
 
         yield [

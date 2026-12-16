@@ -9,7 +9,19 @@ use Mautic\CoreBundle\Entity\CommonRepository;
  */
 final class MergeRecordRepository extends CommonRepository
 {
-    public function findMergedContact($id): ?Lead
+    /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function wrapInTransaction(callable $callback): mixed
+    {
+        return $this->getEntityManager()->wrapInTransaction($callback);
+    }
+
+    public function findMergedContact(mixed $id): ?Lead
     {
         $record = $this->findOneBy(['mergedId' => (int) $id], ['dateAdded' => 'desc']);
         if ($record instanceof MergeRecord) {

@@ -81,10 +81,8 @@ abstract class AbstractFormFieldHelper
 
     /**
      * Format a string into an array.
-     *
-     * @param mixed $list List to parse
      */
-    public static function parseList($list): array
+    public static function parseList(array|string|int|float|bool|null $list): array
     {
         return static::parseChoiceList(
             self::parseListsWithParsers(
@@ -102,11 +100,9 @@ abstract class AbstractFormFieldHelper
     /**
      * Same as parseList method above but it will return labels as keys.
      *
-     * @param mixed $list
-     *
      * @return mixed[]
      */
-    public static function parseListForChoices($list): array
+    public static function parseListForChoices(array|string|int|float|bool|null $list): array
     {
         return static::parseChoiceList(
             self::parseListsWithParsers(
@@ -123,11 +119,9 @@ abstract class AbstractFormFieldHelper
     }
 
     /**
-     * @param mixed $list
-     *
      * @return mixed[]
      */
-    public static function parseBooleanList($list): array
+    public static function parseBooleanList(array|string|int|float|bool|null $list): array
     {
         return static::parseChoiceList(
             self::parseListsWithParsers(
@@ -144,7 +138,7 @@ abstract class AbstractFormFieldHelper
     /**
      * @return mixed[]|string|false
      */
-    public static function formatList(string $format, $choices): array|string|false
+    public static function formatList(string $format, array $choices): array|string|false
     {
         switch ($format) {
             case self::FORMAT_JSON:
@@ -178,7 +172,7 @@ abstract class AbstractFormFieldHelper
         return false;
     }
 
-    protected static function parseChoiceList(array $list, bool $labelsAsKeys = false)
+    protected static function parseChoiceList(array $list, bool $labelsAsKeys = false): array
     {
         $choices = [];
         foreach ($list as $value => $label) {
@@ -235,12 +229,11 @@ abstract class AbstractFormFieldHelper
     }
 
     /**
-     * @param mixed                 $list
      * @param ListParserInterface[] $parsers
      *
      * @return mixed[]
      */
-    private static function parseListsWithParsers($list, array $parsers): array
+    private static function parseListsWithParsers(array|string|int|float|bool|null $list, array $parsers): array
     {
         foreach ($parsers as $parser) {
             try {

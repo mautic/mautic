@@ -6,6 +6,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use FOS\OAuthServerBundle\Model\Client as BaseClient;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use OAuth2\OAuth2;
@@ -15,7 +16,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'oauth2_clients')]
 #[ORM\Index(name: 'client_id_search', columns: ['random_id'])]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
-class Client extends BaseClient
+class Client extends BaseClient implements IdentifierInterface
 {
     /**
      * @var int
@@ -69,6 +70,8 @@ class Client extends BaseClient
     #[ORM\JoinColumn(name: 'role_id')]
     protected ?Role $role = null;
 
+    public ?int $deletedId = null;
+
     public function __construct()
     {
         parent::__construct();
@@ -87,7 +90,7 @@ class Client extends BaseClient
      */
     protected $changes;
 
-    protected function isChanged(string $prop, $val): void
+    protected function isChanged(string $prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();

@@ -61,7 +61,11 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->configParams['mailer_from_name']       = 'Mautic Admin';
         $this->configParams['mailer_from_email']      = 'admin@email.com';
         $this->configParams['mailer_custom_headers']  = ['x-global-custom-header' => 'value123'];
-        $this->clientOptions                          = ['debug' => true];
+
+        // Debug enables the profiler, needed only by tests reading the db collector.
+        if (in_array($this->name(), ['testProfileEmailDetailPageForUnsentEmail', 'testProfileEmailDetailPageForSentEmail', 'testEmailDetailsPageShouldNotHavePendingCount'], true)) {
+            $this->clientOptions = ['debug' => true];
+        }
 
         parent::setUp();
     }
@@ -447,7 +451,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $email = self::getMailerMessage();
         $this->assertInstanceOf(MauticMessage::class, $email);
 
-        $quote = $singleOrDoubleQuotes ? '\'' : '"';
+        $quote = $singleOrDoubleQuotes ? "'" : '"';
         // The order of the recipients is not guaranteed, so we need to check both possibilities.
         $this->assertSame('Subject A', $email->getSubject());
         $this->assertMatchesRegularExpression('#Ahoy <i>contact@(one|two)\.email</i><a href='.$quote.'(?:\R|)https://localhost/r/[a-z0-9]+\?ct=[a-zA-Z0-9%]+(?:\R|)'.$quote.'>Mautic</a><img height="1" width="1" src="https://localhost/email/[a-z0-9]+\.gif\?ct=[^"]+" alt="" />#', $email->getHtmlBody());
@@ -494,24 +498,9 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
     public static function provideHtmlForEmailTracking(): \Generator
     {
-        $variantQuotes   = ['single quote' => "'", 'double quote' => '"'];
-        $variantSpaces   = ['no space' => '$', 'start space' => ' $', 'end space' => '$ ', 'both spaces' => ' $ '];
-        $variantNewlines = ['no newlines' => '$', 'start \r\n' => "\r\n$", 'end \r\n' => "$\r\n", 'both \r\n' => "\r\n$\r\n", 'start \n' => "\n$", 'end \n' => "$\n", 'both \n' => "\n$\n"];
-
-        foreach ($variantQuotes as $quotesName => $variantQuote) {
-            foreach ($variantSpaces as $spaceName => $variantSpace) {
-                foreach ($variantNewlines as $newLineName => $variantNewline) {
-                    $href = $variantQuote
-                        .str_replace('$', str_replace('$', 'https://mautic.org', $variantSpace), $variantNewline)
-                        .$variantQuote;
-
-                    yield $quotesName.', '.$spaceName.', '.$newLineName => [
-                        'Ahoy <i>{contactfield=email}</i><a href='.$href.'>Mautic</a>',
-                        'single quote' === $quotesName,
-                    ];
-                }
-            }
-        }
+        // Whitespace/newline variants around href are covered in TrackableModelTest
+        yield 'single quote, both spaces, both \r\n' => ["Ahoy <i>{contactfield=email}</i><a href='\r\n https://mautic.org \r\n'>Mautic</a>", true];
+        yield 'double quote, both spaces, both \n' => ["Ahoy <i>{contactfield=email}</i><a href=\"\n https://mautic.org \n\">Mautic</a>", false];
     }
 
     public function testSegmentEmailSendWithAdvancedOptions(): void
@@ -649,6 +638,54 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('Email B Subject clone', $secondEmail->getSubject());
         $this->assertEquals('Email B clone', $secondEmail->getName());
         $this->assertEquals('Test html', $secondEmail->getCustomHtml());
+    }
+
+    public function testNewVariantDefaultWeightIsNotInheritedFromParent(): void
+    {
+        $segment = $this->createSegment('Variant default segment', 'variant-default-segment');
+        $parent  = $this->createEmail('Variant default parent', 'Variant default parent subject', 'list', 'blank', 'Parent html', $segment, ['weight' => 10, 'winnerCriteria' => 'email.openrate']);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+    }
+
+    public function testEmailVariantWeightIsVisibleAndEditable(): void
+    {
+        $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
+        $parent  = $this->createEmail('Variant weight parent', 'Variant weight parent subject', 'list', 'blank', 'Parent html', $segment);
+        $variant = $this->createEmail('Variant weight child', 'Variant weight child subject', 'list', 'blank', 'Child html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['winnerCriteria' => 'email.openrate']);
+        $parent->addVariantChild($variant);
+        $this->em->persist($parent);
+        $this->em->persist($variant);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+        $this->assertCount(1, $crawler->filter('label[for="'.$weight->attr('id').'"]'));
+
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[variantSettings][weight]']->setValue('30');
+        $this->client->submit($form);
+        $this->em->clear();
+
+        $savedVariant = $this->getContainer()->get(\Mautic\EmailBundle\Entity\EmailRepository::class)->find($variant->getId());
+        $this->assertInstanceOf(Email::class, $savedVariant);
+        $this->assertSame(30, $savedVariant->getVariantSettings()['weight']);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('30', $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]')->attr('value'));
     }
 
     public function testCloneWithTranslationsAndVariantsAction(): void

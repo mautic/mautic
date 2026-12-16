@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Helper\CsvHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\ImportRepository;
@@ -20,14 +21,14 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\UserTokenSetter;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[Group('non-parallel')]
 final class ImportControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private string $csvFile;
 
     protected function beforeTearDown(): void
@@ -59,7 +60,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $html = $this->client->submit($form);
 
-        $this->assertStringContainsString('Match the columns from the imported file to Mautic\'s contact fields.', $html->text(null, false));
+        $this->assertStringContainsString("Match the columns from the imported file to Mautic's contact fields.", $html->text(null, false));
 
         $importButton = $html->selectButton('Import');
         $importForm   = $importButton->form();
@@ -84,6 +85,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('dataImportCSV')]
+    #[ResetDatabase]
     public function testImportCSV(bool $createLead, string $expectedOutput): void
     {
         $this->generateSmallCSV();
@@ -185,6 +187,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('dataImportWithInvalidDates')]
+    #[ResetDatabase]
     public function testImportWithInvalidDates(bool $createLead, string $expectedOutput): void
     {
         $this->generateSmallCSV([
@@ -251,7 +254,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertStringContainsString(
-            'Match the columns from the imported file to Mautic\'s contact fields.',
+            "Match the columns from the imported file to Mautic's contact fields.",
             $html->text(null, false)
         );
 
@@ -437,7 +440,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $html = $this->client->submit($form);
 
-        $this->assertStringContainsString('Match the columns from the imported file to Mautic\'s contact fields.', $html->text());
+        $this->assertStringContainsString("Match the columns from the imported file to Mautic's contact fields.", $html->text());
 
         return $this->testSymfonyCommand('mautic:import', [
             '-e'      => 'dev',

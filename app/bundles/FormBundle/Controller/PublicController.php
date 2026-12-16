@@ -676,7 +676,9 @@ final class PublicController extends CommonFormController
     public function generateAction(Request $request): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
 
         $formId = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
         $form  = $this->formModel->getEntity($formId);

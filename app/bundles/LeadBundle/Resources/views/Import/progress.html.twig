@@ -11,6 +11,7 @@ Variables
 - currentRoute
 #}
 {% extends '@MauticCore/Default/content.html.twig' %}
+{% set focusMode = true %}
 
 {% block mauticContent %}leadImport{% endblock %}
 
@@ -18,10 +19,20 @@ Variables
 {{ 'mautic.lead.import.leads'|trans({'%object%': objectName|trans}) }}
 {% endblock %}
 
+{% block actions %}
+  {% if not complete %}
+    {{- include('@MauticCore/Helper/page_actions.html.twig', {
+        'routeBase': 'import',
+        'langVar': 'lead.import',
+        'templateButtons': {'close': true},
+        'closeUrl': path(indexRoute, indexRouteParams),
+    }) -}}
+  {% endif %}
+{% endblock %}
+
 {% block content %}
 {% set object = app.request.attributes.all()['object'] ?? app.request.query.all()['object'] ?? app.request.request.all()['object'] ?? 'contacts' %}
 {% set objectName = objectName|trans %}
-{% set percent = progress.toPercent %}
 {% set id = complete ? 'leadImportProgressComplete' : 'leadImportProgress' %}
 {% set header = complete ? 'mautic.lead.import.success' : 'mautic.lead.import.donotleave' %}
 
@@ -69,18 +80,23 @@ Variables
         <div class="row">
             <div class="panel">
             <div class="panel-heading mt-12">
-                <div class="progress mt-24" style="height:4px;">
-                    <div class="progress-bar-import progress-bar {% if not complete %}active{% endif %} bg-{% if complete %}success{% endif %}"
-                        role="progressbar" aria-valuenow="{{ progress.done }}" aria-valuemin="0"
-                        aria-valuemax="{{ progress.total }}" style="width: {{ percent }}%; height: 4px;"><span
-                            class="visually-hidden">{{ percent }}%</span>
-                    </div>
-                </div>
+                {% include '@MauticCore/Components/progress-bar.html.twig' with {
+                    label: 'mautic.lead.import.leads'|trans({'%object%': objectName}),
+                    helperText: complete
+                        ? 'mautic.core.progress_bar.done'
+                        : (progress.done > 0 ? 'mautic.core.progress_bar.count'|trans({'%current%': progress.done, '%total%': progress.total}) : 'mautic.core.progress_bar.preparing'),
+                    size: 'small',
+                    value: progress.done > 0 ? progress.done : null,
+                    max: progress.total,
+                    status: complete ? 'finished' : 'active',
+                    id: 'contact-import-progress-bar',
+                    className: 'mt-24'
+                } %}
 
             </div>
             <div class="panel-body">
                 {% if complete %}
-                <h4 class="mb-16 text-start fw-sb">{{ 'mautic.lead.segments.contacts.imported_database'|trans }}</h4>
+                <h4 class="mb-16 text-start fw-semibold">{{ 'mautic.lead.segments.contacts.imported_database'|trans }}</h4>
                 <div class="row-no-gutters justify-content-between align-items-center mb-12">
                     <span class="d-flex align-items-center gap-5"><i class="ri-add-box-fill ri-lg"></i>{{'mautic.lead.import.stats.created'|trans}}</span>
                     {% include '@MauticCore/Helper/_tag.html.twig' with {

@@ -93,7 +93,7 @@ final class ReportModelTest extends TestCase
         $allowedColumns->choices     = ['read_ratio' => 'Read ratio'];
         $allowedColumns->definitions = [
             'read_ratio' => [
-                'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];
@@ -101,8 +101,9 @@ final class ReportModelTest extends TestCase
         $result = $this->invokeGetOrderBySanitized(['read_ratio DESC'], $allowedColumns);
 
         $this->assertTrue($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame(
-            ['(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')) + 0 DESC'],
+            ["(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')) + 0 DESC"],
             $result['orderBy']
         );
     }
@@ -113,7 +114,7 @@ final class ReportModelTest extends TestCase
         $allowedColumns->choices     = ['read_ratio' => 'Read ratio'];
         $allowedColumns->definitions = [
             'read_ratio' => [
-                'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), \'0.0\')',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
                 'suffix'  => '%',
             ],
         ];
@@ -121,6 +122,7 @@ final class ReportModelTest extends TestCase
         $result = $this->invokeGetOrderBySanitized(['CONCAT(read_ratio, "%") ASC'], $allowedColumns);
 
         $this->assertFalse($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame([''], $result['orderBy']);
     }
 
@@ -132,6 +134,7 @@ final class ReportModelTest extends TestCase
         $result = $this->invokeGetOrderBySanitized(['   '], $allowedColumns);
 
         $this->assertFalse($result['hasOrderBy']);
+        $this->assertArrayHasKey('orderBy', $result, 'Existing keys are: ' . implode(', ', array_keys($result)));
         $this->assertSame([''], $result['orderBy']);
     }
 

@@ -116,7 +116,7 @@ final class ReportController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',
@@ -140,6 +140,7 @@ final class ReportController extends AbstractFormController
                     'model'       => $this->reportModel,
                     'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'security'    => $this->security,
+                    'focusStatsAvailable' => array_key_exists('focus_stats', $this->reportModel->getTableData()),
                 ],
                 'contentTemplate' => '@MauticReport/Report/list.html.twig',
                 'passthroughVars' => [
@@ -186,7 +187,7 @@ final class ReportController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_report_index',
                 'mauticContent' => 'report',
@@ -242,7 +243,7 @@ final class ReportController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_report_index',
                 'mauticContent' => 'report',
@@ -319,7 +320,7 @@ final class ReportController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_report_index',
                 'mauticContent' => 'report',
@@ -388,7 +389,7 @@ final class ReportController extends AbstractFormController
                         ]
                     );
                     $viewParams = ['objectId' => $entity->getId()];
-                    $template   = 'Mautic\ReportBundle\Controller\ReportController::viewAction';
+                    $template   = self::class.'::viewAction';
                 } else {
                     // reset old columns
                     $entity->setColumns($oldColumns);
@@ -400,7 +401,7 @@ final class ReportController extends AbstractFormController
 
                 $returnUrl  = $this->generateUrl('mautic_report_index', ['page' => $page]);
                 $viewParams = ['report' => $page];
-                $template   = 'Mautic\ReportBundle\Controller\ReportController::indexAction';
+                $template   = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -496,12 +497,12 @@ final class ReportController extends AbstractFormController
 
                     $viewParameters = ['objectId' => $entity->getId()];
                     $returnUrl      = $this->generateUrl('mautic_report_view', $viewParameters);
-                    $template       = 'Mautic\ReportBundle\Controller\ReportController::viewAction';
+                    $template       = self::class.'::viewAction';
                 }
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_report_index', $viewParameters);
-                $template       = 'Mautic\ReportBundle\Controller\ReportController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -542,8 +543,6 @@ final class ReportController extends AbstractFormController
 
     /**
      * Shows a report.
-     *
-     * @param int $objectId   Report ID
      */
     #[Route(
         path: '/s/reports/view/{objectId}/{reportPage}',
@@ -551,7 +550,7 @@ final class ReportController extends AbstractFormController
         requirements: ['reportPage' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['reportPage' => 1, 'objectId' => 0],
     )]
-    public function viewAction(Request $request, $objectId, int $reportPage = 1): Response
+    public function viewAction(Request $request, int|string $objectId, int $reportPage = 1): Response
     {
         $entity   = $this->reportModel->getEntity($objectId);
 
@@ -562,7 +561,7 @@ final class ReportController extends AbstractFormController
                 [
                     'returnUrl'       => $this->generateUrl('mautic_report_index', ['page' => $page]),
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',
@@ -777,8 +776,6 @@ final class ReportController extends AbstractFormController
     }
 
     /**
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(
@@ -787,7 +784,7 @@ final class ReportController extends AbstractFormController
         requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['format' => 'csv', 'objectId' => 0],
     )]
-    public function exportAction(Request $request, $objectId, string $format = 'csv'): Response
+    public function exportAction(Request $request, int|string $objectId, string $format = 'csv'): Response
     {
         $entity   = $this->reportModel->getEntity($objectId);
 
@@ -798,7 +795,7 @@ final class ReportController extends AbstractFormController
                 [
                     'returnUrl'       => $this->generateUrl('mautic_report_index', ['page' => $page]),
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\ReportBundle\Controller\ReportController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_report_index',
                         'mauticContent' => 'report',

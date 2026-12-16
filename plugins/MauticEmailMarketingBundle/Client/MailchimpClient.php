@@ -11,12 +11,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Mailchimp Marketing API 3.0.
  */
-class MailchimpClient
+readonly class MailchimpClient
 {
     private const string VERSION = '3.0';
 
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        private HttpClientInterface $httpClient,
     ) {
     }
 
@@ -128,8 +128,8 @@ class MailchimpClient
         try {
             $response = $this->httpClient->request($method, sprintf('%s/%s/%s', $apiUrl, self::VERSION, $endpoint), $options);
             $data     = $response->toArray(false);
-        } catch (ExceptionInterface $e) {
-            throw new ApiException($e->getMessage(), 0, $e);
+        } catch (ExceptionInterface $exception) {
+            throw new ApiException($exception->getMessage(), 0, $exception);
         }
 
         if (!empty($data['status']) && 'error' === $data['status']) {

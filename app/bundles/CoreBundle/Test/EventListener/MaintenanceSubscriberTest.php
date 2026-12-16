@@ -19,7 +19,9 @@ final class MaintenanceSubscriberTest extends TestCase
 {
     public function testOnDataCleanup(): void
     {
-        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
+        if (!defined('MAUTIC_TABLE_PREFIX')) {
+            define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
+        }
 
         $dateTime         = new \DateTimeImmutable();
         $format           = 'Y-m-d H:i:s';

@@ -11,12 +11,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Constant Contact API v2.
  */
-class ConstantContactClient
+readonly class ConstantContactClient
 {
     private const string VERSION = 'v2';
 
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        private HttpClientInterface $httpClient,
     ) {
     }
 
@@ -83,8 +83,8 @@ class ConstantContactClient
         try {
             $response = $this->httpClient->request($method, sprintf('https://api.constantcontact.com/%s/%s', self::VERSION, $endpoint), $options);
             $data     = $response->toArray(false);
-        } catch (ExceptionInterface $e) {
-            throw new ApiException($e->getMessage(), 0, $e);
+        } catch (ExceptionInterface $exception) {
+            throw new ApiException($exception->getMessage(), 0, $exception);
         }
 
         if (!empty($data[0]['error_message'])) {

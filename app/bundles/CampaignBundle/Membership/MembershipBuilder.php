@@ -34,7 +34,9 @@ final class MembershipBuilder
 
     public function build(Campaign $campaign, ContactLimiter $contactLimiter, int $runLimit, ?OutputInterface $output = null): int
     {
-        defined('MAUTIC_REBUILDING_CAMPAIGNS') || define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        if (!defined('MAUTIC_REBUILDING_CAMPAIGNS')) {
+            define('MAUTIC_REBUILDING_CAMPAIGNS', 1);
+        }
 
         $this->campaign       = $campaign;
         $this->contactLimiter = $contactLimiter;
@@ -45,14 +47,14 @@ final class MembershipBuilder
 
         try {
             $contactsProcessed += $this->addNewlyQualifiedMembers($contactsProcessed);
-        } catch (RunLimitReachedException $exception) {
-            return $exception->getContactsProcessed();
+        } catch (RunLimitReachedException $runLimitReachedException) {
+            return $runLimitReachedException->getContactsProcessed();
         }
 
         try {
             $contactsProcessed += $this->removeUnqualifiedMembers($contactsProcessed);
-        } catch (RunLimitReachedException $exception) {
-            return $exception->getContactsProcessed();
+        } catch (RunLimitReachedException $runLimitReachedException) {
+            return $runLimitReachedException->getContactsProcessed();
         }
 
         return $contactsProcessed;

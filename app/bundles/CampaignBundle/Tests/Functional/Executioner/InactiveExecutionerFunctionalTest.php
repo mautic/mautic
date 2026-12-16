@@ -77,7 +77,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
@@ -142,7 +144,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
@@ -200,7 +204,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $counter = $this->inactiveExecutioner->validate($originalDecision->getId(), $limiter, $output);
 
@@ -289,7 +295,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $output  = new BufferedOutput();
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         // Validate first decision (should redirect to first redirect action)
         $this->inactiveExecutioner->validate($firstDecision->getId(), $limiter, $output);
@@ -362,7 +370,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($parentEventLog);
         $this->em->flush();
 
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         $limiter = new ContactLimiter(100, 0, 0, 0, [$contact->getId()]);
 

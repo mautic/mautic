@@ -149,7 +149,7 @@ class FormController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_form_index',
                         'mauticContent' => 'form',
@@ -204,7 +204,7 @@ class FormController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_form_index',
                         'mauticContent' => 'form',
@@ -248,13 +248,12 @@ class FormController extends CommonFormController
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_form_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        // Submission stats per time period
-        $timeStats = $this->submissionModel->getSubmissionsLineChartData(
+        // Submission stats per time period, from the recorded totals rather than the submission rows
+        $timeStats = $this->submissionModel->getSubmissionTotalsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
-            null,
-            ['form_id' => $objectId]
+            $activeForm
         );
 
         // Only show actions and fields that still exist
@@ -285,6 +284,7 @@ class FormController extends CommonFormController
                 'viewParameters' => [
                     'activeForm'       => $activeForm,
                     'submissionCounts' => $submissionCounts,
+                    'submissionTotal'  => $this->submissionModel->getSubmissionTotal($activeForm),
                     'page'             => $page,
                     'logs'             => $logs,
                     'permissions'      => $permissions,
@@ -294,8 +294,8 @@ class FormController extends CommonFormController
                     'dateRangeForm'     => $dateRangeForm->createView(),
                     'activeFormActions' => $activeFormActions,
                     'activeFormFields'  => $activeFormFields,
-                    'formScript'        => htmlspecialchars($this->formModel->getFormScript($activeForm), ENT_QUOTES, 'UTF-8'),
-                    'formContent'       => htmlspecialchars($this->formModel->getContent($activeForm, false), ENT_QUOTES, 'UTF-8'),
+                    'formScript'        => $this->formModel->getFormScript($activeForm),
+                    'formContent'       => $this->formModel->getContent($activeForm, false),
                     'availableActions'  => $customComponents['actions'],
                 ],
                 'contentTemplate' => '@MauticForm/Form/details.html.twig',
@@ -401,7 +401,7 @@ class FormController extends CommonFormController
                                     'objectId'     => $entity->getId(),
                                 ];
                                 $returnUrl = $this->generateUrl('mautic_form_action', $viewParameters);
-                                $template  = 'Mautic\FormBundle\Controller\FormController::viewAction';
+                                $template  = self::class.'::viewAction';
                             } else {
                                 // return edit view so that all the session stuff is loaded
                                 return $this->editAction($request, $entity->getId(), true);
@@ -428,7 +428,7 @@ class FormController extends CommonFormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_form_index', $viewParameters);
-                $template       = 'Mautic\FormBundle\Controller\FormController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -450,7 +450,10 @@ class FormController extends CommonFormController
         } else {
             // clear out existing fields in case the form was refreshed, browser closed, etc
             $this->clearSessionComponents($request, $sessionId);
-            $modifiedFields = $modifiedActions = $deletedActions = $deletedFields = [];
+            $modifiedFields = [];
+            $modifiedActions = [];
+            $deletedActions = [];
+            $deletedFields = [];
 
             $form->get('sessionId')->setData($sessionId);
 
@@ -544,7 +547,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -663,7 +666,7 @@ class FormController extends CommonFormController
                                     'objectId'     => $entity->getId(),
                                 ];
                                 $returnUrl = $this->generateUrl('mautic_form_action', $viewParameters);
-                                $template  = 'Mautic\FormBundle\Controller\FormController::viewAction';
+                                $template  = self::class.'::viewAction';
                             }
                         } catch (ValidationException $ex) {
                             $form->addError(
@@ -681,7 +684,7 @@ class FormController extends CommonFormController
 
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_form_index', $viewParameters);
-                $template       = 'Mautic\FormBundle\Controller\FormController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
@@ -1001,7 +1004,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -1063,7 +1066,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',
@@ -1146,7 +1149,7 @@ class FormController extends CommonFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_form_index',
                 'mauticContent' => 'form',

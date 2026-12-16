@@ -24,10 +24,7 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
      */
     abstract public function getRemoteDateStoreDownloadUrl(): string;
 
-    /**
-     * @return string
-     */
-    public function getConfigFormService()
+    public function getConfigFormService(): string
     {
         return IpLookupDownloadDataStoreButtonType::class;
     }
@@ -53,8 +50,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
             $data = $this->client->get($package, [
                 RequestOptions::ALLOW_REDIRECTS => true,
             ]);
-        } catch (ClientExceptionInterface $exception) {
-            $this->logger->error('Failed to fetch remote IP data: '.$exception->getMessage());
+        } catch (ClientExceptionInterface $clientException) {
+            $this->logger->error('Failed to fetch remote IP data: '.$clientException->getMessage());
 
             return false;
         }
@@ -135,8 +132,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
                     @unlink($tempTarget);
                     break;
             }
-        } catch (\Throwable $exception) {
-            $this->logger->error('Failed to fetch remote IP data: '.$exception->getMessage());
+        } catch (\Throwable $clientException) {
+            $this->logger->error('Failed to fetch remote IP data: '.$clientException->getMessage());
 
             return false;
         }
@@ -185,10 +182,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
 
     /**
      * Get the common directory for data.
-     *
-     * @return string|null
      */
-    protected function getDataDir()
+    protected function getDataDir(): ?string
     {
         if (null !== $this->cacheDir) {
             if (!file_exists($this->cacheDir)) {
@@ -207,7 +202,7 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
         return null;
     }
 
-    protected function sizeInByte($size)
+    protected function sizeInByte(string $size): ?int
     {
         $data = (int) substr($size, 0, -1);
 

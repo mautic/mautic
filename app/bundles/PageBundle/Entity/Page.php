@@ -15,6 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
@@ -62,7 +63,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
     inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
     joinTable: new ORM\JoinTable(name: 'page_projects_xref'),
 )])]
-class Page extends FormEntity implements TranslationEntityInterface, VariantEntityInterface, UuidInterface, OptimisticLockInterface
+class Page extends FormEntity implements TranslationEntityInterface, VariantEntityInterface, UuidInterface, OptimisticLockInterface, IdentifierInterface
 {
     /** @use TranslationEntityTrait<Page> */
     use TranslationEntityTrait;
@@ -212,7 +213,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private ?string $sessionId = null;
 
     #[ORM\OneToOne(targetEntity: PageDraft::class, mappedBy: 'page', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private ?PageDraft $draft = null;
@@ -591,20 +592,14 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->noIndex;
     }
 
-    /**
-     * @param string $id
-     */
-    public function setSessionId($id): static
+    public function setSessionId(?string $id): static
     {
         $this->sessionId = $id;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getSessionId()
+    public function getSessionId(): ?string
     {
         return $this->sessionId;
     }
@@ -625,7 +620,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->template;
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();

@@ -9,7 +9,6 @@ use Mautic\CoreBundle\Service\FlashBag;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Flash\FlashBag as SymfonyFlashBag;
@@ -197,7 +196,7 @@ final class FlashBagTest extends TestCase
         // A real request: Request::$query and $request are typed InputBag, which Symfony 8
         // made final, so PHPUnit can no longer double them for those typed properties.
         $request = new Request();
-        $request->attributes = new ParameterBag(['mauticUserLastActive' => $mauticUserLastActive]);
+        $request->attributes->replace(['mauticUserLastActive' => $mauticUserLastActive]);
 
         $this->requestStack
             ->expects($this->once())
@@ -240,7 +239,7 @@ final class FlashBagTest extends TestCase
         // A real request: Request::$query and $request are typed InputBag, which Symfony 8
         // made final, so PHPUnit can no longer double them for those typed properties.
         $request = new Request();
-        $request->attributes = new ParameterBag(['mauticUserLastActive' => $mauticUserLastActive]);
+        $request->attributes->replace(['mauticUserLastActive' => $mauticUserLastActive]);
 
         $this->requestStack
             ->expects($this->once())

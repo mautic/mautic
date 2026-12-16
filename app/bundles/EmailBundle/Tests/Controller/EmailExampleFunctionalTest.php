@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -17,7 +19,67 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
-    protected $useCleanupRollback = false;
+    #[ResetDatabase]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testBatchSendExampleEmailsToCurrentUser(bool $isAjax): void
+    {
+        $firstEmail  = $this->createEmail();
+        $secondEmail = $this->createEmail();
+        $this->em->flush();
+
+        $ids = json_encode([$firstEmail->getId(), $secondEmail->getId(), $firstEmail->getId(), [], null, 0]);
+        $this->setCsrfHeader();
+        $this->client->request(Request::METHOD_POST, '/s/emails/batchSendExample?ids='.urlencode($ids), [], [], [
+            'HTTP_X-Requested-With' => $isAjax ? 'XMLHttpRequest' : '',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('2 test emails were sent', $content);
+        $messages = self::getMailerMessages();
+        $this->assertCount(2, $messages);
+        $this->assertInstanceOf(MauticMessage::class, $messages[0]);
+        $this->assertInstanceOf(MauticMessage::class, $messages[1]);
+        $this->assertSame('[TEST] Email subject', $messages[0]->getSubject());
+        $this->assertSame('[TEST] Email subject', $messages[1]->getSubject());
+        $this->assertStringContainsString('2 test emails were sent to', $content);
+    }
+
+    #[ResetDatabase]
+    #[TestWith([null, false, Response::HTTP_FORBIDDEN])]
+    #[TestWith(['invalid', false, Response::HTTP_FORBIDDEN])]
+    #[TestWith([null, true, Response::HTTP_OK])]
+    #[TestWith(['invalid', true, Response::HTTP_OK])]
+    public function testBatchSendExampleRejectsInvalidCsrfToken(?string $token, bool $isAjax, int $expectedStatus): void
+    {
+        $email = $this->createEmail();
+        $this->em->flush();
+
+        $ids = json_encode([$email->getId()]);
+        $this->client->request(Request::METHOD_POST, '/s/emails/batchSendExample?ids='.urlencode($ids), [], [], [
+            'HTTP_X-CSRF-Token'     => $token ?? '',
+            'HTTP_X-Requested-With' => $isAjax ? 'XMLHttpRequest' : '',
+        ]);
+
+        self::assertResponseStatusCodeSame($expectedStatus);
+        $this->assertCount(0, self::getMailerMessages());
+    }
+
+    #[ResetDatabase]
+    public function testEmailListOffersBatchExampleSendingWithExplicitRecipient(): void
+    {
+        $this->createEmail();
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/s/emails');
+
+        self::assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('/batchSendExample', $content);
+        $this->assertStringContainsString('Send tests to me', $content);
+        $this->assertStringContainsString('Send one test of each selected email to admin@yoursite.com?', $content);
+    }
 
     public function testSendExampleEmailWithContact(): void
     {
@@ -75,6 +137,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Contact emails is [Email]. Company details: [Company Name], [City].', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailWithOutContactAndMonitoringEnabled(): void
     {
         $configParams = $this->configParams;
@@ -149,6 +212,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Contact emails is [Email]. Company details: [Company Name], [City].', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithNoContact(): void
     {
         // Create custom field
@@ -221,6 +285,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Default Dynamic Content', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithMatchFilterContact(): void
     {
         // Create custom field
@@ -313,6 +378,7 @@ final class EmailExampleFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Variant 1 Dynamic Content', $message->getBody()->toString());
     }
 
+    #[ResetDatabase]
     public function testSendExampleEmailForDynamicContentVariantsWithCustomFieldWithNoMatchFilterContact(): void
     {
         // Create custom field

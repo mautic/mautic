@@ -3,12 +3,16 @@
 namespace MauticPlugin\MauticCrmBundle\Api;
 
 use Mautic\PluginBundle\Exception\ApiErrorException;
+use MauticPlugin\MauticCrmBundle\Integration\VtigerIntegration;
 
+/**
+ * @property VtigerIntegration $integration
+ */
 final class VtigerApi extends CrmApi
 {
     private string $element = 'Leads';
 
-    private function request(string $operation, string $element, array $elementData = [], string $method = 'GET')
+    private function request(string $operation, string $element, array $elementData = [], string $method = 'GET'): mixed
     {
         $tokenData = $this->integration->getKeys();
 
@@ -33,20 +37,15 @@ final class VtigerApi extends CrmApi
         return $response['result'];
     }
 
-    /**
-     * @return mixed
-     */
-    public function listTypes()
+    public function listTypes(): mixed
     {
         return $this->request('listtypes', $this->element);
     }
 
     /**
      * List leads.
-     *
-     * @return mixed
      */
-    public function getLeadFields($object)
+    public function getLeadFields(string $object): mixed
     {
         if ('company' === $object) {
             $object = 'Accounts';
@@ -57,10 +56,7 @@ final class VtigerApi extends CrmApi
         return $this->request('describe', $object);
     }
 
-    /**
-     * @return mixed
-     */
-    public function createLead(array $data)
+    public function createLead(array $data): mixed
     {
         return $this->request('create', $this->element, $data, 'POST');
     }

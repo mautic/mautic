@@ -10,25 +10,25 @@ use Psr\Log\LoggerInterface;
 
 abstract class AbstractLookup
 {
-    public $city         = '';
+    public ?string $city = '';
 
-    public $region       = '';
+    public ?string $region = '';
 
-    public $zipcode      = '';
+    public ?string $zipcode = '';
 
-    public $country      = '';
+    public ?string $country = '';
 
-    public $latitude     = '';
+    public string|float|null $latitude = '';
 
-    public $longitude    = '';
+    public string|float|null $longitude = '';
 
-    public $isp          = '';
+    public ?string $isp = '';
 
-    public $organization = '';
+    public ?string $organization = '';
 
-    public $timezone     = '';
+    public ?string $timezone = '';
 
-    public $extra        = '';
+    public ?string $extra = '';
 
     /**
      * @var string|null IP Address
@@ -45,7 +45,7 @@ abstract class AbstractLookup
     /**
      * Executes the lookup of the IP address.
      */
-    abstract protected function lookup();
+    abstract protected function lookup(): void;
 
     public function __construct(
         protected ?string $auth = null,
@@ -57,7 +57,7 @@ abstract class AbstractLookup
     ) {
     }
 
-    public function setIpAddress($ip): static
+    public function setIpAddress(string $ip): static
     {
         $this->ip = $ip;
 

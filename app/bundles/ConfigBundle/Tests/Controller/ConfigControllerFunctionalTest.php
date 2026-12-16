@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mautic\ConfigBundle\Tests\Controller;
 
 use Mautic\ConfigBundle\Form\Helper\RestrictionHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Form;
@@ -21,8 +23,6 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 
     private string $prefix;
 
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['config_allowed_parameters'] = [
@@ -31,6 +31,8 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->configParams['locale']        = 'en_US';
         $this->configParams['subdomain_url'] = self::SUBDOMAIN_URL;
+        // A period saved on the instance that runs the tests must not look like the default
+        $this->configParams['form_submission_retention_days'] = null;
 
         parent::setUp();
 
@@ -217,6 +219,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         return str_replace('%', '%%', $value);
     }
 
+    #[ResetDatabase]
     public function testConfigNotFoundPageConfiguration(): void
     {
         // insert published record
@@ -330,6 +333,65 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('0', $this->getConfigPageForm('leadconfig')['config[leadconfig][contact_export_notify_admins]']->getValue());
     }
 
+    public function testFormTrackSubmittersConfigCanBeEnabledAndDisabled(): void
+    {
+        // New installs start with No and upgrades with Yes, so set Yes first instead of relying on either
+        $this->submitConfigPage('formconfig', [
+            'config[formconfig][form_track_submitters]' => '1',
+        ]);
+        $this->assertTrue((bool) $this->getConfigParameters()['form_track_submitters']);
+        $this->assertSame('1', $this->getConfigPageForm('formconfig')['config[formconfig][form_track_submitters]']->getValue());
+        $this->assertStringContainsString('Track submitters on form submission', (string) $this->client->getResponse()->getContent());
+
+        $this->submitConfigPage('formconfig', [
+            'config[formconfig][form_track_submitters]' => '0',
+        ]);
+
+        $configParameters = $this->getConfigParameters();
+        $this->assertArrayHasKey('form_track_submitters', $configParameters);
+        $this->assertFalse((bool) $configParameters['form_track_submitters']);
+
+        $this->assertSame('0', $this->getConfigPageForm('formconfig')['config[formconfig][form_track_submitters]']->getValue());
+    }
+
+    public function testFormSubmissionRetentionPeriodCanBeSetAndCleared(): void
+    {
+        $field = 'config[formconfig][form_submission_retention_days]';
+        $this->assertSame('', $this->getConfigPageForm('formconfig')[$field]->getValue(), 'No retention period must be set by default.');
+
+        $this->submitConfigPage('formconfig', [$field => '30']);
+        $this->assertSame(30, $this->getConfigParameters()['form_submission_retention_days']);
+        $this->assertSame('30', $this->getConfigPageForm('formconfig')[$field]->getValue());
+
+        $this->submitConfigPage('formconfig', [$field => '']);
+        $this->assertNull($this->getConfigParameters()['form_submission_retention_days'] ?? null);
+        $this->assertSame('', $this->getConfigPageForm('formconfig')[$field]->getValue());
+    }
+
+    #[DataProvider('invalidFormSubmissionRetentionPeriodProvider')]
+    public function testInvalidFormSubmissionRetentionPeriodIsNotSaved(string $value): void
+    {
+        $field = 'config[formconfig][form_submission_retention_days]';
+        $this->submitConfigPage('formconfig', [$field => '30']);
+
+        $form = $this->getConfigPageForm('formconfig', 'apply');
+        $form->setValues([$field => $value]);
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(30, $this->getConfigParameters()['form_submission_retention_days']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidFormSubmissionRetentionPeriodProvider(): iterable
+    {
+        yield 'zero' => ['0'];
+        yield 'negative' => ['-5'];
+        yield 'not a number' => ['abc'];
+    }
+
     public function testAggregateAnalyticsDefaultsToEnabledAndCanBeDisabled(): void
     {
         $this->assertSame('1', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][aggregate_analytics]']->getValue());
@@ -344,6 +406,38 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse((bool) $configParameters['aggregate_analytics']);
 
         $this->assertSame('0', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][aggregate_analytics]']->getValue());
+    }
+
+    public function testTrackAssetDownloadsDefaultsToEnabledAndCanBeDisabled(): void
+    {
+        $this->assertSame('1', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][track_asset_downloads]']->getValue());
+        $this->assertStringContainsString('Track asset downloads', (string) $this->client->getResponse()->getContent());
+
+        $this->submitConfigPage('trackingconfig', [
+            'config[trackingconfig][track_asset_downloads]' => '0',
+        ]);
+
+        $configParameters = $this->getConfigParameters();
+        $this->assertArrayHasKey('track_asset_downloads', $configParameters);
+        $this->assertFalse((bool) $configParameters['track_asset_downloads']);
+
+        $this->assertSame('0', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][track_asset_downloads]']->getValue());
+    }
+
+    public function testTrackLinkClicksDefaultsToEnabledAndCanBeDisabled(): void
+    {
+        $this->assertSame('1', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][track_link_clicks]']->getValue());
+        $this->assertStringContainsString('Track link clicks', (string) $this->client->getResponse()->getContent());
+
+        $this->submitConfigPage('trackingconfig', [
+            'config[trackingconfig][track_link_clicks]' => '0',
+        ]);
+
+        $configParameters = $this->getConfigParameters();
+        $this->assertArrayHasKey('track_link_clicks', $configParameters);
+        $this->assertFalse((bool) $configParameters['track_link_clicks']);
+
+        $this->assertSame('0', $this->getConfigPageForm('trackingconfig')['config[trackingconfig][track_link_clicks]']->getValue());
     }
 
     public function testRestrictedAssetFieldIsNotRenderedInConfigForm(): void

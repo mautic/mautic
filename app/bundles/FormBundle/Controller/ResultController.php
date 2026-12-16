@@ -70,7 +70,7 @@ final class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $formPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => FormController::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'form',
@@ -148,7 +148,7 @@ final class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\ResultController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'formresult',
@@ -283,8 +283,6 @@ final class ResultController extends CommonFormController
     }
 
     /**
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(
@@ -293,7 +291,7 @@ final class ResultController extends CommonFormController
         requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['format' => 'csv', 'objectId' => 0],
     )]
-    public function exportAction(Request $request, $objectId, string $format = 'csv'): Response
+    public function exportAction(Request $request, int|string $objectId, string $format = 'csv'): Response
     {
         $form      = $this->formModel->getEntity($objectId);
         $session   = $request->getSession();
@@ -310,7 +308,7 @@ final class ResultController extends CommonFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $formPage],
-                    'contentTemplate' => 'Mautic\FormBundle\Controller\FormController::indexAction',
+                    'contentTemplate' => FormController::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => 'mautic_form_index',
                         'mauticContent' => 'form',
@@ -395,7 +393,7 @@ final class ResultController extends CommonFormController
             [
                 'returnUrl'       => $this->generateUrl('mautic_form_results', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\FormBundle\Controller\ResultController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'mauticContent' => 'formresult',
                 ],
@@ -519,7 +517,7 @@ final class ResultController extends CommonFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $formPage],
-                'contentTemplate' => 'Mautic\\FormBundle\\Controller\\FormController::indexAction',
+                'contentTemplate' => \Mautic\FormBundle\Controller\FormController::class . '::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => 'mautic_form_index',
                     'mauticContent' => 'form',

@@ -1,0 +1,17 @@
+--- a/src/LightSaml/Credential/KeyHelper.php
++++ b/src/LightSaml/Credential/KeyHelper.php
+@@ -66,7 +66,13 @@ class KeyHelper
+             return $key;
+         }
+ 
+-        $keyInfo = openssl_pkey_get_details($key->key);
++        // xmlseclibs 3 keeps an OpenSSL key here, xmlseclibs 4 keeps the PEM text of the certificate or public key
++        $publicKey = is_string($key->key) ? openssl_pkey_get_public($key->key) : $key->key;
++        if (false === $publicKey) {
++            throw new LightSamlSecurityException('Unable to get key details from XMLSecurityKey.');
++        }
++
++        $keyInfo = openssl_pkey_get_details($publicKey);
+         if (false === $keyInfo) {
+             throw new LightSamlSecurityException('Unable to get key details from XMLSecurityKey.');
+         }

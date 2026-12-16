@@ -144,7 +144,7 @@ final class UserProviderTest extends TestCase
     public function testLoadUserByCredentialsForUnlinkedUserLinksToCurrentUser(): void
     {
         $mauticUserProvider  = $this->createMock(MauticUserProvider::class);
-        $security            = $this->createMock(TokenStorageInterface::class);
+        $security            = $this->createStub(TokenStorageInterface::class);
         $linkerInterface     = $this->createMock(LinkerInterface::class);
         $userFactory         = $this->createStub(UserFactoryInterface::class);
         $user                = new User();
@@ -152,7 +152,7 @@ final class UserProviderTest extends TestCase
 
         $user->setUsername('test');
 
-        $token = $this->createMock(TokenInterface::class);
+        $token = $this->createStub(TokenInterface::class);
         $token->method('getUser')->willReturn($user);
 
         $security->method('getToken')->willReturn($token);
@@ -178,15 +178,15 @@ final class UserProviderTest extends TestCase
     public function testLoadUserByCredentialsForUnlinkedUserCreatesNewUser(): void
     {
         $mauticUserProvider  = $this->createMock(MauticUserProvider::class);
-        $security            = $this->createMock(TokenStorageInterface::class);
+        $security            = $this->createStub(TokenStorageInterface::class);
         $linkerInterface     = $this->createMock(LinkerInterface::class);
-        $userFactory         = $this->createMock(UserFactoryInterface::class);
+        $userFactory         = $this->createStub(UserFactoryInterface::class);
         $user                = new User();
         $credentials         = new UserCredentials('subjectId', 'email@mautic.com');
 
         $user->setUsername('test');
 
-        $token = $this->createMock(TokenInterface::class);
+        $token = $this->createStub(TokenInterface::class);
         $token->method('getUser')->willReturn(null);
         $security->method('getToken')->willReturn($token);
 

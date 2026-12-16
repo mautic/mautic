@@ -16,6 +16,9 @@ final class RoleData extends Fixture implements OrderedFixtureInterface, Fixture
     ) {
     }
 
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];

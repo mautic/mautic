@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Controller\CommonController;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
+use Mautic\UserBundle\Exception\OidcAuthorizationException;
 use Mautic\UserBundle\Exception\WeakPasswordException;
 use Mautic\UserBundle\Security\OIDC\ClientCredentials;
 use Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface;
@@ -82,7 +83,7 @@ final class SecurityController extends CommonController implements EventSubscrib
             if ($error instanceof WeakPasswordException) {
                 $this->addFlash(FlashBag::LEVEL_ERROR, $translator->trans('mautic.user.auth.error.weakpassword', [], 'flashes'));
 
-                return $this->forward('Mautic\UserBundle\Controller\PublicController::passwordResetAction');
+                return $this->forward(PublicController::class.'::passwordResetAction');
             }
             if ($error instanceof BadCredentialsException) {
                 $msg = 'mautic.user.auth.error.invalidlogin';
@@ -197,8 +198,8 @@ final class SecurityController extends CommonController implements EventSubscrib
             if ($authenticatedRedirect) {
                 return $authenticatedRedirect;
             }
-        } catch (\Mautic\UserBundle\Exception\OidcAuthorizationException $e) {
-            $logger->error('OpenID Connect: Login action failed', ['exception' => $e, 'message' => $e->getMessage()]);
+        } catch (OidcAuthorizationException $oidcAuthorizationException) {
+            $logger->error('OpenID Connect: Login action failed', ['exception' => $oidcAuthorizationException, 'message' => $oidcAuthorizationException->getMessage()]);
         }
 
         $this->addFlashMessage('mautic.open_id.login.exception.user_info', [], FlashBag::LEVEL_ERROR);

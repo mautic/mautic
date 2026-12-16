@@ -98,13 +98,13 @@ class CorePermissions implements ResetInterface
 
         try {
             $permissionObject = $this->findPermissionObject($bundle);
-        } catch (\UnexpectedValueException $e) {
+        } catch (\UnexpectedValueException $unexpectedValueException) {
             try {
                 $permissionObject = $this->instantiatePermissionObject($bundle); // @phpstan-ignore method.deprecated
                 $this->setPermissionObject($permissionObject);
-            } catch (\InvalidArgumentException $e) {
+            } catch (\InvalidArgumentException $unexpectedValueException) {
                 if ($throwException) {
-                    throw $e;
+                    throw $unexpectedValueException;
                 }
 
                 return false;
@@ -373,11 +373,11 @@ class CorePermissions implements ResetInterface
         if (0 === $ownerId) {
             return (bool) $other;
         }
-        if ($own && (int) $this->userHelper->getUser()->getId() === (int) $ownerId) {
+        if ($own && (int) $this->userHelper->getUser()->getId() === $ownerId) {
             return true;
         }
 
-        return $other && (int) $this->userHelper->getUser()->getId() !== (int) $ownerId;
+        return $other && (int) $this->userHelper->getUser()->getId() !== $ownerId;
     }
 
     /**
@@ -407,7 +407,7 @@ class CorePermissions implements ResetInterface
     {
         $userEntity = $this->userHelper->getUser();
 
-        return ($userEntity instanceof User && !$userEntity->isGuest()) ? false : true;
+        return !$userEntity instanceof User || $userEntity->isGuest();
     }
 
     protected function getTranslator(): TranslatorInterface

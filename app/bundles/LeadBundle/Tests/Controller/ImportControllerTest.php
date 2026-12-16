@@ -6,6 +6,7 @@ namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Model\NotificationModel;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\ImportCommand;
 use Mautic\LeadBundle\Entity\Company;
@@ -33,8 +34,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ImportControllerTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private const string IMPORT_CANCELED_MESSAGE = 'Import canceled for file test.csv';
 
     public function testImportWithoutFile(): void
@@ -269,6 +268,58 @@ final class ImportControllerTest extends MauticMysqlTestCase
         $this->assertNotificationMessageContains(self::IMPORT_CANCELED_MESSAGE);
     }
 
+    public function testCompanyImportCanBeCancelled(): void
+    {
+        $import = $this->createQueuedImport();
+        $import->setObject('company')
+            ->setStatus(Import::MANUAL);
+        $this->em->flush();
+
+        $this->setImportSession('company', $import);
+
+        $this->client->request(Request::METHOD_GET, '/s/companies/import/cancel/0');
+
+        $this->assertTrue($this->client->getResponse()->isSuccessful(), $this->client->getResponse()->getContent());
+
+        $this->em->clear();
+        $import = $this->getContainer()->get(\Mautic\LeadBundle\Entity\ImportRepository::class)->find($import->getId());
+
+        $this->assertInstanceOf(Import::class, $import);
+        $this->assertSame(Import::STOPPED, $import->getStatus());
+        $this->assertFalse($import->getIsPublished());
+    }
+
+    public function testCompanyImportCanBeQueued(): void
+    {
+        $import = $this->createQueuedImport();
+        $import->setObject('company')
+            ->setStatus(Import::MANUAL);
+        $this->em->flush();
+
+        $this->setImportSession('company', $import);
+
+        $this->client->request(Request::METHOD_GET, '/s/companies/import/queue/0');
+
+        $this->assertTrue($this->client->getResponse()->isSuccessful(), $this->client->getResponse()->getContent());
+
+        $this->em->clear();
+        $import = $this->getContainer()->get(\Mautic\LeadBundle\Entity\ImportRepository::class)->find($import->getId());
+
+        $this->assertInstanceOf(Import::class, $import);
+        $this->assertSame(Import::QUEUED, $import->getStatus());
+    }
+
+    public function testQueueActionWithoutImportDoesNotCreateOne(): void
+    {
+        $repository = $this->getContainer()->get(\Mautic\LeadBundle\Entity\ImportRepository::class);
+        $count       = $repository->count([]);
+
+        $this->client->request(Request::METHOD_GET, '/s/contacts/import/queue/0');
+
+        $this->assertTrue($this->client->getResponse()->isSuccessful(), $this->client->getResponse()->getContent());
+        $this->assertSame($count, $repository->count([]));
+    }
+
     public function testCancelActionNotifiesImportOwnerWhenAnotherUserCancels(): void
     {
         $ownerRole = $this->createRole(true);
@@ -304,6 +355,7 @@ final class ImportControllerTest extends MauticMysqlTestCase
         );
     }
 
+    #[ResetDatabase]
     public function testImportWithSkipIfExistsFlagTrue(): void
     {
         $this->createBooleanField();
@@ -424,6 +476,15 @@ final class ImportControllerTest extends MauticMysqlTestCase
         $this->em->flush();
 
         return $import;
+    }
+
+    private function setImportSession(string $object, Import $import): void
+    {
+        $this->client->request(Request::METHOD_GET, '/');
+        $session = $this->client->getRequest()->getSession();
+        $session->set('mautic.'.$object.'.import.id', $import->getId());
+        $session->set('mautic.'.$object.'.import.file', $import->getFile());
+        $session->save();
     }
 
     private function addCancellationNotification(?Import $import = null): void
@@ -581,7 +642,7 @@ final class ImportControllerTest extends MauticMysqlTestCase
     private function assertInsufficientPermissionError(LeadEventLog $log, User $user): void
     {
         $this->assertSame('failed', $log->getAction(), 'The insertion should fail as the user does not have permission to create contacts.');
-        $this->assertSame(sprintf('User \'%s\' has insufficient permissions', $user->getUserIdentifier()), $log->getProperties()['error'], 'There should be an insufficient permission error.');
+        $this->assertSame(sprintf("User '%s' has insufficient permissions", $user->getUserIdentifier()), $log->getProperties()['error'], 'There should be an insufficient permission error.');
     }
 
     private function selectCompanyMapping(Crawler $crawler, Form $mappingForm): void

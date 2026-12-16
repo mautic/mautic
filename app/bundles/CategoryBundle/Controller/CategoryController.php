@@ -147,7 +147,7 @@ final class CategoryController extends AbstractFormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_'.$bundle.'category_index',
                         'mauticContent' => 'category',
@@ -202,7 +202,8 @@ final class CategoryController extends AbstractFormController
         $session    = $request->getSession();
         $entity     = $this->categoryModel->getEntity();
         $success    = 0;
-        $cancelled  = $valid  = false;
+        $cancelled  = false;
+        $valid  = false;
         $method     = $request->getMethod();
         $inForm     = $this->getInFormValue($request, $method);
 
@@ -257,7 +258,7 @@ final class CategoryController extends AbstractFormController
             return $this->postActionRedirect([
                 'returnUrl'       => $this->generateUrl('mautic_category_index', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_'.$bundle.'category_index',
                     'mauticContent' => 'category',
@@ -295,8 +296,10 @@ final class CategoryController extends AbstractFormController
     {
         $session = $request->getSession();
         $entity    = $this->categoryModel->getEntity($objectId);
-        $success   = $closeModal   = 0;
-        $cancelled = $valid = false;
+        $success   = 0;
+        $closeModal   = 0;
+        $cancelled = false;
+        $valid = false;
         $method    = $request->getMethod();
         $inForm    = $this->getInFormValue($request, $method);
         $response  = null;
@@ -395,7 +398,7 @@ final class CategoryController extends AbstractFormController
                     [
                         'returnUrl'       => $this->generateUrl('mautic_category_index', $viewParameters),
                         'viewParameters'  => $viewParameters,
-                        'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+                        'contentTemplate' => self::class.'::indexAction',
                         'passthroughVars' => [
                             'activeLink'    => '#mautic_'.$bundle.'category_index',
                             'mauticContent' => 'category',
@@ -443,7 +446,7 @@ final class CategoryController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParams,
-            'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_'.$bundle.'category_index',
                 'mauticContent' => 'category',
@@ -510,7 +513,7 @@ final class CategoryController extends AbstractFormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParams,
-            'contentTemplate' => 'Mautic\CategoryBundle\Controller\CategoryController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_'.$bundle.'category_index',
                 'mauticContent' => 'category',

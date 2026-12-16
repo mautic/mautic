@@ -88,8 +88,8 @@ jobs:
       with:
         php-version: ${{ matrix.php-versions }}
         extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
-        coverage: pcov
-        ini-values: pcov.enabled=0, pcov.directory=., pcov.exclude="~tests|themes|vendor~", zend.assertions=1
+        coverage: ${{ env.COVERAGE == 'true' && 'pcov' || 'none' }}
+        ini-values: ${{ env.COVERAGE == 'true' && 'pcov.enabled=0, pcov.directory=., pcov.exclude="~tests|themes|vendor~", zend.assertions=1' || 'zend.assertions=1' }}
 
     - name: add MySQL config file
       run: |
@@ -115,9 +115,12 @@ jobs:
         export SAML_PORT="${{ job.services.saml.ports[8080] }}"
 
         if [[ "$COVERAGE" == "true" ]]; then
-          php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=3G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
+          php -d zend.assertions=1 -d pcov.enabled=1 vendor/bin/phpunit -d memory_limit=5G --configuration app/phpunit.xml.dist --coverage-clover=coverage.xml --log-junit=junit.xml
         else
-          php -d zend.assertions=1 vendor/bin/phpunit -d memory_limit=2G --configuration app/phpunit.xml.dist
+          # Parallel lane: the transaction-rollback tests, spread across all cores.
+          php -d zend.assertions=1 vendor/bin/paratest -p"$(nproc)" --runner=WrapperRunner --bootstrap app/paratest_bootstrap.php --configuration app/phpunit.xml.dist --exclude-group non-parallel --passthru-php="'-d' 'zend.assertions=1' '-d' 'memory_limit=2G'"
+          # Serial lane: the few tests that share state outside the per-worker database (files, memory limits).
+          php -d zend.assertions=1 vendor/bin/phpunit -d memory_limit=2G --configuration app/phpunit.xml.dist --group non-parallel
         fi
 
     - name: Doctrine mapping validation
@@ -175,7 +178,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup PHP, with composer and extensions
-      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
       with:
         php-version: '8.4'
         extensions: mbstring, xml, ctype, iconv, intl

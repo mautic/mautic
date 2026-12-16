@@ -26,7 +26,7 @@ trait CustomFieldEntityTrait
     /**
      * @return bool
      */
-    public function __get($name)
+    public function __get(string $name)
     {
         return $this->getFieldValue(strtolower($name));
     }
@@ -34,17 +34,15 @@ trait CustomFieldEntityTrait
     /**
      * @return $this
      */
-    public function __set($name, $value)
+    public function __set(string $name, mixed $value)
     {
         return $this->addUpdatedField(strtolower($name), $value);
     }
 
     /**
      * @param array<mixed> $arguments
-     *
-     * @return mixed
      */
-    public function __call(string $name, array $arguments)
+    public function __call(string $name, array $arguments): mixed
     {
         $isSetter = str_starts_with($name, 'set');
         $isGetter = str_starts_with($name, 'get');
@@ -86,11 +84,12 @@ trait CustomFieldEntityTrait
     /**
      * Add an updated field to persist to the DB and to note changes.
      *
-     * @param string $oldValue
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $value
+     * @param string                                                $oldValue
      *
      * @return $this
      */
-    public function addUpdatedField($alias, $value, $oldValue = null)
+    public function addUpdatedField($alias, \DateTimeInterface|array|string|int|float|bool|null $value, $oldValue = null)
     {
         // Don't allow overriding ID
         if ('id' === $alias) {
@@ -227,7 +226,7 @@ trait CustomFieldEntityTrait
         return !empty($this->fields);
     }
 
-    public function getEventData($key)
+    public function getEventData(string $key): mixed
     {
         return $this->eventData[$key] ?? null;
     }
@@ -235,7 +234,7 @@ trait CustomFieldEntityTrait
     /**
      * @return $this
      */
-    public function setEventData($key, $value)
+    public function setEventData(string $key, mixed $value)
     {
         $this->eventData[$key] = $value;
 

@@ -103,7 +103,7 @@ final class CampaignController extends AbstractStandardFormController
      */
     private array $modifiedEvents = [];
 
-    protected $sessionId;
+    protected int|string|null $sessionId = null;
 
     /**
      * @var list<array{command: string, label: string, suffix?: string, default?: bool, translate?: bool}>|null
@@ -467,7 +467,6 @@ final class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string|int $objectId
      * @param int|null   $count
      */
     #[Route(
@@ -479,7 +478,7 @@ final class CampaignController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        int|string $objectId,
         int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,
@@ -672,7 +671,7 @@ final class CampaignController extends AbstractStandardFormController
 
                         $viewParameters = ['objectId' => $campaign->getId(), 'objectAction' => 'view'];
                         $returnUrl      = $this->generateUrl('mautic_campaign_action', $viewParameters);
-                        $template       = 'Mautic\CampaignBundle\Controller\CampaignController::viewAction';
+                        $template       = self::class.'::viewAction';
                     }
                 }
 
@@ -680,7 +679,7 @@ final class CampaignController extends AbstractStandardFormController
             } else {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl($this->getIndexRoute(), $viewParameters);
-                $template       = 'Mautic\CampaignBundle\Controller\CampaignController::indexAction';
+                $template       = self::class.'::indexAction';
             }
 
             $passthrough = [
@@ -1158,10 +1157,13 @@ final class CampaignController extends AbstractStandardFormController
      */
     private function applyCampaignListFilters(array $currentFilters, array $categories, string $categoryFilterPrefix, array &$listFilters, array &$filter): array
     {
-        $joinLists = $joinForms = false;
+        $joinLists = false;
+        $joinForms = false;
 
         if ([] !== $currentFilters) {
-            $listAliases = $catIds = $formIds = [];
+            $listAliases = [];
+            $catIds = [];
+            $formIds = [];
 
             foreach ($currentFilters as $type => $typeFilters) {
                 $type = $type === $categoryFilterPrefix ? 'category' : $type;

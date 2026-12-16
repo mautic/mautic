@@ -10,15 +10,12 @@ use Mautic\LeadBundle\Segment\Decorator\Date\DateOptionAbstract;
 
 abstract class DateWeekAbstract extends DateOptionAbstract
 {
-    /**
-     * @return string
-     */
-    protected function getModifierForBetweenRange()
+    protected function getModifierForBetweenRange(): string
     {
         return '+1 week';
     }
 
-    protected function getValueForBetweenRange(DateTimeHelper $dateTimeHelper)
+    protected function getValueForBetweenRange(DateTimeHelper $dateTimeHelper): array
     {
         $dateFormat = $this->dateOptionParameters->hasTimePart() ? 'Y-m-d H:i:s' : 'Y-m-d';
         $startWith  = $dateTimeHelper->toLocalString($dateFormat);
@@ -30,7 +27,7 @@ abstract class DateWeekAbstract extends DateOptionAbstract
         return [$startWith, $endWith];
     }
 
-    protected function getOperatorForBetweenRange(ContactSegmentFilterCrate $leadSegmentFilterCrate)
+    protected function getOperatorForBetweenRange(ContactSegmentFilterCrate $leadSegmentFilterCrate): string
     {
         return '!=' === $leadSegmentFilterCrate->getOperator() ? 'notBetween' : 'between';
     }

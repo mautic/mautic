@@ -9,7 +9,7 @@ use Mautic\CampaignBundle\Event\DecisionEvent;
 use Mautic\CampaignBundle\Event\DecisionResultsEvent;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\DecisionAccessor;
 use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class DecisionDispatcher
 {
@@ -18,10 +18,7 @@ final readonly class DecisionDispatcher
     ) {
     }
 
-    /**
-     * @param mixed $passthrough
-     */
-    public function dispatchRealTimeEvent(DecisionAccessor $config, LeadEventLog $log, $passthrough): DecisionEvent
+    public function dispatchRealTimeEvent(DecisionAccessor $config, LeadEventLog $log, mixed $passthrough): DecisionEvent
     {
         $event = new DecisionEvent($config, $log, $passthrough);
         $this->dispatcher->dispatch($event, $config->getEventName());

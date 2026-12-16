@@ -53,7 +53,9 @@ final class JsController extends CommonController
     ]): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
 
         $event = new BuildJsEvent($this->getJsHeader(), $kernelDebug, $acceptedScopes);
 

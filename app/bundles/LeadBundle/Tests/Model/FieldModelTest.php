@@ -9,13 +9,13 @@ use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Field\CustomFieldColumn;
-use Mautic\LeadBundle\Field\Dispatcher\FieldSaveDispatcher;
 use Mautic\LeadBundle\Field\LeadFieldDeleter;
 use Mautic\LeadBundle\Field\LeadFieldSaver;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -28,19 +28,21 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class FieldModelTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
+    protected function setUp(): void
+    {
+        // Debug wires up DBAL's query logging, which the index assertions read.
+        if ('testUniqueIdentifierIndexToggleForContacts' === $this->name()) {
+            $this->clientOptions = ['debug' => true];
+        }
 
-    /**
-     * Debug wires up DBAL's query logging, which the index assertions below read.
-     *
-     * @var array<string, mixed>
-     */
-    protected array $clientOptions = ['debug' => true];
+        parent::setUp();
+    }
 
     /**
      * @param array<string, mixed[]> $filters
      */
     #[DataProvider('dataForGetFieldsProperties')]
+    #[ResetDatabase]
     public function testGetFieldsProperties(array $filters, int $expectedCount): void
     {
         $fieldModel = $this->getService(FieldModel::class);
@@ -102,6 +104,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         ];
     }
 
+    #[ResetDatabase]
     public function testSingleContactFieldIsCreatedAndDeleted(): void
     {
         $fieldModel = $this->getService(FieldModel::class);
@@ -118,6 +121,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getColumns('leads', $field->getAlias()));
     }
 
+    #[ResetDatabase]
     public function testSingleCompanyFieldIsCreatedAndDeleted(): void
     {
         $fieldModel = $this->getService(FieldModel::class);
@@ -134,6 +138,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertCount(0, $this->getColumns('companies', $field->getAlias()));
     }
 
+    #[ResetDatabase]
     public function testMultipleFieldsAreCreatedAndDeleted(): void
     {
         $fieldModel = $this->getService(FieldModel::class);
@@ -202,7 +207,6 @@ final class FieldModelTest extends MauticMysqlTestCase
             $this->createStub(ColumnSchemaHelper::class),
             $this->createStub(ListModel::class),
             $this->createStub(CustomFieldColumn::class),
-            $this->createStub(FieldSaveDispatcher::class),
             $repoMock,
             $this->createStub(LeadFieldSaver::class),
             $this->createStub(LeadFieldDeleter::class),
@@ -228,7 +232,6 @@ final class FieldModelTest extends MauticMysqlTestCase
         $columnSchemaHelper         = $this->createStub(ColumnSchemaHelper::class);
         $leadListModel              = $this->createMock(ListModel::class);
         $customFieldColumn          = $this->createStub(CustomFieldColumn::class);
-        $fieldSaveDispatcher        = $this->createStub(FieldSaveDispatcher::class);
         $leadFieldRepository        = $this->createStub(LeadFieldRepository::class);
         $leadFieldSaver             = $this->createStub(LeadFieldSaver::class);
         $leadFieldDeleter           = $this->createStub(LeadFieldDeleter::class);
@@ -241,7 +244,6 @@ final class FieldModelTest extends MauticMysqlTestCase
             $columnSchemaHelper,
             $leadListModel,
             $customFieldColumn,
-            $fieldSaveDispatcher,
             $leadFieldRepository,
             $leadFieldSaver,
             $leadFieldDeleter,
@@ -258,6 +260,7 @@ final class FieldModelTest extends MauticMysqlTestCase
         $this->assertTrue($model->isUsedField($leadField));
     }
 
+    #[ResetDatabase]
     public function testUniqueIdentifierIndexToggleForContacts(): void
     {
         // DBAL 4 dropped the SQL logger, so the queries are read off doctrine-bundle's

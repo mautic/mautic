@@ -98,16 +98,6 @@ parameters:
                 - app/bundles/EmailBundle/EventListener/PointSubscriber.php
                 - app/bundles/PageBundle/EventListener/PointSubscriber.php
 
-        # type-perfect no_mixed_caller: rule enabled, remaining violations typed incrementally per file
-        -
-            identifier: typePerfect.noMixedMethodCaller
-            paths:
-                - app/bundles/CoreBundle/Form/EventListener/FormExitSubscriber.php
-                - app/bundles/CoreBundle/Tests/Functional/Controller/AjaxControllerTest.php
-                - app/bundles/CoreBundle/Twig/Extension/ButtonExtension.php
-                - *.html.php
-                - app/config/
-
         -
             path: utils/phpstan/src/Rule/EntityParamConcreteTypeRule.php
             identifier: phpstanApi.method
@@ -157,10 +147,7 @@ parameters:
                 - app/bundles/CoreBundle/Entity/CommonRepository.php
                 - app/bundles/CoreBundle/Helper/PRedisConnectionHelper.php
                 - app/bundles/CoreBundle/Helper/SearchStringHelper.php
-                - app/bundles/CoreBundle/IpLookup/AbstractMaxmindLookup.php
-                - app/bundles/CoreBundle/IpLookup/GeoipsLookup.php
                 - app/bundles/CoreBundle/Tests/Unit/Helper/SearchStringHelperTest.php
-                - app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
                 - app/bundles/PluginBundle/Integration/AbstractIntegration.php
 
         # stdClass search-filter tree built by SearchStringHelper
@@ -327,25 +314,9 @@ parameters:
         -
             identifier: symfony.singleArgEventDispatch
             paths:
-                - app/bundles/CampaignBundle/Executioner/Dispatcher/ConditionDispatcher.php
-                - app/bundles/CampaignBundle/Executioner/Dispatcher/DecisionDispatcher.php
-                - app/bundles/CategoryBundle/Model/CategoryModel.php
-                - app/bundles/ChannelBundle/Model/MessageModel.php
                 - app/bundles/ChannelBundle/Tests/EventListener/CampaignSubscriberTest.php
-                - app/bundles/DynamicContentBundle/Model/DynamicContentModel.php
-                - app/bundles/FormBundle/Model/FieldModel.php
-                - app/bundles/FormBundle/Model/FormModel.php
                 - app/bundles/LeadBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
-                - app/bundles/NotificationBundle/EventListener/CampaignSubscriber.php
-                - app/bundles/NotificationBundle/Model/NotificationModel.php
-                - app/bundles/PageBundle/Model/PageModel.php
-                - app/bundles/PointBundle/Model/PointGroupModel.php
-                - app/bundles/PointBundle/Model/PointModel.php
-                - app/bundles/PointBundle/Model/TriggerModel.php
-                - app/bundles/ReportBundle/Model/ReportModel.php
                 - app/bundles/SmsBundle/Model/SmsModel.php
-                - app/bundles/StageBundle/Model/StageModel.php
-                - plugins/MauticFocusBundle/Model/FocusModel.php
 
         # base common model fetches its repository directly by design
         -
@@ -415,6 +386,7 @@ rules:
     - Utils\PHPStan\Rule\NativeUnionParamMustHaveUnionDocblockRule
     - Utils\PHPStan\Rule\NoDuplicateParamDocblockRule
     - Utils\PHPStan\Rule\NoUselessAssertInstanceOfRule
+    - Utils\PHPStan\Rule\EntityEventListenerMustCheckInstanceofRule
 
 services:
     - Utils\PHPStan\ServiceNameUsageResolver
@@ -449,6 +421,10 @@ services:
             - phpstan.rules.rule
     -
         class: Utils\PHPStan\Rule\NativeTypeForArrayOrIterablePropertyRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Utils\PHPStan\Rule\NativeMixedTypeForMixedParamDocblockRule
         tags:
             - phpstan.rules.rule
     -

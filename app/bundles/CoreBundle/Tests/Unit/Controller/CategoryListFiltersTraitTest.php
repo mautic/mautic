@@ -170,11 +170,11 @@ final class CategoryListFiltersTraitTest extends TestCase
 
     private function createController(): object
     {
-        $categoryModel = $this->createMock(CategoryModel::class);
+        $categoryModel = $this->createStub(CategoryModel::class);
         $categoryModel->method('getLookupResults')
             ->willReturn(self::CATEGORIES);
 
-        $translator = $this->createMock(Translator::class);
+        $translator = $this->createStub(Translator::class);
         $translator->method('trans')
             ->willReturnMap([
                 ['mautic.core.searchcommand.category', [], null, null, 'Category'],
