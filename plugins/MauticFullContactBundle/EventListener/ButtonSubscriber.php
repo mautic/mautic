@@ -37,7 +37,7 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        if (str_starts_with((string) $event->getRoute(), 'mautic_contact_')) {
+        if (str_starts_with($event->getRouteName(), 'mautic_contact_')) {
             $event->addButton(
                 [
                     'attr' => [
@@ -89,7 +89,7 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
                     );
             }
         } else {
-            if (str_starts_with((string) $event->getRoute(), 'mautic_company_')) {
+            if (str_starts_with($event->getRouteName(), 'mautic_company_')) {
                 $event->addButton(
                     [
                         'attr' => [
