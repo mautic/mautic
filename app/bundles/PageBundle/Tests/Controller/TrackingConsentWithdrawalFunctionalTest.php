@@ -123,6 +123,49 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * A user of Mautic isn't tracked as a contact, so there is nothing of theirs to forget in the browser they are logged in with.
+     */
+    public function testALoggedInUserIsToldThatNothingWasWithdrawn(): void
+    {
+        $contact = $this->createContactWithDevices();
+        $this->loginUser($this->getContainer()->get(\Mautic\UserBundle\Entity\UserRepository::class)->findOneBy(['username' => 'admin']));
+        $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, self::BROWSER_DEVICE));
+
+        $this->client->request(Request::METHOD_POST, '/mtc/withdraw');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(['success' => 0], json_decode((string) $this->client->getResponse()->getContent(), true));
+        $this->assertContains(self::BROWSER_DEVICE, $this->getTrackingIds($contact));
+        $this->assertNull($this->findResponseCookie(self::DEVICE_COOKIE));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function sessionCookieValueProvider(): iterable
+    {
+        yield 'a session ID as Mautic made them' => ['3a8f0c1d9b7e4f6a2c5d8e1f0a9b7c6d5e4f3a2b', true];
+        yield 'the name of a cookie that belongs to something else' => ['__Host-session', false];
+        yield 'a value no cookie can be named after' => ['a;b', false];
+    }
+
+    /**
+     * The value of the session cookie names one more cookie to expire, and the browser decides what that value is.
+     */
+    #[DataProvider('sessionCookieValueProvider')]
+    public function testOnlyASessionIdNamesACookieToExpire(string $value, bool $expired): void
+    {
+        $this->logoutUser();
+        $this->client->getCookieJar()->set(new Cookie(self::SESSION_COOKIE, $value));
+
+        $this->client->request(Request::METHOD_POST, '/mtc/withdraw');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($expired, $this->findResponseCookie($value) instanceof ResponseCookie);
+        $this->assertTrue($this->findResponseCookie(self::DEVICE_COOKIE)?->isCleared(), 'the tracking cookies expire all the same');
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function trackingScriptScenarioProvider(): iterable

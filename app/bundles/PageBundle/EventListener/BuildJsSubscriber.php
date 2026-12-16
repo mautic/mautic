@@ -124,11 +124,15 @@ final readonly class BuildJsSubscriber
         function() {
             // CORS failed so load an image, unless tracking consent was withdrawn in the meantime.
             // The image is counted before this request is settled, so a withdrawal never slips in between the two.
-            if (m.trackingEnabled) {
-                m.buildTrackingImage(event, params);
+            try {
+                if (m.trackingEnabled) {
+                    m.buildTrackingImage(event, params);
+                }
+            } finally {
+                // Also when the image can't be built, or a withdrawal would wait for an answer that never comes
+                settle();
+                m.firstDeliveryMade = true;
             }
-            settle();
-            m.firstDeliveryMade = true;
         });
 
         if (false === sent) {
@@ -342,10 +346,10 @@ JS;
 
         // The answer to a page event or a contact lookup that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
         // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes.
-        var waited = 0;
-        var send   = function() {
-            if (m.pageEventsInFlight > 0 && waited < 10000) {
-                waited += 5;
+        // The wait is measured by the clock, since a browser slows the timers of a tab in the background down.
+        var started = Date.now();
+        var send    = function() {
+            if (m.pageEventsInFlight > 0 && Date.now() - started < 10000) {
                 setTimeout(send, 5);
 
                 return;
@@ -363,7 +367,7 @@ JS;
             // A tracking request that failed earlier must not keep this one from being sent
             m.CORSRequestsAllowed = true;
 
-            m.makeCORSRequest('POST', m.trackingConsentWithdrawalUrl, data,
+            var sent = m.makeCORSRequest('POST', m.trackingConsentWithdrawalUrl, data,
                 function(response) {
                     if (!response || 1 !== response.success) {
                         done(false);
@@ -382,6 +386,11 @@ JS;
                     done(false, sendBeaconAndForget());
                 }
             );
+
+            if (false === sent && !answered) {
+                // The browser can't make the request at all, so no answer will come
+                done(false, sendBeaconAndForget());
+            }
         };
 
         send();
