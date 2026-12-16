@@ -99,7 +99,9 @@ MauticJS.makeCORSRequest = function(method, url, data, callbackSuccess, callback
     
     var query = MauticJS.serialize(data);
     if (method.toUpperCase() === 'GET') {
-        url = url + (url.indexOf('?') === -1 ? '?' : '&') + query;
+        if (query) {
+            url = url + (url.indexOf('?') === -1 ? '?' : '&') + query;
+        }
         var query = '';
     }
     
@@ -257,7 +259,10 @@ MauticJS.getTrackedContact = function (privacySignalQuery) {
 
     // The signal parameters of the page view go with the lookup as they were sent, so the server reads them the
     // same way for both requests and decides both the same way
-    var url = MauticJS.contactIdUrl + (privacySignalQuery ? '?' + privacySignalQuery : '');
+    var url = MauticJS.contactIdUrl;
+    if (privacySignalQuery) {
+        url += (url.indexOf('?') === -1 ? '?' : '&') + privacySignalQuery;
+    }
 
     MauticJS.makeCORSRequest('GET', url, {}, function(response, xhr) {
         MauticJS.setTrackedContact(response);
@@ -281,10 +286,10 @@ MauticJS.setTrackedContact = function(response) {
     }
 };
 
-// The signal a parameter name stands for once the server has read it: leading spaces are dropped, spaces and dots
-// become underscores, and a name with brackets is an array of that name. Anything else is null.
+// The signal a parameter name stands for once the server has read it: the name ends at a null byte, leading spaces
+// are dropped, spaces and dots become underscores, and a name with brackets is an array of that name. Anything else is null.
 MauticJS.getPrivacySignalName = function(name) {
-    var normalized = String(name).replace(/^ +/, '').replace(/[ .]/g, '_');
+    var normalized = String(name).replace(/\0[\s\S]*$/, '').replace(/^ +/, '').replace(/[ .]/g, '_');
     var signals    = ['do_not_track', 'global_privacy_control'];
     for (var i = 0; i < signals.length; i++) {
         if (normalized === signals[i] || normalized.indexOf(signals[i] + '[') === 0) {
