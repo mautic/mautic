@@ -603,13 +603,26 @@ final class TrackableModel extends AbstractCommonModel
      */
     private function httpBuildUrl(array $parts): string
     {
-        $uri = (string) Uri::fromParts($parts);
+        // Guzzle encodes what a token is written with: the braces, the pipe before a fallback, a space inside it.
+        // The link has to match the one in the content, so every token sits the build out and comes back as it was written.
+        $tokens = [];
+        foreach ($parts as $name => $part) {
+            if (!is_string($part)) {
+                continue;
+            }
 
-        // Decode curly braces that Guzzle encoded to preserve Mautic tokens like {contactfield=bar}
-        $uri = str_replace(['%7B', '%7D'], ['{', '}'], $uri);
+            $parts[$name] = preg_replace_callback('/\{[^{}]*\}/', static function (array $token) use (&$tokens): string {
+                $placeholder          = 'mautic0token'.count($tokens).'x';
+                $tokens[$placeholder] = $token[0];
 
-        // The pipe before a token's fallback is encoded too, and the link has to match the one in the content
-        return preg_replace_callback('/\{[^{}]*\}/', static fn (array $token): string => str_replace('%7C', '|', $token[0]), $uri) ?? $uri;
+                return $placeholder;
+            }, $part) ?? $part;
+        }
+
+        $uri = strtr((string) Uri::fromParts($parts), $tokens);
+
+        // A brace that belongs to no token is decoded as before
+        return str_replace(['%7B', '%7D'], ['{', '}'], $uri);
     }
 
     private function isContactFieldToken(string $token): bool
