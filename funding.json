@@ -183,6 +183,71 @@
         "core",
         "email"
       ]
+    },
+    {
+      "guid": "lawful-basis-and-restriction",
+      "name": "Mautic project: Lawful basis and processing restriction",
+      "description": "Mautic's Do Not Contact setting controls communication by channel, but it does not record why a contact's data can be processed or stop that processing. This project adds lawful bases to contact records, lets contacts withdraw consent without removing other valid bases, and restricts contacts with no remaining basis. Restricted records stay stored but are excluded from segmentation, campaigns, scoring, tracking, sends and other processing. Existing installations can review affected contacts before enabling enforcement.",
+      "webpageUrl": {
+        "url": "https://community.mautic.org/processes/roadmap/f/4/proposals/224",
+        "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/mautic/mautic"
+      },
+      "licenses": [
+        "spdx:GPL-3.0"
+      ],
+      "tags": [
+        "privacy",
+        "gdpr",
+        "lawful-basis",
+        "core-development"
+      ]
+    },
+    {
+      "guid": "granular-consent-subscriptions",
+      "name": "Mautic project: Granular consent and subscription management",
+      "description": "Mautic records whether a contact can be reached on a channel, but not what they agreed to receive. This project adds subscriptions by purpose with their own lawful bases and status histories, opt-in form fields, and native double opt-in with optional reconfirmation. It brings subscriptions, topics and tracking choices together in the preference center, adds configurable cookie consent, and enforces marketing withdrawals and objections when messages are sent.",
+      "webpageUrl": {
+        "url": "https://community.mautic.org/processes/roadmap/f/4/proposals/225",
+        "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/mautic/mautic"
+      },
+      "licenses": [
+        "spdx:GPL-3.0"
+      ],
+      "tags": [
+        "privacy",
+        "gdpr",
+        "consent",
+        "subscriptions",
+        "core-development"
+      ]
+    },
+    {
+      "guid": "consent-evidence-and-rights",
+      "name": "Mautic project: Consent evidence, suppression and data subject rights",
+      "description": "Mautic does not keep a complete history of consent decisions, and deleting a contact can erase the record of an objection. This project adds an append-only consent history linked to the privacy policy version the contact saw, and a global suppression list that uses pseudonymous identifiers to keep erasure and opt-out requests effective across imports and integrations. It also adds tools to handle access, portability and erasure requests from Mautic.",
+      "webpageUrl": {
+        "url": "https://community.mautic.org/processes/roadmap/f/4/proposals/226",
+        "wellKnown": "https://community.mautic.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/mautic/mautic"
+      },
+      "licenses": [
+        "spdx:GPL-3.0"
+      ],
+      "tags": [
+        "privacy",
+        "gdpr",
+        "consent",
+        "data-subject-rights",
+        "core-development"
+      ]
     }
   ],
   "funding": {
@@ -394,6 +459,42 @@
         "description": "Funding for the project mautic-bounce-management, improving how Mautic stores and processes bounce and webhook data from email service providers.",
         "amount": 8225,
         "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "lawful-basis-and-restriction",
+        "status": "active",
+        "name": "Lawful basis and processing restriction",
+        "description": "Funding for the project lawful-basis-and-restriction, over an estimated six months. Adds contact-level lawful bases, consent withdrawal and enforcement of processing restrictions.",
+        "amount": 49920,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "granular-consent-subscriptions",
+        "status": "active",
+        "name": "Granular consent and subscription management",
+        "description": "Funding for the project granular-consent-subscriptions, over an estimated six months. Adds purpose-based subscriptions, double opt-in, and controls for marketing objections and tracking consent.",
+        "amount": 49920,
+        "currency": "EUR",
+        "frequency": "one-time",
+        "channels": [
+          "open-collective"
+        ]
+      },
+      {
+        "guid": "consent-evidence-and-rights",
+        "status": "active",
+        "name": "Consent evidence, suppression and data subject rights",
+        "description": "Funding for the project consent-evidence-and-rights, over an estimated six months. Adds consent evidence, versioned privacy policies, global suppression, and tools for data access, portability and erasure.",
+        "amount": 49920,
+        "currency": "EUR",
         "frequency": "one-time",
         "channels": [
           "open-collective"
