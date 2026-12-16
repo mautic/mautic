@@ -135,6 +135,8 @@ final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(1, $crawler->filter('#integration_config_apiKeys_username'));
     }
 
+    // An earlier API test defines MAUTIC_API_REQUEST for the whole PHP process, which turns CSRF off for every form.
+    #[RunInSeparateProcess]
     public function testInvalidCsrfTokenDispatchesNoSaveEvents(): void
     {
         $this->configureTwilioWithArrayTransport();
