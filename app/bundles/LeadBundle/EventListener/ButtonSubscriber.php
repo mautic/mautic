@@ -28,7 +28,7 @@ final readonly class ButtonSubscriber implements EventSubscriberInterface
 
     public function injectViewButtons(CustomButtonEvent $event): void
     {
-        $route = $event->getRoute();
+        $route = (string) $event->getRoute();
 
         if (str_contains($route, 'mautic_company_index')) {
             if ($this->security->isGranted(['lead:leads:editown', 'lead:leads:editother'], 'MATCH_ONE')) {

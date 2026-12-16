@@ -27,7 +27,7 @@ final class ButtonSubscriberTest extends TestCase
         $router = $this->createMock(RouterInterface::class);
         $router->expects($this->never())->method('generate');
 
-        $subscriber = new ButtonSubscriber($this->createMock(TranslatorInterface::class), $router, $security);
+        $subscriber = new ButtonSubscriber($this->createStub(TranslatorInterface::class), $router, $security);
         $event      = new CustomButtonEvent(ButtonHelper::LOCATION_LIST_ACTIONS, new Request());
 
         $this->assertNull($event->getRoute());
