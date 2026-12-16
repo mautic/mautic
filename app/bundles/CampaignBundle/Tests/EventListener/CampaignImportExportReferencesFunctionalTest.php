@@ -30,6 +30,7 @@ use Mautic\PointBundle\Entity\Group;
 use Mautic\StageBundle\Entity\Stage;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
@@ -222,7 +223,9 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertResponseIsSuccessful();
     }
 
-    public function testCampaignImportPreservesExistingSegmentFiltersAndPublication(): void
+    #[TestWith(['is_published'])]
+    #[TestWith(['isPublished'])]
+    public function testCampaignImportPreservesExistingSegmentFiltersAndPublication(string $publicationKey): void
     {
         $segment = $this->createSegment('Owned');
         $segment->setFilters([$this->segmentFilter('owner_id', 5)]);
@@ -231,6 +234,9 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $export = $this->exportCampaign($this->createCampaign([
             'lead.segments' => ['condition', ['segments' => [$segment->getId()]]],
         ]));
+
+        unset($export[LeadList::ENTITY_NAME][0]['is_published']);
+        $export[LeadList::ENTITY_NAME][0][$publicationKey] = false;
 
         $segment->setFilters([$this->segmentFilter('owner_id', 7)]);
         $segment->setIsPublished(true);

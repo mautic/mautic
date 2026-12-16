@@ -213,7 +213,7 @@ final class SegmentImportExportSubscriber implements EventSubscriberInterface
             $segment ??= new LeadList();
 
             if (!$isNew) {
-                unset($element['filters'], $element['is_published']);
+                unset($element['filters'], $element['is_published'], $element['isPublished']);
             }
 
             // The campaign import points the filters to the entities on this instance once they are all imported
