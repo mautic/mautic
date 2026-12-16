@@ -222,6 +222,33 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertResponseIsSuccessful();
     }
 
+    public function testCampaignImportPreservesExistingSegmentFiltersAndPublication(): void
+    {
+        $segment = $this->createSegment('Owned');
+        $segment->setFilters([$this->segmentFilter('owner_id', 5)]);
+        $segment->setIsPublished(false);
+        $this->save($segment);
+        $export = $this->exportCampaign($this->createCampaign([
+            'lead.segments' => ['condition', ['segments' => [$segment->getId()]]],
+        ]));
+
+        $segment->setFilters([$this->segmentFilter('owner_id', 7)]);
+        $segment->setIsPublished(true);
+        $this->save($segment);
+        $filters = $segment->getFilters();
+        $this->em->clear();
+
+        $event = new EntityImportEvent(Campaign::ENTITY_NAME, $export, null);
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
+        $this->assertSame([$segment->getId()], $event->getStatus()[EntityImportEvent::UPDATE][LeadList::ENTITY_NAME]['ids']);
+        $this->em->clear();
+
+        $updated = $this->em->find(LeadList::class, $segment->getId());
+        $this->assertInstanceOf(LeadList::class, $updated);
+        $this->assertTrue($updated->getIsPublished());
+        $this->assertSame($filters, $updated->getFilters());
+    }
+
     public function testImportedSegmentFiltersReferToTheImportedEntities(): void
     {
         $member = $this->createSegment('Member');
