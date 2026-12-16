@@ -286,13 +286,18 @@ MauticJS.setTrackedContact = function(response) {
     }
 };
 
-// The signal a parameter name stands for once the server has read it: the name ends at a null byte, leading spaces
-// are dropped, spaces and dots become underscores, and a name with brackets is an array of that name. Anything else is null.
+// The signal a parameter name stands for once the server has read it, or null. PHP rewrites names before Mautic sees
+// them (php_register_variable_ex() in PHP itself, the same rules as parse_str()), and IpLookupHelper reads the result
+// in isSignalReportedByScript(). This has to follow those rules, so a change there belongs here too:
+// the name ends at a null byte and leading spaces are dropped. With a bracket that is closed later it is an array of
+// the name before the bracket, where spaces and dots are underscores. Without one, spaces, dots and brackets all are.
+// A pair that could be a signal in either reading is passed on, since the server decides what it means.
 MauticJS.getPrivacySignalName = function(name) {
-    var normalized = String(name).replace(/\0[\s\S]*$/, '').replace(/^ +/, '').replace(/[ .]/g, '_');
+    var written  = String(name).replace(/\0[\s\S]*$/, '').replace(/^ +/, '');
+    var readings = [written.split('[')[0].replace(/[ .]/g, '_'), written.replace(/[ .[]/g, '_')];
     var signals    = ['do_not_track', 'global_privacy_control'];
     for (var i = 0; i < signals.length; i++) {
-        if (normalized === signals[i] || normalized.indexOf(signals[i] + '[') === 0) {
+        if (readings.indexOf(signals[i]) !== -1) {
             return signals[i];
         }
     }

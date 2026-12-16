@@ -113,6 +113,12 @@ const findPixelOnThePage = async (pixelUrl) => {
     );
     assert.strictEqual(await findPixelOnThePage('https://mautic.example/mtracking.gif?page_title=Page#?do_not_track=1'), '');
 
+    // PHP reads a bracket that is never closed as an underscore, so these two are signals for the server as well
+    assert.strictEqual(
+        await findPixelOnThePage('https://mautic.example/mtracking.gif?do[not_track=1&global[privacy.control=1&[do_not_track=1&do_not_tracked[=1'),
+        'do[not_track=1&global[privacy.control=1'
+    );
+
     // The tracking script keeps timers running
     process.exit(0);
 })().catch((error) => {
