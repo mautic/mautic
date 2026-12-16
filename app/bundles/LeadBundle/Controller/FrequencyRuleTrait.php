@@ -23,7 +23,10 @@ trait FrequencyRuleTrait
      */
     protected array $leadLists = [];
 
-    protected $dncChannels;
+    /**
+     * @var mixed[]|null
+     */
+    protected ?array $dncChannels = null;
 
     protected bool $isPublicView = false;
 

@@ -563,7 +563,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): \Doctrine\ORM\QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): \Doctrine\ORM\QueryBuilder
     {
         $alias           = $this->getTableAlias();
         $select          = [$alias, 'u', $order];
@@ -1461,8 +1461,8 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         try {
             $qb->executeStatement();
-        } catch (DriverException $exception) {
-            $message = $exception->getMessage();
+        } catch (DriverException $driverException) {
+            $message = $driverException->getMessage();
 
             if (str_contains($message, 'Deadlock') && $tries <= 3) {
                 ++$tries;

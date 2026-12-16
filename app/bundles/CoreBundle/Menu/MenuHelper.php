@@ -157,7 +157,7 @@ final class MenuHelper
     /**
      * Sort menu items by priority.
      */
-    public function sortByPriority(&$menuItems, int $defaultPriority = 9999): void
+    public function sortByPriority(array &$menuItems, int $defaultPriority = 9999): void
     {
         foreach ($menuItems as &$items) {
             $parentPriority = $items['priority'] ?? $defaultPriority;

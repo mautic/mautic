@@ -12,7 +12,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[AsCommand(
     name: 'mautic:entity:import',
@@ -63,8 +63,8 @@ final class EntityImportCommand extends ModeratedCommand
 
         try {
             $fileData = $this->importHelper->readZipFile($filePath);
-        } catch (\RuntimeException $e) {
-            $output->writeln('<error>'.$e->getMessage().'</error>');
+        } catch (\RuntimeException $runtimeException) {
+            $output->writeln('<error>'.$runtimeException->getMessage().'</error>');
 
             return self::FAILURE;
         }

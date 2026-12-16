@@ -74,6 +74,14 @@ final class IpLookupHelperTest extends TestCase
         $this->assertSame('127.0.0.1', $ip->getIpAddress());
     }
 
+    #[TestDox('Check that a non-string IP falls back to the local IP')]
+    public function testLocalIpIsReturnedForNonStringIp(): void
+    {
+        $ip = $this->getIpHelper()->getIpAddress(['8.8.8.8']);
+
+        $this->assertSame('127.0.0.1', $ip->getIpAddress());
+    }
+
     #[TestDox('Check that the first IP is returned when the request is a proxy')]
     public function testClientIpIsReturnedFromProxy(): void
     {

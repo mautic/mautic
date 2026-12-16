@@ -41,14 +41,13 @@ final class InstallCommandTest extends TestCase
         $this->doctrineRegistry = $this->createMock(Registry::class);
         $application            = $this->createMock(Application::class);
         $inputDefinition        = $this->createMock(InputDefinition::class);
-        $command                = $this->createMock(Command::class);
 
         $inputDefinition->method('getOptions')->willReturn([]);
         $inputDefinition->method('getArguments')->willReturn([]);
 
         $application->method('getHelperSet')->willReturn($this->createStub(HelperSet::class));
         $application->method('getDefinition')->willReturn($inputDefinition);
-        $application->method('find')->willReturn($command);
+        $application->method('find')->willReturn($this->createStub(Command::class));
 
         $this->command = new InstallCommand($this->installer, $this->doctrineRegistry);
         $this->command->setApplication($application);

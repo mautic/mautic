@@ -18,5 +18,5 @@ interface ChannelInterface
      */
     public function getChannelId();
 
-    public function setChannelId($id): void;
+    public function setChannelId(int|string|null $id): void;
 }

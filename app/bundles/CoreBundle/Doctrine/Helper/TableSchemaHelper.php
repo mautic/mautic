@@ -138,7 +138,7 @@ final class TableSchemaHelper
     /**
      * @throws SchemaException
      */
-    public function deleteTable($table): static
+    public function deleteTable(string $table): static
     {
         if ($this->checkTableExists($table)) {
             $this->dropTables[] = $table;

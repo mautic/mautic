@@ -52,9 +52,9 @@ abstract class PageTestAbstract extends TestCase
 {
     use ContactTrackingPreferenceHelperTrait;
 
-    protected static $mockId   = 123;
+    protected static int $mockId   = 123;
 
-    protected static $mockName = 'Mock test name';
+    protected static string $mockName = 'Mock test name';
 
     protected string $mockTrackingId;
 

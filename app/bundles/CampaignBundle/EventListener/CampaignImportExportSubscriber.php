@@ -10,7 +10,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
-use Mautic\CampaignBundle\Event\CampaignEvent;
 use Mautic\CampaignBundle\Helper\EventEntityReferences;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Entity\UuidInterface;
@@ -226,9 +225,6 @@ final readonly class CampaignImportExportSubscriber
             $stats[$status]['names'][] = $object->getName();
             $stats[$status]['ids'][]   = $object->getId();
             ++$stats[$status]['count'];
-
-            $campaignEvent = new CampaignEvent($object, $isNew);
-            $this->dispatcher->dispatch($campaignEvent);
         }
 
         foreach ($stats as $status => $info) {

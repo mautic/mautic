@@ -832,7 +832,7 @@ final class LeadModelTest extends TestCase
 
         if ($shouldThrowException) {
             $this->expectException(\Exception::class);
-            $this->expectExceptionMessage('email: Invalid email address');
+            $this->expectExceptionMessageIsOrContains('email: Invalid email address');
         }
 
         $this->leadModel->import($fields, $data);
@@ -872,6 +872,25 @@ final class LeadModelTest extends TestCase
                 'shouldThrowException' => false,
             ],
         ];
+    }
+
+    public function testSetTagsKeepsNewTagWhenExistingTagIdMatchesSecondSubmittedId(): void
+    {
+        $existingTag = new Tag('existing');
+        ReflectionHelper::setEntityId($existingTag, 42);
+
+        $lead = new Lead();
+        $lead->addTag($existingTag);
+
+        $newTagReference = new Tag('new');
+        $this->entityManagerMock->expects($this->once())
+            ->method('getReference')
+            ->with(Tag::class, '12')
+            ->willReturn($newTagReference);
+
+        $this->leadModel->setTags($lead, ['12', '42']);
+
+        $this->assertSame([$existingTag, $newTagReference], $lead->getTags()->getValues());
     }
 
     #[DataProvider('xssTagPayloadsProvider')]

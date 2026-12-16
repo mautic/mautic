@@ -14,8 +14,8 @@ final class MessageQueueBatchProcessEvent extends Event
      */
     public function __construct(
         private readonly array $messages,
-        private $channel,
-        private $channelId,
+        private readonly int|string $channel,
+        private readonly int $channelId,
     ) {
     }
 
@@ -29,18 +29,12 @@ final class MessageQueueBatchProcessEvent extends Event
         return $this->messages;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getChannel()
+    public function getChannel(): int|string
     {
         return $this->channel;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getChannelId()
+    public function getChannelId(): int
     {
         return $this->channelId;
     }
