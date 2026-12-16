@@ -6,13 +6,16 @@ namespace Mautic\CampaignBundle\Tests\Controller;
 
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Form\Type\EventType;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Form\Type\CampaignEventLeadTagsType;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 final class EventControllerFunctionalTest extends MauticMysqlTestCase
@@ -74,100 +77,58 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testContactTagsConditionRepopulatesSavedTagsWhenEditing(): void
     {
-        $campaign = new Campaign();
-        $campaign->setName('Issue 17561 campaign');
-        $this->em->persist($campaign);
-
-        $tag = new Tag('issue-17561-saved-tag');
+        $campaign    = $this->createCampaign();
+        $tag         = new Tag('issue-17561-saved-tag');
+        $replacement = new Tag('issue-17561-replacement-tag');
         $this->em->persist($tag);
-
+        $this->em->persist($replacement);
         $this->em->flush();
 
-        $campaignId = (string) $campaign->getId();
-        $tagId      = (string) $tag->getId();
+        $campaignId    = (string) $campaign->getId();
+        $tagId         = (string) $tag->getId();
+        $replacementId = (string) $replacement->getId();
 
-        $uri = sprintf(
+        $this->client->xmlHttpRequest('GET', sprintf(
             '/s/campaigns/events/new?type=lead.tags&eventType=condition&campaignId=%s&anchor=leadsource&anchorEventType=source',
             $campaignId
-        );
-
-        $this->client->xmlHttpRequest('GET', $uri);
+        ));
         $this->assertResponseIsSuccessful();
 
-        $responseData = json_decode(
-            (string) $this->client->getResponse()->getContent(),
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-
-        $crawler = new Crawler(
-            $responseData['newContent'],
-            $this->client->getInternalRequest()->getUri()
-        );
-        $form = $crawler->filterXPath('//form[@name="campaignevent"]')->form();
-
-        $form->setValues([
-            'campaignevent[name]'             => 'Contact has saved tag',
-            'campaignevent[properties][tags]' => [$tagId],
-            'campaignevent[type]'             => 'lead.tags',
-            'campaignevent[eventType]'        => 'condition',
-            'campaignevent[campaignId]'       => $campaignId,
-        ]);
-
-        $formData           = $form->getPhpValues();
-        $formData['submit'] = '1';
-
-        $this->setCsrfHeader();
-        $this->client->xmlHttpRequest(
-            $form->getMethod(),
-            $form->getUri(),
-            $formData
-        );
-        $this->assertResponseIsSuccessful();
-
-        $responseData = json_decode(
-            (string) $this->client->getResponse()->getContent(),
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-
-        $this->assertSame(1, $responseData['success'], print_r($responseData, true));
-        $this->assertArrayHasKey('modifiedEvents', $responseData);
-
+        $responseData   = $this->submitContactTagsForm($this->getContactTagsFormCrawler(), [$tagId]);
         $modifiedEvents = $responseData['modifiedEvents'];
         $eventId        = (string) $responseData['eventId'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, ['issue-17561-saved-tag']);
 
-        $editUri = sprintf(
-            '/s/campaigns/events/edit/%s?campaignId=%s',
-            $eventId,
-            $campaignId
-        );
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
 
-        $this->client->xmlHttpRequest(
-            'GET',
-            $editUri,
-            ['modifiedEvents' => json_encode($modifiedEvents, JSON_THROW_ON_ERROR)]
-        );
-        $this->assertResponseIsSuccessful();
+        $responseData   = $this->submitContactTagsForm($crawler, [$replacementId], $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, ['issue-17561-replacement-tag']);
 
-        $this->assertContactTagSelectedInEditResponse($tagId);
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$replacementId]);
+
+        $responseData   = $this->submitContactTagsForm($crawler, [], $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, []);
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, []);
     }
 
     public function testPersistedContactTagsConditionRepopulatesSavedTagsWhenEditing(): void
     {
-        $campaign = new Campaign();
-        $campaign->setName('Issue 17561 persisted campaign');
-        $this->em->persist($campaign);
-
-        $tag = new Tag('issue-17561-persisted-tag');
+        $campaign    = $this->createCampaign();
+        $tag         = new Tag('issue-17561-persisted-tag');
+        $replacement = new Tag('issue-17561-persisted-replacement-tag');
         $this->em->persist($tag);
-
+        $this->em->persist($replacement);
         $this->em->flush();
 
-        $tagId      = (string) $tag->getId();
-        $campaignId = (string) $campaign->getId();
+        $tagId         = (string) $tag->getId();
+        $replacementId = (string) $replacement->getId();
+        $campaignId    = (string) $campaign->getId();
 
         $event = new Event();
         $event->setName('Persisted contact has saved tag');
@@ -180,63 +141,111 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->persist($event);
         $this->em->flush();
-
         $eventId = (string) $event->getId();
-
         $this->em->clear();
 
-        $this->client->request(
-            Request::METHOD_POST,
-            sprintf('/s/campaigns/events/edit/%s?campaignId=%s', $eventId, $campaignId),
-            [],
-            [],
-            $this->createAjaxHeaders(),
-            '{}'
-        );
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
 
+        // Update returns builder state; it does not persist the edited event.
+        $responseData   = $this->submitContactTagsForm($crawler, [$tagId]);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, ['issue-17561-persisted-tag']);
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
+
+        $responseData   = $this->submitContactTagsForm($crawler, [$replacementId], $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, ['issue-17561-persisted-replacement-tag']);
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$replacementId]);
+
+        $responseData   = $this->submitContactTagsForm($crawler, [], $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, []);
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, []);
+    }
+
+    public function testContactTagsFormKeepsClearedSelectionWhenReopeningBuilderData(): void
+    {
+        $tag = new Tag('issue-17561-form-legacy-tag');
+        $this->em->persist($tag);
+        $this->em->flush();
+        $tagId = (string) $tag->getId();
+
+        $event = new Event();
+        $event->setType('lead.tags');
+        $event->setEventType('condition');
+        $event->setProperties(['tags' => [$tagId]]);
+
+        $formFactory = self::getContainer()->get(FormFactoryInterface::class);
+        $form        = $formFactory->create(EventType::class, $event->convertToArray(), [
+            'settings'        => ['formType' => CampaignEventLeadTagsType::class],
+            'csrf_protection' => false,
+        ]);
+        $propertiesForm = $form->get('properties');
+
+        // PropertiesTrait merges the event array with its properties for this child.
+        // The nested copy comes from the parent event, not from a nested DB fixture.
+        $this->assertSame([$tagId], $propertiesForm->getData()['tags']);
+        $this->assertSame(['tags' => [$tagId]], $propertiesForm->getData()['properties']);
+
+        // No selected options means no tags key. A full POST clears missing fields.
+        $propertiesForm->submit([], true);
+        $this->assertTrue($propertiesForm->isSynchronized());
+        $builderData = $propertiesForm->getData();
+        $this->assertSame([], $builderData['tags']);
+
+        // Reuse actual form output, including any parent copy retained by Symfony.
+        // This isolates the child-form fallback without synthesizing modifiedEvents.
+        $reopened = $formFactory->create(CampaignEventLeadTagsType::class, $builderData, [
+            'csrf_protection' => false,
+        ]);
+        $this->assertSame([], $reopened->getData()['tags']);
+        $this->assertSame([], $reopened->get('tags')->getViewData());
+    }
+
+    public function testContactTagsConditionPreservesNumericTagNameWhenReopening(): void
+    {
+        $campaign  = $this->createCampaign();
+        $collision = new Tag('issue-17561-numeric-name-collision');
+        $this->em->persist($collision);
+        $this->em->flush();
+
+        // Use a real existing ID as the numeric name to catch selection of the wrong tag.
+        $numericName = (string) $collision->getId();
+        $tag         = new Tag($numericName);
+        $this->em->persist($tag);
+        $this->em->flush();
+
+        $campaignId = (string) $campaign->getId();
+        $tagId      = (string) $tag->getId();
+        $this->assertNotSame($numericName, $tagId);
+
+        $this->client->xmlHttpRequest('GET', sprintf(
+            '/s/campaigns/events/new?type=lead.tags&eventType=condition&campaignId=%s&anchor=leadsource&anchorEventType=source',
+            $campaignId
+        ));
         $this->assertResponseIsSuccessful();
 
-        $this->assertContactTagSelectedInEditResponse($tagId);
+        $responseData   = $this->submitContactTagsForm($this->getContactTagsFormCrawler(), [$tagId]);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $eventId        = (string) $responseData['eventId'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, [$numericName]);
 
-        // Re-submit the reopened condition and verify the top-level runtime configuration.
-        $responseData = json_decode(
-            (string) $this->client->getResponse()->getContent(),
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-        $crawler = new Crawler(
-            $responseData['newContent'],
-            $this->client->getInternalRequest()->getUri()
-        );
-        $form = $crawler->filterXPath('//form[@name="campaignevent"]')->form();
-        $formData = $form->getPhpValues();
-        $formData['submit'] = '1';
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
 
-        $this->setCsrfHeader();
-        $this->client->xmlHttpRequest(
-            $form->getMethod(),
-            $form->getUri(),
-            $formData
-        );
-        $this->assertResponseIsSuccessful();
+        $responseData   = $this->submitContactTagsForm($crawler, [$tagId], $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, [$numericName]);
 
-        $responseData = json_decode(
-            (string) $this->client->getResponse()->getContent(),
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-        $this->assertTrue($responseData['success'], print_r($responseData, true));
-
-        $this->em->clear();
-        $savedEvent = $this->em->getRepository(Event::class)->find($eventId);
-        $this->assertInstanceOf(Event::class, $savedEvent);
-        $this->assertSame(
-            [$tagId],
-            $savedEvent->getProperties()['tags'] ?? null,
-            'The top-level tags read by the campaign runtime must survive an Update.'
-        );
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
     }
 
     /**
@@ -790,7 +799,7 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         ];
     }
 
-    private function assertContactTagSelectedInEditResponse(string $tagId): void
+    private function getContactTagsFormCrawler(): Crawler
     {
         $responseData = json_decode(
             (string) $this->client->getResponse()->getContent(),
@@ -798,32 +807,91 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
             512,
             JSON_THROW_ON_ERROR
         );
+        $this->assertArrayHasKey('newContent', $responseData, print_r($responseData, true));
 
-        $crawler = new Crawler(
-            $responseData['newContent'],
-            $this->client->getInternalRequest()->getUri()
-        );
+        return new Crawler($responseData['newContent'], $this->client->getInternalRequest()->getUri());
+    }
 
-        $option = $crawler->filter(
-            sprintf(
-                'select[name="campaignevent[properties][tags][]"] option[value="%s"]',
-                $tagId
-            )
+    /**
+     * @param array<string|int, mixed> $modifiedEvents
+     */
+    private function reopenContactTagsCondition(string $campaignId, string $eventId, array $modifiedEvents = []): Crawler
+    {
+        // The controller reads builder state from the request body, including when opening a form.
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(
+            'POST',
+            sprintf('/s/campaigns/events/edit/%s?campaignId=%s', $eventId, $campaignId),
+            ['modifiedEvents' => json_encode($modifiedEvents, JSON_THROW_ON_ERROR)]
         );
+        $this->assertResponseIsSuccessful();
 
-        $this->assertCount(
-            1,
-            $option,
-            sprintf('Expected tag ID %s in the Contact Tags selector.', $tagId)
-        );
+        return $this->getContactTagsFormCrawler();
+    }
 
-        $this->assertNotNull(
-            $option->attr('selected'),
-            sprintf(
-                'Regression #17561: Contact Tags ID %s is not selected when editing.',
-                $tagId
-            )
+    /**
+     * @param list<string>             $tagIds
+     * @param array<string|int, mixed> $modifiedEvents
+     *
+     * @return array<string, mixed>
+     */
+    private function submitContactTagsForm(Crawler $crawler, array $tagIds, array $modifiedEvents = []): array
+    {
+        $form = $crawler->filterXPath('//form[@name="campaignevent"]')->form();
+        $form->setValues(['campaignevent[properties][tags]' => $tagIds]);
+        $formData = $form->getPhpValues();
+        if ([] === $tagIds) {
+            // Browsers omit a multiple-select field when no options are selected.
+            unset($formData['campaignevent']['properties']['tags']);
+            if (empty($formData['campaignevent']['properties'])) {
+                unset($formData['campaignevent']['properties']);
+            }
+        }
+        $formData['modifiedEvents'] = json_encode($modifiedEvents, JSON_THROW_ON_ERROR);
+        $formData['submit']         = '1';
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $formData);
+        $this->assertResponseIsSuccessful();
+
+        $responseData = json_decode(
+            (string) $this->client->getResponse()->getContent(),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
         );
+        // Create returns integer success, while Update returns boolean success.
+        $this->assertContains($responseData['success'], [1, true], print_r($responseData, true));
+        $this->assertTrue($responseData['formSubmitted'], print_r($responseData, true));
+        $this->assertArrayHasKey('modifiedEvents', $responseData);
+
+        return $responseData;
+    }
+
+    /**
+     * @param array<string|int, mixed> $modifiedEvents
+     * @param list<string>             $tagNames
+     */
+    private function assertContactTagRuntimeNames(array $modifiedEvents, string $eventId, array $tagNames): void
+    {
+        $this->assertArrayHasKey($eventId, $modifiedEvents);
+        $this->assertArrayHasKey('tags', $modifiedEvents[$eventId]['properties']);
+        $this->assertSame($tagNames, $modifiedEvents[$eventId]['properties']['tags']);
+    }
+
+    /**
+     * @param list<string> $tagIds
+     */
+    private function assertContactTagsSelected(Crawler $crawler, array $tagIds): void
+    {
+        $selector = $crawler->filter('select[name="campaignevent[properties][tags][]"]');
+        $this->assertCount(1, $selector);
+        $selectedIds = $selector->filter('option[selected]')->each(
+            static fn (Crawler $option): string => (string) $option->attr('value')
+        );
+        sort($selectedIds);
+        sort($tagIds);
+        $this->assertSame($tagIds, $selectedIds, 'Contact Tags must select exactly the current tag IDs.');
     }
 
     private function createCampaign(): Campaign

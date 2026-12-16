@@ -2,6 +2,7 @@
 
 namespace Mautic\CampaignBundle\Controller;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\Form\Type\EventType;
@@ -9,6 +10,7 @@ use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Controller\FormController as CommonFormController;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
+use Mautic\LeadBundle\Entity\Tag;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,17 +35,21 @@ final class EventController extends CommonFormController
 
     private EventModel $eventModel;
 
+    private EntityManagerInterface $entityManager;
+
     #[Required]
     public function autowireEventController(
         EventCollector $eventCollector,
         DateHelper $dateHelper,
         CampaignModel $campaignModel,
         EventModel $eventModel,
+        EntityManagerInterface $entityManager,
     ): void {
         $this->eventCollector = $eventCollector;
         $this->dateHelper = $dateHelper;
         $this->campaignModel = $campaignModel;
         $this->eventModel = $eventModel;
+        $this->entityManager = $entityManager;
     }
 
     /**
@@ -266,9 +272,30 @@ final class EventController extends CommonFormController
          * Method getEventsArray() returns translated labels & descriptions
          */
         $supportedEvents = $this->eventCollector->getEventsArray()[$event['eventType']];
+        $eventForForm = $event;
+        if (
+            'lead.tags' === ($event['type'] ?? null)
+            && isset($this->modifiedEvents[$objectId])
+            && is_array($event['properties']['tags'] ?? null)
+        ) {
+            $tagIds     = [];
+            $repository = $this->entityManager->getRepository(Tag::class);
+
+            foreach ($event['properties']['tags'] as $tagName) {
+                $tag = $repository->findOneBy(['tag' => $tagName]);
+                if (null === $tag) {
+                    throw new \RuntimeException(sprintf('Campaign tag "%s" not found.', $tagName));
+                }
+
+                $tagIds[] = (string) $tag->getId();
+            }
+
+            $eventForForm['properties']['tags'] = $tagIds;
+        }
+
         $form            = $this->formFactory->create(
             EventType::class,
-            (array) $event,
+            (array) $eventForForm,
             [
                 'action'   => $this->generateUrl('mautic_campaignevent_action', ['objectAction' => 'edit', 'objectId' => $objectId]),
                 'settings' => $supportedEvents[$event['type']],

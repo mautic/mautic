@@ -30,7 +30,7 @@ final class CampaignEventLeadTagsType extends AbstractType
                 if (
                     is_array($data)
                     && isset($data['properties']['tags'])
-                    && empty($data['tags'])
+                    && !array_key_exists('tags', $data)
                 ) {
                     $data['tags'] = $data['properties']['tags'];
                     $event->setData($data);
