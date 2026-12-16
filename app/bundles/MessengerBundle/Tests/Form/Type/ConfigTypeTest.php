@@ -115,4 +115,30 @@ final class ConfigTypeTest extends MauticMysqlTestCase
 
         return $this->client->getResponse()->getContent() ?: '';
     }
+
+    public function testZeroDelayRetriesAtOnce(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertSame(0, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())));
+    }
+
+    public function testBlankDelayIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', ''));
+    }
+
+    /**
+     * A blank delay submitted after a saved one keeps the saved delay, within the retry strategy's default jitter of 10 %.
+     */
+    public function testFailedMessagesWaitTheSavedDelayAfterABlankDelayIsSubmitted(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_delay]', '0');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '5000');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertEqualsWithDelta(5000, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())), 500);
+    }
 }
