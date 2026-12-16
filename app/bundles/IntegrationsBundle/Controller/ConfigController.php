@@ -101,6 +101,12 @@ final class ConfigController extends AbstractFormController
         // Submit the form
         $form->handleRequest($request);
 
+        // Nothing is dispatched or saved for a request without a submitted form or with an invalid CSRF token,
+        // even when an unpublished configuration may otherwise be saved with errors
+        if (!$form->isSubmitted() || $this->hasCsrfError($form)) {
+            return $this->showForm($request, $form, $formExtension);
+        }
+
         $configEvent = new KeysSaveEvent($this->integrationConfiguration, $oldApiKeys);
         $this->dispatcher->dispatch($configEvent);
 
@@ -130,11 +136,6 @@ final class ConfigController extends AbstractFormController
         $integrationDetailsPost = $request->request->all()['integration_details'] ?? [];
         $authorize              = !empty($integrationDetailsPost['in_auth']);
         if ($form->isSubmitted() && !$form->isValid() && ($this->integrationConfiguration->getIsPublished() || $authorize)) {
-            return $this->showForm($request, $form, $formExtension);
-        }
-
-        // An unpublished configuration may be saved with errors, but never without a submitted form and a valid CSRF token
-        if (!$form->isSubmitted() || $this->hasCsrfError($form)) {
             return $this->showForm($request, $form, $formExtension);
         }
 

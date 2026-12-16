@@ -10,8 +10,10 @@ use Mautic\IntegrationsBundle\Sync\Logger\DebugLogger;
 use Mautic\IntegrationsBundle\Sync\Notification\Handler\CompanyNotificationHandler;
 use Mautic\IntegrationsBundle\Sync\Notification\Handler\ContactNotificationHandler;
 use Mautic\IntegrationsBundle\Sync\SyncService\SyncService;
+use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
 
 return function (ContainerConfigurator $configurator): void {
     $services = $configurator->services()
@@ -40,7 +42,8 @@ return function (ContainerConfigurator $configurator): void {
     $services->load('Mautic\\IntegrationsBundle\\Entity\\', '../Entity/*Repository.php');
 
     $services->set(ControllerSubscriber::class)
-        ->arg('$resolver', service('controller_resolver'));
+        ->arg('$resolver', service('controller_resolver'))
+        ->arg('$integrationHelper', service_closure(IntegrationHelper::class));
 
     $services->set('mautic.integrations.auth_provider.oauth2threelegged', HttpFactory::class);
     $services->set(TokenPersistenceFactory::class);

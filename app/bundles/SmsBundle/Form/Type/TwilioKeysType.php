@@ -42,6 +42,7 @@ final class TwilioKeysType extends AbstractType
             [
                 'label'      => 'mautic.sms.config.form.sms.password',
                 'label_attr' => ['class' => 'form-label'],
+                'help'       => 'mautic.sms.config.form.sms.password.help',
                 'attr'       => [
                     'class'        => 'form-control',
                     'placeholder'  => '**************',

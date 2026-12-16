@@ -73,7 +73,15 @@ final class Version20261109130000 extends PreUpAssertionMigration
             return null;
         }
 
-        $settings = Serializer::decode($row['feature_settings']);
+        try {
+            $settings = Serializer::decode($row['feature_settings']);
+        } catch (\InvalidArgumentException|\ErrorException) {
+            // Left as it is so the upgrade carries on; the message leaves out the stored value, which may hold secrets
+            $this->warnIf(true, 'Twilio feature settings could not be decoded, so they were not moved under the "integration" key. Save the Twilio configuration again to fix them.');
+
+            return null;
+        }
+
         if (!is_array($settings) || [] === array_intersect(self::LEGACY_KEYS, array_keys($settings))) {
             return null;
         }

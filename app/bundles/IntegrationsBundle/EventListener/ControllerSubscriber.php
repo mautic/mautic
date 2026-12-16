@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\EventListener;
 
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\IntegrationsBundle\Controller\ConfigController;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
@@ -16,10 +17,14 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 final readonly class ControllerSubscriber
 {
+    /**
+     * @param \Closure(): IntegrationHelper $integrationHelper only needed for an integration without a settings row yet
+     */
     public function __construct(
         private IntegrationsHelper $integrationsHelper,
         private ControllerResolverInterface $resolver,
-        private IntegrationHelper $integrationHelper,
+        private \Closure $integrationHelper,
+        private CorePermissions $security,
     ) {
     }
 
@@ -37,9 +42,15 @@ final readonly class ControllerSubscriber
             try {
                 try {
                     $this->integrationsHelper->getIntegration($integrationName);
-                } catch (IntegrationNotFoundException) {
+                } catch (IntegrationNotFoundException $e) {
+                    // This runs before the controller checks the permission, so only a user who may manage plugins gets
+                    // the missing settings row created; anyone else is left to the legacy controller, which denies access
+                    if (!$this->security->isGranted('plugin:plugins:manage')) {
+                        throw $e;
+                    }
+
                     // The settings row may not exist yet; the legacy helper creates the missing ones, as the plugin list does
-                    $this->integrationHelper->getIntegrationObject($integrationName);
+                    ($this->integrationHelper)()->getIntegrationObject($integrationName);
                     $this->integrationsHelper->getIntegration($integrationName);
                 }
 
