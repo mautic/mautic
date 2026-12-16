@@ -39,7 +39,7 @@ class Copy
     #[ORM\Column(type: 'text', nullable: true)]
     private $subject;
 
-    public function setId($id): static
+    public function setId(string $id): static
     {
         $this->id = $id;
 

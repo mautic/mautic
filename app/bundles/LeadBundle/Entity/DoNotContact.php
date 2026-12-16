@@ -73,7 +73,7 @@ class DoNotContact
     private $channel;
 
     #[ORM\Column(name: 'channel_id', type: 'integer', nullable: true)]
-    private $channelId;
+    private ?int $channelId = null;
 
     /**
      * Prepares the metadata for API usage.
@@ -179,10 +179,7 @@ class DoNotContact
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getChannelId()
+    public function getChannelId(): ?int
     {
         return $this->channelId;
     }

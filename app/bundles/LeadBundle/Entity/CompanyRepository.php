@@ -99,7 +99,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): QueryBuilder
     {
         $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
         $q->select($this->getTableAlias().','.$order)
@@ -110,6 +110,8 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
 
     /**
      * Get the groups available for fields.
+     *
+     * @return array{string, string, string}
      */
     public function getFieldGroups(): array
     {
@@ -421,7 +423,8 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     ): array {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $alias = $prefix = $this->getTableAlias();
+        $alias = $this->getTableAlias();
+        $prefix = $alias;
         if (!empty($prefix)) {
             $prefix .= '.';
         }

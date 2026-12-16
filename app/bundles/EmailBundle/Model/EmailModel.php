@@ -1023,7 +1023,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      * @param int      $minContactId
      * @param int      $maxContactId
      *
-     * @return array array(int $sentCount, int $failedCount, array $failedRecipientsByList)
+     * @return array{int, int, array<mixed>}
      */
     public function sendEmailToLists(
         Email $email,

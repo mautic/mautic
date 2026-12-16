@@ -797,15 +797,15 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
                     ]);
                     break;
             }
-        } catch (RequestException $exception) {
+        } catch (RequestException $requestException) {
             if (!empty($settings['return_raw'])) {
-                return $exception->getResponse();
+                return $requestException->getResponse();
             }
 
             return [
                 'error' => [
-                    'message' => $exception->getResponse()->getBody()->getContents(),
-                    'code'    => $exception->getCode(),
+                    'message' => $requestException->getResponse()->getBody()->getContents(),
+                    'code'    => $requestException->getCode(),
                 ],
             ];
         }
@@ -861,7 +861,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      *
      * @param array<string, mixed> $settings
      *
-     * @return array<int, mixed>
+     * @return array{array<mixed>, array<mixed>}
      */
     public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
     {
@@ -1514,7 +1514,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
         $matched = [];
 
         foreach ($availableFields as $key => $field) {
-            $integrationKey = $matchIntegrationKey = $this->convertLeadFieldKey($key, $field);
+            $integrationKey = $this->convertLeadFieldKey($key, $field);
+            $matchIntegrationKey = $integrationKey;
             if (!isset($config['leadFields'][$integrationKey])) {
                 continue;
             }
@@ -1964,7 +1965,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Returns notes specific to sections of the integration form (if applicable).
      *
-     * @return array<mixed>
+     * @return array{string, string}|array{template: string, parameters: array<mixed>}
      */
     public function getFormNotes($section): array
     {

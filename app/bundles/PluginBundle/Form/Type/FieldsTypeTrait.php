@@ -25,8 +25,8 @@ trait FieldsTypeTrait
         array $integrationFields,
         array $mauticFields,
         $fieldObject,
-        $limit,
-        $start,
+        int|string $limit,
+        int $start,
     ): void {
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
@@ -233,7 +233,7 @@ trait FieldsTypeTrait
         );
     }
 
-    protected function configureFieldOptions(OptionsResolver $resolver, $object): void
+    protected function configureFieldOptions(OptionsResolver $resolver, string $object): void
     {
         $resolver->setRequired(['integration_fields', 'mautic_fields', 'integration', 'integration_object', 'page']);
         $resolver->setDefined([('lead' === $object) ? 'update_mautic' : 'update_mautic_company']);

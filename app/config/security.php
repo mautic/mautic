@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter;
@@ -174,7 +176,7 @@ $container->loadFromExtension(
             // OIDC endpoints must be public for authentication to work
             ['path' => '^/s/open_id/', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
             // Second should be URIs that are defined as non-public.
-            ['path' => '^/api', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED_FULLY],
+            ['path' => '^/api(?:/|$)', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED_FULLY],
             ['path' => '^/(s/|elfinder|efconnect)', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED],
             // Last the URIs that are none of the above.
             ['path' => '^/', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],

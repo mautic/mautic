@@ -24,7 +24,7 @@ final class GeoipsLookup extends AbstractRemoteDataLookup
         return "http://api.geoips.com/ip/{$this->ip}/key/{$this->auth}/output/json";
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         $data = json_decode($response, true);
 

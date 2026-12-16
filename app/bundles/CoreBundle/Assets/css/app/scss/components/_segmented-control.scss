@@ -1,0 +1,164 @@
+.segmented-control {
+    --segmented-control-padding: calc(var(--spacing-01) * 1.5);
+    --segmented-control-height: calc(var(--spacing-07) + var(--spacing-02));
+    --segmented-control-radius: var(--border-radius-lg, 0px);
+    --segmented-control-surface: var(--layer-02);
+    --segmented-control-duration: 350ms;
+    --segmented-control-x: 0;
+    --segmented-control-width: 0;
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: stretch;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    block-size: var(--segmented-control-height);
+    overflow-x: auto;
+    padding: var(--segmented-control-padding);
+    border-radius: var(--segmented-control-radius);
+    background-color: var(--layer-01);
+    font-size: var(--body-compact-01-font-size);
+    box-shadow: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-subtle) transparent;
+    user-select: none;
+
+    > .btn {
+        display: flex;
+        align-self: stretch;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--spacing-02) + var(--spacing-01));
+        block-size: auto;
+        min-block-size: 0;
+        margin: 0;
+        padding: 0 calc(var(--spacing-04) + var(--spacing-01));
+        border: 0;
+        border-radius: max(0px, calc(var(--segmented-control-radius) - var(--segmented-control-padding))) !important;
+        background: transparent;
+        box-shadow: none;
+        color: var(--text-secondary);
+        font-size: inherit;
+        font-weight: var(--body-compact-01-font-weight);
+        line-height: var(--body-compact-01-line-height);
+        white-space: nowrap;
+        transition: color var(--duration-productive) var(--easing-standard-productive);
+
+        &:hover {
+            color: var(--text-primary);
+        }
+    }
+
+    &:not([data-segmented-control-dragging]) > .btn-check:checked + .btn {
+        color: var(--text-primary);
+    }
+
+    > .btn-check:disabled + .btn {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    &[aria-readonly='true'] > .btn-check:disabled + .btn {
+        opacity: 1;
+    }
+
+    > .btn-check:focus-visible + .btn {
+        outline: var(--spacing-01) solid var(--focus);
+        outline-offset: calc(-1 * var(--spacing-01));
+    }
+
+    &:not(.is-initialized) > .btn-check:checked + .btn {
+        background-color: var(--segmented-control-surface);
+    }
+
+    &--sm {
+        --segmented-control-padding: var(--spacing-01);
+        --segmented-control-height: var(--spacing-07);
+        font-size: var(--typography-body-productive);
+
+        > .btn {
+            padding: 0 var(--spacing-04);
+        }
+    }
+
+    &--lg {
+        --segmented-control-padding: var(--spacing-02);
+        --segmented-control-height: calc(var(--spacing-08) + var(--spacing-02));
+        font-size: var(--typography-body-expressive);
+
+        > .btn {
+            gap: var(--spacing-03);
+            padding: 0 var(--spacing-05);
+        }
+    }
+
+    &--equal {
+        display: inline-grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+
+        > .btn {
+            inline-size: 100%;
+        }
+    }
+
+    &--draggable {
+        touch-action: pan-x pan-y;
+    }
+
+    &--locked {
+        pointer-events: none;
+    }
+
+    &[data-segmented-control-dragging] {
+        cursor: grabbing;
+
+        > .btn {
+            color: var(--text-secondary);
+        }
+
+        > [data-segmented-control-preview] {
+            color: var(--text-primary);
+        }
+    }
+}
+
+.segmented-control__indicator {
+    position: absolute;
+    z-index: -1;
+    inset-block: var(--segmented-control-padding);
+    left: 0;
+    inline-size: var(--segmented-control-width);
+    border-radius: max(0px, calc(var(--segmented-control-radius) - var(--segmented-control-padding)));
+    background-color: var(--segmented-control-surface);
+    opacity: 0;
+    translate: var(--segmented-control-x);
+
+    [data-segmented-control-dragging] > & {
+        translate: var(--segmented-control-drag-x, var(--segmented-control-x));
+        inline-size: var(--segmented-control-drag-width, var(--segmented-control-width));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .segmented-control:active > &,
+        [data-segmented-control-dragging] > & {
+            scale: 0.95;
+        }
+    }
+
+    .is-initialized > & {
+        opacity: 1;
+        transition:
+            translate var(--segmented-control-duration) var(--easing-standard-expressive),
+            inline-size var(--segmented-control-duration) var(--easing-standard-expressive),
+            scale var(--duration-productive) var(--easing-standard-productive);
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
+
+    [data-segmented-control-dragging] > & {
+        transition: scale var(--duration-productive) var(--easing-standard-productive);
+    }
+}

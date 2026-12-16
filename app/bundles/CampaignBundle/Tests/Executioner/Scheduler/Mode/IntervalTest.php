@@ -21,6 +21,8 @@ use Psr\Log\NullLogger;
 #[AllowMockObjectsWithoutExpectations]
 final class IntervalTest extends TestCase
 {
+    private const string TEST_DATETIME = '2021-11-08 17:00:00';
+
     /**
      * @param array<int> $restrictedDays
      */
@@ -264,15 +266,15 @@ final class IntervalTest extends TestCase
 
     public function testValidateExecutionDateTimeWhenIsContactSpecificExecutionDateRequiredIsTrue(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
         $event = new Event();
         ReflectionHelper::setEntityId($event, 1);
         $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $event->setTriggerIntervalUnit('d');
         $event->setTriggerInterval(1);
-        $event->setTriggerHour('now');
+        $event->setTriggerHour(self::TEST_DATETIME);
         $event->setTriggerRestrictedDaysOfWeek([]);
 
         $event->setCampaign(new Campaign());
@@ -282,7 +284,7 @@ final class IntervalTest extends TestCase
 
         $log = new LeadEventLog();
         $log->setEvent($event);
-        $log->setDateTriggered(new \DateTime('now'));
+        $log->setDateTriggered(clone $expectedDateTime);
         $log->setLead($lead);
 
         $interval = $this->getInterval();
@@ -293,15 +295,15 @@ final class IntervalTest extends TestCase
 
     public function testValidateExecutionDateTimeWhenIsContactSpecificExecutionDateRequiredIsFalse(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
         $event = new Event();
         ReflectionHelper::setEntityId($event, 1);
         $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $event->setTriggerIntervalUnit('S');
         $event->setTriggerInterval(0);
-        $event->setTriggerHour('now');
+        $event->setTriggerHour(self::TEST_DATETIME);
         $event->setTriggerRestrictedDaysOfWeek([]);
 
         $event->setCampaign(new Campaign());
@@ -311,7 +313,7 @@ final class IntervalTest extends TestCase
 
         $log = new LeadEventLog();
         $log->setEvent($event);
-        $log->setDateTriggered(new \DateTime('now'));
+        $log->setDateTriggered(clone $expectedDateTime);
         $log->setLead($lead);
 
         $interval = $this->getInterval();
@@ -447,15 +449,15 @@ final class IntervalTest extends TestCase
 
     public function testValidateExecutionDateTimeWhenForExactHour(): void
     {
-        $expectedDateTime    = new \DateTime('now');
-        $compareFromDateTime = new \DateTime('now');
+        $expectedDateTime    = new \DateTime(self::TEST_DATETIME, new \DateTimeZone('UTC'));
+        $compareFromDateTime = clone $expectedDateTime;
 
         $event = new Event();
         ReflectionHelper::setEntityId($event, 1);
         $event->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
         $event->setTriggerIntervalUnit('i');
         $event->setTriggerInterval(0);
-        $event->setTriggerHour('now');
+        $event->setTriggerHour(self::TEST_DATETIME);
         $event->setTriggerRestrictedDaysOfWeek([]);
 
         $event->setCampaign(new Campaign());
@@ -465,7 +467,7 @@ final class IntervalTest extends TestCase
 
         $log = new LeadEventLog();
         $log->setEvent($event);
-        $log->setDateTriggered(new \DateTime('now'));
+        $log->setDateTriggered(clone $expectedDateTime);
         $log->setLead($lead);
 
         $interval = $this->getInterval();

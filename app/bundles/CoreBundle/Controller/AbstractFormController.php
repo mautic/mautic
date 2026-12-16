@@ -211,7 +211,7 @@ abstract class AbstractFormController extends CommonController
         return $this->user->isAdmin();
     }
 
-    protected function copyErrorsRecursively(FormInterface $copyFrom, FormInterface $copyTo)
+    protected function copyErrorsRecursively(FormInterface $copyFrom, FormInterface $copyTo): void
     {
         foreach ($copyFrom->getErrors() as $error) {
             $copyTo->addError($error);

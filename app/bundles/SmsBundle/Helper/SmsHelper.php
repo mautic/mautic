@@ -19,7 +19,7 @@ final readonly class SmsHelper
     ) {
     }
 
-    public function unsubscribe($number): ?DoNotContactEntity
+    public function unsubscribe(string $number): ?DoNotContactEntity
     {
         $number = $this->phoneNumberHelper->format($number);
 

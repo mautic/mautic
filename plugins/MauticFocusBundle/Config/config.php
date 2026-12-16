@@ -29,6 +29,10 @@ return [
                 'path'       => '/focus/{id}.js',
                 'controller' => PublicController::class.'::generateAction',
             ],
+            'mautic_focus_generate_tracking' => [
+                'path'       => '/focus/{id}/tracking.js',
+                'controller' => \MauticPlugin\MauticFocusBundle\Controller\PublicController::class . '::trackingAction',
+            ],
             'mautic_focus_pixel' => [
                 'path'       => '/focus/{id}/viewpixel.gif',
                 'controller' => PublicController::class.'::viewPixelAction',
