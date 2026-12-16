@@ -822,8 +822,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     | Old event | New event |
     |---|---|
-    | `Mautic\PluginBundle\Event\PluginIntegrationEvent` | `Mautic\IntegrationsBundle\Event\ConfigBeforeSaveEvent` before the settings are saved, `Mautic\IntegrationsBundle\Event\ConfigAfterSaveEvent` after |
-    | `Mautic\PluginBundle\Event\PluginIntegrationFormDisplayEvent` | `Mautic\IntegrationsBundle\Event\FormLoadEvent`, dispatched before the settings form is built |
+    | `Mautic\PluginBundle\Event\PluginIntegrationEvent` | `Mautic\IntegrationsBundle\Event\ConfigBeforeSaveEvent` before the settings are saved, `Mautic\IntegrationsBundle\Event\ConfigAfterSaveEvent` after. Unlike the old event, `ConfigBeforeSaveEvent` is also dispatched when a published configuration fails validation and is not saved, so put side effects in a `ConfigAfterSaveEvent` listener |
+    | `Mautic\PluginBundle\Event\PluginIntegrationFormDisplayEvent` | `Mautic\IntegrationsBundle\Event\FormLoadEvent`, dispatched before the settings form is built. It gives access to the integration's configuration but not to display settings such as `hide_keys`; change fields with a Symfony form type extension instead |
     | `Mautic\PluginBundle\Event\PluginIntegrationFormBuildEvent` | None; a Symfony form type extension for `Mautic\SmsBundle\Form\Type\TwilioKeysType` or `Mautic\SmsBundle\Form\Type\TwilioFeatureSettingsType` can change the fields |
 - Twilio's settings form is now named `integration_config` instead of `integration_details` and posts to the `mautic_integration_config` route (`/s/integration/Twilio/config`). Code or tests that submit Twilio's settings must use the new field names, for example `integration_config[apiKeys][username]` instead of `integration_details[apiKeys][username]`.
 - Methods removed from `Mautic\SmsBundle\Integration\TwilioIntegration`. The configuration form is now `Mautic\SmsBundle\Integration\Support\ConfigSupport`:

@@ -59,6 +59,29 @@ final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
     }
 
     #[RunInSeparateProcess]
+    public function testApplyingAPublishedConfigurationAddsSmsToTheLeftPanel(): void
+    {
+        $crawler = $this->client->request('GET', '/s/plugins/config/Twilio');
+        $this->assertResponseIsSuccessful();
+        $form = $crawler->selectButton('integration_config[buttons][apply]')->form();
+        $form->setValues([
+            'integration_config' => [
+                'isPublished' => 1,
+                'apiKeys'     => ['username' => 'test_username', 'password' => 'test_password'],
+            ],
+        ]);
+
+        $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], $this->createAjaxHeaders());
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($response);
+        $this->assertArrayNotHasKey('closeModal', $response);
+        $this->assertIsString($response['sidebar'] ?? null);
+        $this->assertStringContainsString('/s/sms', $response['sidebar']);
+    }
+
+    #[RunInSeparateProcess]
     public function testUnpublishingRemovesSmsFromTheLeftPanel(): void
     {
         // published without rendering the menu, which would then be reused for the response below
@@ -221,6 +244,8 @@ final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
             'frequency_number'      => 5,
             'frequency_time'        => 'WEEK',
             'disable_trackable_urls' => true,
+            // emptied with the new form before the migration ran
+            'integration' => ['frequency_number' => null],
         ]);
         $this->em->persist($settings);
         $this->em->flush();
@@ -231,13 +256,21 @@ final class TwilioConfigurationFunctionalTest extends MauticMysqlTestCase
         $migration->preUp($schema);
         $migration->up($schema);
 
+        // up() only queues the update, so a dry run changes nothing
+        $this->em->clear();
+        $this->assertSame(5, self::getContainer()->get(IntegrationRepository::class)->find($settings->getId())?->getFeatureSettings()['frequency_number'] ?? null);
+
+        foreach ($migration->getSql() as $query) {
+            $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
+        }
+
         $this->em->clear();
         $settings = self::getContainer()->get(IntegrationRepository::class)->find($settings->getId());
         $this->assertInstanceOf(Integration::class, $settings);
         $this->assertSame(
             [
                 'disable_trackable_urls' => true,
-                'integration'            => ['messaging_service_sid' => 'MG123', 'frequency_number' => 5, 'frequency_time' => 'WEEK'],
+                'integration'            => ['frequency_number' => null, 'messaging_service_sid' => 'MG123', 'frequency_time' => 'WEEK'],
             ],
             $settings->getFeatureSettings()
         );

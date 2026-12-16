@@ -245,7 +245,12 @@ final class ConfigController extends AbstractFormController
                     'mauticContent' => 'integrationsConfig',
                     'route'         => false,
                     'pluginVersion' => $version,
-                    ...($saved ? ['name' => $this->integrationConfiguration->getName(), 'enabled' => $this->integrationConfiguration->isPublished()] : []),
+                    // a saved change may add or remove menu items, as Twilio does with Text Messages
+                    ...($saved ? [
+                        'name'    => $this->integrationConfiguration->getName(),
+                        'enabled' => $this->integrationConfiguration->isPublished(),
+                        'sidebar' => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
+                    ] : []),
                 ],
             ]
         );

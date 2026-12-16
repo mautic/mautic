@@ -48,13 +48,20 @@ final class Version20261109130000 extends PreUpAssertionMigration
                 continue;
             }
 
-            // a value already saved by the new form wins
-            $integrationSettings[$key] ??= $settings[$key];
+            // a value already saved by the new form wins, even an empty one
+            if (!array_key_exists($key, $integrationSettings)) {
+                $integrationSettings[$key] = $settings[$key];
+            }
+
             unset($settings[$key]);
         }
 
         $settings['integration'] = $integrationSettings;
-        $this->connection->update($this->getPrefixedTableName(), ['feature_settings' => serialize($settings)], ['id' => $id]);
+        // queued rather than run straight away, so a dry run leaves the settings alone
+        $this->addSql(
+            sprintf('UPDATE %s SET feature_settings = :settings WHERE id = :id', $this->getPrefixedTableName()),
+            ['settings' => serialize($settings), 'id' => $id]
+        );
     }
 
     /**
