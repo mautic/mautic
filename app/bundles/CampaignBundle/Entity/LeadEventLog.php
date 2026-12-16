@@ -64,7 +64,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
     private $systemTriggered = false;
 
     /**
-     * @var array
+     * @var array<string, mixed>
      */
     private $metadata = [];
 
@@ -104,6 +104,8 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
     private ?\DateInterval $rescheduleInterval = null;
 
     private ?\DateTime $dateQueued = null;
+
+    private bool $isExecuted = false;
 
     public static function loadMetadata(ORM\ClassMetadata $metadata): void
     {
@@ -388,18 +390,12 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this;
     }
 
-    /**
-     * @return bool|null
-     */
-    public function getNonActionPathTaken()
+    public function getNonActionPathTaken(): ?bool
     {
         return $this->nonActionPathTaken;
     }
 
-    /**
-     * @param bool $nonActionPathTaken
-     */
-    public function setNonActionPathTaken($nonActionPathTaken): static
+    public function setNonActionPathTaken(?bool $nonActionPathTaken): static
     {
         $this->nonActionPathTaken = $nonActionPathTaken;
 
@@ -539,5 +535,15 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         $this->dateQueued = $dateQueued;
 
         return $this;
+    }
+
+    public function isExecuted(): bool
+    {
+        return $this->isExecuted;
+    }
+
+    public function setIsExecuted(bool $isExecuted): void
+    {
+        $this->isExecuted = $isExecuted;
     }
 }

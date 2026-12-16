@@ -21,7 +21,7 @@ final class PointActionUrlHitType extends AbstractType
     {
         $builder->add('page_url', TextType::class, [
             'label'      => 'mautic.page.point.action.form.page.url',
-            'label_attr' => ['class' => 'control-label'],
+            'label_attr' => ['class' => 'form-label'],
             'attr'       => [
                 'class'       => 'form-control',
                 'tooltip'     => 'mautic.page.point.action.form.page.url.descr',
@@ -30,12 +30,15 @@ final class PointActionUrlHitType extends AbstractType
         ]);
 
         $builder->add('page_hits', IntegerType::class, [
-            'label'      => 'mautic.page.hits',
-            'label_attr' => ['class' => 'control-label'],
-            'required'   => false,
-            'attr'       => [
-                'class'   => 'form-control',
+            'label'        => 'mautic.page.hits',
+            'label_attr'   => ['class' => 'form-label'],
+            'required'     => false,
+            'block_prefix' => 'quantity_stepper',
+            'attr'         => [
                 'tooltip' => 'mautic.page.point.action.form.page.hits.descr',
+                'min'     => 0,
+                'digits'  => 4,
+                'size'    => 'sm',
             ],
         ]);
 
@@ -50,7 +53,7 @@ final class PointActionUrlHitType extends AbstractType
                 $builder->create('accumulative_time', TextType::class, [
                     'label'      => 'mautic.page.point.action.form.accumulative.time',
                     'required'   => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.page.point.action.form.accumulative.time.descr',
@@ -71,7 +74,7 @@ final class PointActionUrlHitType extends AbstractType
                 $builder->create('returns_within', TextType::class, [
                     'label'      => 'mautic.page.point.action.form.returns.within',
                     'required'   => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.page.point.action.form.returns.within.descr',
@@ -92,7 +95,7 @@ final class PointActionUrlHitType extends AbstractType
                 $builder->create('returns_after', TextType::class, [
                     'label'      => 'mautic.page.point.action.form.returns.after',
                     'required'   => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.page.point.action.form.returns.after.descr',
@@ -107,14 +110,14 @@ final class PointActionUrlHitType extends AbstractType
 
         $builder->addEventListener(FormEvents::PRE_SET_DATA,
             function (FormEvent $event) use ($formModifier): void {
-                $data = $event->getData();
+                $data = $event->getData() ?? [];
                 $formModifier($event->getForm(), $data);
             }
         );
 
         $builder->addEventListener(FormEvents::PRE_SUBMIT,
             function (FormEvent $event) use ($formModifier): void {
-                $data = $event->getData();
+                $data = $event->getData() ?? [];
                 $formModifier($event->getForm(), $data);
             }
         );

@@ -29,6 +29,8 @@
     "bjeavons/zxcvbn-php": "^1.3",
     "composer/composer": "^2.2",
     "composer/package-versions-deprecated": "1.11.99.1",
+    "dicebear/core": "^10.7",
+    "dicebear/styles": "^10.6",
     "doctrine/data-fixtures": "^1.6.6",
     "doctrine/dbal": "^3.6.2 < 3.8.0",
     "doctrine/doctrine-bundle": "^2.7",
@@ -42,7 +44,7 @@
     "gaufrette/extras": "^0.1.0",
     "geoip2/geoip2": "~2.0",
     "giggsey/libphonenumber-for-php": "^8.12",
-    "guzzlehttp/guzzle": "~7.15.2",
+    "guzzlehttp/guzzle": "^7.17.4",
     "guzzlehttp/oauth-subscriber": "^0.8.1",
     "helios-ag/fm-elfinder-bundle": "^13.0",
     "illuminate/collections": "^10.48",
@@ -51,10 +53,12 @@
     "jbroadway/urlify": "^1.0",
     "jms/serializer-bundle": "^5.4",
     "joomla/filter": "~3.0.5",
+    "jumbojett/openid-connect-php": "^1.0.2",
     "kamermans/guzzle-oauth2-subscriber": "^1.0",
     "klapaudius/oauth-server-bundle": "5.1.3",
     "knplabs/gaufrette": "~0.9.0",
     "knplabs/knp-menu-bundle": "^3.0",
+    "league/commonmark": "^2.7",
     "matomo/device-detector": "^6.5.0",
     "matthiasmullie/minify": "^1.3",
     "oneup/uploader-bundle": "^5.1",
@@ -106,14 +110,46 @@
     "symfony/validator": "~7.4.0",
     "symfonycasts/sass-bundle": "^0.9",
     "twilio/sdk": "^5.25",
-    "twbs/bootstrap-sass": "3.4.1",
+    "twbs/bootstrap": "5.3.8",
     "twig/string-extra": "^3.21",
     "wikimedia/less.php": "^5.5"
   },
   "conflict": {
-    "psr/simple-cache": ">=3.0.0"
+    "psr/simple-cache": ">=3.0.0",
+    "symfony/error-handler": "<7.4.19"
   },
   "repositories": [
+    {
+      "type": "package",
+      "package": {
+        "name": "javer/lightsaml",
+        "version": "1.9.0",
+        "type": "library",
+        "license": "MIT",
+        "description": "Light SAML 2.0 PHP library",
+        "source": {
+          "type": "git",
+          "url": "https://github.com/javer/lightSAML.git",
+          "reference": "b2b6129ac705539639debf94532484fdbaa4493a"
+        },
+        "dist": {
+          "type": "zip",
+          "url": "https://api.github.com/repos/javer/lightSAML/zipball/b2b6129ac705539639debf94532484fdbaa4493a",
+          "reference": "b2b6129ac705539639debf94532484fdbaa4493a"
+        },
+        "require": {
+          "php": ">=8.1",
+          "robrichards/xmlseclibs": "^4.0.1",
+          "symfony/event-dispatcher": "^5.4 || ^6.0 || ^7.0",
+          "symfony/http-foundation": "^5.4 || ^6.0 || ^7.0"
+        },
+        "autoload": {
+          "psr-0": {
+            "LightSaml\\": "src/"
+          }
+        }
+      }
+    },
     {
       "type": "git",
       "url": "https://github.com/mautic/SymfonyBridgeBundle.git"

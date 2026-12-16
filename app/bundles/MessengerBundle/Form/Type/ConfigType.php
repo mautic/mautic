@@ -10,6 +10,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ConfigType extends AbstractType
@@ -59,12 +60,12 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.messenger.config.retry_strategy.max_retries',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-                'constraints' => $this->greaterThanOrEqualConstraint(0),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(0)],
             ]
         );
 
@@ -73,12 +74,12 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.messenger.config.retry_strategy.delay',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-                'constraints' => $this->greaterThanOrEqualConstraint(0),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(0)],
             ]
         );
 
@@ -88,7 +89,7 @@ final class ConfigType extends AbstractType
             [
                 'scale'      => 2,
                 'label'      => 'mautic.messenger.config.retry_strategy.multiplier',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
                 'attr'       => [
                     'class' => 'form-control',
@@ -96,7 +97,7 @@ final class ConfigType extends AbstractType
                 // Symfony's MultiplierRetryStrategy throws
                 // InvalidArgumentException for any multiplier < 1, which would
                 // otherwise crash the queue worker after the form is saved.
-                'constraints' => $this->greaterThanOrEqualConstraint(1),
+                'constraints' => [new NotBlank(), ...$this->greaterThanOrEqualConstraint(1)],
             ]
         );
 
@@ -105,7 +106,7 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.messenger.config.retry_strategy.max_delay',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'required'   => false,
                 'attr'       => [
                     'class' => 'form-control',

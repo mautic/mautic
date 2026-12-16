@@ -39,7 +39,7 @@ final class CampaignEventPointType extends AbstractType
                     OperatorOptions::LESS_THAN_OR_EQUAL,
                 ]),
                 'required'   => true,
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
             ]
         );
 
@@ -48,8 +48,14 @@ final class CampaignEventPointType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.lead.campaign.event.point_score',
-                'attr'       => ['class' => 'form-control'],
-                'label_attr' => ['class' => 'control-label'],
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'       => [
+                    'digits' => 5,
+                    'size'   => 'sm',
+                    'step'   => 1,
+                ],
+                'label_attr' => ['class' => 'form-label'],
                 'scale'      => 0,
                 'required'   => true,
             ]
@@ -57,7 +63,7 @@ final class CampaignEventPointType extends AbstractType
 
         $builder->add('group', GroupListType::class, [
             'label'            => 'mautic.lead.campaign.event.point_group',
-            'label_attr'       => ['class' => 'control-label'],
+            'label_attr'       => ['class' => 'form-label'],
             'attr'             => [
                 'class'    => 'form-control',
                 'tooltip'  => 'mautic.lead.campaign.event.point_group.help',

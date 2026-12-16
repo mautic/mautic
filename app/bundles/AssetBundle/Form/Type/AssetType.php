@@ -7,10 +7,10 @@ use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CategoryBundle\Form\Type\CategoryListType;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
-use Mautic\CoreBundle\Form\Type\ButtonGroupType;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Form\Type\PublishDownDateType;
 use Mautic\CoreBundle\Form\Type\PublishUpDateType;
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\ProjectBundle\Form\Type\ProjectType;
 use Symfony\Component\Form\AbstractType;
@@ -39,7 +39,7 @@ final class AssetType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['description' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('asset.asset', $options));
 
-        $builder->add('storageLocation', ButtonGroupType::class, [
+        $builder->add('storageLocation', SegmentedControlType::class, [
             'label'   => 'mautic.asset.asset.form.storageLocation',
             'choices' => [
                 'mautic.asset.asset.form.storageLocation.local'  => 'local',
@@ -56,7 +56,7 @@ final class AssetType extends AbstractType
             HiddenType::class,
             [
                 'label'       => $this->translator->trans('mautic.asset.asset.form.file.upload', ['%max%' => $maxUploadSize]),
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'required'    => false,
             ]
         );
@@ -86,7 +86,7 @@ final class AssetType extends AbstractType
             TextType::class,
             [
                 'label'       => 'mautic.asset.asset.form.remotePath',
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'attr'        => ['class' => 'form-control'],
                 'required'    => false,
             ]
@@ -97,7 +97,7 @@ final class AssetType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.title',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -107,7 +107,7 @@ final class AssetType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -125,7 +125,7 @@ final class AssetType extends AbstractType
 
         $builder->add('language', LocaleType::class, [
             'label'      => 'mautic.core.language',
-            'label_attr' => ['class' => 'control-label'],
+            'label_attr' => ['class' => 'form-label'],
             'attr'       => [
                 'class'   => 'form-control',
                 'tooltip' => 'mautic.asset.asset.form.language.help',
@@ -135,6 +135,13 @@ final class AssetType extends AbstractType
                 new NotBlank(
                     message: 'mautic.core.value.required'
                 ),
+            ],
+        ]);
+
+        $builder->add('trackDownloads', YesNoButtonGroupType::class, [
+            'label' => 'mautic.asset.asset.form.track_downloads',
+            'attr'  => [
+                'tooltip' => 'mautic.asset.asset.form.track_downloads.tooltip',
             ],
         ]);
 

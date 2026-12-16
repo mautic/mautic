@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
+use Mautic\AssetBundle\ApiPlatform\AssetProcessor;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
@@ -22,6 +23,7 @@ use Mautic\CoreBundle\Helper\FileHelper;
 use Mautic\CoreBundle\Validator\SafeRemoteUrl;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -32,7 +34,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('asset:assets:viewown')"),
-        new Post(security: "is_granted('asset:assets:create')"),
+        new Post(security: "is_granted('asset:assets:create')", processor: AssetProcessor::class),
         new Get(security: "is_granted('asset:assets:viewown', object)"),
         new Put(security: "is_granted('asset:assets:editown', object)"),
         new Patch(security: "is_granted('asset:assets:editother', object)"),
@@ -55,6 +57,8 @@ class Asset extends FormEntity implements UuidInterface
     use ProjectTrait;
 
     public const ENTITY_NAME = 'asset';
+
+    public const TABLE_NAME = 'assets';
 
     /**
      * @var int|null
@@ -216,6 +220,12 @@ class Asset extends FormEntity implements UuidInterface
     #[Groups(['asset:read', 'asset:write', 'download:read', 'email:read'])]
     private $disallow = true;
 
+    /**
+     * Whether a download is linked to the contact who downloads it. New assets start from the global setting.
+     */
+    #[Groups(['asset:read', 'asset:write'])]
+    private bool $trackDownloads = true;
+
     public function __construct()
     {
         $this->initializeProjects();
@@ -225,7 +235,7 @@ class Asset extends FormEntity implements UuidInterface
     {
         $builder = new ClassMetadataBuilder($metadata);
 
-        $builder->setTable('assets')
+        $builder->setTable(self::TABLE_NAME)
             ->setCustomRepositoryClass(AssetRepository::class)
             ->addIndex(['alias'], 'asset_alias_search');
 
@@ -289,6 +299,11 @@ class Asset extends FormEntity implements UuidInterface
             ->nullable()
             ->build();
 
+        $builder->createField('trackDownloads', Types::BOOLEAN)
+            ->columnName('track_downloads')
+            ->option('default', true)
+            ->build();
+
         static::addUuidField($builder);
         self::addProjectsField($builder, 'asset_projects_xref', 'asset_id');
     }
@@ -327,6 +342,7 @@ class Asset extends FormEntity implements UuidInterface
                     'downloadUrl',
                     'storageLocation',
                     'disallow',
+                    'trackDownloads',
                 ]
             )
             ->build();
@@ -758,12 +774,24 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * Returns absolute path to the file.
+     *
+     * Local assets must stay within the upload dir, so a path resolving outside it is refused.
      */
     public function getAbsolutePath(): ?string
     {
-        return null === $this->path
-            ? null
-            : $this->getUploadDir().'/'.$this->path;
+        if (null === $this->path || '' === $this->path || str_contains($this->path, "\0")) {
+            return null;
+        }
+
+        $uploadDir    = Path::canonicalize($this->getUploadDir());
+        $absolutePath = Path::canonicalize($uploadDir.'/'.$this->path);
+
+        // isBasePath() accepts the upload dir itself, which is never an asset.
+        if ($absolutePath === $uploadDir || !Path::isBasePath($uploadDir, $absolutePath)) {
+            return null;
+        }
+
+        return $absolutePath;
     }
 
     /**
@@ -1059,8 +1087,8 @@ class Asset extends FormEntity implements UuidInterface
     public function getFileContents(): string|bool
     {
         $path = $this->getFilePath();
-        if (!file_exists($path)) {
-            throw new FileNotFoundException(sprintf('Asset file not found at path: "%s"', $path));
+        if (null === $path || !file_exists($path)) {
+            throw new FileNotFoundException(sprintf('Asset file not found at path: "%s"', (string) $path));
         }
 
         return file_get_contents($path);
@@ -1277,6 +1305,19 @@ class Asset extends FormEntity implements UuidInterface
     public function setDisallow($disallow): void
     {
         $this->disallow = $disallow;
+    }
+
+    public function getTrackDownloads(): bool
+    {
+        return $this->trackDownloads;
+    }
+
+    public function setTrackDownloads(bool $trackDownloads): self
+    {
+        $this->isChanged('trackDownloads', $trackDownloads);
+        $this->trackDownloads = $trackDownloads;
+
+        return $this;
     }
 
     /**

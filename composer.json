@@ -42,17 +42,15 @@
     "phpstan/phpstan-phpunit": "^2.0.18",
     "phpstan/phpstan-symfony": "^2.0.20",
     "phpunit/phpunit": "^11.5",
-    "rector/type-perfect": "^2.1.4",
     "rector/rector": "dev-main",
     "symfony/browser-kit": "~7.4.0",
-    "symfony/dom-crawler": "~7.4.0",
     "symfony/maker-bundle": "^1.64",
     "symfony/phpunit-bridge": "~7.4.0",
     "symfony/var-dumper": "~7.4.0",
     "symfony/web-profiler-bundle": "~7.4.0",
     "symplify/easy-coding-standard": "^13.2.17",
-    "symplify/phpstan-rules": "^14.10",
-    "tomasvotruba/type-coverage": "^2.2.1"
+    "symplify/phpstan-rules": "^14.19",
+    "tomasvotruba/type-coverage": "^2.5.1"
   },
   "replace": {
     "mautic/grapes-js-builder-bundle": "self.version",
@@ -123,11 +121,42 @@
   },
   "repositories": [
     {
+      "type": "package",
+      "package": {
+        "name": "javer/lightsaml",
+        "version": "1.9.0",
+        "type": "library",
+        "license": "MIT",
+        "description": "Light SAML 2.0 PHP library",
+        "source": {
+          "type": "git",
+          "url": "https://github.com/javer/lightSAML.git",
+          "reference": "b2b6129ac705539639debf94532484fdbaa4493a"
+        },
+        "dist": {
+          "type": "zip",
+          "url": "https://api.github.com/repos/javer/lightSAML/zipball/b2b6129ac705539639debf94532484fdbaa4493a",
+          "reference": "b2b6129ac705539639debf94532484fdbaa4493a"
+        },
+        "require": {
+          "php": ">=8.1",
+          "robrichards/xmlseclibs": "^4.0.1",
+          "symfony/event-dispatcher": "^5.4 || ^6.0 || ^7.0",
+          "symfony/http-foundation": "^5.4 || ^6.0 || ^7.0"
+        },
+        "autoload": {
+          "psr-0": {
+            "LightSaml\\": "src/"
+          }
+        }
+      }
+    },
+    {
       "type": "path",
       "url": "app",
       "options": {
         "versions": {
-            "mautic/core-lib": "7.0.0-dev"
+            "mautic/core-lib": "7.3.x-dev"
         }
       }
     },
@@ -232,6 +261,10 @@
       "file": "app/config/parameters.yml"
     },
     "patches": {
+      "javer/lightsaml": {
+        "Load PEM keys before inspecting them with OpenSSL": "patches/lightsaml-castkey-pem-keys.patch",
+        "Carry the private key passphrase into assertion decryption": "patches/lightsaml-decrypt-encrypted-private-keys.patch"
+      },
       "twig/twig": {
         "Make IntegrationTestCase data providers static for PHPUnit 11": "patches/twig-integration-testcase-static-data-providers.patch"
       }

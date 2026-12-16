@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\DependencyInjection\ServicesResetter;
+use Symfony\Component\HttpKernel\DependencyInjection\ServicesResetterInterface;
 
 final class EventControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -155,7 +155,7 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
         // The functional client reuses its kernel; discard cached
         // form choices referencing detached Doctrine entities.
-        self::getContainer()->get(ServicesResetter::class)->reset();
+        self::getContainer()->get(ServicesResetterInterface::class)->reset();
 
         $crawler = $this->reopenContactTagsCondition($campaignId, $eventId);
         $this->assertContactTagsSelected($crawler, [$tagId]);
@@ -319,7 +319,7 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->remove($deleted);
         $this->em->flush();
         $this->em->clear();
-        self::getContainer()->get(ServicesResetter::class)->reset();
+        self::getContainer()->get(ServicesResetterInterface::class)->reset();
 
         $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
         $this->assertContactTagsSelected($crawler, $keepRemainingTag ? [$remainingId] : []);
@@ -380,7 +380,7 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame([], self::getContainer()->get(TagRepository::class)->getCampaignEventTagNames($reloaded->getProperties()));
         $this->em->clear();
-        self::getContainer()->get(ServicesResetter::class)->reset();
+        self::getContainer()->get(ServicesResetterInterface::class)->reset();
 
         $crawler = $this->reopenContactTagsCondition($campaignId, $persistedId);
         $this->assertContactTagsSelected($crawler, []);
@@ -1136,7 +1136,7 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
         // The functional client reuses its kernel; discard cached
         // form choices referencing detached Doctrine entities.
-        self::getContainer()->get(ServicesResetter::class)->reset();
+        self::getContainer()->get(ServicesResetterInterface::class)->reset();
 
         $campaign = $this->em->find(Campaign::class, $campaignId);
         $this->assertInstanceOf(Campaign::class, $campaign);
