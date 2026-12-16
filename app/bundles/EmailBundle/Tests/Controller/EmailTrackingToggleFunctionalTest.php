@@ -125,6 +125,63 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{bool, string, string}>
+     */
+    public static function contactTokenInLinkProvider(): iterable
+    {
+        yield 'tracking off, token without a fallback' => [false, '?user={contactfield=email}', '?user=&utm_source=newsletter'];
+        yield 'tracking off, token with a fallback' => [false, '?name={contactfield=firstname|friend}', '?name=friend&utm_source=newsletter'];
+        yield 'tracking on, token without a fallback' => [true, '?user={contactfield=email}', '?user=token%40example.com&utm_source=newsletter'];
+        yield 'tracking on, token with a fallback' => [true, '?name={contactfield=firstname|friend}', '?name=Tokena&utm_source=newsletter'];
+    }
+
+    #[DataProvider('contactTokenInLinkProvider')]
+    public function testContactTokenInALinkFollowsTheTrackingOption(bool $trackingEnabled, string $query, string $expectedQuery): void
+    {
+        $segment = $this->createSegment('tracking-toggle-token', []);
+        $contact = $this->createLead('Tokena', '', 'token@example.com');
+        $this->createListLead($segment, $contact);
+
+        $email = $this->createEmail('Tracking toggle token');
+        $email->setSubject('Tracking toggle token');
+        $email->setEmailType('list');
+        $email->setLists([$segment]);
+        $email->setTemplate('blank');
+        $email->setCustomHtml('<!DOCTYPE html><html><body><a href="'.self::LINK_URL.$query.'">offer</a></body></html>');
+        $email->setUtmTags(['utmSource' => 'newsletter', 'utmMedium' => null, 'utmCampaign' => '', 'utmContent' => '']);
+        $email->setTrackingEnabled($trackingEnabled);
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax?action=email:sendBatch', ['id' => $email->getId(), 'pending' => 1]);
+        $this->assertResponseIsSuccessful();
+
+        $message = self::getMailerMessages()[0] ?? null;
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $body = quoted_printable_decode($message->getBody()->bodyToString());
+
+        preg_match('/<a href="([^"]*)">offer<\/a>/', $body, $link);
+        $this->assertArrayHasKey(1, $link, $body);
+        $sentLink = html_entity_decode($link[1]);
+
+        if (!$trackingEnabled) {
+            // No contact data goes into a link for another site, the same as for a click that isn't tracked
+            $this->assertSame(self::LINK_URL.$expectedQuery, $sentLink);
+            $this->assertStringNotContainsString('contactfield', $body);
+
+            return;
+        }
+
+        // A tracked link gets the contact's value when it's clicked
+        $this->assertStringContainsString('/r/', $sentLink);
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, $sentLink);
+        $this->assertResponseRedirects(self::LINK_URL.$expectedQuery);
+    }
+
     public function testSendsInSeparateRunsShareOneStoredCopyWhileTrackingIsOff(): void
     {
         $segment = $this->createSegment('tracking-toggle-copies', []);

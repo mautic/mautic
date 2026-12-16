@@ -606,7 +606,10 @@ final class TrackableModel extends AbstractCommonModel
         $uri = (string) Uri::fromParts($parts);
 
         // Decode curly braces that Guzzle encoded to preserve Mautic tokens like {contactfield=bar}
-        return str_replace(['%7B', '%7D'], ['{', '}'], $uri);
+        $uri = str_replace(['%7B', '%7D'], ['{', '}'], $uri);
+
+        // The pipe before a token's fallback is encoded too, and the link has to match the one in the content
+        return preg_replace_callback('/\{[^{}]*\}/', static fn (array $token): string => str_replace('%7C', '|', $token[0]), $uri) ?? $uri;
     }
 
     private function isContactFieldToken(string $token): bool

@@ -264,6 +264,11 @@ final class BuilderSubscriber
                     $this->pageRedirectModel->generateRedirectUrl($trackable, $clickthrough);
             }
 
+            if ($trackingOff) {
+                // No contact data goes into a link for another site, so contact tokens fall back to their default or to nothing
+                $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
+            }
+
             if ($utmTags !== []) {
                 $url = $this->pageRedirectModel->applyUtmTags($url, $utmTags);
             }
