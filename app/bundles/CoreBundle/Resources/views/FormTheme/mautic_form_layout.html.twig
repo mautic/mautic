@@ -49,15 +49,38 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% block button_group_widget %}
 {# apply attributes to radios #}
 {% set attr = form.vars.attr %}
-<div class="btn-group list-group nav-justified btn-block d-flex fw-nowrap-sm {{ buttonBlockClass }}" data-toggle="buttons" style="{{ (attr.readonly is defined and attr.readonly is not empty) or (attr.disabled is defined and attr.disabled is not empty) ? 'pointer-events: none;' : '' }}">
+<div class="btn-group list-group nav-justified d-flex flex-wrap flex-md-nowrap w-100 {{ buttonBlockClass }}" style="{{ (attr.readonly is defined and attr.readonly is not empty) or (attr.disabled is defined and attr.disabled is not empty) ? 'pointer-events: none;' : '' }}">
     {% for child in form %}
-        {% set class = (child.vars.checked is not empty ? ' active' : '') ~ (child.vars.disabled is not empty or (attribute(attr, 'readonly') is defined and attr.readonly is not empty) ? ' disabled' : '') %}
-        <label class="btn {{ class }} btn-block mt-0 list-group-item">
-            {{ form_widget(child, {'attr': attr}) }}
-            <span class="list-group-item-heading btn-block text-left">{{ child.vars.label|trans }}</span>
+        {% set childAttr = attr|merge({'class': (attr.class|default('') ~ ' btn-check')|trim}) %}
+        {{ form_widget(child, {'attr': childAttr}) }}
+        <label for="{{ child.vars.id }}" class="btn w-100 mt-0 list-group-item">
+            <span class="list-group-item-heading d-block text-start">{{ child.vars.label|trans }}</span>
         </label>
     {% endfor %}
 </div>
+{% endblock %}
+
+{% block segmented_control_widget %}
+{% set disabled = attr.disabled is defined and attr.disabled is not empty %}
+{% set readonly = attr.readonly is defined and attr.readonly is not empty %}
+{% set options = [] %}
+{% for child in form %}
+    {% set options = options|merge([{value: child.vars.value, label: child.vars.label, translation_domain: child.vars.translation_domain, label_translation_parameters: child.vars.label_translation_parameters, disabled: child.vars.disabled or disabled, required: child.vars.required, attr: child.vars.attr}]) %}
+{% endfor %}
+{% set params = {
+    options: options,
+    label: label is defined and label is not empty ? label : name|replace({'_': ' '})|capitalize,
+    translation_domain: translation_domain,
+    label_translation_parameters: label_translation_parameters,
+    value: form.vars.value,
+    readonly: readonly,
+    name: full_name,
+    id: id,
+    attr: attr|filter((v, k) => k not in ['class', 'readonly', 'tooltip']),
+    className: (attr.class|default('') ~ (disabled and not readonly ? ' segmented-control--locked' : ''))|trim,
+    draggable: segmented_control.draggable
+} %}
+{% include '@MauticCore/Components/segmented-control.html.twig' with params only %}
 {% endblock %}
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:button_row.html.php #}
@@ -85,12 +108,10 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% set feedbackClass = hasErrors is not empty ? ' has-error' : '' %}
 <div class="row">
     <div class="form-group col-xs-12{{ feedbackClass }}">
-        <div class="checkbox">
-            <label>
-                {{ form_widget(form) }}
-                {{ form.vars.label|trans }}
-            </label>
-        </div>
+        {% include '@MauticCore/Components/checkbox.html.twig' with {
+            required: form.vars.required,
+            items: [{ id: form.vars.id, name: form.vars.full_name, value: form.vars.value, checked: form.vars.checked, disabled: form.vars.disabled, label: form.vars.label is null ? form.vars.name|humanize : form.vars.label, label_html: form.vars.label_html, translation_domain: form.vars.translation_domain, label_translation_parameters: form.vars.label_translation_parameters, attributes: form.vars.attr }]
+        } only %}
         {{ form_errors(form) }}
     </div>
 </div>
@@ -131,14 +152,12 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
         {{ form_label(form, label) }}
         <div class="choice-wrapper">
             {% if expanded and multiple %}
+            {% set checkboxItems = [] %}
             {% for child in form.children %}
-                <div class="checkbox">
-                    <label>
-                        {{ form_widget(child, {'attr': attr}) }}
-                        {{ child.vars.label|trans }}
-                    </label>
-                </div>
+                {% do child.setRendered() %}
+                {% set checkboxItems = checkboxItems|merge([{ id: child.vars.id, name: child.vars.full_name, value: child.vars.value, checked: child.vars.checked, disabled: child.vars.disabled, label: child.vars.label, label_html: child.vars.label_html, translation_domain: child.vars.translation_domain, label_translation_parameters: child.vars.label_translation_parameters, attributes: attr|merge(child.vars.attr) }]) %}
             {% endfor %}
+            {% include '@MauticCore/Components/checkbox.html.twig' with { items: checkboxItems } only %}
             {% else %}
             {{ form_widget(form) }}
             {% endif %}
@@ -203,7 +222,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% block form_errors %}
 {% if errors|length > 0 %}
     {% set itemClass = attr.itemClass|default('alert alert-danger') %}
-    <div class="{{ attr.blockClass|default('help-block') }}">
+    <div class="{{ attr.blockClass|default('form-text') }}">
     {% if errors|length > 1 %}
         <ul>
             {% for error in errors %}
@@ -229,10 +248,13 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% if not label %}
     {% set label = name|humanize %}
 {% endif %}
+{% if 'yesno_button_group' in form.vars.block_prefixes %}
+    {% set label_attr = label_attr|merge({'id': id ~ '_form_label'}) %}
+{% endif %}
 {% set tooltip = form.vars.attr.tooltip is defined and form.vars.attr.tooltip is not empty ? form.vars.attr.tooltip|trans : false %}
 <label {% for k, v in label_attr %}
     {{ '%s="%s" '|format(k|escape, v|escape)|raw }}
-{% endfor %}{{ tooltip ? 'data-toggle="tooltip" data-container="body" data-placement="top" title="%s"'|format(tooltip)|raw : ''}}>
+{% endfor %}{{ tooltip ? 'data-bs-toggle="tooltip" data-bs-container="body" data-bs-placement="top" title="%s"'|format(tooltip)|raw : ''}}>
 {{ label_html ? label|trans({}, translation_domain)|purify : label|trans({}, translation_domain)|escape }}{{ tooltip ? ' <i class="ri-question-line"></i>' : '' }}</label>
 {% endif %}
 {% endblock form_label %}
@@ -279,12 +301,12 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     <input type="hidden" name="_method" value="{{ method|escape }}" />
 {% endif %}
 {% if form.vars.errors|length > 0 %}
-<div class="has-error pa-10">
+<div class="has-error pa-12">
     {{ form_errors(form) }}
 </div>
 {% endif %}
 {% if form.vars.help|length > 0 %}
-<div class="pa-10">
+<div class="pa-12">
     {{ form_help(form) }}
 </div>
 {% endif %}
@@ -302,6 +324,64 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {{ form_rest(form) }}
 </div>
 {% endblock form_widget_compound %}
+
+{% block quantity_stepper_widget %}
+{% set suffix = attr.postaddon_text|default(null) %}
+{% set size = attr.size|default('md') %}
+{% set digits = attr.digits|default(null) %}
+{% set inputClass = (attr.class|default('') ~ ' quantity-stepper__value')|trim %}
+{% set stepValue = attr.step is defined and attr.step != 'any' ? attr.step : 1 %}
+{% set attr = attr|filter((value, key) => key not in ['size', 'digits', 'postaddon_text'])|merge({class: inputClass, inputmode: 'numeric', autocomplete: 'off', step: stepValue}) %}
+{% set inputAttributes %}{{ block('widget_attributes') }}{% endset %}
+{% if suffix %}<div class="d-flex align-items-center gap-2">{% endif %}
+{% embed '@MauticCore/Components/quantity-stepper.html.twig' with {
+    min: attr.min|default(null),
+    max: attr.max|default(null),
+    disabled: disabled or attr.readonly|default(false),
+    ariaLabel: label ? label : null
+} %}
+    {% block quantity_stepper_input %}
+        <input type="number" {{ inputAttributes|raw }} value="{{ value|e('html_attr') }}">
+    {% endblock %}
+{% endembed %}
+{% if suffix %}<span>{{ suffix|trans({}, translation_domain) }}</span></div>{% endif %}
+{% endblock quantity_stepper_widget %}
+
+{% block field_slider_widget %}
+{% set suffix = attr.postaddon_text|default(null) %}
+{% set ticks = attr.ticks|default(41) %}
+{% set lean = attr.lean|default(30) %}
+{% set reach = attr.reach|default(4) %}
+{% set min = attr.min|default(0) %}
+{% set max = attr.max|default(100) %}
+{% set step = attr.step is defined and attr.step != 'any' ? attr.step : 1 %}
+{% set inputClass = (attr.class|default('') ~ ' field-slider__input')|trim %}
+{% set readonly = attr.readonly|default(false) %}
+{% if readonly %}
+    {% set disabled = true %}
+{% endif %}
+{% set attr = attr|filter((v, k) => k not in ['postaddon_text', 'ticks', 'lean', 'reach', 'readonly'])|merge({class: inputClass, min: min, max: max, step: step, 'data-field-slider-suffix': suffix ? suffix|trans({}, translation_domain) : ''}) %}
+{% set inputAttributes %}{{ block('widget_attributes') }}{% endset %}
+{% if readonly %}
+    {% set inputAttributes = inputAttributes|replace({('name="' ~ full_name ~ '"'): ''}) %}
+{% endif %}
+{% embed '@MauticCore/Components/field-slider.html.twig' with {
+    min: min,
+    max: max,
+    ticks: ticks,
+    lean: lean,
+    reach: reach,
+    suffix: suffix ? suffix|trans({}, translation_domain) : null,
+    disabled: disabled
+} %}
+    {% block field_slider_input %}
+        <input type="range" {{ inputAttributes|raw }} value="{{ value is not same as('') and value is not null ? value|e('html_attr') : min|e('html_attr') }}">
+    {% endblock %}
+{% endembed %}
+{% if readonly %}
+    <input type="hidden" name="{{ full_name|e('html_attr') }}" value="{{ value|e('html_attr') }}">
+{% endif %}
+{% endblock field_slider_widget %}
 
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:form_widget_simple.html.php #}
 {% block form_widget_simple %}
@@ -372,6 +452,17 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {% endif %}
 {% endblock form_widget_simple %}
 
+{% block password_widget %}
+    {% set type = type|default('password') %}
+    {% if attr['data-password-strength'] is defined %}
+        {% set attr = attr|merge({'aria-describedby': (attr['aria-describedby']|default('') ~ ' ' ~ id ~ '-strength-status')|trim}) %}
+    {% endif %}
+    {{ block('form_widget_simple') }}
+    {% if attr['data-password-strength'] is defined %}
+        {% include '@MauticCore/Components/password-strength.html.twig' with {for: id} only %}
+    {% endif %}
+{% endblock password_widget %}
+
 {# Twig version of MauticCoreBundle:Views:FormTheme:Custom:sortable_value_label_list_widget.html.php #}
 {% block sortable_value_label_list_widget %}
 {% if form.label.vars.value is not iterable and form.value.vars.value is not iterable %}
@@ -385,10 +476,10 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {% endif %}
     <div>
         <div class="row">
-            <div class="col-xs-6 mr-0 pr-0 bdr-r-wdh-0">
+            <div class="col-xs-6 me-0 pe-0 bdr-r-wdh-0">
             {{ form_widget(form.label, {'attr': {'class': 'form-control sortable-label', 'placeholder': form.label.vars.label}}) }}
             </div>
-            <div class="col-xs-6 ml-0 pl-0">
+            <div class="col-xs-6 ms-0 ps-0">
             {{ form_widget(form.value, {'attr': {'class': 'form-control sortable-value', 'placeholder': form.value.vars.label}}) }}
             </div>
         </div>
@@ -422,7 +513,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% endfor %}
 
 {% if errorMessages|length > 0 %}
-    <div class="help-block">
+    <div class="form-text">
         {% if errorMessages|length > 1 %}
             <ul>
                 {% for errorMessage in errorMessages %}
@@ -568,52 +659,29 @@ id="{{ id|escape }}" name="{{ full_name|escape }}"
     {% set yes_choice = form.vars.choices[1] %}
     {% set no_choice = form.vars.choices[0] %}
 
-    <div class="toggle{{ attr.disabled|default(false) ? ' toggle--disabled' : '' }}{{ attr.readonly|default(false) ? ' toggle--readonly' : '' }}"
-         data-yes="{{ yes_choice.label|trans }}"
-         data-no="{{ no_choice.label|trans }}"
-         data-yes-value="{{ yes_choice.value }}"
-         data-no-value="{{ no_choice.value }}"
-         {% if id is defined and 'Publish' in id %}
-            data-none="{{ attr['data-none']|default('mautic.core.form.inactive_regardless_of_scheduling') |trans }}"
-            data-start="{{ attr['data-start']|default('mautic.core.form.active_on_scheduled_date') |trans }}"
-            data-both="{{ attr['data-both']|default('mautic.core.form.active_during_scheduled_period') |trans }}"
-            data-end="{{ attr['data-end']|default('mautic.core.form.active_until_scheduled_end') |trans }}"
-        {% endif %} >
+    {% if id is defined and 'Publish' in id %}
+        {% set attr = {
+            'data-none': 'mautic.core.form.inactive_regardless_of_scheduling',
+            'data-start': 'mautic.core.form.active_on_scheduled_date',
+            'data-both': 'mautic.core.form.active_during_scheduled_period',
+            'data-end': 'mautic.core.form.active_until_scheduled_end',
+        }|merge(attr) %}
+    {% endif %}
 
-        {# Hidden radio inputs #}
-        {% for choice in [yes_choice, no_choice] %}
-            <input type="radio"
-                   id="{{ id }}_{{ choice.value }}"
-                   name="{{ name }}"
-                   value="{{ choice.value }}"
-                   {% if value == choice.value %}checked{% endif %}
-                   style="display: none;"
-                   {% for attrname, attrvalue in attr %}
-                       {{ attrname }}="{{ attrvalue }}"
-                   {% endfor %}>
-        {% endfor %}
-
-        <label id="{{ id }}_label"
-               class="toggle__label"
-               data-yes-id="{{ id }}_{{ yes_choice.value }}"
-               data-no-id="{{ id }}_{{ no_choice.value }}"
-               onclick="Mautic.toggleYesNo(this);"
-               role="switch"
-               tabindex="0"
-               onkeydown="Mautic.handleKeyDown(event, this)"
-               aria-checked="{{ value == yes_choice.value ? 'true' : 'false' }}">
-            <div class="toggle__appearance" {% if size %}size="{{ size }}"{% endif %}>
-                <div class="toggle__switch {% if value == yes_choice.value %}toggle__switch--checked{% endif %}">
-                    <svg class="toggle__check" width="6px" height="5px" viewBox="0 0 6 5">
-                        <path d="M2.2 2.7L5 0 6 1 2.2 5 0 2.7 1 1.5z"></path>
-                    </svg>
-                </div>
-                <span class="toggle__text" aria-hidden="true">
-                    {{ value == yes_choice.value ? yes_choice.label|trans : no_choice.label|trans }}
-                </span>
-            </div>
-        </label>
-    </div>
+    {% include '@MauticCore/Components/toggle.html.twig' with {
+        'id': id,
+        'name': name,
+        'labelOn': yes_choice.label,
+        'labelOff': no_choice.label,
+        'valueOn': yes_choice.value,
+        'valueOff': no_choice.value,
+        'checked': value is null or value == '' ? null : value == yes_choice.value,
+        'size': size,
+        'disabled': attr.disabled|default(false),
+        'readonly': attr.readonly|default(false),
+        'attributes': attr,
+        'labelledby': id ~ '_form_label',
+    } only %}
 {% endblock %}
 
 {% block attributes -%}
@@ -633,10 +701,10 @@ id="{{ id|escape }}" name="{{ full_name|escape }}"
 
 {% block form_help -%}
     {%- if help is not empty or form.vars.attr.help_icon is defined -%}
-        {%- set help_attr = help_attr|merge({class: (help_attr.class|default('') ~ ' help-block')|trim}) -%}
+        {%- set help_attr = help_attr|merge({class: (help_attr.class|default('') ~ ' form-text')|trim}) -%}
         <p id="{{ id }}_help"{% with { attr: help_attr } %}{{ block('attributes') }}{% endwith %}>
             {%- if form.vars.attr.help_icon is defined and form.vars.attr.help_icon is not empty -%}
-                <i class="{{ form.vars.attr.help_icon }} ri-lg mr-xs"></i>
+                <i class="{{ form.vars.attr.help_icon }} ri-lg me-5"></i>
             {%- endif -%}
             {%- if help is not empty -%}
                 {%- if help_html is same as(false) -%}
@@ -660,7 +728,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}"
 {%- endblock alert_widget %}
 
 {% block datespan_widget %}
-    {% set errorAttr = { attr: { blockClass: 'ma-0', itemClass: 'alert alert-danger ma-0' } } %}
+    {% set errorAttr = { attr: { blockClass: 'm-0', itemClass: 'alert alert-danger m-0' } } %}
     <div class="row-no-gutters">
         <div class="col-xs-12 col-lg-8">
             {{ form_widget(form.interval) }}
