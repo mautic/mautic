@@ -260,9 +260,18 @@ MauticJS.getTrackedContact = function () {
         return;
     }
     
-    MauticJS.makeCORSRequest('GET', MauticJS.contactIdUrl, {}, function(response, xhr) {
+    // The answer sets Mautic's cookie, so a withdrawal of tracking consent waits for it the same way it waits for a page event
+    var settle = typeof MauticJS.countPageEventInFlight === 'function' ? MauticJS.countPageEventInFlight() : function() {};
+
+    var sent = MauticJS.makeCORSRequest('GET', MauticJS.contactIdUrl, {}, function(response, xhr) {
+        settle();
         MauticJS.setTrackedContact(response);
-    });
+    }, settle);
+
+    if (false === sent) {
+        // No request went out, so no answer will come
+        settle();
+    }
 };
 
 MauticJS.setTrackedContact = function(response) {
