@@ -620,11 +620,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         }
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Lead';
@@ -1070,8 +1066,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
     /**
      * Return key recognized by integration.
+     *
+     * @param array<string, mixed> $field
      */
-    public function convertLeadFieldKey(string $key, $field): string
+    public function convertLeadFieldKey(string $key, array $field): string
     {
         $search = [];
         foreach ($this->objects as $object) {
@@ -3078,9 +3076,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param Lead $lead
+     * @param array<string, mixed> $matchedFields
+     * @param array<string, mixed> $sfData
      */
-    public function getLeadDoNotContactByDate($channel, $matchedFields, $object, $lead, $sfData, array $params = [])
+    public function getLeadDoNotContactByDate($channel, array $matchedFields, ?string $object, Lead $lead, array $sfData, array $params = []): array
     {
         if (isset($matchedFields['mauticContactIsContactableByEmail']) && $this->updateDncByDate()) {
             $matchedFields['internal_entity_id']    = $lead->getId();

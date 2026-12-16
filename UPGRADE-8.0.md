@@ -2445,6 +2445,30 @@ The following classes are final; update callers rather than overrides:
 - `Mautic\CampaignBundle\Entity\CampaignRepository::getContactSingleSegmentByCampaign()` requires `int|string|null $contactId`. Pass the contact ID or `null`, not a contact object.
 - `Mautic\CoreBundle\Helper\PRedisConnectionHelper::getRedisEndpoints()` requires `iterable|string $configuredUrls`. Pass a URL string or an iterable of URLs; `null` is not accepted.
 
+#### Legacy integration parameters
+
+`Mautic\PluginBundle\Integration\AbstractIntegration` methods now declare native parameter types (#18632). Overrides may keep these parameters untyped, but a narrower native type is incompatible. Callers passing other values now hit a `TypeError`.
+
+| Method | Parameter types |
+| --- | --- |
+| `buildIntegrationEntities()` | `string $integrationEntity`, `string $internalEntity` |
+| `cleanPushData()` | `string\|int\|float\|bool\|null $value` |
+| `cleanupFromSync()` | `array &$leadsToSync` |
+| `convertLeadFieldKey()` | `array $field` |
+| `createIntegrationEntity()` | `int\|string\|null $integrationEntityId`, `?string $internalEntity`, `int\|string\|null $internalEntityId` |
+| `extractAuthKeys()` | `mixed $data`, `?string $tokenOverride` |
+| `getContactTimelineLink()` | `int\|string $contactId` |
+| `getErrorsFromResponse()` | `mixed $response` |
+| `getLeadDoNotContact()` | `int\|string $leadId` |
+| `getLeadDoNotContactByDate()` | `array $records`, `?string $object`, `Mautic\LeadBundle\Entity\Lead $lead`, `array $integrationData` |
+| `getPublicActivity()`, `getUserData()` | `array $identifier`, `array &$socialCache` |
+| `mergeApiKeys()` | `?array $withKeys` |
+| `populateMauticLeadData()` | `array $data` |
+| `prepareFieldsForSync()` | `array $fields`, `array $keys` |
+| `prepareResponseForExtraction()` | `mixed $data` |
+
+`getLeadDoNotContactByDate()` now also declares an `array` return type, so overrides must add `: array`.
+
 #### Native array and iterable property types
 
 Properties previously documented only with `@var array` or `@var iterable` now declare native types (#18087). A subclass redeclaring an inherited non-private property must retain its type; removing the type or changing `iterable` to `array` is incompatible. Assignments must also satisfy the declared type. Classes using these traits and redeclaring their properties must keep compatible types, visibility, staticness and defaults.

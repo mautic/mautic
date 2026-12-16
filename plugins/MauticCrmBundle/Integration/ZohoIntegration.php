@@ -563,10 +563,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return $executed;
     }
 
-    /**
-     * @param array $data
-     */
-    public function populateMauticLeadData($data, ?array $config = [], $object = 'Leads'): array
+    public function populateMauticLeadData(array $data, ?array $config = [], $object = 'Leads'): array
     {
         // Match that data with mapped lead fields
         $aFields       = $this->getAvailableLeadFields($config);
@@ -1226,11 +1223,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return $this->prepareFieldsForSync($fields, $fieldsToUpdate, $objects);
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Leads';
