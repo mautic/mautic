@@ -13,14 +13,19 @@ const createBrowser = require('./fake-browser');
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const query   = (url) => (url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
+const findLookup = (browser) => browser.requests.find((request) => 'GET' === request.method && request.url.split('?')[0].endsWith('/mtc'));
 const signals = (url) => query(url).split('&').filter((pair) => /^(do_not_track|global_privacy_control)=/.test(pair));
 
 /**
  * Returns the signal parameters of the image and of the lookup that followed it.
  */
-const sendPageView = async (browserSignals, pageParameters) => {
+const sendPageView = async (browserSignals, pageParameters, lookupUrlQuery) => {
     const browser = createBrowser(process.argv[2]);
     Object.assign(browser.window.navigator, browserSignals);
+
+    if (lookupUrlQuery) {
+        browser.mautic.contactIdUrl += '?' + lookupUrlQuery;
+    }
 
     browser.window.mt('send', 'pageview', pageParameters || {});
     await wait(50);
@@ -30,10 +35,26 @@ const sendPageView = async (browserSignals, pageParameters) => {
     assert.strictEqual(browser.pixels.length, 1, 'the page view goes out as the tracking image');
     browser.pixels[0].onload({type: 'load'});
 
-    const lookup = browser.requests.find((request) => 'GET' === request.method && request.url.split('?')[0].endsWith('/mtc'));
+    const lookup = findLookup(browser);
     assert.ok(lookup, 'the contact is looked up once the image has loaded');
 
     return {image: signals(browser.pixels[0].url), lookup: signals(lookup.url), lookupQuery: query(lookup.url)};
+};
+
+/**
+ * Returns the query of the lookup that follows a tracking image the site put on the page itself.
+ */
+const findPixelOnThePage = async (pixelUrl) => {
+    const browser = createBrowser(process.argv[2]);
+
+    // The script looks for the image a moment after it has loaded, so the page still gets to have one
+    browser.document.getElementsByTagName = (tagName) => ('img' === tagName ? [{src: pixelUrl, complete: true, naturalWidth: 1}] : []);
+    await wait(50);
+
+    const lookup = findLookup(browser);
+    assert.ok(lookup, 'the contact is looked up once the image on the page was found');
+
+    return query(lookup.url);
 };
 
 (async () => {
@@ -77,8 +98,20 @@ const sendPageView = async (browserSignals, pageParameters) => {
 
         assert.deepStrictEqual(sent.image, scenario.expected, scenario.name + ': the image carries the signals');
         assert.deepStrictEqual(sent.lookup, sent.image, scenario.name + ': the lookup carries the same signals, in the same order');
-        assert.deepStrictEqual(sent.lookupQuery.split('&').filter(Boolean), sent.lookup, scenario.name + ': and nothing else from the page view');
+        assert.strictEqual(sent.lookupQuery, sent.lookup.join('&'), scenario.name + ': and nothing else from the page view');
     }
+
+    // A lookup address that already has a query keeps it, and the signals are added to it
+    const added = await sendPageView({globalPrivacyControl: true}, {}, 'site=1');
+    assert.strictEqual(added.lookupQuery, 'site=1&do_not_track=false&global_privacy_control=true');
+
+    // The parameters of an image on the page go with the lookup as they are written, in every spelling the server
+    // reads as one of the two signals. A signal after the # was never sent to the server, so it isn't passed on.
+    assert.strictEqual(
+        await findPixelOnThePage('https://mautic.example/mtracking.gif?page_title=Page&%20do_not_track=1&do.not.track=1&global_privacy_control=%20true%20&do_not_track%00x=1&do_not_tracking=1#?global_privacy_control=1'),
+        '%20do_not_track=1&do.not.track=1&global_privacy_control=%20true%20&do_not_track%00x=1'
+    );
+    assert.strictEqual(await findPixelOnThePage('https://mautic.example/mtracking.gif?page_title=Page#?do_not_track=1'), '');
 
     // The tracking script keeps timers running
     process.exit(0);

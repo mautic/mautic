@@ -55,7 +55,6 @@ final class BuildJsSubscriberTest extends TestCase
         $js = $event->getJs();
         $this->assertStringContainsString("var signals    = ['do_not_track', 'global_privacy_control'];", $js);
         $this->assertStringContainsString('MauticJS.getPrivacySignalQuery(MauticJS.serialize(detail.params || {}))', $js, 'the parameters of an image fallback go with the lookup as the image sent them');
-        $this->assertStringContainsString("var url = MauticJS.contactIdUrl + (privacySignalQuery ? '?' + privacySignalQuery : '');", $js);
         $this->assertStringContainsString("var pixelUrl           = MauticJS.trackingPixel.src.split('#')[0];", $js, 'a question mark in the fragment of a pixel URL starts no query');
         $this->assertStringContainsString("'image': true, 'privacySignalQuery': privacySignalQuery}", $js, 'the signal parameters of a pixel found on the page go with the lookup untouched');
         $this->assertStringNotContainsString("value === '1' || value === 'true'", $js, 'what a value means is left to the server');
