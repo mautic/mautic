@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Command;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
@@ -12,6 +13,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
@@ -25,8 +27,6 @@ use Symfony\Component\Console\Command\Command;
 final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
-
-    protected $useCleanupRollback = false; // This should be here, because test is changing DDL of the leads table.
 
     public function testFailWhenSegmentDoesNotExist(): void
     {
@@ -77,8 +77,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $segment = $this->em->find(LeadList::class, $segment->getId());
         $assert($segment, $output->getDisplay());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame(1, $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -183,12 +182,10 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $this->assertNotInstanceOf(\DateTimeInterface::class, $segment->getLastBuiltDate());
         $this->assertTrue($segment->needsRebuild());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
         $this->assertSame(1, $leadListRepository->getLeadCount([$segmentId]));
 
-        /** @var SegmentCountCacheHelper $segmentCountCacheHelper */
-        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $segmentCountCacheHelper = $this->getService(SegmentCountCacheHelper::class);
         $this->assertSame(1, $segmentCountCacheHelper->getSegmentContactCount($segmentId));
 
         // Drain the remaining contacts; the final capped run should mark the rebuild finished.
@@ -251,10 +248,8 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $segmentId = $segment->getId();
         $this->em->clear();
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
-        /** @var SegmentCountCacheHelper $segmentCountCacheHelper */
-        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
+        $segmentCountCacheHelper = $this->getService(SegmentCountCacheHelper::class);
 
         $this->assertSame(3, $leadListRepository->getLeadCount([$segmentId]));
 
@@ -482,14 +477,14 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $lastBuiltDate = \DateTime::createFromFormat(
             'Y-m-d H:i:s',
-            (new \DateTime('-1 day'))->format('Y-m-d H:i:s')
+            new \DateTime('-1 day')->format('Y-m-d H:i:s')
         );
         $segment->setLastBuiltDate($lastBuiltDate);
         $segment->setDateModified(new \DateTime('-1 week'));
         $segment->setLastBuiltTime(1.0);
 
         foreach (['one@example.com', 'two@example.com', 'three@example.com'] as $email) {
-            $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => $email]);
+            $contact = $this->getService(LeadRepository::class)->findOneBy(['email' => $email]);
             $this->createListLead($segment, $contact);
         }
 
@@ -518,8 +513,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
         /** @var LeadList $segment */
         $segment = $this->em->find(LeadList::class, $segmentId);
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame(4, $leadListRepository->getLeadCount([$segmentId]));
         $this->assertNotInstanceOf(\DateTimeInterface::class, $segment->getLastBuiltDate());
@@ -575,7 +569,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $lastBuiltDate = \DateTime::createFromFormat(
             'Y-m-d H:i:s',
-            (new \DateTime('-1 day'))->format('Y-m-d H:i:s')
+            new \DateTime('-1 day')->format('Y-m-d H:i:s')
         );
         $dateModified  = new \DateTime('-1 week');
 
@@ -586,7 +580,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         }
 
         foreach (['one@example.com', 'two@example.com', 'three@example.com'] as $email) {
-            $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => $email]);
+            $contact = $this->getService(LeadRepository::class)->findOneBy(['email' => $email]);
             $this->createListLead($baseSegment, $contact);
             $this->createListLead($dependentSegment, $contact);
         }
@@ -613,8 +607,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
         /** @var LeadList $baseSegment */
         $baseSegment = $this->em->find(LeadList::class, $baseSegmentId);
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame(4, $leadListRepository->getLeadCount([$baseSegmentId]));
         $this->assertNotInstanceOf(\DateTimeInterface::class, $baseSegment->getLastBuiltDate());
@@ -712,8 +705,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -735,12 +727,12 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
      * @param array<int> $addFieldsToSegment
      */
     #[DataProvider('provideIncludeExclude')]
+    #[ResetDatabase]
     public function testCustomFieldIncludeExclude(string $filter, int $expected, array $addFieldsToContact, array $addFieldsToSegment): void
     {
         $fieldAlias = 'test_inc_ex_field';
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $fields = $fieldModel->getLeadFieldCustomFields();
         $this->assertEmpty($fields, 'There are no Custom Fields.');
@@ -787,8 +779,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         }
 
         $contact->addUpdatedField($fieldAlias, $contactValue);
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
 
         $segmentValue = [];
@@ -833,8 +824,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -843,12 +833,12 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
      * @param array<int> $addFieldsToSegment
      */
     #[DataProvider('provideSingleIncludeExclude')]
+    #[ResetDatabase]
     public function testCustomFieldSelectIncludeExclude(string $filter, int $expected, int $addFieldToContact, array $addFieldsToSegment): void
     {
         $fieldAlias = 'test_inc_ex_single_field';
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $fields = $fieldModel->getLeadFieldCustomFields();
         $this->assertEmpty($fields, 'There are no Custom Fields.');
@@ -895,8 +885,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         }
 
         $contact->addUpdatedField($fieldAlias, $contactValue);
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
+        $contactModel = $this->getService(LeadModel::class);
         $contactModel->saveEntity($contact);
 
         $segmentValue = [];
@@ -941,8 +930,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -967,12 +955,12 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
      * @param array<int> $addFieldsToSegment
      */
     #[DataProvider('provideSingleIncludeExclude')]
+    #[ResetDatabase]
     public function testCompanyCustomFieldSelectIncludeExclude(string $filter, int $expected, int $addFieldToCompany, array $addFieldsToSegment): void
     {
         $fieldAlias = 'test_company_inc_ex_single_field';
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $leadField = new LeadField();
         $leadField->setName('Test Company Field')
@@ -1001,8 +989,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $company->setName('Test Company');
         $company->addUpdatedField($fieldAlias, $companyValue);
 
-        $companyModel = self::getContainer()->get(CompanyModel::class);
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
         $companyModel->saveEntity($company);
 
         $contact = $this->createLead('First name', emailId: 'halusky@bramborak.makovec');
@@ -1046,8 +1033,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -1057,12 +1043,12 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
      * @param array<int> $addFieldsToSegment
      */
     #[DataProvider('provideIncludeExclude')]
+    #[ResetDatabase]
     public function testCompanyCustomFieldIncludeExclude(string $filter, int $expected, array $addFieldsToCompany, array $addFieldsToSegment): void
     {
         $fieldAlias = 'test_company_inc_ex_field';
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $leadField = new LeadField();
         $leadField->setName('Test Company Field')
@@ -1095,8 +1081,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
         $company->setName('Test Company');
         $company->addUpdatedField($fieldAlias, $companyValue);
 
-        $companyModel = self::getContainer()->get(CompanyModel::class);
-        $this->assertInstanceOf(CompanyModel::class, $companyModel);
+        $companyModel = $this->getService(CompanyModel::class);
         $companyModel->saveEntity($company);
 
         $contact = $this->createLead('First name', emailId: 'halusky@bramborak.makovec');
@@ -1138,8 +1123,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, (int) $leadListRepository->getLeadCount([$segment->getId()]));
     }
@@ -1213,8 +1197,7 @@ final class UpdateLeadListCommandFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame(Command::SUCCESS, $output->getStatusCode());
 
-        /** @var LeadListRepository $leadListRepository */
-        $leadListRepository = $this->em->getRepository(LeadList::class);
+        $leadListRepository = $this->getService(LeadListRepository::class);
 
         $this->assertSame($expected, $leadListRepository->getLeadCount([$segmentD->getId()]));
     }

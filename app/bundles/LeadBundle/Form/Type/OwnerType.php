@@ -14,7 +14,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  */
 final class OwnerType extends AbstractType
 {
-    public const NO_OWNER_VALUE = '__none__';
+    public const string NO_OWNER_VALUE = '__none__';
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {

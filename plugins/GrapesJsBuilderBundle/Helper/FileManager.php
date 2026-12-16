@@ -12,10 +12,11 @@ use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
+use Symfony\Component\HttpFoundation\Request;
 
 final readonly class FileManager
 {
-    public const GRAPESJS_IMAGES_DIRECTORY = '';
+    public const string GRAPESJS_IMAGES_DIRECTORY = '';
 
     public function __construct(
         private FileUploader $fileUploader,
@@ -25,16 +26,15 @@ final readonly class FileManager
     }
 
     /**
-     * @return array
-     *
      * @throws FileUploadException
      */
-    public function uploadFiles($request)
+    public function uploadFiles(Request $request): array
     {
+        $uploadedFiles = [];
+
         if (isset($request->files->all()['files'])) {
             $files         = $request->files->all()['files'];
             $uploadDir     = $this->getUploadDir();
-            $uploadedFiles = [];
 
             foreach ($files as $file) {
                 $this->fileUploader->validateImage($file);
@@ -71,7 +71,7 @@ final readonly class FileManager
         return $this->getGrapesJsImagesPath(true);
     }
 
-    public function getFullUrl($fileName, $separator = '/'): string
+    public function getFullUrl(string $fileName, string $separator = '/'): string
     {
         // if a static_url (CDN) is configured use that, otherwise use the site url
         $url = $this->coreParametersHelper->get('static_url') ?? $this->coreParametersHelper->get('site_url');
@@ -82,59 +82,11 @@ final readonly class FileManager
             .$fileName;
     }
 
-    /**
-     * @param string $separator
-     */
-    private function getGrapesJsImagesPath(bool $fullPath = false, $separator = '/'): string
+    private function getGrapesJsImagesPath(bool $fullPath = false, string $separator = '/'): string
     {
         return $this->pathsHelper->getSystemPath('images', $fullPath)
             .$separator
             .self::GRAPESJS_IMAGES_DIRECTORY;
-    }
-
-    /**
-     * @deprecated since Mautic 5.2, to be removed in 6.0. Use FileManager::getMediaFiles instead
-     */
-    public function getImages(): array
-    {
-        $files      = [];
-        $uploadDir  = $this->getUploadDir();
-
-        $fileSystem = new Filesystem();
-
-        if (!$fileSystem->exists($uploadDir)) {
-            try {
-                $fileSystem->mkdir($uploadDir);
-            } catch (IOException) {
-                return $files;
-            }
-        }
-
-        $finder = new Finder();
-        $finder->files()->in($uploadDir);
-
-        foreach ($finder as $file) {
-            // exclude certain folders from grapesjs file manager
-            if (in_array($file->getRelativePath(), $this->coreParametersHelper->get('image_path_exclude'))) {
-                continue;
-            }
-
-            $filePath = $this->getCompleteFilePath($file->getRelativePathname());
-            if ($size = @getimagesize($filePath)) {
-                $files[] = [
-                    'src'    => $this->getFullUrl($file->getRelativePathname()),
-                    'width'  => $size[0],
-                    'type'   => 'image',
-                    'height' => $size[1],
-                ];
-            } elseif ('svg' === strtolower($file->getExtension())) {
-                $files[] = $this->getSvgFileInfo($filePath, $file->getRelativePathname());
-            } else {
-                $files[] = $this->getFullUrl($file->getRelativePathname());
-            }
-        }
-
-        return $files;
     }
 
     /**

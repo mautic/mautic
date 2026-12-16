@@ -4,12 +4,14 @@ namespace Mautic\FormBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\FormBundle\Entity\Action;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ServerBag;
 
-class SubmissionEvent extends CommonEvent
+final class SubmissionEvent extends CommonEvent
 {
     /**
      * Cleaned post results.
@@ -54,13 +56,10 @@ class SubmissionEvent extends CommonEvent
 
     private ?string $context = null;
 
-    /**
-     * @var array|Response|null
-     */
-    private $postSubmitResponse;
+    private Response|array|null $postSubmitResponse = null;
 
     /**
-     * @var array<mixed>
+     * @var array<mixed>|null
      */
     private ?array $postSubmitPayload = null;
 
@@ -70,8 +69,8 @@ class SubmissionEvent extends CommonEvent
      */
     public function __construct(
         Submission $submission,
-        private $post,
-        private $server,
+        private readonly array $post,
+        private readonly array|ServerBag $server,
         private readonly Request $request,
     ) {
         $this->entity  = $submission;
@@ -82,10 +81,7 @@ class SubmissionEvent extends CommonEvent
         return $this->entity;
     }
 
-    /**
-     * @return array
-     */
-    public function getPost()
+    public function getPost(): array
     {
         return $this->post;
     }
@@ -93,7 +89,7 @@ class SubmissionEvent extends CommonEvent
     /**
      * @return array
      */
-    public function getServer()
+    public function getServer(): ServerBag|array
     {
         return $this->server;
     }
@@ -104,7 +100,7 @@ class SubmissionEvent extends CommonEvent
     }
 
     /**
-     * @return \Mautic\FormBundle\Entity\Form
+     * @return Form
      */
     public function getForm()
     {
@@ -221,7 +217,7 @@ class SubmissionEvent extends CommonEvent
     /**
      * @return mixed
      */
-    public function getPostSubmitCallback($key = null)
+    public function getPostSubmitCallback(?string $key = null)
     {
         return (null === $key) ? $this->callbacks : $this->callbacks[$key];
     }
@@ -239,10 +235,7 @@ class SubmissionEvent extends CommonEvent
         return (null === $key) ? $this->callbackResponses : $this->callbackResponses[$key];
     }
 
-    /**
-     * @param mixed $callbackResponse
-     */
-    public function setPostSubmitCallbackResponse($key, $callbackResponse): static
+    public function setPostSubmitCallbackResponse(string $key, RedirectResponse $callbackResponse): static
     {
         $this->callbackResponses[$key] = $callbackResponse;
 
@@ -254,12 +247,12 @@ class SubmissionEvent extends CommonEvent
         return null !== $this->postSubmitResponse;
     }
 
-    public function getPostSubmitResponse()
+    public function getPostSubmitResponse(): Response|array|null
     {
         return $this->postSubmitResponse;
     }
 
-    public function setPostSubmitResponse($response): void
+    public function setPostSubmitResponse(array|Response $response): void
     {
         $this->postSubmitResponse = $response;
     }
@@ -267,7 +260,7 @@ class SubmissionEvent extends CommonEvent
     /**
      * @return mixed[]
      */
-    public function getPostSubmitPayload(): array
+    public function getPostSubmitPayload(): ?array
     {
         return $this->postSubmitPayload;
     }

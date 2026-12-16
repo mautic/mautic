@@ -6,14 +6,16 @@ namespace Mautic\CampaignBundle\Tests\Command;
 
 use Mautic\CampaignBundle\Command\ResumeStuckCampaignCommand;
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use Symfony\Component\Console\Command\Command;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Symfony\Component\Console\Exception\RuntimeException;
 
 final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 {
+    private const string TAG_GREATER_THAN_FOUR = 'greater than 4';
+
     protected function setUp(): void
     {
         $this->configParams['campaigns_resume_stuck_records_after'] = '2025-08-01 00:00:00';
@@ -41,7 +43,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
     public function testCommandExecutionWithoutCampaignId(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Not enough arguments (missing: "campaign-id")');
+        $this->expectExceptionMessageIsOrContains('Not enough arguments (missing: "campaign-id")');
         $this->executeCommand([]);
     }
 
@@ -72,6 +74,44 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertStringContainsString('Campaign with ID '.$campaign->getId().' is not published', $output);
     }
 
+    public function testCommandIgnoresConditionWithoutFinalPath(): void
+    {
+        $campaign = $this->createCampaign('Incomplete Condition Campaign');
+        $campaign->setIsPublished(true);
+        $this->em->persist($campaign);
+        $this->em->flush();
+
+        $contact = $this->createLead('Incomplete Condition Contact');
+        $this->createCampaignLead($campaign, $contact);
+
+        $condition = $this->createEvent('Incomplete Condition', $campaign, 'lead.field_value', 'condition', [
+            'field'    => 'points',
+            'operator' => 'gt',
+            'value'    => '4',
+        ]);
+
+        $yesPathAction = $this->createEvent('Incomplete Condition Child', $campaign, 'lead.changetags', 'action', [
+            'add_tags' => [
+                self::TAG_GREATER_THAN_FOUR,
+            ],
+        ]);
+        $yesPathAction->setParent($condition);
+        $yesPathAction->setDecisionPath(Event::PATH_ACTION);
+
+        $log = $this->createEventLog($contact, $condition, $campaign, 1);
+        $log->setNonActionPathTaken(null);
+        $this->em->flush();
+
+        $output = $this->executeCommand(
+            [
+                'campaign-id' => $campaign->getId(),
+                '--dry-run'   => true,
+            ]
+        );
+
+        $this->assertStringNotContainsString('Incomplete Condition Child', $output);
+    }
+
     public function testComplexCampaignExecution(): void
     {
         $campaign = $this->createCampaign('Complex Campaign');
@@ -93,8 +133,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $contact7);
         $this->createCampaignLead($campaign, $contact8);
 
-        sleep(1); // wait 1 second so that compare timestamp
-
         $rootEmail = $this->createEvent('Welcome Email', $campaign, 'email.send', 'action', ['email' => '1']);
 
         $conditionEvent = $this->createEvent('Check Contact Field Value Condition', $campaign, 'lead.field_value', 'condition', [
@@ -107,7 +145,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // Third level events - YES path from decision
         $yesPathAction = $this->createEvent('Yes Path - Add Tag', $campaign, 'lead.changetags', 'action', [
             'add_tags' => [
-                'greater than 4',
+                self::TAG_GREATER_THAN_FOUR,
             ],
         ]);
         $yesPathAction->setParent($conditionEvent);
@@ -182,15 +220,13 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         // Contact 8 - Not Stuck as event is added after first event is executed
         $l1 = $this->createEventLog($contact8, $rootEmail, $campaign, 1);
-        $l1->setDateTriggered((new \DateTime())->modify('-5 minutes'));
+        $l1->setDateTriggered(new \DateTime()->modify('-5 minutes'));
         $this->markEventLogAsCompleted($l1);
 
         $log = $this->createEventLog($contact8, $conditionEvent, $campaign, 1);
-        $log->setDateTriggered((new \DateTime())->modify('-5 minutes'));
+        $log->setDateTriggered(new \DateTime()->modify('-5 minutes'));
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand(
             [
@@ -239,7 +275,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
     /**
      * Test executing the command with a linear campaign with manually removed contacts.
      */
-    #[RunInSeparateProcess]
     public function testCampaignWithManuallyRemovedContacts(): void
     {
         $campaign = $this->createCampaign('Campaign with Manually Removed Contacts');
@@ -335,7 +370,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
     /**
      * Test executing the command with a linear campaign with deleted Events.
      */
-    #[RunInSeparateProcess]
     public function testCampaignWithDeletedEvents(): void
     {
         $campaign = $this->createCampaign('Campaign with Deleted Events');
@@ -449,8 +483,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $contactStuck);
         $this->createCampaignLead($campaign, $contactCompleted);
 
-        sleep(1);
-
         $rootAction = $this->createEvent('Root Action', $campaign, 'email.send', 'action');
 
         $conditionEvent = $this->createEvent('Stuck Condition', $campaign, 'lead.field_value', 'condition', [
@@ -476,7 +508,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->em->persist($yesPathAction);
         $this->em->persist($noPathAction);
 
-        sleep(1);
         // contactStuck: root executed + condition log at version=1 (stuck mid-execution, non_action_path_taken=0)
         $this->createEventLog($contactStuck, $rootAction, $campaign, 1);
         $this->createEventLog($contactStuck, $conditionEvent, $campaign, 1);
@@ -489,27 +520,34 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->em->flush();
 
-        sleep(1);
-
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
             '--dry-run'   => true,
         ]);
 
         // The stuck condition (version=1) must appear as the next event to re-execute
-        $this->assertStringContainsString('Stuck Condition', $output,
-            'Stuck condition event (version=1) must itself be listed for re-execution');
+        $this->assertStringContainsString(
+            'Stuck Condition',
+            $output,
+            'Stuck condition event (version=1) must itself be listed for re-execution'
+        );
 
         // The yes/no children must NOT appear for the stuck contact (contactStuck) in the dry-run
         // output because the condition was never completed (version=1). The query must guard
         // against picking up children of condition/decision logs with version=1.
-        $this->assertStringNotContainsString('No Child Action', $output,
-            'No-path child must not be listed — condition was never evaluated for any contact');
+        $this->assertStringNotContainsString(
+            'No Child Action',
+            $output,
+            'No-path child must not be listed — condition was never evaluated for any contact'
+        );
 
         // contactCompleted's child (yes path, version=2) SHOULD appear only for contactCompleted.
         // We verify the stuck contact's ID is NOT paired with Yes Child Action.
-        $this->assertStringContainsString('Yes Child Action', $output,
-            'Completed condition contact should show yes path child as next event');
+        $this->assertStringContainsString(
+            'Yes Child Action',
+            $output,
+            'Completed condition contact should show yes path child as next event'
+        );
 
         // Verify that the stuck contact (contactStuck) is NOT associated with Yes Child Action.
         // The output table has one row per contact per event, so we check that the stuck contact
@@ -523,10 +561,16 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
             }
 
             if ((int) $matches[1] === $contactStuck->getId()) {
-                $this->assertStringNotContainsString('Yes Child Action', $line,
-                    'Stuck contact must NOT have Yes Child Action listed as a next event');
-                $this->assertStringNotContainsString('No Child Action', $line,
-                    'Stuck contact must NOT have No Child Action listed as a next event');
+                $this->assertStringNotContainsString(
+                    'Yes Child Action',
+                    $line,
+                    'Stuck contact must NOT have Yes Child Action listed as a next event'
+                );
+                $this->assertStringNotContainsString(
+                    'No Child Action',
+                    $line,
+                    'Stuck contact must NOT have No Child Action listed as a next event'
+                );
             }
         }
 
@@ -535,16 +579,25 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->em->clear();
 
         $stuckContactYesLogs = $this->findLeadEventLogs($campaign, $contactStuck->getId(), $yesPathAction->getId());
-        $this->assertCount(0, $stuckContactYesLogs,
-            'Stuck contact must NOT have yes path executed — condition was never evaluated');
+        $this->assertCount(
+            0,
+            $stuckContactYesLogs,
+            'Stuck contact must NOT have yes path executed — condition was never evaluated'
+        );
 
         $stuckContactNoLogs = $this->findLeadEventLogs($campaign, $contactStuck->getId(), $noPathAction->getId());
-        $this->assertCount(0, $stuckContactNoLogs,
-            'Stuck contact must NOT have no path executed — condition was never evaluated');
+        $this->assertCount(
+            0,
+            $stuckContactNoLogs,
+            'Stuck contact must NOT have no path executed — condition was never evaluated'
+        );
 
         $completedContactYesLogs = $this->findLeadEventLogs($campaign, $contactCompleted->getId(), $yesPathAction->getId());
-        $this->assertCount(1, $completedContactYesLogs,
-            'Completed condition contact must have yes path child executed');
+        $this->assertCount(
+            1,
+            $completedContactYesLogs,
+            'Completed condition contact must have yes path child executed'
+        );
     }
 
     /**
@@ -566,8 +619,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->createCampaignLead($campaign, $contactStuck);
         $this->createCampaignLead($campaign, $contactCompleted);
-
-        sleep(1);
 
         $rootAction = $this->createEvent('Root Action For Decision', $campaign, 'email.send', 'action');
 
@@ -602,21 +653,28 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->em->flush();
 
-        sleep(1);
-
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
             '--dry-run'   => true,
         ]);
 
-        $this->assertStringNotContainsString('Stuck Decision', $output,
-            'No Stuck decision event will be executed');
+        $this->assertStringNotContainsString(
+            'Stuck Decision',
+            $output,
+            'No Stuck decision event will be executed'
+        );
 
-        $this->assertStringNotContainsString('Decision No Child Action', $output,
-            'No-path child must not be listed — decision was never evaluated for any contact');
+        $this->assertStringNotContainsString(
+            'Decision No Child Action',
+            $output,
+            'No-path child must not be listed — decision was never evaluated for any contact'
+        );
 
-        $this->assertStringContainsString('Decision Yes Child Action', $output,
-            'Completed decision contact should show yes path child as next event');
+        $this->assertStringContainsString(
+            'Decision Yes Child Action',
+            $output,
+            'Completed decision contact should show yes path child as next event'
+        );
 
         $this->executeCommand(['campaign-id' => $campaignId]);
         $this->em->flush();
@@ -624,16 +682,25 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         // contactStuck must NOT have yes/no children executed
         $stuckYesLogs = $this->findLeadEventLogs($campaign, $contactStuck->getId(), $yesPathAction->getId());
-        $this->assertCount(0, $stuckYesLogs,
-            'Stuck contact must NOT have yes path executed — decision was never evaluated');
+        $this->assertCount(
+            0,
+            $stuckYesLogs,
+            'Stuck contact must NOT have yes path executed — decision was never evaluated'
+        );
 
         $stuckNoLogs = $this->findLeadEventLogs($campaign, $contactStuck->getId(), $noPathAction->getId());
-        $this->assertCount(0, $stuckNoLogs,
-            'Stuck contact must NOT have no path executed — decision was never evaluated');
+        $this->assertCount(
+            0,
+            $stuckNoLogs,
+            'Stuck contact must NOT have no path executed — decision was never evaluated'
+        );
 
         $completedYesLogs = $this->findLeadEventLogs($campaign, $contactCompleted->getId(), $yesPathAction->getId());
-        $this->assertCount(1, $completedYesLogs,
-            'Completed decision contact must have yes path child executed');
+        $this->assertCount(
+            1,
+            $completedYesLogs,
+            'Completed decision contact must have yes path child executed'
+        );
     }
 
     public function testDecisionTypeEventsAreIgnored(): void
@@ -661,7 +728,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // Third level events - YES path from decision
         $yesPathAction = $this->createEvent('Yes Path - Add Tag', $campaign, 'lead.changetags', 'action', [
             'add_tags' => [
-                'greater than 4',
+                self::TAG_GREATER_THAN_FOUR,
             ],
         ]);
         $yesPathAction->setParent($decisionEvent);
@@ -761,8 +828,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $contact = $this->createLead('Deep Hierarchy Contact');
         $this->createCampaignLead($campaign, $contact);
 
-        sleep(1);
-
         // Create 5-level deep hierarchy
         $level1 = $this->createEvent('Level 1', $campaign, 'email.send', 'action');
         $level2 = $this->createEvent('Level 2', $campaign, 'lead.changepoints', 'action', ['points' => 5]);
@@ -785,8 +850,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createEventLog($contact, $level1, $campaign, 1);
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
@@ -823,8 +886,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $contact1);
         $this->createCampaignLead($campaign, $contact2);
 
-        sleep(1);
-
         $rootEvent = $this->createEvent('Root', $campaign, 'email.send', 'action');
 
         // Create 3 sibling children
@@ -845,8 +906,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createEventLog($contact2, $rootEvent, $campaign, 1);
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
@@ -874,8 +933,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $contact = $this->createLead('Future Scheduled Contact');
         $this->createCampaignLead($campaign, $contact);
 
-        sleep(1);
-
         $rootEvent  = $this->createEvent('Root Event', $campaign, 'email.send', 'action');
         $childEvent = $this->createEvent('Child Event', $campaign, 'lead.changepoints', 'action', ['points' => 10]);
         $childEvent->setParent($rootEvent);
@@ -885,11 +942,9 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         // Child event scheduled for future
         $scheduledLog = $this->createEventLog($contact, $childEvent, $campaign, 1);
         $scheduledLog->setIsScheduled(true);
-        $scheduledLog->setTriggerDate((new \DateTime())->modify('+1 day'));
+        $scheduledLog->setTriggerDate(new \DateTime()->modify('+1 day'));
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
@@ -917,8 +972,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $contact = $this->createLead('Past Scheduled Contact');
         $this->createCampaignLead($campaign, $contact);
 
-        sleep(1);
-
         $rootEvent  = $this->createEvent('Root Event', $campaign, 'email.send', 'action');
         $childEvent = $this->createEvent('Child Event', $campaign, 'lead.changepoints', 'action', ['points' => 10]);
         $childEvent->setParent($rootEvent);
@@ -927,19 +980,20 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createEventLog($contact, $rootEvent, $campaign, 1);
         $scheduledLog = $this->createEventLog($contact, $childEvent, $campaign, 1);
         $scheduledLog->setIsScheduled(true);
-        $scheduledLog->setTriggerDate((new \DateTime())->modify('-1 day'));
+        $scheduledLog->setTriggerDate(new \DateTime()->modify('-1 day'));
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
             '--dry-run'   => true,
         ]);
 
-        $this->assertNotContains($contact->getId(), $this->getContactIdsFromOutput($output),
-            'Contacts with scheduled events should not appear in next events');
+        $this->assertNotContains(
+            $contact->getId(),
+            $this->getContactIdsFromOutput($output),
+            'Contacts with scheduled events should not appear in next events'
+        );
     }
 
     /**
@@ -963,8 +1017,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign1, $contact1);
         $this->createCampaignLead($campaign2, $contact2);
 
-        sleep(1);
-
         $event1 = $this->createEvent('Event 1', $campaign1, 'email.send', 'action');
         $child1 = $this->createEvent('Child 1', $campaign1, 'lead.changepoints', 'action', ['points' => 5]);
         $child1->setParent($event1);
@@ -981,8 +1033,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->em->flush();
 
-        sleep(1);
-
         // Process only campaign 1
         $output = $this->executeCommand([
             'campaign-id'   => $campaign1->getId(),
@@ -996,8 +1046,11 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->em->flush();
 
         $campaign2ContactLogs = $this->findLeadEventLogs($campaign2, $contact2->getId(), $child2->getId());
-        $this->assertCount(0, $campaign2ContactLogs,
-            'Campaign 2 events should not be processed when processing Campaign 1');
+        $this->assertCount(
+            0,
+            $campaign2ContactLogs,
+            'Campaign 2 events should not be processed when processing Campaign 1'
+        );
     }
 
     /**
@@ -1019,8 +1072,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $campaignLead2 = $this->createCampaignLead($campaign, $contact2);
         $campaignLead2->setManuallyRemoved(true);
 
-        sleep(1);
-
         $event = $this->createEvent('Event', $campaign, 'email.send', 'action');
         $child = $this->createEvent('Child', $campaign, 'lead.changepoints', 'action', ['points' => 5]);
         $child->setParent($event);
@@ -1030,8 +1081,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createEventLog($contact2, $event, $campaign, 1);
 
         $this->em->flush();
-
-        sleep(1);
 
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
@@ -1063,8 +1112,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $contact1);
         $this->createCampaignLead($campaign, $contact2);
         $this->createCampaignLead($campaign, $contact3);
-
-        sleep(1);
 
         $rootEvent = $this->createEvent('Root', $campaign, 'email.send', 'action');
 
@@ -1103,8 +1150,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->em->flush();
 
-        sleep(1);
-
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
             '--dry-run'   => true,
@@ -1133,8 +1178,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $contact = $this->createLead('No Path Contact');
         $this->createCampaignLead($campaign, $contact);
 
-        sleep(1);
-
         $root = $this->createEvent('Root', $campaign, 'email.send', 'action');
 
         $cond = $this->createEvent('Condition', $campaign, 'lead.field_value', 'condition');
@@ -1160,8 +1203,6 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $this->em->flush();
 
-        sleep(1);
-
         $output = $this->executeCommand([
             'campaign-id' => $campaignId,
             '--dry-run'   => true,
@@ -1184,7 +1225,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
     private function createStuckContactsTestData(): void
     {
-        $campaign = $this->em->getRepository(Campaign::class)->find(1);
+        $campaign = $this->getService(CampaignRepository::class)->find(1);
         if (!$campaign) {
             $campaign = $this->createCampaign('Test Campaign');
             $campaign->setIsPublished(true);
@@ -1249,7 +1290,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
             $criteria['event'] = $eventId;
         }
 
-        return $this->em->getRepository(LeadEventLog::class)->findBy($criteria);
+        return $this->getService(LeadEventLogRepository::class)->findBy($criteria);
     }
 
     /**

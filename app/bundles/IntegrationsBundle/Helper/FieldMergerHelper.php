@@ -41,9 +41,7 @@ final class FieldMergerHelper
 
     private function removeNonExistentFieldMappings(string $object): void
     {
-        if (!isset($this->currentFieldMappings[$object])) {
-            $this->currentFieldMappings[$object] = [];
-        }
+        $this->currentFieldMappings[$object] ??= [];
 
         // Remove any fields that no longer exist
         $this->currentFieldMappings[$object] = array_intersect_key($this->currentFieldMappings[$object], $this->allFields);
@@ -138,6 +136,9 @@ final class FieldMergerHelper
         return $supportedDirections;
     }
 
+    /**
+     * @param array<string, mixed> $fieldMapping
+     */
     private function getMergedSyncDirection(array $fieldMapping, string $object, string $fieldName): string
     {
         if (empty($fieldMapping['syncDirection'])) {
@@ -152,6 +153,9 @@ final class FieldMergerHelper
         return reset($supportedDirections);
     }
 
+    /**
+     * @param array<string, mixed> $fieldMapping
+     */
     private function getMergedMappedField(array $fieldMapping, string $object, string $fieldName): string
     {
         if (empty($fieldMapping['mappedField'])) {

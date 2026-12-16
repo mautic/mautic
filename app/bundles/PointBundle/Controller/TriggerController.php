@@ -2,8 +2,8 @@
 
 namespace Mautic\PointBundle\Controller;
 
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
-use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Helper\PageHelperInterface;
 use Mautic\PointBundle\Entity\Trigger;
@@ -13,9 +13,10 @@ use Mautic\PointBundle\Model\TriggerModel;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class TriggerController extends FormController
+final class TriggerController extends AbstractFormController
 {
     use CategoryListFiltersTrait;
 
@@ -32,6 +33,23 @@ final class TriggerController extends FormController
         $this->triggerModel      = $triggerModel;
     }
 
+    #[Route(
+        path: '/s/points/triggers/{objectAction}/{objectId}',
+        name: 'mautic_pointtrigger_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/points/triggers/{page}',
+        name: 'mautic_pointtrigger_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, TriggerSearchScopeProvider $triggerSearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -78,7 +96,7 @@ final class TriggerController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $lastPage],
-                'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_pointtrigger_index',
                     'mauticContent' => 'pointTrigger',
@@ -97,7 +115,7 @@ final class TriggerController extends FormController
                 'page'        => $page,
                 'limit'       => $limit,
                 'permissions' => $permissions,
-                'tmpl'        => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'        => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
             ],
             'contentTemplate' => '@MauticPoint/Trigger/list.html.twig',
             'passthroughVars' => [
@@ -135,7 +153,7 @@ final class TriggerController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_pointtrigger_index',
                     'mauticContent' => 'pointTrigger',
@@ -163,7 +181,9 @@ final class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => 'view',
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -184,7 +204,7 @@ final class TriggerController extends FormController
         }
 
         $session   = $request->getSession();
-        $sessionId = $this->getSessionBase();
+        $sessionId = '';
 
         if (!$this->security->isGranted('point:triggers:create')) {
             $this->throwAccessDenied();
@@ -202,7 +222,7 @@ final class TriggerController extends FormController
         $deletedEvents = $session->get('mautic.point.'.$sessionId.'.triggerevents.deleted', []);
 
         $action = $this->generateUrl('mautic_pointtrigger_action', ['objectAction' => 'new']);
-        $form   = $this->triggerModel->createForm($entity, $this->formFactory, $action);
+        $form   = $this->triggerModel->createForm($entity, $action);
         $form->get('sessionId')->setData($sessionId);
 
         // Check for a submitted form and process it
@@ -248,7 +268,7 @@ final class TriggerController extends FormController
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_pointtrigger_index', $viewParameters);
-                $template       = 'Mautic\PointBundle\Controller\TriggerController::indexAction';
+                $template       = self::class.'::indexAction';
 
                 // clear temporary fields
                 $this->clearSessionComponents($request, $sessionId);
@@ -277,7 +297,7 @@ final class TriggerController extends FormController
                 'events'        => $this->triggerModel->getEventGroups(),
                 'triggerEvents' => $addEvents,
                 'deletedEvents' => $deletedEvents,
-                'tmpl'          => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'          => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'        => $entity,
                 'form'          => $form->createView(),
                 'sessionId'     => $sessionId,
@@ -286,7 +306,9 @@ final class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => (!empty($valid) ? 'edit' : 'new'), // valid means a new form was applied
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -297,10 +319,9 @@ final class TriggerController extends FormController
     /**
      * Generates edit form and processes post data.
      *
-     * @param int  $objectId
-     * @param bool $ignorePost
+     * @param int $objectId
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         $entity     = $this->triggerModel->getEntity($objectId);
         $session    = $request->getSession();
@@ -315,7 +336,7 @@ final class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -344,7 +365,7 @@ final class TriggerController extends FormController
         }
 
         $action = $this->generateUrl('mautic_pointtrigger_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form   = $this->triggerModel->createForm($entity, $this->formFactory, $action);
+        $form   = $this->triggerModel->createForm($entity, $action);
         $form->get('sessionId')->setData($objectId);
 
         // /Check for a submitted form and process it
@@ -396,7 +417,7 @@ final class TriggerController extends FormController
             if ($cancelled || ($valid && $this->getFormButton($form, ['buttons', 'save'])->isClicked())) {
                 $viewParameters = ['page' => $page];
                 $returnUrl      = $this->generateUrl('mautic_pointtrigger_index', $viewParameters);
-                $template       = 'Mautic\PointBundle\Controller\TriggerController::indexAction';
+                $template       = self::class.'::indexAction';
 
                 // remove fields from session
                 $this->clearSessionComponents($request, $objectId);
@@ -444,7 +465,7 @@ final class TriggerController extends FormController
                 'events'        => $this->triggerModel->getEventGroups(),
                 'triggerEvents' => $triggerEvents,
                 'deletedEvents' => $deletedEvents,
-                'tmpl'          => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                'tmpl'          => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                 'entity'        => $entity,
                 'form'          => $form->createView(),
                 'sessionId'     => $objectId,
@@ -453,7 +474,9 @@ final class TriggerController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
-                'route'         => $this->generateUrl('mautic_pointtrigger_action', [
+                'route'         => $this->generateUrl(
+                    'mautic_pointtrigger_action',
+                    [
                     'objectAction' => 'edit',
                     'objectId'     => $entity->getId(), ]
                 ),
@@ -507,7 +530,7 @@ final class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -561,7 +584,7 @@ final class TriggerController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\PointBundle\Controller\TriggerController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_pointtrigger_index',
                 'mauticContent' => 'pointTrigger',
@@ -629,7 +652,7 @@ final class TriggerController extends FormController
     {
         $limit  = $pageHelper->getLimit();
         $start  = $pageHelper->getStart();
-        $search = $request->get('search', $request->getSession()->get($sessionFilterKey, ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get($sessionFilterKey, '');
         $filter = ['string' => $search, 'force' => []];
 
         return [$limit, $start, $search, $filter];

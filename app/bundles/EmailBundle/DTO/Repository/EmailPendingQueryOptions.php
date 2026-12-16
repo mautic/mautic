@@ -15,20 +15,32 @@ final class EmailPendingQueryOptions
      * @var ?int[]
      */
     private ?array $listIds = null;
+
     private bool $countOnly = false;
+
     private ?int $limit = null;
+
     private ?int $minContactId = null;
+
     private ?int $maxContactId = null;
+
     private bool $countWithMaxMin = false;
+
     private ?\DateTimeInterface $maxDate = null;
+
     private ?int $maxThreads = null;
+
     private ?int $threadId = null;
+
     private ?\DateTimeInterface $sendStopDate = null;
+
     private bool $segmentMembershipViaJoin = false;
 
-    private bool $sentToDnc = false;
+    private bool $sendToDnc = false;
 
-    public function __construct(private readonly int $emailId)
+    public function __construct(
+        private readonly int $emailId
+    )
     {
     }
 
@@ -62,14 +74,10 @@ final class EmailPendingQueryOptions
     }
 
     /**
-     * @param int[]|int|null $listIds
+     * @param ?int[] $listIds
      */
-    public function setListIds($listIds): self
+    public function setListIds(?array $listIds): self
     {
-        if (null !== $listIds) {
-            $listIds = (array) $listIds;
-        }
-
         return $this->copy('listIds', $listIds);
     }
 
@@ -173,20 +181,20 @@ final class EmailPendingQueryOptions
         return $this->copy('segmentMembershipViaJoin', $segmentMembershipViaJoin);
     }
 
-    public function isSentToDnc(): bool
+    public function getSendToDnc(): bool
     {
-        return $this->sentToDnc;
+        return $this->sendToDnc;
     }
 
-    public function setSentToDnc(bool $sentToDnc): EmailPendingQueryOptions
+    public function setSendToDnc(bool $sendToDnc): self
     {
-        return $this->copy('sentToDnc', $sentToDnc);
+        return $this->copy('sendToDnc', $sendToDnc);
     }
 
     private function copy(string $property, mixed $value): self
     {
         $copy            = clone $this;
-        $copy->$property = $value;
+        $copy->{$property} = $value;
 
         return $copy;
     }

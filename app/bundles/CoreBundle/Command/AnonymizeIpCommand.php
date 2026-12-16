@@ -19,10 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class AnonymizeIpCommand extends Command
 {
-    /**
-     * @var string
-     */
-    public const COMMAND_NAME = 'mautic:anonymize:ip';
+    public const string COMMAND_NAME = 'mautic:anonymize:ip';
 
     public function __construct(
         private readonly IpAddressRepository $ipAddressRepository,
@@ -41,8 +38,8 @@ final class AnonymizeIpCommand extends Command
             $anonymizedRows = $this->ipAddressRepository->anonymizeAllIpAddress();
             $anonymizedRows += $this->auditLogRepository->anonymizeAllIpAddress();
             $output->writeln(sprintf('<info>%s IP addresses have been anonymized</info>', $anonymizedRows));
-        } catch (DBALException $e) {
-            return $this->exitWithError(sprintf('Anonymization of IP addresses failed because of database error: %s', $e->getMessage()), $output);
+        } catch (DBALException $dbalException) {
+            return $this->exitWithError(sprintf('Anonymization of IP addresses failed because of database error: %s', $dbalException->getMessage()), $output);
         }
 
         return Command::SUCCESS;

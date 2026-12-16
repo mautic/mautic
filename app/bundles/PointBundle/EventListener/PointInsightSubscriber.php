@@ -6,23 +6,18 @@ namespace Mautic\PointBundle\EventListener;
 
 use Mautic\PointBundle\Event\GroupScoreChangeEvent;
 use Mautic\PointBundle\Model\InsightModel;
-use Mautic\PointBundle\PointGroupEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class PointInsightSubscriber implements EventSubscriberInterface
+final readonly class PointInsightSubscriber
 {
     public function __construct(
         private InsightModel $insightModel,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            PointGroupEvents::SCORE_CHANGE => ['onGroupScoreChange', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: GroupScoreChangeEvent::class,
+    )]
     public function onGroupScoreChange(GroupScoreChangeEvent $event): void
     {
         $this->insightModel->executePointInsights($event->getContact(), $event->getGroup());

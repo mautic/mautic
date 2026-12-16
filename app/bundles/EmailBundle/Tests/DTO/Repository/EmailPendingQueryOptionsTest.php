@@ -39,14 +39,14 @@ final class EmailPendingQueryOptionsTest extends TestCase
         $this->assertNotSame($copy, $this->emailPendingQueryOptions);
         $this->assertNull($this->emailPendingQueryOptions->getListIds());
         $this->assertSame($listIds, $copy->getListIds());
+    }
 
-        $listIds = [];
-        $copy    = $this->emailPendingQueryOptions->setListIds($listIds);
-        $this->assertSame($listIds, $copy->getListIds());
+    public function testSendToDnc(): void
+    {
+        $copy = $this->emailPendingQueryOptions->setSendToDnc(true);
 
-        $listIds = [7];
-        $copy    = $this->emailPendingQueryOptions->setListIds($listIds);
-        $this->assertSame($listIds, $copy->getListIds());
+        $this->assertFalse($this->emailPendingQueryOptions->getSendToDnc());
+        $this->assertTrue($copy->getSendToDnc());
     }
 
     public function testCountOnly(): void

@@ -2,18 +2,19 @@
 
 namespace Mautic\CoreBundle\Helper;
 
-use MatthiasMullie\Minify;
+use MatthiasMullie\Minify\CSS;
+use MatthiasMullie\Minify\JS;
 use Symfony\Component\Finder\Finder;
 
 final readonly class AssetGenerationHelper
 {
     // Temporary array of libraries to load from node_modules before we switch
     // to Symfony Encore. This is the first step to load libraries from NPM.
-    private const NODE_MODULES = [
+    private const array NODE_MODULES = [
         'mousetrap/mousetrap.js', // Needed for keyboard shortcuts
         'jquery/dist/jquery.js', // Needed for everything. It's the underlying framework.
         '../vendor/twbs/bootstrap/dist/js/bootstrap.bundle.js', // Needed for the UI components like modal boxes.
-        'jquery-form/src/jquery.form.js', // Needed for ajax forms with file attachments.
+        'jquery-form/dist/jquery.form.js', // Needed for ajax forms with file attachments.
         'moment/min/moment.min.js', // Needed for date/time formatting.
         'jquery.caret/dist/jquery.caret.js', // Needed for the text editor Twitter-like mentions (tokens).
         'jquery.cookie/jquery.cookie.js', // A simple, lightweight jQuery plugin for reading, writing and deleting cookies.
@@ -24,7 +25,7 @@ final readonly class AssetGenerationHelper
         '@claviska/jquery-minicolors/jquery.minicolors.js', // Needed for the color picker.
         'dropzone/dist/dropzone.js', // Needed for the file upload in the asset detail page.
         'multiselect/js/jquery.multi-select.js', // Needed for the multiselect UI component.
-        'chart.js/dist/Chart.js', // Needed for the charts.
+        'chart.js/dist/chart.umd.js', // Needed for the charts.
         'chosen-js/chosen.jquery.js',
         'at.js/dist/js/jquery.atwho.js',
         'jvectormap-next/jquery-jvectormap.js',
@@ -76,12 +77,8 @@ final readonly class AssetGenerationHelper
 
     /**
      * Generates and returns assets.
-     *
-     * @param bool $forceRegeneration
-     *
-     * @return array
      */
-    public function getAssets($forceRegeneration = false)
+    public function getAssets(bool $forceRegeneration = false): array
     {
         static $assets = [];
 
@@ -149,9 +146,7 @@ final readonly class AssetGenerationHelper
                 $fileTypes = ['css', 'js'];
                 foreach ($bundles as $bundle) {
                     foreach ($fileTypes as $ft) {
-                        if (!isset($modifiedLast[$ft])) {
-                            $modifiedLast[$ft] = [];
-                        }
+                        $modifiedLast[$ft] ??= [];
                         $dir = "{$bundle['directory']}/Assets/{$ft}";
                         if (file_exists($dir)) {
                             $modifiedLast[$ft] = array_merge($modifiedLast[$ft], $this->findAssets($dir, $ft, $env, $assets));
@@ -199,11 +194,11 @@ final readonly class AssetGenerationHelper
                                     throw new \ErrorException('These files are missing: '.implode(', ', $missing).'. Have you forgot to install/update modules?');
                                 }
 
-                                if ('css' == $type) {
-                                    $minifier = new Minify\CSS(...array_column($files, 'fullPath'));
+                                if ('css' === $type) {
+                                    $minifier = new CSS(...array_column($files, 'fullPath'));
                                     $minifier->minify($assetFile);
                                 } else {
-                                    $minifier = new Minify\JS(...array_column($files, 'fullPath'));
+                                    $minifier = new JS(...array_column($files, 'fullPath'));
                                     $minifier->minify($assetFile);
                                 }
                             }
@@ -239,7 +234,7 @@ final readonly class AssetGenerationHelper
     /**
      * Finds directory assets.
      *
-     * @param mixed[] $assets
+     * @param array<string, mixed> $assets
      *
      * @return array<string, false|int>
      */
@@ -326,8 +321,10 @@ final readonly class AssetGenerationHelper
 
     /**
      * Find asset overrides in the template.
+     *
+     * @param array<string, mixed> $assets
      */
-    private function findOverrides($env, array &$assets): array
+    private function findOverrides(string $env, array &$assets): array
     {
         $rootPath      = $this->pathsHelper->getSystemPath('assets_root');
         $currentTheme  = $this->pathsHelper->getSystemPath('current_theme');
@@ -349,7 +346,7 @@ final readonly class AssetGenerationHelper
                         'relPath'  => $relPath,
                     ];
 
-                    if ('prod' == $env) {
+                    if ('prod' === $env) {
                         $lastModified = filemtime($fullPath);
                         if (!isset($modifiedLast[$ext][$group]) || $lastModified > $modifiedLast[$ext][$group]) {
                             $modifiedLast[$ext][$group] = $lastModified;

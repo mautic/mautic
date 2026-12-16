@@ -10,9 +10,11 @@ use Mautic\EmailBundle\Helper\DTO\AddressDTO;
 use Mautic\EmailBundle\Helper\Exception\OwnerNotFoundException;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FromEmailHelperTest extends TestCase
 {
     /**
@@ -267,7 +269,8 @@ final class FromEmailHelperTest extends TestCase
         $matcher = $this->exactly(2);
 
         $this->leadRepository->expects($matcher)
-            ->method('getLeadOwner')->willReturnCallback(function (...$parameters) use ($matcher, $users) {
+            ->method('getLeadOwner')
+            ->willReturnCallback(function (...$parameters) use ($matcher, $users): array|false {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame(1, $parameters[0]);
 
@@ -278,6 +281,8 @@ final class FromEmailHelperTest extends TestCase
 
                     return $users[1];
                 }
+
+                return false;
             });
 
         $helper = $this->getHelper();
@@ -573,9 +578,7 @@ final class FromEmailHelperTest extends TestCase
         $this->leadRepository->expects($this->never())
             ->method('getLeadOwner');
 
-        $owner = $this->getHelper()->getContactOwner(1);
-
-        $this->assertEquals(null, $owner);
+        $this->getHelper()->getContactOwner(1);
     }
 
     public function testExceptionIsThrownWhenOwnerNotFound(): void
@@ -592,9 +595,7 @@ final class FromEmailHelperTest extends TestCase
             ->with(1)
             ->willReturn(null);
 
-        $owner = $this->getHelper()->getContactOwner(1);
-
-        $this->assertEquals(null, $owner);
+        $this->getHelper()->getContactOwner(1);
     }
 
     public function testSignatureOfLastFetchedOwnerReturned(): void
@@ -739,7 +740,7 @@ final class FromEmailHelperTest extends TestCase
         $matcher = $this->exactly(2);
 
         $this->leadRepository->expects($matcher)
-            ->method('getLeadOwner')->willReturnCallback(function (...$parameters) use ($matcher, $user, $user2) {
+            ->method('getLeadOwner')->willReturnCallback(function (...$parameters) use ($matcher, $user, $user2): ?array {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame(1, $parameters[0]);
 
@@ -750,6 +751,8 @@ final class FromEmailHelperTest extends TestCase
 
                     return $user2;
                 }
+
+                return null;
             });
 
         $helper = $this->getHelper();

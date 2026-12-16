@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Unit\Twig\Helper;
 
+use Mautic\CoreBundle\Helper\AssetGenerationHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\CoreBundle\Twig\Helper\GravatarHelper;
+use Mautic\InstallBundle\Install\InstallService;
+use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Mautic\LeadBundle\Twig\Helper\DefaultAvatarHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -46,8 +49,14 @@ final class GravatarHelperTest extends TestCase
         $pathsHelper = $this->createStub(PathsHelper::class);
         $pathsHelper->method('getSystemPath')->willReturn('http://localhost');
 
-        $assetsHelper = new AssetsHelper($this->createStub(Packages::class));
-        $assetsHelper->setPathsHelper($pathsHelper);
+        $assetsHelper = new AssetsHelper(
+            $this->createStub(Packages::class),
+            $pathsHelper,
+            $this->createStub(AssetGenerationHelper::class),
+            $this->createStub(BuilderIntegrationsHelper::class),
+            $this->createStub(InstallService::class),
+            '',
+        );
 
         return new DefaultAvatarHelper($assetsHelper);
     }

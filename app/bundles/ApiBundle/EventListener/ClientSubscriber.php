@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\ApiBundle\EventListener;
 
-use Mautic\ApiBundle\ApiEvents;
-use Mautic\ApiBundle\Event as Events;
+use Mautic\ApiBundle\Entity\oAuth2\Client;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class ClientSubscriber implements EventSubscriberInterface
+final readonly class ClientSubscriber
 {
     public function __construct(
         private IpLookupHelper $ipLookupHelper,
@@ -18,20 +19,17 @@ final readonly class ClientSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ApiEvents::CLIENT_POST_SAVE   => ['onClientPostSave', 0],
-            ApiEvents::CLIENT_POST_DELETE => ['onClientDelete', 0],
-        ];
-    }
-
     /**
      * Add a client change entry to the audit log.
      */
-    public function onClientPostSave(Events\ClientEvent $event): void
+    #[AsEventListener]
+    public function onClientPostSave(EntityPostSave $event): void
     {
-        $client = $event->getClient();
+        $client = $event->getEntity();
+        if (!$client instanceof Client) {
+            return;
+        }
+
         if (!$details = $event->getChanges()) {
             return;
         }
@@ -50,10 +48,15 @@ final readonly class ClientSubscriber implements EventSubscriberInterface
     /**
      * Add a role delete entry to the audit log.
      */
-    public function onClientDelete(Events\ClientEvent $event): void
+    #[AsEventListener]
+    public function onClientDelete(EntityPostDelete $event): void
     {
-        $client = $event->getClient();
-        $log    = [
+        $client = $event->getEntity();
+        if (!$client instanceof Client) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'api',
             'object'    => 'client',
             'objectId'  => $client->deletedId,

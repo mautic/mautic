@@ -4,20 +4,25 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreDelete;
 use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
 use Mautic\CoreBundle\Exception\RecordCanNotUnpublishException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Event\LeadListEvent as SegmentEvent;
+use Mautic\LeadBundle\Event\ListDeleteEvent;
+use Mautic\LeadBundle\Event\ListPreUnpublishEvent;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Validator\SegmentUsedInCampaignsValidator;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class SegmentSubscriber implements EventSubscriberInterface
+final readonly class SegmentSubscriber
 {
     public function __construct(
         private IpLookupHelper $ipLookupHelper,
@@ -30,30 +35,19 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LIST_POST_SAVE     => ['onSegmentPostSave', 0],
-            LeadEvents::ON_LIST_DELETE     => ['onSegmentDelete', 0],
-            LeadEvents::LIST_POST_DELETE   => [
-                ['onSegmentPostDelete', 0],
-                ['clearSegmentCountCache', 0],
-            ],
-            LeadEvents::LIST_PRE_DELETE   => [
-                ['onSegmentPreDelete', 0],
-            ],
-            LeadEvents::LIST_PRE_UNPUBLISH => [
-                ['onSegmentPreUnpublish', 0],
-            ],
-        ];
-    }
-
     /**
      * Add a segment entry to the audit log.
      */
-    public function onSegmentPostSave(SegmentEvent $event): void
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onSegmentPostSave(EntityPostSave $event): void
     {
-        $segment = $event->getList();
+        $segment = $event->getEntity();
+        if (!$segment instanceof LeadList) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'lead',
@@ -70,6 +64,9 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
     /**
      * @throws RecordCanNotUnpublishException
      */
+    #[AsEventListener(
+        event: ListPreUnpublishEvent::class,
+    )]
     public function onSegmentPreUnpublish(SegmentEvent $event): void
     {
         $leadList = $event->getList();
@@ -81,11 +78,12 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
                     '%segments%'     => implode(',', $lists),
                     '%segmentNames%' => $leadList->getName(),
                 ],
-                'validators');
+                'validators'
+            );
             throw new RecordCanNotUnpublishException($message);
         }
 
-        if ($this->validateSegmentsUsedInCampaigns($event, 'unpublish')) {
+        if ($this->segmentUsedInCampaignsValidator->validate($leadList, 'unpublish')) {
             throw new RecordCanNotUnpublishException($this->segmentUsedInCampaignsValidator->getErrorMessage());
         }
     }
@@ -93,9 +91,16 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
     /**
      * @throws DeleteEntityDependencyException
      */
-    public function onSegmentPreDelete(SegmentEvent $event): void
+    #[AsEventListener(
+        event: EntityPreDelete::class,
+    )]
+    public function onSegmentPreDelete(EntityPreDelete $event): void
     {
-        $leadList = $event->getList();
+        $leadList = $event->getEntity();
+        if (!$leadList instanceof LeadList) {
+            return;
+        }
+
         $lists    = $this->listModel->getSegmentsWithDependenciesOnSegment($leadList->getId());
 
         if (count($lists)) {
@@ -105,15 +110,19 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
                     '%segments%'     => implode(',', $lists),
                     '%segmentNames%' => $leadList->getName(),
                 ],
-                'validators');
+                'validators'
+            );
             $event->addDependencyError($message);
         }
 
-        if ($this->validateSegmentsUsedInCampaigns($event, 'delete')) {
+        if ($this->segmentUsedInCampaignsValidator->validate($leadList, 'delete')) {
             $event->addDependencyError($this->segmentUsedInCampaignsValidator->getErrorMessage());
         }
     }
 
+    #[AsEventListener(
+        event: ListDeleteEvent::class,
+    )]
     public function onSegmentDelete(SegmentEvent $event): void
     {
         if ($this->coreParametersHelper->get('delete_segment_in_background', false)) {
@@ -129,9 +138,16 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
     /**
      * Add a segment delete entry to the audit log.
      */
-    public function onSegmentPostDelete(SegmentEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onSegmentPostDelete(EntityPostDelete $event): void
     {
-        $segment = $event->getList();
+        $segment = $event->getEntity();
+        if (!$segment instanceof LeadList) {
+            return;
+        }
+
         $log     = [
             'bundle'    => 'lead',
             'object'    => 'segment',
@@ -143,14 +159,16 @@ final readonly class SegmentSubscriber implements EventSubscriberInterface
         $this->auditLogModel->writeToLog($log);
     }
 
-    public function clearSegmentCountCache(SegmentEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function clearSegmentCountCache(EntityPostDelete $event): void
     {
-        $segment = $event->getList();
-        $this->segmentCountCacheHelper->deleteSegmentContactCount($segment->deletedId);
-    }
+        $segment = $event->getEntity();
+        if (!$segment instanceof LeadList) {
+            return;
+        }
 
-    private function validateSegmentsUsedInCampaigns(SegmentEvent $event, string $action): bool
-    {
-        return $this->segmentUsedInCampaignsValidator->validate($event->getList(), $action);
+        $this->segmentCountCacheHelper->deleteSegmentContactCount($segment->deletedId);
     }
 }

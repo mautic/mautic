@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Mautic\WebhookBundle\Tests\Unit\Entity;
 
 use Mautic\WebhookBundle\Entity\Webhook;
+use PHPUnit\Framework\TestCase;
 
-final class WebhookTest extends \PHPUnit\Framework\TestCase
+final class WebhookTest extends TestCase
 {
     public function testWasModifiedRecentlyWithNotModifiedWebhook(): void
     {
@@ -18,14 +19,14 @@ final class WebhookTest extends \PHPUnit\Framework\TestCase
     public function testWasModifiedRecentlyWithWebhookModifiedAWhileBack(): void
     {
         $webhook = new Webhook();
-        $webhook->setDateModified((new \DateTime())->modify('-20 days'));
+        $webhook->setDateModified(new \DateTime()->modify('-20 days'));
         $this->assertFalse($webhook->wasModifiedRecently());
     }
 
     public function testWasModifiedRecentlyWithWebhookModifiedRecently(): void
     {
         $webhook = new Webhook();
-        $webhook->setDateModified((new \DateTime())->modify('-2 hours'));
+        $webhook->setDateModified(new \DateTime()->modify('-2 hours'));
         $this->assertTrue($webhook->wasModifiedRecently());
     }
 

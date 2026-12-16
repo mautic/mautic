@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ReportBuilder;
 
-use Mautic\IntegrationsBundle\Event\InternalCompanyEvent;
-use Mautic\IntegrationsBundle\Event\InternalContactEvent;
+use Mautic\IntegrationsBundle\Event\InternalCompanyFullReportBuildEvent;
+use Mautic\IntegrationsBundle\Event\InternalContactFullReportBuildEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindByIdEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectFindEvent;
 use Mautic\IntegrationsBundle\Exception\InvalidValueException;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\DateRange;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\ObjectDAO as ReportObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Report\ReportDAO;
@@ -24,12 +23,12 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class FullObjectReportBuilder
+final readonly class FullObjectReportBuilder
 {
     public function __construct(
-        private readonly FieldBuilder $fieldBuilder,
-        private readonly ObjectProvider $objectProvider,
-        private readonly EventDispatcherInterface $dispatcher,
+        private FieldBuilder $fieldBuilder,
+        private ObjectProvider $objectProvider,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -74,10 +73,7 @@ class FullObjectReportBuilder
                     $event->setLimit($limit);
                 }
 
-                $this->dispatcher->dispatch(
-                    $event,
-                    IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS
-                );
+                $this->dispatcher->dispatch($event);
 
                 $foundObjects = $event->getFoundObjects();
 
@@ -101,7 +97,7 @@ class FullObjectReportBuilder
     {
         $fields = $requestedObjectDAO->getFields();
 
-        if ($this->dispatcher->hasListeners(IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD)) {
+        if ($this->dispatcher->hasListeners(InternalObjectFindByIdEvent::class)) {
             $event = new InternalObjectFindByIdEvent($this->objectProvider->getObjectByName($requestedObjectDAO->getObject()));
         }
 
@@ -116,7 +112,7 @@ class FullObjectReportBuilder
             if (isset($event)) {
                 // Update object id rather than creating the event again.
                 $event->setId((int) $object['id']);
-                $this->dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD);
+                $this->dispatcher->dispatch($event);
 
                 if (!$event->getEntity()) {
                     // Object not found, continue.
@@ -153,22 +149,18 @@ class FullObjectReportBuilder
     private function dispatchBeforeFieldChangesEvent(string $integrationName, object $object): void
     {
         if ($object instanceof Lead) {
-            if ($this->dispatcher->hasListeners(IntegrationEvents::INTEGRATION_BEFORE_FULL_CONTACT_REPORT_BUILD)) {
-                $this->dispatcher->dispatch(
-                    new InternalContactEvent($integrationName, $object),
-                    IntegrationEvents::INTEGRATION_BEFORE_FULL_CONTACT_REPORT_BUILD
-                );
+            $event = new InternalContactFullReportBuildEvent($integrationName, $object);
+            if ($this->dispatcher->hasListeners($event::class)) {
+                $this->dispatcher->dispatch($event);
             }
 
             return;
         }
 
         if ($object instanceof Company) {
-            if ($this->dispatcher->hasListeners(IntegrationEvents::INTEGRATION_BEFORE_FULL_COMPANY_REPORT_BUILD)) {
-                $this->dispatcher->dispatch(
-                    new InternalCompanyEvent($integrationName, $object),
-                    IntegrationEvents::INTEGRATION_BEFORE_FULL_COMPANY_REPORT_BUILD
-                );
+            $event = new InternalCompanyFullReportBuildEvent($integrationName, $object);
+            if ($this->dispatcher->hasListeners($event::class)) {
+                $this->dispatcher->dispatch($event);
             }
 
             return;

@@ -4,34 +4,42 @@ namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\DBAL\Exception;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreDelete;
 use Mautic\CoreBundle\EventListener\ChannelTrait;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
+use Mautic\CoreBundle\Model\AbstractCommonModel;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
+use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Entity\LeadNote;
 use Mautic\LeadBundle\Entity\LeadNoteRepository;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLogRepository;
 use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Event as Events;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
+use Mautic\LeadBundle\Event\LeadPreMergeEvent;
 use Mautic\LeadBundle\Helper\LeadChangeEventDispatcher;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ChannelTimelineInterface;
 use Mautic\LeadBundle\Twig\Helper\DncReasonHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class LeadSubscriber implements EventSubscriberInterface
+final class LeadSubscriber
 {
     use ChannelTrait;
 
@@ -42,58 +50,55 @@ final class LeadSubscriber implements EventSubscriberInterface
 
     private ?int $lastContactId = null;
 
+    private LeadRepository $leadRepository;
+
     /**
      * @param ModelFactory<object> $modelFactory
      * @param bool                 $isTest       whether or not we're running in a test environment
      */
     public function __construct(
-        private IpLookupHelper $ipLookupHelper,
-        private AuditLogModel $auditLogModel,
-        private LeadChangeEventDispatcher $leadEventDispatcher,
-        private DncReasonHelper $dncReasonHelper,
-        private TranslatorInterface $translator,
-        private RouterInterface $router,
-        private LeadListRepository $leadListRepository,
-        private SegmentCountCacheHelper $segmentCountCacheHelper,
-        private CoreParametersHelper $coreParametersHelper,
-        private CompanyLeadRepository $companyLeadRepository,
-        private LeadEventLogRepository $leadEventLogRepository,
-        private PointsChangeLogRepository $pointsChangeLogRepository,
-        private ListLeadRepository $listLeadRepository,
-        private LeadNoteRepository $leadNoteRepository,
-        private LeadDeviceRepository $leadDeviceRepository,
-        private UtmTagRepository $utmTagRepository,
-        private DoNotContactRepository $doNotContactRepository,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly AuditLogModel $auditLogModel,
+        private readonly LeadChangeEventDispatcher $leadEventDispatcher,
+        private readonly DncReasonHelper $dncReasonHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly RouterInterface $router,
+        private readonly LeadListRepository $leadListRepository,
+        private readonly SegmentCountCacheHelper $segmentCountCacheHelper,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly LeadEventLogRepository $leadEventLogRepository,
+        private readonly PointsChangeLogRepository $pointsChangeLogRepository,
+        private readonly ListLeadRepository $listLeadRepository,
+        private readonly LeadNoteRepository $leadNoteRepository,
+        private readonly LeadDeviceRepository $leadDeviceRepository,
+        private readonly UtmTagRepository $utmTagRepository,
+        private readonly DoNotContactRepository $doNotContactRepository,
         ModelFactory $modelFactory,
         private readonly AuditLogRepository $auditLogRepository,
-        private $isTest = false,
+        private readonly bool $isTest = false,
     ) {
         $this->setModelFactory($modelFactory);
     }
 
-    public static function getSubscribedEvents(): array
+    #[Required]
+    public function setLeadRepository(
+        LeadRepository $leadRepository
+    ): void
     {
-        return [
-            LeadEvents::LEAD_POST_SAVE       => ['onLeadPostSave', 0],
-            LeadEvents::LEAD_PRE_DELETE      => ['onLeadPreDelete', 0],
-            LeadEvents::LEAD_POST_DELETE     => ['onLeadDelete', 0],
-            LeadEvents::LEAD_PRE_MERGE       => ['preLeadMerge', 0],
-            LeadEvents::LEAD_POST_MERGE      => ['onLeadMerge', 0],
-            LeadEvents::FIELD_POST_SAVE      => ['onFieldPostSave', 0],
-            LeadEvents::FIELD_POST_DELETE    => ['onFieldDelete', 0],
-            LeadEvents::NOTE_POST_SAVE       => ['onNotePostSave', 0],
-            LeadEvents::NOTE_POST_DELETE     => ['onNoteDelete', 0],
-            LeadEvents::TIMELINE_ON_GENERATE => ['onTimelineGenerate', 0],
-            LeadEvents::LEAD_COMPANY_CHANGE  => ['onLeadCompanyChange', 0],
-        ];
+        $this->leadRepository = $leadRepository;
     }
 
     /**
      * Add a lead entry to the audit log.
      */
-    public function onLeadPostSave(LeadEvent $event): void
+    #[AsEventListener]
+    public function onLeadPostSave(EntityPostSave $event): void
     {
-        $lead = $event->getLead();
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
 
         if (!$details = $event->getChanges()) {
             return;
@@ -131,7 +136,7 @@ final class LeadSubscriber implements EventSubscriberInterface
             'objectId'  => $lead->getId(),
             'action'    => ($event->isNew()) ? 'create' : 'update',
             'details'   => $details,
-            'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
+            'ipAddress' => $this->getVisitorIpAddress(),
         ];
         $this->auditLogModel->writeToLog($log);
 
@@ -144,7 +149,7 @@ final class LeadSubscriber implements EventSubscriberInterface
                 'objectId'  => $lead->getId(),
                 'action'    => 'identified',
                 'details'   => [],
-                'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
+                'ipAddress' => $this->getVisitorIpAddress(),
             ];
             $this->auditLogModel->writeToLog($log);
         }
@@ -157,7 +162,7 @@ final class LeadSubscriber implements EventSubscriberInterface
                 'objectId'  => $lead->getId(),
                 'action'    => 'ipadded',
                 'details'   => $details['ipAddresses'],
-                'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
+                'ipAddress' => $this->getVisitorIpAddress(),
             ];
             $this->auditLogModel->writeToLog($log);
         }
@@ -168,10 +173,15 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Add a lead delete entry to the audit log.
      */
-    public function onLeadDelete(LeadEvent $event): void
+    #[AsEventListener]
+    public function onLeadDelete(EntityPostDelete $event): void
     {
-        $lead = $event->getLead();
-        $log  = [
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'lead',
             'object'    => 'lead',
             'objectId'  => $lead->deletedId,
@@ -185,12 +195,18 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Find lead linked segment ids to update post delete.
      */
-    public function onLeadPreDelete(LeadEvent $event): void
+    #[AsEventListener]
+    public function onLeadPreDelete(EntityPreDelete $event): void
     {
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
             return;
         }
-        $leadId     = $event->getLead()->getId();
+        $leadId     = $lead->getId();
         $segmentIds = $this->leadListRepository->getLeadSegmentIds($leadId);
 
         foreach ($segmentIds as $segmentId) {
@@ -201,9 +217,14 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Add a field entry to the audit log.
      */
-    public function onFieldPostSave(Events\LeadFieldEvent $event): void
+    #[AsEventListener]
+    public function onFieldPostSave(EntityPostSave $event): void
     {
-        $field = $event->getField();
+        $field = $event->getEntity();
+        if (!$field instanceof LeadField) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'lead',
@@ -220,10 +241,15 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Add a field delete entry to the audit log.
      */
-    public function onFieldDelete(Events\LeadFieldEvent $event): void
+    #[AsEventListener]
+    public function onFieldDelete(EntityPostDelete $event): void
     {
-        $field = $event->getField();
-        $log   = [
+        $field = $event->getEntity();
+        if (!$field instanceof LeadField) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'lead',
             'object'    => 'field',
             'objectId'  => $field->deletedId,
@@ -237,9 +263,14 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Add a note entry to the audit log.
      */
-    public function onNotePostSave(Events\LeadNoteEvent $event): void
+    #[AsEventListener]
+    public function onNotePostSave(EntityPostSave $event): void
     {
-        $note = $event->getNote();
+        $note = $event->getEntity();
+        if (!$note instanceof LeadNote) {
+            return;
+        }
+
         if ($details = $event->getChanges()) {
             $log = [
                 'bundle'    => 'lead',
@@ -256,10 +287,15 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Add a note delete entry to the audit log.
      */
-    public function onNoteDelete(Events\LeadNoteEvent $event): void
+    #[AsEventListener]
+    public function onNoteDelete(EntityPostDelete $event): void
     {
-        $note = $event->getNote();
-        $log  = [
+        $note = $event->getEntity();
+        if (!$note instanceof LeadNote) {
+            return;
+        }
+
+        $log = [
             'bundle'    => 'lead',
             'object'    => 'note',
             'objectId'  => $note->deletedId,
@@ -270,6 +306,9 @@ final class LeadSubscriber implements EventSubscriberInterface
         $this->auditLogModel->writeToLog($log);
     }
 
+    #[AsEventListener(
+        event: LeadPreMergeEvent::class,
+    )]
     public function preLeadMerge(Events\LeadMergeEvent $event): void
     {
         $this->leadEventLogRepository->updateLead(
@@ -278,6 +317,9 @@ final class LeadSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: LeadPostMergeEvent::class,
+    )]
     public function onLeadMerge(Events\LeadMergeEvent $event): void
     {
         $this->pointsChangeLogRepository->updateLead(
@@ -314,6 +356,9 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * Compile events for the lead timeline.
      */
+    #[AsEventListener(
+        event: Events\LeadTimelineEvent::class,
+    )]
     public function onTimelineGenerate(Events\LeadTimelineEvent $event): void
     {
         $eventTypes = [
@@ -323,8 +368,8 @@ final class LeadSubscriber implements EventSubscriberInterface
         ];
 
         // Following events takes the event from the lead itself, so not applicable for API
-        // where we are getting events for all leads.
-        if ($event->isForTimeline()) {
+        // where we are getting events for all leads, unless the leads are restricted by leadIds.
+        if ($event->isForTimeline() || [] !== $event->getLeadIds()) {
             $eventTypes['lead.create']     = 'mautic.lead.event.create';
             $eventTypes['lead.identified'] = 'mautic.lead.event.identified';
             $eventTypes['lead.ipadded']    = 'mautic.lead.event.ipadded';
@@ -406,7 +451,7 @@ final class LeadSubscriber implements EventSubscriberInterface
                         'eventPriority' => -1, // Usually an IP is added after another event
                         'timestamp'     => $row['date_added'],
                         'extra'         => [
-                            'ipDetails' => $ipAddresses[$row['ip_address']],
+                            'ipDetails' => $ipAddresses[$row['ip_address']] ?? null,
                         ],
                         'contentTemplate' => '@MauticLead/SubscribedEvents/Timeline/ipadded.html.twig',
                         'contactId'       => $row['lead_id'],
@@ -419,6 +464,12 @@ final class LeadSubscriber implements EventSubscriberInterface
 
     private function addTimelineDateCreatedEntry(Events\LeadTimelineEvent $event, string $eventTypeKey, string $eventTypeName): void
     {
+        if ([] !== $event->getLeadIds()) {
+            $this->addTimelineLeadDateEntries($event, $eventTypeKey, $eventTypeName, 'date_added', 'ri-spy-line', -5);
+
+            return;
+        }
+
         // Do nothing if the lead is not set
         if (!$event->getLead() instanceof Lead) {
             return;
@@ -448,6 +499,9 @@ final class LeadSubscriber implements EventSubscriberInterface
     /**
      * @throws Exception
      */
+    #[AsEventListener(
+        event: LeadChangeCompanyEvent::class,
+    )]
     public function onLeadCompanyChange(LeadChangeCompanyEvent $event): void
     {
         $leadId                 = $event->getLead()->getId();
@@ -460,6 +514,12 @@ final class LeadSubscriber implements EventSubscriberInterface
 
     private function addTimelineDateIdentifiedEntry(Events\LeadTimelineEvent $event, string $eventTypeKey, string $eventTypeName): void
     {
+        if ([] !== $event->getLeadIds()) {
+            $this->addTimelineLeadDateEntries($event, $eventTypeKey, $eventTypeName, 'date_identified', 'ri-user-6-fill', -4, true);
+
+            return;
+        }
+
         // Do nothing if the lead is not set
         if (!$event->getLead() instanceof Lead) {
             return;
@@ -485,6 +545,38 @@ final class LeadSubscriber implements EventSubscriberInterface
                 }
             }
             // Purposively not including this in engagements graph as it's info only
+        }
+    }
+
+    private function addTimelineLeadDateEntries(
+        Events\LeadTimelineEvent $event,
+        string $eventTypeKey,
+        string $eventTypeName,
+        string $dateColumn,
+        string $icon,
+        int $priority,
+        bool $featured = false,
+    ): void {
+        if ($event->isEngagementCount()) {
+            return;
+        }
+
+        $rows = $this->leadRepository->getTimelineDates($dateColumn, $event->getQueryOptions());
+        $event->addToCounter($eventTypeKey, $rows);
+
+        foreach ($rows['results'] as $row) {
+            $event->addEvent(
+                [
+                    'event'         => $eventTypeKey,
+                    'eventId'       => $eventTypeKey.$row['lead_id'],
+                    'icon'          => $icon,
+                    'eventType'     => $eventTypeName,
+                    'eventPriority' => $priority,
+                    'timestamp'     => $row[$dateColumn],
+                    'featured'      => $featured,
+                    'contactId'     => $row['lead_id'],
+                ]
+            );
         }
     }
 
@@ -558,7 +650,7 @@ final class LeadSubscriber implements EventSubscriberInterface
                 $icon     = 'ri-prohibited-line';
 
                 if (!empty($row['channel'])) {
-                    if ($channelModel = $this->getChannelModel($row['channel'])) {
+                    if (($channelModel = $this->getChannelModel($row['channel'])) instanceof AbstractCommonModel) {
                         if ($channelModel instanceof ChannelTimelineInterface) {
                             if ($overrideTemplate = $channelModel->getChannelTimelineTemplate($eventTypeKey, $row)) {
                                 $template = $overrideTemplate;
@@ -704,5 +796,13 @@ final class LeadSubscriber implements EventSubscriberInterface
             }
         }
         // Purposively not including this
+    }
+
+    /**
+     * No IP for a form submitter Mautic doesn't track.
+     */
+    private function getVisitorIpAddress(): string
+    {
+        return $this->ipLookupHelper->isVisitorUntracked() ? '' : $this->ipLookupHelper->getIpAddressFromRequest();
     }
 }

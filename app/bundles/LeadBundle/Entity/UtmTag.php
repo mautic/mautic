@@ -6,92 +6,96 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 
+#[ORM\Entity(repositoryClass: UtmTagRepository::class)]
+#[ORM\Table(name: 'lead_utmtags')]
+#[ORM\Index(name: 'utm_date_added', columns: ['date_added'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class UtmTag
 {
     /**
+     * The campaign parameters Mautic stores as UTM tags.
+     */
+    public const array CAMPAIGN_PARAMETERS = ['utm_campaign', 'utm_source', 'utm_medium', 'utm_content', 'utm_term'];
+
+    /**
      * @var int
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
 
     /**
      * @var Lead
      */
+    #[ORM\ManyToOne(targetEntity: Lead::class, inversedBy: 'utmtags')]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
     private $lead;
 
     /**
      * @var array
      */
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $query = [];
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     private $referer;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'remote_host', type: Types::STRING, length: 191, nullable: true)]
     private $remoteHost;
 
-    private $url;
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $url = null;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'user_agent', type: Types::TEXT, nullable: true)]
     private $userAgent;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'utm_campaign', type: Types::STRING, length: 191, nullable: true)]
     private $utmCampaign;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'utm_content', type: Types::STRING, length: 191, nullable: true)]
     private $utmContent;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'utm_medium', type: Types::STRING, length: 191, nullable: true)]
     private $utmMedium;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'utm_source', type: Types::STRING, length: 191, nullable: true)]
     private $utmSource;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'utm_term', type: Types::STRING, length: 191, nullable: true)]
     private $utmTerm;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('lead_utmtags');
-        $builder->setCustomRepositoryClass(UtmTagRepository::class);
-        $builder->addId();
-        $builder->addDateAdded();
-        $builder->addLead(false, 'CASCADE', false, 'utmtags');
-        $builder->addNullableField('query', Types::ARRAY);
-        $builder->addNullableField('referer', Types::TEXT);
-        $builder->addNullableField('remoteHost', Types::STRING, 'remote_host');
-        $builder->addNullableField('url', Types::TEXT);
-        $builder->addNullableField('userAgent', Types::TEXT, 'user_agent');
-        $builder->addNullableField('utmCampaign', Types::STRING, 'utm_campaign');
-        $builder->addNullableField('utmContent', Types::STRING, 'utm_content');
-        $builder->addNullableField('utmMedium', Types::STRING, 'utm_medium');
-        $builder->addNullableField('utmSource', Types::STRING, 'utm_source');
-        $builder->addNullableField('utmTerm', Types::STRING, 'utm_term');
-        $builder->addIndex(['date_added'], 'utm_date_added');
-    }
 
     /**
      * Prepares the metadata for API usage.
@@ -156,18 +160,12 @@ class UtmTag
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getQuery()
+    public function getQuery(): array
     {
         return $this->query;
     }
 
-    /**
-     * @param array $query
-     */
-    public function setQuery($query): static
+    public function setQuery(array $query): static
     {
         $this->query = $query;
 
@@ -210,20 +208,14 @@ class UtmTag
         return $this->remoteHost;
     }
 
-    /**
-     * @param string $url
-     */
-    public function setUrl($url): static
+    public function setUrl(?string $url): static
     {
         $this->url = $url;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUrl()
+    public function getUrl(): ?string
     {
         return $this->url;
     }
@@ -337,6 +329,25 @@ class UtmTag
         return $this;
     }
 
+    /**
+     * Keeps only the campaign parameters with a single text value, so other query parameters cannot pass as UTM tags.
+     *
+     * @param array<mixed> $parameters
+     *
+     * @return array<string, string>
+     */
+    public static function filterCampaignParameters(array $parameters): array
+    {
+        $campaignParameters = [];
+        foreach (self::CAMPAIGN_PARAMETERS as $name) {
+            if (isset($parameters[$name]) && is_string($parameters[$name])) {
+                $campaignParameters[$name] = $parameters[$name];
+            }
+        }
+
+        return $campaignParameters;
+    }
+
     public function hasUtmTags(): bool
     {
         return !empty($this->utmCampaign) || !empty($this->utmSource) || !empty($this->utmMedium) || !empty($this->utmContent) || !empty($this->utmTerm);
@@ -344,6 +355,8 @@ class UtmTag
 
     /**
      * Available fields and it's setters.
+     *
+     * @return array<string, string>
      */
     public function getFieldSetterList(): array
     {

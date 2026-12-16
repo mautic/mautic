@@ -17,9 +17,8 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
 {
     private function createMailHashHelper(string $secret = 'secret'): MailHashHelper
     {
-        $coreParameters = $this->createMock(CoreParametersHelper::class);
+        $coreParameters = $this->createStub(CoreParametersHelper::class);
         $coreParameters->method('get')
-            ->with('secret_key')
             ->willReturn($secret);
 
         return new MailHashHelper($coreParameters);
@@ -37,8 +36,7 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
             ->method('buildViolation');
 
         $validator = new EmailAddressMatchesLinkValidator($this->createEmailAddressLinkMatcher());
-        $validator->initialize($context);
-        $validator->validate('', new EmailAddressMatchesLink(['secretHash' => 'hash']));
+        $validator->validateInContext('', new EmailAddressMatchesLink(secretHash: 'hash'), $context);
     }
 
     public function testItAddsViolationWhenHashDoesNotMatch(): void
@@ -57,8 +55,7 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
             ->method('addViolation');
 
         $validator = new EmailAddressMatchesLinkValidator($this->createEmailAddressLinkMatcher());
-        $validator->initialize($context);
-        $validator->validate('john@doe.com', new EmailAddressMatchesLink(['secretHash' => $expectedHash.'-different']));
+        $validator->validateInContext('john@doe.com', new EmailAddressMatchesLink(secretHash: $expectedHash.'-different'), $context);
     }
 
     public function testItAddsViolationWhenStatEmailDoesNotMatch(): void
@@ -77,13 +74,13 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
             ->method('addViolation');
 
         $validator = new EmailAddressMatchesLinkValidator($this->createEmailAddressLinkMatcher());
-        $validator->initialize($context);
-        $validator->validate(
+        $validator->validateInContext(
             'john@doe.com',
-            new EmailAddressMatchesLink([
-                'secretHash'       => $secretHash,
-                'statEmailAddress' => 'jane@doe.com',
-            ])
+            new EmailAddressMatchesLink(
+                secretHash: $secretHash,
+                statEmailAddress: 'jane@doe.com',
+            ),
+            $context
         );
     }
 
@@ -96,13 +93,13 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
             ->method('buildViolation');
 
         $validator = new EmailAddressMatchesLinkValidator($this->createEmailAddressLinkMatcher());
-        $validator->initialize($context);
-        $validator->validate(
+        $validator->validateInContext(
             'john@doe.com',
-            new EmailAddressMatchesLink([
-                'secretHash'       => $secretHash,
-                'statEmailAddress' => 'john@doe.com',
-            ])
+            new EmailAddressMatchesLink(
+                secretHash: $secretHash,
+                statEmailAddress: 'john@doe.com',
+            ),
+            $context
         );
     }
 
@@ -113,17 +110,16 @@ final class EmailAddressMatchesLinkValidatorTest extends TestCase
         $statEmail   = 'jan.linhart+Contact2@acquia.com';
         $secretHash  = $mailHash->getEmailHash($statEmail);
         $inputEmail  = 'jan.linhart+contact2@acquia.com';
-        $constraint  = new EmailAddressMatchesLink([
-            'secretHash'       => $secretHash,
-            'statEmailAddress' => $statEmail,
-        ]);
+        $constraint  = new EmailAddressMatchesLink(
+            secretHash: $secretHash,
+            statEmailAddress: $statEmail,
+        );
 
         $context = $this->createMock(ExecutionContextInterface::class);
         $context->expects($this->never())
             ->method('buildViolation');
 
         $validator = new EmailAddressMatchesLinkValidator($this->createEmailAddressLinkMatcher());
-        $validator->initialize($context);
-        $validator->validate($inputEmail, $constraint);
+        $validator->validateInContext($inputEmail, $constraint, $context);
     }
 }

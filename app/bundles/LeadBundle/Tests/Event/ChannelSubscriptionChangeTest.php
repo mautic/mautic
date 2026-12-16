@@ -8,8 +8,9 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event\ChannelSubscriptionChange;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
-final class ChannelSubscriptionChangeTest extends \PHPUnit\Framework\TestCase
+final class ChannelSubscriptionChangeTest extends TestCase
 {
     #[TestDox('Tests that getters returns same values as the contstruct')]
     public function testGetterReturnConstruct(): void
@@ -22,7 +23,7 @@ final class ChannelSubscriptionChangeTest extends \PHPUnit\Framework\TestCase
         $event = new ChannelSubscriptionChange($lead, $channel, $oldStatus, $newStatus);
 
         $this->assertEquals($lead, $event->getLead());
-        $this->assertEquals($channel, $event->getChannel());
+        $this->assertSame($channel, $event->getChannel());
         $this->assertSame($oldStatus, $event->getOldStatus());
         $this->assertSame($newStatus, $event->getNewStatus());
         $this->assertSame('contactable', $event->getOldStatusVerb());

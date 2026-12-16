@@ -10,9 +10,12 @@ use Mautic\SmsBundle\EventListener\WebhookSubscriber;
 use Mautic\SmsBundle\SmsEvents;
 use Mautic\WebhookBundle\Event\WebhookBuilderEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class WebhookSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&WebhookModel
@@ -49,7 +52,7 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
     public function testOnSend(): void
     {
         $event   = $this->createMock(SmsSendEvent::class);
-        $contact = $this->createStub(Lead::class);
+        $contact = new Lead();
 
         $event->expects($this->once())
             ->method('getSmsId')

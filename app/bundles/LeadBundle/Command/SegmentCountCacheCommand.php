@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class SegmentCountCacheCommand extends Command
 {
-    public const COMMAND_NAME = 'lead:list:count-cache-update';
+    public const string COMMAND_NAME = 'lead:list:count-cache-update';
 
     public function __construct(
         private readonly LeadListRepository $leadListRepository,
@@ -43,7 +43,7 @@ final class SegmentCountCacheCommand extends Command
                 $this->segmentCountCacheHelper->setSegmentContactCount((int) $segmentId, (int) $leadCount);
             }
         }
-        $output->writeln(sprintf('<info>%s segment\'s contact count have been updated.</info>', count($segmentsForRecount)));
+        $output->writeln(sprintf("<info>%s segment's contact count have been updated.</info>", count($segmentsForRecount)));
 
         return ExitCode::SUCCESS;
     }

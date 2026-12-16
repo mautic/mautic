@@ -56,16 +56,11 @@ final class FocusController extends AbstractStandardFormController
     }
 
     /**
-     * @param mixed   $start
-     * @param mixed   $limit
-     * @param mixed   $filter
-     * @param mixed   $orderBy
-     * @param mixed   $orderByDir
      * @param mixed[] $args
      *
      * @return array{0: int, 1: array<int, mixed>}
      */
-    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = []): array
+    protected function getIndexItems(mixed $start, mixed $limit, mixed $filter, mixed $orderBy, mixed $orderByDir, array $args = []): array
     {
         $request           = $this->getCurrentRequest();
         $categoryFilters   = $this->applyCategoryListFilter($request, 'mautic.'.$this->getSessionBase().'.list_filters', 'plugin:focus', 'c.id', $filter);
@@ -74,10 +69,7 @@ final class FocusController extends AbstractStandardFormController
         return parent::getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, $args);
     }
 
-    /**
-     * @param int $page
-     */
-    public function indexAction(Request $request, FocusSearchScopeProvider $focusSearchScopeProvider, $page = 1): Response
+    public function indexAction(Request $request, FocusSearchScopeProvider $focusSearchScopeProvider, int $page = 1): Response
     {
         $this->indexSearchScopes = $focusSearchScopeProvider->getScopes();
 
@@ -96,9 +88,8 @@ final class FocusController extends AbstractStandardFormController
      * Generates edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         return parent::editStandard($request, $objectId, $ignorePost);
     }
@@ -142,7 +133,7 @@ final class FocusController extends AbstractStandardFormController
     /**
      * @throws \Exception
      */
-    public function getViewArguments(array $args, $action): array
+    protected function getViewArguments(array $args, string $action): array
     {
         if ('index' === $action) {
             $args['viewParameters']['filters'] = $this->listFilters;
@@ -155,12 +146,12 @@ final class FocusController extends AbstractStandardFormController
             $this->indexSearchScopes                = null;
         }
 
-        if ('view' == $action) {
+        if ('view' === $action) {
             /** @var Focus $item */
             $item = $args['viewParameters']['item'];
 
             // For line graphs in the view
-            $dateRangeValues = $this->getCurrentRequest()->get('daterange', []);
+            $dateRangeValues = $this->getCurrentRequest()->attributes->all()['daterange'] ?? $this->getCurrentRequest()->query->all()['daterange'] ?? $this->getCurrentRequest()->request->all()['daterange'] ?? [];
             $dateRangeForm   = $this->formFactory->create(
                 DateRangeType::class,
                 $dateRangeValues,
@@ -217,24 +208,26 @@ final class FocusController extends AbstractStandardFormController
     /**
      * @return mixed[]
      */
-    protected function getPostActionRedirectArguments(array $args, $action): array
+    protected function getPostActionRedirectArguments(array $args, string $action): array
     {
         $focus        = $this->getCurrentRequest()->request->all()['focus'] ?? [];
         $updateSelect = 'POST' === $this->getCurrentRequest()->getMethod()
             ? ($focus['updateSelect'] ?? false)
-            : $this->getCurrentRequest()->get('updateSelect', false);
+            : $this->getCurrentRequest()->attributes->all()['updateSelect'] ?? $this->getCurrentRequest()->query->all()['updateSelect'] ?? $this->getCurrentRequest()->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             switch ($action) {
                 case 'new':
                 case 'edit':
+                    /** @var Focus $entity */
+                    $entity      = $args['entity'];
                     $passthrough = $args['passthroughVars'];
                     $passthrough = array_merge(
                         $passthrough,
                         [
                             'updateSelect' => $updateSelect,
-                            'id'           => $args['entity']->getId(),
-                            'name'         => $args['entity']->getName(),
+                            'id'           => $entity->getId(),
+                            'name'         => $entity->getName(),
                         ]
                     );
                     $args['passthroughVars'] = $passthrough;
@@ -245,12 +238,15 @@ final class FocusController extends AbstractStandardFormController
         return $args;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     protected function getEntityFormOptions(): array
     {
         $focus        = $this->getCurrentRequest()->request->all()['focus'] ?? [];
         $updateSelect = 'POST' === $this->getCurrentRequest()->getMethod()
             ? ($focus['updateSelect'] ?? false)
-            : $this->getCurrentRequest()->get('updateSelect', false);
+            : $this->getCurrentRequest()->attributes->all()['updateSelect'] ?? $this->getCurrentRequest()->query->all()['updateSelect'] ?? $this->getCurrentRequest()->request->all()['updateSelect'] ?? false;
 
         if ($updateSelect) {
             return ['update_select' => $updateSelect];
@@ -263,11 +259,10 @@ final class FocusController extends AbstractStandardFormController
      * Return array of options update select response.
      *
      * @param string $updateSelect HTML id of the select
-     * @param object $entity
      * @param string $nameMethod   name of the entity method holding the name
      * @param string $groupMethod  name of the entity method holding the select group
      */
-    protected function getUpdateSelectParams($updateSelect, $entity, $nameMethod = 'getName', $groupMethod = 'getLanguage'): array
+    protected function getUpdateSelectParams(string $updateSelect, object $entity, string $nameMethod = 'getName', string $groupMethod = 'getLanguage'): array
     {
         return [
             'updateSelect' => $updateSelect,

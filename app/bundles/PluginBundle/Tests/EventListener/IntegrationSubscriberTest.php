@@ -6,9 +6,11 @@ namespace Mautic\PluginBundle\Tests\EventListener;
 
 use Mautic\PluginBundle\Event\PluginIntegrationRequestEvent;
 use Mautic\PluginBundle\EventListener\IntegrationSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class IntegrationSubscriberTest extends TestCase
 {
     public function testOnRequestLogging(): void

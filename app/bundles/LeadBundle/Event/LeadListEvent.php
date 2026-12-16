@@ -9,14 +9,11 @@ use Mautic\CoreBundle\Event\DependencyErrorEventInterface;
 use Mautic\CoreBundle\Event\DependencyErrorEventTrait;
 use Mautic\LeadBundle\Entity\LeadList;
 
-class LeadListEvent extends CommonEvent implements DependencyErrorEventInterface
+abstract class LeadListEvent extends CommonEvent implements DependencyErrorEventInterface
 {
     use DependencyErrorEventTrait;
 
-    /**
-     * @param bool $isNew
-     */
-    public function __construct(LeadList $list, $isNew = false)
+    public function __construct(LeadList $list, bool $isNew = false)
     {
         $this->entity = $list;
         $this->isNew  = $isNew;

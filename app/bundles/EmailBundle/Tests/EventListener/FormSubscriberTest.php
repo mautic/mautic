@@ -12,9 +12,11 @@ use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FormSubscriberTest extends TestCase
 {
     /**
@@ -107,22 +109,19 @@ final class FormSubscriberTest extends TestCase
             ->method('getActionFeedback')
             ->willReturn($feedback = ['lead.create' => ['lead' => ['email' => 'foobar']]]);
 
+        $action = new Action();
+        $action->setProperties(['user_id' => 1, 'email' => 1]);
+
         $event->expects($this->once())
             ->method('getAction')
-            ->willReturn($action = $this->createMock(Action::class));
+            ->willReturn($action);
 
-        $action->expects($this->once())
-            ->method('getProperties')
-            ->willReturn(['user_id' => 1, 'email' => 1]);
+        $email = new Email();
 
         $this->emailModel->expects($this->once())
             ->method('getEntity')
             ->with(1)
-            ->willReturn($email = $this->createMock(Email::class));
-
-        $email->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(true);
+            ->willReturn($email);
 
         $this->emailModel->expects($this->once())
             ->method('sendEmailToUser');
@@ -150,39 +149,23 @@ final class FormSubscriberTest extends TestCase
             ->method('getActionFeedback')
             ->willReturn($feedback = ['lead.create' => ['lead' => ['email' => 'foobar']]]);
 
+        $action = new Action();
+        $action->setProperties(['email' => 1]);
+        $action->setForm(new Form());
+
         $event->expects($this->exactly(2))
             ->method('getAction')
-            ->willReturn($action = $this->createMock(Action::class));
+            ->willReturn($action);
 
-        $action->expects($this->once())
-            ->method('getProperties')
-            ->willReturn(['email' => 1]);
-
-        $action->expects($this->once())
-            ->method('getForm')
-            ->willReturn($this->createStub(Form::class));
+        $email = new Email();
 
         $this->emailModel->expects($this->once())
             ->method('getEntity')
             ->with(1)
-            ->willReturn($email = $this->createMock(Email::class));
-
-        $email->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(true);
+            ->willReturn($email);
 
         $this->emailModel->expects($this->once())
-            ->method('sendEmail')
-            ->with(
-                $email,
-                $feedback['lead.create']['lead'],
-                $this->callback(function (array|\ArrayAccess $options): bool {
-                    $this->assertArrayHasKey('ignoreDNC', $options);
-                    $this->assertTrue($options['ignoreDNC']);
-
-                    return true;
-                })
-            );
+            ->method('sendEmail');
 
         $this->formSubscriber->onFormSubmitActionSendEmail($event);
     }

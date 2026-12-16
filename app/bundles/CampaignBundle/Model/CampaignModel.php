@@ -5,13 +5,11 @@ namespace Mautic\CampaignBundle\Model;
 use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
-use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\Event as Events;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
@@ -33,7 +31,6 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
-use Mautic\FormBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
@@ -41,7 +38,6 @@ use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -49,11 +45,15 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 /**
  * @extends CommonFormModel<Campaign>
  */
-class CampaignModel extends CommonFormModel implements GlobalSearchInterface
+final class CampaignModel extends CommonFormModel implements GlobalSearchInterface
 {
+    public static function getName(): string
+    {
+        return 'campaign.campaign';
+    }
+
     public function __construct(
-        protected ListModel $leadListModel,
-        protected FormModel $formModel,
+        private readonly ListModel $leadListModel,
         private readonly EventCollector $eventCollector,
         private readonly MembershipBuilder $membershipBuilder,
         private readonly ContactTracker $contactTracker,
@@ -69,7 +69,6 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         private readonly CampaignRepository $campaignRepository,
         private readonly EventRepository $eventRepository,
         private readonly LeadRepository $leadRepository,
-        private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly StatRepository $statRepository,
         private readonly FormRepository $formRepository,
     ) {
@@ -83,32 +82,16 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         return $this->campaignRepository;
     }
 
-    public function getEventRepository(): EventRepository
-    {
-        return $this->eventRepository;
-    }
-
-    public function getCampaignLeadRepository(): LeadRepository
-    {
-        return $this->leadRepository;
-    }
-
-    public function getCampaignLeadEventLogRepository(): LeadEventLogRepository
-    {
-        return $this->leadEventLogRepository;
-    }
-
     public function getPermissionBase(): string
     {
         return 'campaign:campaigns';
     }
 
     /**
-     * @param object      $entity
+     * @param Campaign|array<string, mixed> $entity
      * @param string|null $action
-     * @param array       $options
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Campaign) {
             throw new MethodNotAllowedHttpException(['Campaign']);
@@ -118,7 +101,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(CampaignType::class, $entity, $options);
+        return $this->formFactory->create(CampaignType::class, $entity, $options);
     }
 
     /**
@@ -140,7 +123,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
      *
      * @return array<int,Campaign>
      */
-    public function deleteEntities($campaignIds): array
+    public function deleteEntities(array $campaignIds): array
     {
         $entities = [];
         foreach ($campaignIds as $campaignId) {
@@ -154,14 +137,17 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         return $entities;
     }
 
-    public function deleteEntity($entity): void
+    /**
+     * @param Campaign $entity
+     */
+    public function deleteEntity(object $entity): void
     {
         // Null all the event parents for this campaign to avoid database constraints
         $this->eventRepository->nullEventParents($entity->getId());
         $this->dispatchEvent('pre_delete', $entity);
         $this->getRepository()->setCampaignAsDeleted($entity->getId());
 
-        $this->dispatcher->dispatch(new Events\DeleteCampaign($entity), CampaignEvents::ON_CAMPAIGN_DELETE);
+        $this->dispatcher->dispatch(new Events\DeleteCampaign($entity));
     }
 
     public function deleteCampaign(Campaign $campaign): void
@@ -172,50 +158,8 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?\Symfony\Contracts\EventDispatcher\Event $event = null): ?\Symfony\Contracts\EventDispatcher\Event
-    {
-        if ($entity instanceof CampaignLead) {
-            return null;
-        }
-
-        if (!$entity instanceof Campaign) {
-            throw new MethodNotAllowedHttpException(['Campaign']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = CampaignEvents::CAMPAIGN_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = CampaignEvents::CAMPAIGN_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = CampaignEvents::CAMPAIGN_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = CampaignEvents::CAMPAIGN_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof \Symfony\Contracts\EventDispatcher\Event) {
-                $event = new Events\CampaignEvent($entity, $isNew);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param mixed[] $deletedEvents
+     * @param mixed[]              $deletedEvents
+     * @param array<string, mixed> $sessionConnections
      */
     public function setEvents(Campaign $entity, $sessionEvents, array $sessionConnections, array $deletedEvents): array
     {
@@ -224,7 +168,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         $hierarchy      = [];
 
         foreach ($sessionEvents as $properties) {
-            $isNew = (!empty($properties['id']) && isset($existingEvents[$properties['id']])) ? false : true;
+            $isNew = empty($properties['id']) || !isset($existingEvents[$properties['id']]);
             $event = !$isNew ? $existingEvents[$properties['id']] : new Event(new \DateTime());
 
             foreach ($properties as $f => $v) {
@@ -367,9 +311,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function setCanvasSettings(Campaign $entity, array $settings, bool $persist = true, $events = null): array
     {
-        if (null === $events) {
-            $events = $entity->getEvents();
-        }
+        $events ??= $entity->getEvents();
 
         $tempIds = [];
 
@@ -381,9 +323,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
             }
         }
 
-        if (!isset($settings['nodes'])) {
-            $settings['nodes'] = [];
-        }
+        $settings['nodes'] ??= [];
 
         foreach ($settings['nodes'] as &$node) {
             if (str_contains($node['id'], 'new')) {
@@ -392,9 +332,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
             }
         }
 
-        if (!isset($settings['connections'])) {
-            $settings['connections'] = [];
-        }
+        $settings['connections'] ??= [];
 
         foreach ($settings['connections'] as &$connection) {
             // Check source
@@ -433,7 +371,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Get list of sources for a campaign.
      */
-    public function getLeadSources($campaign): array
+    public function getLeadSources(Campaign|int|string $campaign): array
     {
         $campaignId = ($campaign instanceof Campaign) ? $campaign->getId() : $campaign;
 
@@ -451,7 +389,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Add and/or delete lead sources from a campaign.
      */
-    public function setLeadSources(Campaign $entity, $addedSources, $deletedSources): void
+    public function setLeadSources(Campaign $entity, $addedSources, array $deletedSources): void
     {
         foreach ($addedSources as $type => $sources) {
             foreach ($sources as $id => $label) {
@@ -522,9 +460,8 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
      * Get a list of source choices.
      *
      * @param string $sourceType
-     * @param bool   $globalOnly
      */
-    public function getSourceLists($sourceType = null, $globalOnly = false, bool $useIdsForLists = false): array
+    public function getSourceLists($sourceType = null, bool $globalOnly = false, bool $useIdsForLists = false): array
     {
         $choices = [];
         switch ($sourceType) {
@@ -533,11 +470,9 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
                 $choices['lists'] = [];
                 $lists            = $globalOnly ? $this->leadListModel->getGlobalLists() : $this->leadListModel->getUserLists();
 
-                if ($lists) {
-                    foreach ($lists as $list) {
-                        $identifier                    = $useIdsForLists ? $list['id'] : $list['alias'];
-                        $choices['lists'][$identifier] = $list['name'];
-                    }
+                foreach ($lists as $list) {
+                    $identifier                    = $useIdsForLists ? $list['id'] : $list['alias'];
+                    $choices['lists'][$identifier] = $list['name'];
                 }
 
                 // no break
@@ -560,32 +495,23 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         return (null == $sourceType) ? $choices : $choices[$sourceType];
     }
 
-    /**
-     * @param mixed $form
-     *
-     * @return array
-     */
-    public function getCampaignsByForm($form)
+    public function getCampaignsByForm(Form|int $form): array
     {
         $formId = ($form instanceof Form) ? $form->getId() : $form;
 
-        return $this->getRepository()->findByFormId($formId);
+        return $this->campaignRepository->findByFormId($formId);
     }
 
     /**
      * Gets the campaigns a specific lead is part of.
      *
-     * @param bool $forList
-     *
      * @return mixed
      */
-    public function getLeadCampaigns(?Lead $lead = null, $forList = false)
+    public function getLeadCampaigns(?Lead $lead = null, bool $forList = false)
     {
         static $campaigns = [];
 
-        if (null === $lead) {
-            $lead = $this->contactTracker->getContact();
-        }
+        $lead ??= $this->contactTracker->getContact();
 
         if (!isset($campaigns[$lead->getId()])) {
             $repo   = $this->getRepository();
@@ -604,10 +530,8 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
 
     /**
      * Gets a list of published campaigns.
-     *
-     * @return array
      */
-    public function getPublishedCampaigns(bool $forList = false)
+    public function getPublishedCampaigns(bool $forList = false): array
     {
         static $campaigns = [];
 
@@ -655,13 +579,8 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
 
     /**
      * Get leads for a campaign.  If $event is passed in, only leads who have not triggered the event are returned.
-     *
-     * @param Campaign $campaign
-     * @param array    $event
-     *
-     * @return mixed
      */
-    public function getCampaignLeads($campaign, $event = null)
+    public function getCampaignLeads(Campaign $campaign, ?array $event = null): array
     {
         $campaignId = ($campaign instanceof Campaign) ? $campaign->getId() : $campaign;
         $eventId    = (is_array($event) && isset($event['id'])) ? $event['id'] : $event;
@@ -677,12 +596,9 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Get line chart data of leads added to campaigns.
      *
-     * @param string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string $dateFormat
-     * @param array  $filter
-     * @param bool   $canViewOthers
+     * @param string|null $unit {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      */
-    public function getLeadsAddedLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $filter = [], $canViewOthers = true): array
+    public function getLeadsAddedLineChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -703,8 +619,9 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Get line chart data of hits.
      *
-     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string      $dateFormat
+     * @param string|null          $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
     public function getCampaignMetricsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = []): array
     {
@@ -752,7 +669,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
                         $rawData = $q->executeQuery()->fetchAllAssociative();
                     }
 
-                    if (!empty($rawData)) {
+                    if ($rawData !== []) {
                         $triggers = $query->completeTimeData($rawData);
                         $chart->setDataset($this->translator->trans('mautic.campaign.'.$type), $triggers);
                     }
@@ -765,11 +682,9 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * @param Campaign $entity
-     * @param string   $root
-     * @param int      $order
+     * @param Event[]  $events
      */
-    protected function buildOrder(array $hierarchy, array &$events, $entity, $root = 'null', $order = 1): void
+    private function buildOrder(array $hierarchy, array &$events, Campaign $entity, int|string $root = 'null', int $order = 1): void
     {
         $count = count($hierarchy);
         if (1 === $count && 'null' === array_unique(array_values($hierarchy))[0]) {
@@ -788,18 +703,14 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    /**
-     * @param int  $limit
-     * @param bool $maxLeads
-     */
-    public function rebuildCampaignLeads(Campaign $campaign, $limit = 1000, $maxLeads = false, ?OutputInterface $output = null): int
+    public function rebuildCampaignLeads(Campaign $campaign, int $limit = 1000, int $maxLeads = 0, ?OutputInterface $output = null): int
     {
         $contactLimiter = new ContactLimiter($limit);
 
         return $this->membershipBuilder->build($campaign, $contactLimiter, $maxLeads, $output);
     }
 
-    public function getCampaignIdsWithDependenciesOnSegment($segmentId): array
+    public function getCampaignIdsWithDependenciesOnSegment(int $segmentId): array
     {
         $entities = $this->getRepository()->getEntities(
             [
@@ -877,7 +788,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function getCountryStats(Campaign $entity, \DateTimeImmutable $dateFrom, \DateTimeImmutable $dateTo): array
     {
-        $results['contacts'] =  $this->getCampaignMembersGroupByCountry($entity, $dateFrom, $dateTo);
+        $results             = ['contacts' => $this->getCampaignMembersGroupByCountry($entity, $dateFrom, $dateTo)];
 
         if ($entity->isEmailCampaign()) {
             $eventsEmailsSend     = $entity->getEmailSendEvents();

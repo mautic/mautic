@@ -55,7 +55,7 @@ trait FormTestHelperTrait
         $response       = json_decode($clientResponse->getContent(), true);
         $form           = $response['form'];
 
-        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         return $form;
     }
@@ -76,20 +76,25 @@ trait FormTestHelperTrait
 
         $clientResponse = $this->client->getResponse();
 
-        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
     }
 
     protected function deleteAllFormResultsTable(): void
     {
         $conn = $this->em->getConnection();
 
-        $sql    = "SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_NAME LIKE '%form_results%' AND table_schema = DATABASE()";
-        $tables = $conn->executeQuery($sql)->fetchFirstColumn();
+        // Alias explicitly and read a single column: MySQL and MariaDB return
+        // information_schema column names in different cases, so relying on the raw
+        // "Table_name" key is engine-dependent (it is absent on MySQL).
+        $sql  = "SELECT table_name AS name FROM information_schema.tables WHERE table_name LIKE '%form_results%' AND table_schema IN (SELECT DATABASE())";
+        $stmt = $conn->prepare($sql);
+
+        $tableNames = $stmt->executeQuery()->fetchFirstColumn();
 
         $sm = $conn->createSchemaManager();
 
-        foreach ($tables as $table) {
-            $sm->dropTable($table);
+        foreach ($tableNames as $tableName) {
+            $sm->dropTable($tableName);
         }
     }
 }

@@ -11,11 +11,12 @@ use Mautic\CoreBundle\Helper\FileUploader;
 use Mautic\CoreBundle\Translation\Translator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 #[CoversClass(FileUploader::class)]
-final class FileUploaderTest extends \PHPUnit\Framework\TestCase
+final class FileUploaderTest extends TestCase
 {
     #[TestDox('Uploader uploads files correctly')]
     public function testSuccessfulUpload(): void
@@ -75,7 +76,7 @@ final class FileUploaderTest extends \PHPUnit\Framework\TestCase
         $fileUploader = new FileUploader($filePathResolverMock, $translatorMock);
 
         $this->expectException(FileUploadException::class);
-        $this->expectExceptionMessage('Could not create directory');
+        $this->expectExceptionMessageIsOrContains('Could not create directory');
 
         $fileUploader->upload($uploadDir, $fileMock);
     }
@@ -90,7 +91,7 @@ final class FileUploaderTest extends \PHPUnit\Framework\TestCase
 
         $translatorMock = $this->createMock(Translator::class);
 
-        $translatorMock->method('trans')
+        $translatorMock->expects($this->once())->method('trans')
             ->willReturn('Could not upload filed');
 
         $fileMock = $this->createMock(UploadedFile::class);
@@ -112,7 +113,7 @@ final class FileUploaderTest extends \PHPUnit\Framework\TestCase
         $fileUploader = new FileUploader($filePathResolverMock, $translatorMock);
 
         $this->expectException(FileUploadException::class);
-        $this->expectExceptionMessage('Could not upload file');
+        $this->expectExceptionMessageIsOrContains('Could not upload file');
 
         $fileUploader->upload($uploadDir, $fileMock);
     }

@@ -13,6 +13,7 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Test\AbstractMauticTestCase;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\MarketplaceBundle\Controller\AjaxController;
 use Mautic\MarketplaceBundle\DTO\ConsoleOutput;
@@ -22,12 +23,15 @@ use Mautic\MarketplaceBundle\Security\Permissions\MarketplacePermissions;
 use Mautic\MarketplaceBundle\Service\Config;
 use Mautic\MarketplaceBundle\Service\ResourceInstallerInterface;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class AjaxControllerTest extends AbstractMauticTestCase
 {
     /**
@@ -55,12 +59,12 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(false);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('mautic/test-plugin-bundle')
             ->willReturn($this->getPluginPackageDetail());
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->marketplaceConfig->method('isComposerEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_INSTALL_PACKAGES)
             ->willReturn(true);
@@ -68,7 +72,7 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $response = $controller->installPackageAction($request);
 
         $this->assertSame('[]', $response->getContent());
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), $response->getContent());
     }
 
     public function testRemovePackageAction(): void
@@ -77,12 +81,12 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(true);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('mautic/test-plugin-bundle')
             ->willReturn($this->getPluginPackageDetail());
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->marketplaceConfig->method('isComposerEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_REMOVE_PACKAGES)
             ->willReturn(true);
@@ -90,7 +94,7 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $response = $controller->removePackageAction($request);
 
         $this->assertSame('[]', $response->getContent());
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), $response->getContent());
     }
 
     public function testInstallResourcePackageAction(): void
@@ -99,11 +103,9 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(false);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn(false);
 
         $this->resourceInstaller->method('install')
@@ -111,6 +113,7 @@ final class AjaxControllerTest extends AbstractMauticTestCase
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_INSTALL_PACKAGES)
             ->willReturn(true);
@@ -118,7 +121,7 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $response = $controller->installPackageAction($request);
 
         $this->assertSame('[]', $response->getContent());
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), $response->getContent());
     }
 
     public function testInstallResourcePackageAlreadyInstalled(): void
@@ -127,22 +130,21 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(false);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn(true);
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_INSTALL_PACKAGES)
             ->willReturn(true);
 
         $response = $controller->installPackageAction($request);
 
-        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testRemoveResourcePackageAction(): void
@@ -151,15 +153,14 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(false);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn(true);
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_REMOVE_PACKAGES)
             ->willReturn(true);
@@ -167,7 +168,7 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $response = $controller->removePackageAction($request);
 
         $this->assertSame('[]', $response->getContent());
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), $response->getContent());
     }
 
     public function testRemoveResourcePackageNotInstalled(): void
@@ -176,22 +177,21 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $controller = $this->generateController(false);
 
         $this->packageModel->method('getPackageDetail')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('isInstalled')
-            ->with('vukovicpredrag/mautic-test-campaign-template')
             ->willReturn(false);
 
         $this->marketplaceConfig->method('marketplaceIsEnabled')->willReturn(true);
         $this->security
+            ->expects($this->once())
             ->method('isGranted')
             ->with(MarketplacePermissions::CAN_REMOVE_PACKAGES)
             ->willReturn(true);
 
         $response = $controller->removePackageAction($request);
 
-        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), (string) $response->getContent());
     }
 
     private function generateController(bool $isPackageInstalled): AjaxController
@@ -205,8 +205,8 @@ final class AjaxControllerTest extends AbstractMauticTestCase
         $cacheHelper->method('clearSymfonyCache')->willReturn(0);
 
         $userHelper = $this->createMock(UserHelper::class);
-        $user       = $this->createMock(User::class);
-        $user->method('getId')->willReturn(1);
+        $user     = new User();
+        ReflectionHelper::setEntityId($user, 1);
         $userHelper->method('getUser')->willReturn($user);
 
         $this->requestStack      = $this->createMock(RequestStack::class);

@@ -8,9 +8,9 @@ use Mautic\CoreBundle\ProcessSignal\Exception\InvalidStateException;
 
 final readonly class ProcessSignalState implements \Stringable
 {
-    private const START_TAG = '<<<StartOfState>>>';
+    private const string START_TAG = '<<<StartOfState>>>';
 
-    private const END_TAG   = '<<<EndOfState>>>';
+    private const string END_TAG   = '<<<EndOfState>>>';
 
     /**
      * @param mixed[] $data
@@ -33,8 +33,8 @@ final readonly class ProcessSignalState implements \Stringable
 
         try {
             $data = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
-            throw new InvalidStateException($string, $e);
+        } catch (\JsonException $jsonException) {
+            throw new InvalidStateException($string, $jsonException);
         }
 
         return new self($data);

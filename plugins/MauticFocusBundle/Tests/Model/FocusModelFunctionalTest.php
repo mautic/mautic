@@ -21,7 +21,7 @@ final class FocusModelFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->focusModel = self::getContainer()->get(FocusModel::class);
+        $this->focusModel = $this->getService(FocusModel::class);
         $this->lead       = $this->createLead();
     }
 
@@ -43,7 +43,7 @@ final class FocusModelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return array<string, int>
+     * @return array{view: int, click: int}
      */
     private function setTestsData(Lead $lead, Focus $focus): array
     {

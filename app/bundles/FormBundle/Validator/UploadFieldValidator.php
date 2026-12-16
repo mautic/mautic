@@ -11,20 +11,18 @@ use Mautic\FormBundle\Form\Type\FormFieldFileType;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 
-class UploadFieldValidator
+final readonly class UploadFieldValidator
 {
     public function __construct(
-        private readonly FileUploadValidator $fileUploadValidator,
+        private FileUploadValidator $fileUploadValidator,
     ) {
     }
 
     /**
-     * @return UploadedFile
-     *
      * @throws FileValidationException
      * @throws NoFileGivenException
      */
-    public function processFileValidation(Field $field, Request $request)
+    public function processFileValidation(Field $field, Request $request): UploadedFile
     {
         $files = $request->files->get('mauticform');
 
@@ -43,8 +41,8 @@ class UploadFieldValidator
             $this->fileUploadValidator->validate($file->getSize(), $file->getClientOriginalExtension(), $maxUploadSize, $allowedExtensions, 'mautic.form.submission.error.file.extension', 'mautic.form.submission.error.file.size');
 
             return $file;
-        } catch (FileInvalidException $e) {
-            throw new FileValidationException($e->getMessage(), $e->getCode(), $e);
+        } catch (FileInvalidException $fileInvalidException) {
+            throw new FileValidationException($fileInvalidException->getMessage(), $fileInvalidException->getCode(), $fileInvalidException);
         }
     }
 }

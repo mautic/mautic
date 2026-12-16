@@ -124,21 +124,17 @@ abstract class AbstractCompanyRelationValueFilterQueryBuilder extends ComplexRel
 
     private function getEmptyExpression(QueryBuilder $subQueryBuilder, ContactSegmentFilter $filter, string $companyAlias): CompositeExpression
     {
-        return new CompositeExpression(CompositeExpression::TYPE_OR,
-            [
-                $subQueryBuilder->expr()->isNull($this->getCompanyField($filter, $companyAlias)),
-                $subQueryBuilder->expr()->eq($this->getCompanyField($filter, $companyAlias), $subQueryBuilder->expr()->literal('')),
-            ]
+        return CompositeExpression::or(
+            $subQueryBuilder->expr()->isNull($this->getCompanyField($filter, $companyAlias)),
+            $subQueryBuilder->expr()->eq($this->getCompanyField($filter, $companyAlias), $subQueryBuilder->expr()->literal('')),
         );
     }
 
     private function getNotEmptyExpression(QueryBuilder $subQueryBuilder, ContactSegmentFilter $filter, string $companyAlias): CompositeExpression
     {
-        return new CompositeExpression(CompositeExpression::TYPE_AND,
-            [
-                $subQueryBuilder->expr()->isNotNull($this->getCompanyField($filter, $companyAlias)),
-                $subQueryBuilder->expr()->neq($this->getCompanyField($filter, $companyAlias), $subQueryBuilder->expr()->literal('')),
-            ]
+        return CompositeExpression::and(
+            $subQueryBuilder->expr()->isNotNull($this->getCompanyField($filter, $companyAlias)),
+            $subQueryBuilder->expr()->neq($this->getCompanyField($filter, $companyAlias), $subQueryBuilder->expr()->literal('')),
         );
     }
 
@@ -152,7 +148,7 @@ abstract class AbstractCompanyRelationValueFilterQueryBuilder extends ComplexRel
 
     private function getOperatorExpression(QueryBuilder $subQueryBuilder, ContactSegmentFilter $filter, string $filterOperator, mixed $filterParametersHolder, string $companyAlias): string
     {
-        return $subQueryBuilder->expr()->$filterOperator(
+        return $subQueryBuilder->expr()->{$filterOperator}(
             $this->getCompanyField($filter, $companyAlias),
             $filterParametersHolder
         );
@@ -161,7 +157,7 @@ abstract class AbstractCompanyRelationValueFilterQueryBuilder extends ComplexRel
     private function getNullableNegativeExpression(QueryBuilder $subQueryBuilder, ContactSegmentFilter $filter, string $filterOperator, mixed $filterParametersHolder, string $companyAlias): CompositeExpression
     {
         return $subQueryBuilder->expr()->or(
-            $subQueryBuilder->expr()->$filterOperator($this->getCompanyField($filter, $companyAlias), $filterParametersHolder),
+            $subQueryBuilder->expr()->{$filterOperator}($this->getCompanyField($filter, $companyAlias), $filterParametersHolder),
             $subQueryBuilder->expr()->isNull($this->getCompanyField($filter, $companyAlias))
         );
     }
@@ -185,7 +181,7 @@ abstract class AbstractCompanyRelationValueFilterQueryBuilder extends ComplexRel
 
         $expressions = [];
         foreach ((array) $filterParametersHolder as $parameter) {
-            $expressions[] = $subQueryBuilder->expr()->$operator($this->getCompanyField($filter, $companyAlias), $parameter);
+            $expressions[] = $subQueryBuilder->expr()->{$operator}($this->getCompanyField($filter, $companyAlias), $parameter);
         }
 
         return $this->combineMultiselectExpressions($subQueryBuilder, $filter, $companyAlias, $expressions, $filterGlue, $applyIsNull, $applyNot);
@@ -201,10 +197,10 @@ abstract class AbstractCompanyRelationValueFilterQueryBuilder extends ComplexRel
         }
 
         if (!$applyIsNull) {
-            return $subQueryBuilder->expr()->$filterGlue(...$expressions);
+            return $subQueryBuilder->expr()->{$filterGlue}(...$expressions);
         }
 
-        $expression = $subQueryBuilder->expr()->$filterGlue(...$expressions);
+        $expression = $subQueryBuilder->expr()->{$filterGlue}(...$expressions);
         if ($applyNot) {
             $expression = 'NOT('.$expression.')';
         }

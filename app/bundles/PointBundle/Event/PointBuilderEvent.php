@@ -6,7 +6,7 @@ use Symfony\Component\Process\Exception\InvalidArgumentException;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class PointBuilderEvent extends Event
+final class PointBuilderEvent extends Event
 {
     private array $actions = [];
 
@@ -18,29 +18,29 @@ class PointBuilderEvent extends Event
     /**
      * Adds an action to the list of available .
      *
-     * @param string $key    - a unique identifier; it is recommended that it be namespaced i.e. lead.action
-     * @param array  $action - can contain the following keys:
-     *                       'label'           => (required) what to display in the list
-     *                       'description'     => (optional) short description of event
-     *                       'template'        => (optional) template to use for the action's HTML in the point builder
-     *                       i.e AcmeMyBundle:PointAction:theaction.html.twig
-     *                       'formType'        => (optional) name of the form type SERVICE for the action; will use a default form with point change only
-     *                       'formTypeOptions' => (optional) array of options to pass to formType
-     *                       'callback'        => (optional) callback function that will be passed when the action is triggered; return true to
-     *                       change the configured points or false to ignore the action
-     *                       The callback function can receive the following arguments by name (via ReflectionMethod::invokeArgs())
-     *                       Mautic\LeadBundle\Entity\Lead $lead
-     *                       $eventDetails - variable sent from firing function to call back function
-     *                       array $action = array(
-     *                       'id' => int
-     *                       'type' => string
-     *                       'name' => string
-     *                       'properties' => array()
-     *                       )
+     * @param string               $key    - a unique identifier; it is recommended that it be namespaced i.e. lead.action
+     * @param array<string, mixed> $action - can contain the following keys:
+     *                                     'label'           => (required) what to display in the list
+     *                                     'description'     => (optional) short description of event
+     *                                     'template'        => (optional) template to use for the action's HTML in the point builder
+     *                                     i.e AcmeMyBundle:PointAction:theaction.html.twig
+     *                                     'formType'        => (optional) name of the form type SERVICE for the action; will use a default form with point change only
+     *                                     'formTypeOptions' => (optional) array of options to pass to formType
+     *                                     'callback'        => (optional) callback function that will be passed when the action is triggered; return true to
+     *                                     change the configured points or false to ignore the action
+     *                                     The callback function can receive the following arguments by name (via ReflectionMethod::invokeArgs())
+     *                                     Mautic\LeadBundle\Entity\Lead $lead
+     *                                     $eventDetails - variable sent from firing function to call back function
+     *                                     array $action = array(
+     *                                     'id' => int
+     *                                     'type' => string
+     *                                     'name' => string
+     *                                     'properties' => array()
+     *                                     )
      *
      * @throws InvalidArgumentException
      */
-    public function addAction($key, array $action): void
+    public function addAction(string $key, array $action): void
     {
         if (array_key_exists($key, $this->actions)) {
             throw new InvalidArgumentException("The key, '{$key}' is already used by another action. Please use a different key.");
@@ -63,7 +63,9 @@ class PointBuilderEvent extends Event
     public function getActions(): array
     {
         uasort($this->actions, fn ($a, $b): int => strnatcasecmp(
-            $a['label'], $b['label']));
+            $a['label'],
+            $b['label']
+        ));
 
         return $this->actions;
     }
@@ -96,6 +98,10 @@ class PointBuilderEvent extends Event
     }
 
     /**
+     * @param string[]             $keys
+     * @param string[]             $methods
+     * @param array<string, mixed> $component
+     *
      * @throws InvalidArgumentException
      */
     private function verifyComponent(array $keys, array $methods, array $component): void

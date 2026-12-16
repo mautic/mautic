@@ -9,11 +9,11 @@ use Mautic\CoreBundle\Helper\Serializer;
  */
 final class CustomFieldValueHelper
 {
-    public const TYPE_BOOLEAN     = 'boolean';
+    public const string TYPE_BOOLEAN     = 'boolean';
 
-    public const TYPE_SELECT      = 'select';
+    public const string TYPE_SELECT      = 'select';
 
-    public const TYPE_MULTISELECT = 'multiselect';
+    public const string TYPE_MULTISELECT = 'multiselect';
 
     public static function normalizeValues(array $customFields): array
     {
@@ -37,6 +37,8 @@ final class CustomFieldValueHelper
     }
 
     /**
+     * @param array<string, mixed> $field
+     *
      * @return mixed
      */
     public static function normalizeValue(array $field)
@@ -49,7 +51,8 @@ final class CustomFieldValueHelper
     }
 
     /**
-     * @param string $value
+     * @param string               $value
+     * @param array<string, mixed> $properties
      *
      * @return string
      */
@@ -74,13 +77,12 @@ final class CustomFieldValueHelper
     }
 
     /**
-     * @param mixed                          $value
-     * @param string|null                    $type
-     * @param string|array<int, string>|null $properties
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $value
+     * @param string|array<int, string>|null                        $properties
      *
      * @return mixed|string
      */
-    public static function normalize($value, $type, $properties)
+    public static function normalize(\DateTimeInterface|array|string|int|float|bool|null $value, ?string $type, $properties)
     {
         if ('' !== $value && $type && $properties) {
             if (!is_array($properties)) {

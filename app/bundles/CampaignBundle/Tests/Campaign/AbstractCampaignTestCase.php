@@ -22,17 +22,10 @@ abstract class AbstractCampaignTestCase extends MauticMysqlTestCase
     {
         $relativeDate = date('Y-m-d', strtotime('-1 month'));
 
-        /** @var LeadEventLogRepository $leadEventLogRepo */
-        $leadEventLogRepo = $this->em->getRepository(LeadEventLog::class);
-
-        /** @var CampaignRepository $campaignRepo */
-        $campaignRepo = $this->em->getRepository(Campaign::class);
-
-        /** @var LeadRepository $contactRepo */
-        $contactRepo = $this->em->getRepository(Lead::class);
-
-        /** @var CampaignLeadsRepository $campaignLeadsRepo */
-        $campaignLeadsRepo = $this->em->getRepository(CampaignLeads::class);
+        $leadEventLogRepo = $this->getService(LeadEventLogRepository::class);
+        $campaignRepo = $this->getService(CampaignRepository::class);
+        $contactRepo = $this->getService(LeadRepository::class);
+        $campaignLeadsRepo = $this->getService(CampaignLeadsRepository::class);
 
         $contactA = new Lead();
         $contactB = new Lead();

@@ -9,6 +9,7 @@ use Mautic\UserBundle\Entity\OidcSubjectId;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\Security\OIDC\OidcAuthenticator;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use Mautic\UserBundle\Tests\Security\OIDC\Builder\DTO\ParametersBuilder;
 use Mautic\UserBundle\Tests\Security\OIDC\Double\Service\Client;
@@ -28,7 +29,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  */
 final class OidcAuthenticatorInteractiveLoginTest extends MauticMysqlTestCase
 {
-    private const LOGIN_PATH = '/s/open_id/login';
+    private const string LOGIN_PATH = '/s/open_id/login';
 
     protected function setUp(): void
     {
@@ -66,17 +67,14 @@ final class OidcAuthenticatorInteractiveLoginTest extends MauticMysqlTestCase
      */
     public function testOidcAuthenticatorIsInteractive(): void
     {
-        $container = $this->client->getContainer();
-        $authenticator = $container->get(\Mautic\UserBundle\Security\OIDC\OidcAuthenticator::class);
+        $authenticator = $this->getService(OidcAuthenticator::class);
 
-        $this->assertInstanceOf(\Symfony\Component\Security\Http\Authenticator\InteractiveAuthenticatorInterface::class, $authenticator);
         $this->assertTrue($authenticator->isInteractive(), 'OidcAuthenticator should return true for isInteractive()');
     }
 
     public function testOidcLoginUpdatesLastLogin(): void
     {
-        $userRepo = $this->em->getRepository(User::class);
-        $this->assertInstanceOf(UserRepository::class, $userRepo);
+        $userRepo = $this->getService(UserRepository::class);
         $user = $userRepo->findOneBy(['username' => 'oidc_user']);
         $this->assertInstanceOf(User::class, $user);
 
@@ -101,8 +99,7 @@ final class OidcAuthenticatorInteractiveLoginTest extends MauticMysqlTestCase
         // Verify session has mautic.user set
         $session = $this->client->getRequest()->getSession();
 
-        $userRepo = $this->em->getRepository(User::class);
-        $this->assertInstanceOf(UserRepository::class, $userRepo);
+        $userRepo = $this->getService(UserRepository::class);
         $user = $userRepo->findOneBy(['username' => 'oidc_user']);
         $this->assertInstanceOf(User::class, $user);
 
@@ -131,8 +128,7 @@ final class OidcAuthenticatorInteractiveLoginTest extends MauticMysqlTestCase
      */
     public function testOidcLoginTriggersAllInteractiveLoginSideEffects(): void
     {
-        $userRepo = $this->em->getRepository(User::class);
-        $this->assertInstanceOf(UserRepository::class, $userRepo);
+        $userRepo = $this->getService(UserRepository::class);
         $user = $userRepo->findOneBy(['username' => 'oidc_user']);
         $this->assertInstanceOf(User::class, $user);
 
@@ -183,7 +179,7 @@ final class OidcAuthenticatorInteractiveLoginTest extends MauticMysqlTestCase
         Client::$authenticateResponse = new RedirectResponse('https://oidc-provider.example.com');
 
         // Enable OIDC in settings
-        $parameters = (new ParametersBuilder())->build();
+        $parameters = new ParametersBuilder()->build();
         $this->client->getContainer()->set(Settings::class, $parameters);
 
         $this->client->followRedirects();

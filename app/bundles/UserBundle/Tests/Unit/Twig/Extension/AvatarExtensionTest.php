@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Tests\Unit\Twig\Extension;
 
+use Mautic\CoreBundle\Helper\AssetGenerationHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
+use Mautic\InstallBundle\Install\InstallService;
+use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Mautic\LeadBundle\Twig\Helper\DefaultAvatarHelper;
 use Mautic\UserBundle\Twig\Extension\AvatarExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Asset\Packages;
+use Twig\Attribute\AsTwigFunction;
 
 final class AvatarExtensionTest extends TestCase
 {
@@ -64,12 +68,10 @@ final class AvatarExtensionTest extends TestCase
 
     public function testTwigFunction(): void
     {
-        $extension = $this->createExtension();
-        $functions = $extension->getFunctions();
+        $attributes = new \ReflectionMethod(AvatarExtension::class, 'getImage')->getAttributes(AsTwigFunction::class);
 
-        $this->assertCount(1, $functions);
-        $this->assertSame('userAvatar', $functions[0]->getName());
-        $this->assertSame($extension->getImage(1), ($functions[0]->getCallable())(1));
+        $this->assertCount(1, $attributes);
+        $this->assertSame('userAvatar', $attributes[0]->newInstance()->name);
     }
 
     public function testMissingStyleFileFallsBackToDefaultAvatarAndLogsOnce(): void
@@ -108,18 +110,24 @@ final class AvatarExtensionTest extends TestCase
         $paths->method('getAssetsPath')->willReturn(dirname(__DIR__, 7).'/app/assets');
         $paths->method('getMediaPath')->willReturn(dirname(__DIR__, 7).'/media');
 
-        $assets = new AssetsHelper($this->createStub(Packages::class));
-        $assets->setPathsHelper($paths);
+        $assets = new AssetsHelper(
+            $this->createStub(Packages::class),
+            $paths,
+            $this->createStub(AssetGenerationHelper::class),
+            $this->createStub(BuilderIntegrationsHelper::class),
+            $this->createStub(InstallService::class),
+            '',
+        );
 
         return new AvatarExtension($this->createStub(CoreParametersHelper::class), new DefaultAvatarHelper($assets), $logger, $styleFile);
     }
 
     private function createExtension(string $siteUrl = 'https://mautic.example'): AvatarExtension
     {
-        $parameters = $this->createMock(CoreParametersHelper::class);
-        $parameters->method('get')->with('site_url')->willReturn($siteUrl);
+        $parameters = $this->createStub(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnCallback(static fn (string $name): ?string => 'site_url' === $name ? $siteUrl : null);
 
-        $assets = (new \ReflectionClass(AssetsHelper::class))->newInstanceWithoutConstructor();
+        $assets = new \ReflectionClass(AssetsHelper::class)->newInstanceWithoutConstructor();
 
         return new AvatarExtension($parameters, new DefaultAvatarHelper($assets), $this->createStub(LoggerInterface::class));
     }

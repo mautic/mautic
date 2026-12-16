@@ -17,8 +17,7 @@ final class StatRepositoryFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        /** @var StatRepository $repository */
-        $repository           = $this->em->getRepository(Stat::class);
+        $repository           = $this->getService(StatRepository::class);
         $this->statRepository = $repository;
     }
 

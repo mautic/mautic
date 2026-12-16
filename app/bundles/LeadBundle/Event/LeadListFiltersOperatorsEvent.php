@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
@@ -7,33 +9,25 @@ use Mautic\CoreBundle\Event\CommonEvent;
 final class LeadListFiltersOperatorsEvent extends CommonEvent
 {
     /**
-     * @deprecated to be removed in Mautic 3
-     *
-     * @param array $operators @deprecated to be removed in Mautic 3. Subscribe operators instead.
+     * @var array<string, mixed[]>
      */
-    public function __construct(
-        private $operators,
-    ) {
-    }
+    private array $operators = [];
 
     /**
-     * @return array
+     * @return array<string, mixed[]>
      */
-    public function getOperators()
+    public function getOperators(): array
     {
         return $this->operators;
     }
 
     /**
      * Add a new operator for list filters
-     * Please refer to OperatorListTrait.php, inside getFilterExpressionFunctions method, for examples of operators.
+     * Please refer to OperatorOptions::getFilterExpressionFunctions() for examples of operators.
      *
      * @see OperatorListTrait
-     *
-     * @param string $operatorKey
-     * @param array  $operatorConfig
      */
-    public function addOperator($operatorKey, $operatorConfig): void
+    public function addOperator(string $operatorKey, array $operatorConfig): void
     {
         if (!array_key_exists($operatorKey, $this->operators)) {
             $this->operators[$operatorKey] = $operatorConfig;

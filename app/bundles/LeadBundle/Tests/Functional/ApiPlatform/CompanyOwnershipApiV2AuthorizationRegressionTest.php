@@ -6,6 +6,8 @@ namespace Mautic\LeadBundle\Tests\Functional\ApiPlatform;
 
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\HttpFoundation\Request;
 
 final class CompanyOwnershipApiV2AuthorizationRegressionTest extends OwnershipScopedApiAuthorizationTestBase
 {
@@ -45,13 +47,13 @@ final class CompanyOwnershipApiV2AuthorizationRegressionTest extends OwnershipSc
         $this->em->flush();
         $this->em->clear();
 
-        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.user']);
+        $restrictedUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'restricted.user']);
         $this->assertInstanceOf(User::class, $restrictedUser);
         $this->loginUser($restrictedUser);
         $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
-        $this->client->request('GET', '/api/v2/companies?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/companies?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful();
@@ -106,14 +108,14 @@ final class CompanyOwnershipApiV2AuthorizationRegressionTest extends OwnershipSc
         $this->em->flush();
         $this->em->clear();
 
-        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.user']);
+        $restrictedUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'restricted.user']);
         $this->assertInstanceOf(User::class, $restrictedUser);
         $this->loginUser($restrictedUser);
         $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
         // Request page 1 with all items on one page first
-        $this->client->request('GET', '/api/v2/companies?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/companies?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful();
@@ -167,13 +169,13 @@ final class CompanyOwnershipApiV2AuthorizationRegressionTest extends OwnershipSc
         $this->em->clear();
 
         // Test 1: newOwner (current owner) SHOULD see the company
-        $newOwner = $this->em->getRepository(User::class)->findOneBy(['username' => 'new.owner']);
+        $newOwner = $this->getService(UserRepository::class)->findOneBy(['username' => 'new.owner']);
         $this->assertInstanceOf(User::class, $newOwner);
         $this->loginUser($newOwner);
         $this->client->setServerParameter('PHP_AUTH_USER', $newOwner->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
-        $this->client->request('GET', '/api/v2/companies?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/companies?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful();
@@ -183,13 +185,13 @@ final class CompanyOwnershipApiV2AuthorizationRegressionTest extends OwnershipSc
         $this->assertSame($company->getId(), $data['member'][0]['id']);
 
         // Test 2: originalOwner (creator but no longer owner) should NOT see the company
-        $originalOwner = $this->em->getRepository(User::class)->findOneBy(['username' => 'original.owner']);
+        $originalOwner = $this->getService(UserRepository::class)->findOneBy(['username' => 'original.owner']);
         $this->assertInstanceOf(User::class, $originalOwner);
         $this->loginUser($originalOwner);
         $this->client->setServerParameter('PHP_AUTH_USER', $originalOwner->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
-        $this->client->request('GET', '/api/v2/companies?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/companies?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful();

@@ -8,13 +8,17 @@ use Doctrine\ORM\UnitOfWork;
 use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\Deduplicate\CompanyDeduper;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use MauticPlugin\MauticCrmBundle\Integration\VtigerIntegration;
 use MauticPlugin\MauticCrmBundle\Tests\Fixtures\Model\CompanyModelStub;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CrmAbstractIntegrationTest extends AbstractIntegrationTestCase
 {
     public function testFieldMatchingPriority(): void
@@ -115,6 +119,7 @@ final class CrmAbstractIntegrationTest extends AbstractIntegrationTestCase
                 $this->integrationEntityModel,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                new IdentifyCompanyHelper($companyModel, $this->createStub(CompanyLeadRepository::class)),
             ])
             ->onlyMethods(['populateMauticLeadData', 'mergeConfigToFeatureSettings'])
             ->getMock();
@@ -122,6 +127,9 @@ final class CrmAbstractIntegrationTest extends AbstractIntegrationTestCase
         $integration->expects($this->once())
             ->method('populateMauticLeadData')
             ->willReturn($data);
+
+        $integration->method('mergeConfigToFeatureSettings')
+            ->willReturn([]);
 
         $company = $integration->getMauticCompany($data);
         $this->assertInstanceOf(Company::class, $company);
@@ -153,7 +161,7 @@ final class CrmAbstractIntegrationTest extends AbstractIntegrationTestCase
         $this->assertFalse($result);
 
         $result = $methodLimitString->invokeArgs($integration, [[1, 2, 3]]);
-        $this->assertSame($result, [1, 2, 3]);
+        $this->assertSame([1, 2, 3], $result);
     }
 
     public function testGetLeadDataDetachesLoadedEntitiesButKeepsIntegrationAndPlugin(): void
@@ -211,6 +219,7 @@ final class CrmAbstractIntegrationTest extends AbstractIntegrationTestCase
                 $this->integrationEntityModel,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                $this->createStub(IdentifyCompanyHelper::class),
             ])
             ->onlyMethods(['mergeConfigToFeatureSettings'])
             ->getMock();

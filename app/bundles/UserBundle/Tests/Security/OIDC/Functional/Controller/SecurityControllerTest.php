@@ -6,6 +6,7 @@ namespace Mautic\UserBundle\Tests\Security\OIDC\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\OidcSubjectId;
+use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
@@ -13,6 +14,8 @@ use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use Mautic\UserBundle\Tests\Security\OIDC\Builder\DTO\ParametersBuilder;
 use Mautic\UserBundle\Tests\Security\OIDC\Double\Service\Client;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
@@ -21,11 +24,15 @@ use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
 
 final class SecurityControllerTest extends MauticMysqlTestCase
 {
-    private const REQUIRED_LOGIN_PATH = '/s/open_id/required';
-    private const LOGIN_CHECK_PATH    = '/s/open_id/login_check';
-    private const LOGIN_PATH          = '/s/open_id/login';
-    private const MAUTIC_LOGIN_PATH   = '/s/login';
-    private const DASHBOARD_PATH      = '/s/dashboard';
+    private const string REQUIRED_LOGIN_PATH = '/s/open_id/required';
+
+    private const string LOGIN_CHECK_PATH    = '/s/open_id/login_check';
+
+    private const string LOGIN_PATH          = '/s/open_id/login';
+
+    private const string MAUTIC_LOGIN_PATH   = '/s/login';
+
+    private const string DASHBOARD_PATH      = '/s/dashboard';
 
     protected function setUp(): void
     {
@@ -64,7 +71,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->em->flush();
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testRequireLoginActionWhenNotLoggedIn(ParametersBuilder $parametersBuilder): void
     {
         // When OIDC is enabled, unauthenticated users are redirected to OIDC provider
@@ -79,14 +86,14 @@ final class SecurityControllerTest extends MauticMysqlTestCase
 
     public function testRequireLoginActionWhenNotLoggedInAndOpenIdIsDisabled(): void
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled(false)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled(false)->build();
         $crawler    = $this->makeRequest($parameters, self::REQUIRED_LOGIN_PATH);
 
         self::assertResponseIsSuccessful();
         $this->assertStringEndsWith(self::MAUTIC_LOGIN_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testRequireLoginActionWhenLoggedInUsingForm(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -103,7 +110,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith(self::DASHBOARD_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testRequireLoginActionWhenLoggedInUsingOpenId(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -116,7 +123,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
 
     public function testRequiredLoginActionWhenDisabledAndNotLoggedIn(): void
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled(false)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled(false)->build();
         $crawler    = $this->makeRequest($parameters, self::REQUIRED_LOGIN_PATH);
 
         self::assertResponseIsSuccessful();
@@ -125,7 +132,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
 
     public function testRequiredLoginActionWhenDisabledAndLoggedInUsingForm(): void
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled(false)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled(false)->build();
         $this->logInWithPassword();
         $crawler = $this->makeRequest($parameters, self::REQUIRED_LOGIN_PATH);
 
@@ -133,7 +140,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith(self::DASHBOARD_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginCheckActionWhenNotLoggedIn(ParametersBuilder $parametersBuilder): void
     {
         // Set authenticate response to prevent redirect loop when accessing protected endpoint
@@ -146,7 +153,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginCheckActionWhenLoggedInUsingForm(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -166,7 +173,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith(self::DASHBOARD_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginCheckActionWhenLoggedInUsingOpenId(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -179,7 +186,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
 
     public function testLoginCheckActionWhenDisabledAndNotLoggedIn(): void
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled(false)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled(false)->build();
         $crawler    = $this->makeRequest($parameters, self::LOGIN_CHECK_PATH);
 
         self::assertResponseIsSuccessful();
@@ -188,7 +195,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
 
     public function testLoginCheckActionWhenDisabledAndLoggedInUsingForm(): void
     {
-        $parameters = (new ParametersBuilder())->withIsEnabled(false)->build();
+        $parameters = new ParametersBuilder()->withIsEnabled(false)->build();
         $this->logInWithPassword();
         $crawler = $this->makeRequest($parameters, self::LOGIN_CHECK_PATH);
 
@@ -196,7 +203,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith(self::DASHBOARD_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginActionWhenNotLoggedIn(ParametersBuilder $parametersBuilder): void
     {
         // Configure the test double to return a redirect
@@ -208,7 +215,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginActionWhenLoggedInUsingForm(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -230,7 +237,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginActionWhenLoggedInUsingOpenId(ParametersBuilder $parametersBuilder): void
     {
         $parameters = $parametersBuilder->build();
@@ -241,11 +248,11 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertStringEndsWith(self::DASHBOARD_PATH, $crawler->getUri());
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginActionLinksUser(ParametersBuilder $parametersBuilder): void
     {
-        $userRepo      = $this->em->getRepository(User::class);
-        $subjectIdRepo = $this->em->getRepository(OidcSubjectId::class);
+        $userRepo      = $this->getService(UserRepository::class);
+        $subjectIdRepo = $this->getService(OidcSubjectIdRepository::class);
 
         // Configure the test double with user data
         Client::$userInfoResponse = [
@@ -280,11 +287,11 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $this->assertInstanceOf(OidcSubjectId::class, $subjectId);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('enabledParametersProvider')]
+    #[DataProvider('enabledParametersProvider')]
     public function testLoginActionCreatesUser(ParametersBuilder $parametersBuilder): void
     {
-        $userRepo      = $this->em->getRepository(User::class);
-        $subjectIdRepo = $this->em->getRepository(OidcSubjectId::class);
+        $userRepo      = $this->getService(UserRepository::class);
+        $subjectIdRepo = $this->getService(OidcSubjectIdRepository::class);
 
         // Configure the test double with new user data
         Client::$userInfoResponse = [
@@ -303,8 +310,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         ];
         Client::$mappingFieldResponse = 'sub';
 
-        $roleRepo = $this->em->getRepository(Role::class);
-        $this->assertInstanceOf(RoleRepository::class, $roleRepo);
+        $roleRepo = $this->getService(RoleRepository::class);
 
         $adminRole = $roleRepo->findOneBy(['name' => 'Admin']);
         $this->assertInstanceOf(Role::class, $adminRole);
@@ -342,11 +348,11 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         ];
 
         yield 'Optional' => [
-            (new ParametersBuilder())->withIsRequired(false),
+            new ParametersBuilder()->withIsRequired(false),
         ];
 
         yield 'Registration Disabled' => [
-            (new ParametersBuilder())->withIsUserRegistrationAllowed(false),
+            new ParametersBuilder()->withIsUserRegistrationAllowed(false),
         ];
     }
 
@@ -386,7 +392,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $session->save();
 
         // Set session cookie so it persists across requests
-        $cookie = new \Symfony\Component\BrowserKit\Cookie($session->getName(), $session->getId());
+        $cookie = new Cookie($session->getName(), $session->getId());
         $this->client->getCookieJar()->set($cookie);
 
         // Also set token storage for immediate use
@@ -415,7 +421,7 @@ final class SecurityControllerTest extends MauticMysqlTestCase
         $session->save();
 
         // Set session cookie so it persists across requests
-        $cookie = new \Symfony\Component\BrowserKit\Cookie($session->getName(), $session->getId());
+        $cookie = new Cookie($session->getName(), $session->getId());
         $this->client->getCookieJar()->set($cookie);
 
         // Also set token storage for immediate use

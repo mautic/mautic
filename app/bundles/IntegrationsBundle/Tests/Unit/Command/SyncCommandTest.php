@@ -9,21 +9,24 @@ use Mautic\IntegrationsBundle\Sync\DAO\Sync\InputOptionsDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\ObjectIdsDAO;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncService\SyncServiceInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Tester\CommandTester;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SyncCommandTest extends TestCase
 {
-    private const INTEGRATION_NAME = 'Test';
+    private const string INTEGRATION_NAME = 'Test';
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&SyncServiceInterface
+     * @var MockObject&SyncServiceInterface
      */
-    private \PHPUnit\Framework\MockObject\MockObject $syncService;
+    private MockObject $syncService;
 
     private CommandTester $commandTester;
 
@@ -63,15 +66,13 @@ final class SyncCommandTest extends TestCase
     {
         $this->syncService->expects($this->once())
             ->method('processIntegrationSync')
-            ->with($this->callback(function (InputOptionsDAO $inputOptionsDAO): true {
+            ->willReturnCallback(function (InputOptionsDAO $inputOptionsDAO): void {
                 $this->assertSame(self::INTEGRATION_NAME, $inputOptionsDAO->getIntegration());
                 $this->assertSame(['123', '345'], $inputOptionsDAO->getMauticObjectIds()->getObjectIdsFor(Contact::NAME));
                 $this->assertNotInstanceOf(ObjectIdsDAO::class, $inputOptionsDAO->getIntegrationObjectIds());
                 $this->assertTrue($inputOptionsDAO->pullIsEnabled());
                 $this->assertFalse($inputOptionsDAO->pushIsEnabled());
-
-                return true;
-            }));
+            });
 
         $code = $this->commandTester->execute([
             'integration'        => self::INTEGRATION_NAME,
@@ -88,12 +89,11 @@ final class SyncCommandTest extends TestCase
     {
         $this->syncService->expects($this->once())
             ->method('processIntegrationSync')
-            ->with($this->callback(function (InputOptionsDAO $inputOptionsDAO): true {
+            ->willReturnCallback(function (InputOptionsDAO $inputOptionsDAO): never {
                 $this->assertSame(self::INTEGRATION_NAME, $inputOptionsDAO->getIntegration());
 
-                return true;
-            }))
-            ->willThrowException(new \Exception());
+                throw new \Exception();
+            });
 
         $code = $this->commandTester->execute(['integration' => self::INTEGRATION_NAME]);
 

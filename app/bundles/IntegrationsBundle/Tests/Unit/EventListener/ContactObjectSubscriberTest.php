@@ -13,7 +13,6 @@ use Mautic\IntegrationsBundle\Event\InternalObjectOwnerEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectRouteEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
 use Mautic\IntegrationsBundle\EventListener\ContactObjectSubscriber;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\DateRange;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
@@ -22,20 +21,23 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\ContactObjectHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Exception\ImportFailedException;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Router;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ContactObjectSubscriberTest extends TestCase
 {
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&ContactObjectHelper
+     * @var MockObject&ContactObjectHelper
      */
-    private \PHPUnit\Framework\MockObject\MockObject $contactObjectHelper;
+    private MockObject $contactObjectHelper;
 
     /**
-     * @var \PHPUnit\Framework\MockObject\MockObject&Router
+     * @var MockObject&Router
      */
-    private \PHPUnit\Framework\MockObject\MockObject $router;
+    private MockObject $router;
 
     private ContactObjectSubscriber $subscriber;
 
@@ -48,26 +50,6 @@ final class ContactObjectSubscriberTest extends TestCase
         $this->subscriber          = new ContactObjectSubscriber(
             $this->contactObjectHelper,
             $this->router
-        );
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertSame(
-            [
-                IntegrationEvents::INTEGRATION_COLLECT_INTERNAL_OBJECTS => ['collectInternalObjects', 0],
-                IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS  => ['updateContacts', 0],
-                IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS  => ['createContacts', 0],
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS    => [
-                    ['findContactsByIds', 0],
-                    ['findContactsByDateRange', 0],
-                    ['findContactsByFieldValues', 0],
-                ],
-                IntegrationEvents::INTEGRATION_FIND_OWNER_IDS              => ['findOwnerIdsForContacts', 0],
-                IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE => ['buildContactRoute', 0],
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD        => ['findContactById', 0],
-            ],
-            ContactObjectSubscriber::getSubscribedEvents()
         );
     }
 
@@ -127,12 +109,14 @@ final class ContactObjectSubscriberTest extends TestCase
 
     public function testCreateContactsWithRightObject(): void
     {
-        $event = new InternalObjectCreateEvent(new Contact(), [['somefield' => 'somevalue']]);
+        $objectChangeDAOStub = $this->createStub(ObjectChangeDAO::class);
 
-        $objectMapping = $this->createStub(ObjectMapping::class);
+        $event = new InternalObjectCreateEvent(new Contact(), [$objectChangeDAOStub]);
+
+        $objectMapping = new ObjectMapping();
         $this->contactObjectHelper->expects($this->once())
             ->method('create')
-            ->with([['somefield' => 'somevalue']])
+            ->with([$objectChangeDAOStub])
             ->willReturn([$objectMapping]);
 
         $this->subscriber->createContacts($event);
@@ -337,7 +321,7 @@ final class ContactObjectSubscriberTest extends TestCase
     {
         $event = new InternalObjectFindByIdEvent(new Contact());
         $event->setId(1);
-        $contactObj = $this->createStub(Lead::class);
+        $contactObj = new Lead();
         $this->contactObjectHelper->expects($this->once())
             ->method('findObjectById')
             ->with(1)

@@ -7,7 +7,9 @@ namespace MauticPlugin\MauticCrmBundle\Tests\Integration;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\IntegrationEntity;
 use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
@@ -17,19 +19,22 @@ use Mautic\PluginBundle\Model\IntegrationEntityModel;
 use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use Mautic\UserBundle\Entity\RoleRepository;
 use MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Rule\AnyInvokedCount;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
 {
-    public const SC_MULTIPLE_SF_LEADS        = 'multiple_sf_leads';
+    public const string SC_MULTIPLE_SF_LEADS        = 'multiple_sf_leads';
 
-    public const SC_MULTIPLE_SF_CONTACTS     = 'multiple_sf_contacts';
+    public const string SC_MULTIPLE_SF_CONTACTS     = 'multiple_sf_contacts';
 
-    public const SC_CONVERTED_SF_LEAD        = 'converted_sf_lead';
+    public const string SC_CONVERTED_SF_LEAD        = 'converted_sf_lead';
 
-    public const SC_EMAIL_WITH_APOSTROPHE    = 'email_with_apostrophe';
+    public const string SC_EMAIL_WITH_APOSTROPHE    = 'email_with_apostrophe';
 
-    public const SC_MULTIPLE_MAUTIC_CONTACTS = 'multiple_mautic_contacts';
+    public const string SC_MULTIPLE_MAUTIC_CONTACTS = 'multiple_mautic_contacts';
 
     /**
      * @var array<string, int>
@@ -78,6 +83,11 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
     ];
 
     /**
+     * @var array<string, array<string, array<string, mixed>>>
+     */
+    private array $cachedLeadFields = [];
+
+    /**
      * @var list<string>
      */
     private array $sfMockResetMethods = [
@@ -109,7 +119,9 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
     {
         parent::setUp();
 
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
     }
 
     /**
@@ -261,7 +273,6 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
         // Set the override set by fetch command
         define('MAUTIC_DATE_MODIFIED_OVERRIDE', time());
 
-        /** @var \DateTime $lastSync */
         $lastSync = $lastSyncMethod->invokeArgs($sf, []);
 
         // should be teh same as MAUTIC_DATE_MODIFIED_OVERRIDE override
@@ -305,8 +316,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
          */
         $sf->method('getSalesforceObjectsByEmails')
             ->willReturnCallback(
-                function (): array {
-                    $args   = func_get_args();
+                function (...$args): array {
                     $emails = array_column($args[1], 'email');
 
                     return $this->getSalesforceObjects($emails, 0, 1);
@@ -331,8 +341,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
          */
         $sf->method('getSalesforceObjectsByEmails')
             ->willReturnCallback(
-                function (): array {
-                    $args   = func_get_args();
+                function (...$args): array {
                     $emails = array_column($args[1], 'email');
 
                     return $this->getSalesforceObjects($emails, 0, 1);
@@ -428,9 +437,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
         $sf
             ->method('makeRequest')
             ->willReturnCallback(
-                function () {
-                    $args = func_get_args();
-
+                function (...$args) {
                     // Checking for campaign members should return empty array for testing purposes
                     if (str_contains($args[0], '/query') && str_contains($args[1]['q'], 'CampaignMember')) {
                         return [];
@@ -464,9 +471,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
         $sf
             ->method('makeRequest')
             ->willReturnCallback(
-                function () {
-                    $args = func_get_args();
-
+                function (...$args) {
                     // Checking for campaign members should return empty array for testing purposes
                     if (str_contains($args[0], '/query') && str_contains($args[1]['q'], 'Account')) {
                         return [];
@@ -563,8 +568,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
          */
         $sf->method('getSalesforceObjectsByEmails')
             ->willReturnCallback(
-                function (): array {
-                    $args   = func_get_args();
+                function (...$args): array {
                     $emails = array_column($args[1], 'email');
 
                     return $this->getSalesforceObjects($emails, 0, 1);
@@ -703,7 +707,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
         $sf = $this->getSalesforceIntegration();
         $sf->amendLeadDataBeforePush($input);
 
-        $this->assertSame($input, $output);
+        $this->assertSame($input, $output); // @phpstan-ignore method.impossibleType (mock of final class resolves to plain MockObject)
         $this->assertSame('string', gettype($output[0]));
         $this->assertSame('boolean', gettype($output[1]));
         $this->assertSame('string', gettype($output[2]));
@@ -734,14 +738,16 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
                 }
             );
 
+        $matcher = new AnyInvokedCount();
+
         $this->integrationEntityRepository
-            ->expects($spy = $this->any())
+            ->expects($matcher)
             ->method('getIntegrationsEntityId')
             ->willReturnCallback(
-                function () use ($spy): array {
+                function () use ($matcher): array {
                     // WARNING: this is using a PHPUnit undocumented workaround:
                     // https://github.com/sebastianbergmann/phpunit/issues/3888
-                    $spyParentProperties = $this->getParentPrivateProperties($spy);
+                    $spyParentProperties = $this->getParentPrivateProperties($matcher);
                     $invocations         = $spyParentProperties['invocations'];
 
                     if (count($invocations) > $this->getMaxInvocations('getIntegrationsEntityId')) {
@@ -783,11 +789,9 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
 
         $this->em->method('getReference')
             ->willReturnCallback(
-                function () {
-                    if (IntegrationEntity::class === func_get_arg(0)) {
-                        return new IntegrationEntity();
-                    }
-                }
+                // ORM 3 types getReference() as returning an object, so every class asked
+                // for has to come back with one
+                static fn (string $className): object => IntegrationEntity::class === $className ? new IntegrationEntity() : new $className()
             );
 
         $this->router->method('generate')
@@ -869,17 +873,10 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
             ],
         ];
 
-        $this->cache
-            ->method('get')
-            ->willReturnMap(
-                [
-                    ['leadFields.Lead', null, $leadFields],
-                    ['leadFields.Contact', null, $contactFields],
-                ]
-            );
-
-        $this->cache->method('getCache')
-            ->willReturn($this->cache);
+        $this->cachedLeadFields = [
+            'leadFields.Lead'    => $leadFields,
+            'leadFields.Contact' => $contactFields,
+        ];
     }
 
     /**
@@ -925,7 +922,6 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
         $integration = new Integration();
         $integration->setIsPublished(true)
             ->setName('Salesforce')
-            ->setPlugin('MauticCrmBundle')
             ->setApiKeys(
                 [
                     'access_token' => '123',
@@ -964,9 +960,14 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
                 $integrationEntityModelMock,
                 $this->doNotContact,
                 $this->fieldsWithUniqueIdentifier,
+                new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
             ])
             ->onlyMethods($this->sfMockMethods)
             ->getMock();
+
+        foreach ($this->cachedLeadFields as $key => $fields) {
+            $sf->getCache()->set($key, $fields);
+        }
 
         $this->autowireIntegrationRepositories($sf);
 
@@ -978,8 +979,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
 
         $sf->method('makeRequest')
             ->willReturnCallback(
-                function () use ($maxSfContacts, $maxSfLeads, $updateObject) {
-                    $args = func_get_args();
+                function (...$args) use ($maxSfContacts, $maxSfLeads, $updateObject) {
                     // Determine what to return by analyzing the URL and query parameters
                     switch (true) {
                         case str_contains($args[0], '/query'):
@@ -1026,12 +1026,8 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
 
         $this->dispatcher->method('dispatch')
             ->willReturnCallback(
-                function () use ($sf, $integration): PluginIntegrationKeyEvent {
-                    $args = func_get_args();
-
-                    return match ($args[0]) {
-                        default => new PluginIntegrationKeyEvent($sf, $integration->getApiKeys()),
-                    };
+                fn(...$args): PluginIntegrationKeyEvent => match ($args[0]) {
+                    default => new PluginIntegrationKeyEvent($sf, $integration->getApiKeys()),
                 }
             );
 
@@ -1049,8 +1045,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
     {
         $mockRepository->method('findLeadsToUpdate')
             ->willReturnCallback(
-                function () use ($max, $specificObject): array {
-                    $args   = func_get_args();
+                function (...$args) use ($max, $specificObject): array {
                     $object = $args[6];
 
                     // determine whether to return a count or records
@@ -1077,9 +1072,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
     {
         $mockRepository->method('findLeadsToCreate')
             ->willReturnCallback(
-                function () use ($max): int|array {
-                    $args = func_get_args();
-
+                function (...$args) use ($max): int|array {
                     if (false === $args[2]) {
                         return $max;
                     }
@@ -1176,7 +1169,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
      *
      * @param list<string> $emails
      *
-     * @return array<string, mixed>
+     * @return array{totalSize: int, done: bool, records: list<array<string, mixed>>}
      */
     protected function getSalesforceObjects(array $emails, int $maxContacts, int $maxLeads): array
     {
@@ -1229,7 +1222,7 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
     /**
      * Mock SF response.
      *
-     * @return array<string, mixed>
+     * @return array{totalSize: int, done: int, records: list<array<string, mixed>>}
      */
     protected function getSalesforceDNCHistory(string $object, string $priority): array
     {

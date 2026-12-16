@@ -8,11 +8,14 @@ use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class DetailControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
+
+    private const string BANNER_URL = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png';
 
     #[DataProvider('dataProvider')]
     public function testMarketplaceDetailPage(string $requestedPackage, int $responseCode, string $foundPackageName, string $foundPackageDesc, string $latestVersion = ''): void
@@ -22,7 +25,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
             new Response($responseCode, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')) // Getting package detail from Packagist API.
         );
 
-        $this->client->request('GET', "s/marketplace/detail/{$requestedPackage}");
+        $this->client->request(Request::METHOD_GET, "s/marketplace/detail/{$requestedPackage}");
 
         $responseContent = $this->client->getResponse()->getContent();
 
@@ -91,10 +94,53 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertSame('Recovery emails', $crawler->filter('.marketplace-description li strong')->text());
         $this->assertCount(0, $crawler->filter('.marketplace-description script'));
         $this->assertCount(0, $crawler->filter('.marketplace-description a[href^="javascript:"]'));
-        $this->assertStringContainsString('Campaign example', $crawler->filter('.marketplace-header h1')->text());
+        $this->assertStringContainsString('Campaign example', $crawler->filter('.leadspace h1')->text());
         $this->assertStringContainsString('Retail', $crawler->text());
         $this->assertStringContainsString('^7.0', $crawler->text());
         $this->assertStringContainsString('conversions', $crawler->text());
+    }
+
+    #[DataProvider('bannerProvider')]
+    public function testPackageBannerUsesRegistryArtworkOrPlaceholder(?string $banner, string $expectedImage): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['banner_url'] = $banner;
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+        $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
+        $this->assertStringEndsWith($expectedImage, $image);
+    }
+
+    #[DataProvider('uploadedBannerProvider')]
+    public function testUploadedPackageBannerUsesExactRegistryUrl(string $banner): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['banner_url'] = $banner;
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+        $image = explode('?', (string) $crawler->filter('.leadspace img')->attr('src'), 2)[0];
+        $this->assertSame(self::BANNER_URL, $image);
+    }
+
+    public static function uploadedBannerProvider(): iterable
+    {
+        yield 'storage path' => ['package-media/koco/mautic-recaptcha-bundle/banner.png'];
+        yield 'absolute URL' => [self::BANNER_URL];
+    }
+
+    public static function bannerProvider(): iterable
+    {
+        yield 'no banner' => [null, '/app/assets/images/placeholder-image.png'];
+        yield 'empty banner' => ['', '/app/assets/images/placeholder-image.png'];
+        yield 'zero banner' => ['0', '/app/assets/images/placeholder-image.png'];
+        yield 'insecure URL' => ['http://marketplace-api.mautic.org/banner.png', '/app/assets/images/placeholder-image.png'];
+        yield 'unsupported URL' => ['javascript:alert(1)', '/app/assets/images/placeholder-image.png'];
     }
 
     /**

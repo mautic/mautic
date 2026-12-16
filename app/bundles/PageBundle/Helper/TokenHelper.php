@@ -4,16 +4,16 @@ namespace Mautic\PageBundle\Helper;
 
 use Mautic\PageBundle\Model\PageModel;
 
-class TokenHelper
+final readonly class TokenHelper
 {
-    private const REGEX = '/{pagelink=(.*?)}/';
+    private const string REGEX = '/{pagelink=(.*?)}/';
 
     public function __construct(
-        protected PageModel $model,
+        private PageModel $model,
     ) {
     }
 
-    public function findPageTokens($content, $clickthrough = []): array
+    public function findPageTokens(string $content, array $clickthrough = []): array
     {
         preg_match_all(self::REGEX, $content, $matches);
 

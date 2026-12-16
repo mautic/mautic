@@ -31,7 +31,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class ConfigType extends AbstractType
 {
-    private const DISABLED_IF = '{"config_userconfig_open_id_is_enabled_0":"checked"}';
+    private const string DISABLED_IF = '{"config_userconfig_open_id_is_enabled_0":"checked"}';
 
     public function __construct(
         private readonly CoreParametersHelper $parameters,
@@ -46,7 +46,9 @@ final class ConfigType extends AbstractType
         if (!empty($this->parameters->get('mautic.subdomain_url'))) {
             $samlEntityIdChoices[] = rtrim($this->parameters->get('mautic.subdomain_url'), '/');
         }
-        $builder->add('saml_idp_entity_id', ChoiceType::class,
+        $builder->add(
+            'saml_idp_entity_id',
+            ChoiceType::class,
             [
                 'choices'    => array_combine($samlEntityIdChoices, $samlEntityIdChoices),
                 'label'      => 'mautic.user.config.form.saml.idp_entity_id_label',
@@ -56,7 +58,8 @@ final class ConfigType extends AbstractType
                 'attr'       => [
                     'class' => 'form-control',
                 ],
-            ]);
+            ]
+        );
 
         $builder->add(
             'saml_idp_metadata',
@@ -237,10 +240,11 @@ final class ConfigType extends AbstractType
             [
                 'label'      => 'mautic.open_id.config.mapping_field',
                 'label_attr' => ['class' => 'control-label'],
+                'help'       => 'mautic.open_id.config.links_reset.help',
                 'attr'       => [
                     'class'           => 'form-control',
                     'data-disable-on' => self::DISABLED_IF,
-                    'tooltip'         => 'mautic.open_id.config.mapping_field.tooltip',
+                    'tooltip'         => 'mautic.open_id.config.links_reset.tooltip',
                 ],
                 'constraints' => [
                     new Callback(callback: $requiredIfOpenIdIsEnabled),
@@ -294,9 +298,11 @@ final class ConfigType extends AbstractType
                 'label'            => 'mautic.open_id.config.client_url',
                 'label_attr'       => ['class' => 'control-label'],
                 'default_protocol' => null,
+                'help'             => 'mautic.open_id.config.links_reset.help',
                 'attr'             => [
-                    'class'        => 'form-control',
+                    'class'           => 'form-control',
                     'data-disable-on' => self::DISABLED_IF,
+                    'tooltip'         => 'mautic.open_id.config.links_reset.tooltip',
                 ],
                 'constraints' => [
                     new Callback(callback: $requiredIfOpenIdIsEnabled),
@@ -332,8 +338,8 @@ final class ConfigType extends AbstractType
                 'label'      => 'mautic.open_id.config.client_secret',
                 'label_attr' => ['class' => 'control-label'],
                 'attr'       => [
-                    'class'        => 'form-control',
-                    'placeholder'  => $clientSecret ? str_repeat('*', 256) : '',
+                    'class'           => 'form-control',
+                    'placeholder'     => $clientSecret ? str_repeat('*', 256) : '',
                     'data-disable-on' => self::DISABLED_IF,
                 ],
                 'required'    => !$this->clientCredentials->getClientSecret(),

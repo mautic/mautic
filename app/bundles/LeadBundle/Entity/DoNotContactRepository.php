@@ -9,32 +9,27 @@ use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 /**
  * @extends CommonRepository<DoNotContact>
  */
-class DoNotContactRepository extends CommonRepository
+final class DoNotContactRepository extends CommonRepository
 {
     use TimelineTrait;
 
     /**
      * Get a list of DNC entries based on channel and lead_id.
      *
-     * @param string $channel
-     *
      * @return DoNotContact[]
      */
-    public function getEntriesByLeadAndChannel(Lead $lead, $channel)
+    public function getEntriesByLeadAndChannel(Lead $lead, string $channel): array
     {
         return $this->findBy(['channel' => $channel, 'lead' => $lead]);
     }
 
     /**
-     * @param string|null                         $channel
      * @param array<int,int|string>|int|null      $ids
-     * @param int|null                            $reason
      * @param array<int,int|string>|int|true|null $listId
-     * @param bool                                $combined
      */
-    public function getCount($channel = null, $ids = null, $reason = null, $listId = null, ?ChartQuery $chartQuery = null, $combined = false): array|int
+    public function getCount(?string $channel = null, $ids = null, ?int $reason = null, $listId = null, ?ChartQuery $chartQuery = null, bool $combined = false): array|int
     {
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('count(dnc.id) as dnc_count')
             ->from(MAUTIC_TABLE_PREFIX.'lead_donotcontact', 'dnc');
@@ -61,7 +56,7 @@ class DoNotContactRepository extends CommonRepository
 
         if ($listId) {
             if (!$combined) {
-                $q->innerJoin('dnc', MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'cs', 'cs.lead_id = dnc.lead_id');
+                $q->innerJoin('dnc', MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'cs', 'cs.lead_id = dnc.lead_id AND cs.manually_removed = 0');
 
                 if (true === $listId) {
                     $q->addSelect('cs.leadlist_id')
@@ -85,7 +80,8 @@ class DoNotContactRepository extends CommonRepository
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'list')
                     ->andWhere(
                         $q->expr()->in('list.leadlist_id', ':segmentIds')
-                    );
+                    )
+                    ->andWhere('list.manually_removed = 0');
 
                 $q->setParameter('segmentIds', array_map(intval(...), $listId), ArrayParameterType::INTEGER);
 
@@ -113,9 +109,9 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * @return array
+     * @param array<string, mixed> $options
      */
-    public function getTimelineStats($leadId = null, array $options = [])
+    public function getTimelineStats(?int $leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -123,7 +119,7 @@ class DoNotContactRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'lead_donotcontact', 'dnc');
 
         if ($leadId) {
-            $query->where($query->expr()->eq('dnc.lead_id', (int) $leadId));
+            $query->where($query->expr()->eq('dnc.lead_id', (string) ((int) $leadId)));
         }
 
         if (isset($options['search']) && $options['search']) {
@@ -136,12 +132,11 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
-     * @param string|null    $channel
-     * @param string[]|int[] $contacts Array of contact IDs to filter by
+     * @param string[]|int[]|null $contacts Array of contact IDs to filter by
      *
      * @return mixed[]
      */
-    public function getChannelList($channel, ?array $contacts = null): array
+    public function getChannelList(?string $channel, ?array $contacts = null): array
     {
         // If no contacts are sent then stop querying for all of the DNC records as it leads to the out of memory error.
         if ([] === $contacts) {
@@ -172,9 +167,7 @@ class DoNotContactRepository extends CommonRepository
         $dnc = [];
         foreach ($results as $r) {
             if (isset($r['lead_id'])) {
-                if (!isset($dnc[$r['lead_id']])) {
-                    $dnc[$r['lead_id']] = [];
-                }
+                $dnc[$r['lead_id']] ??= [];
 
                 $dnc[$r['lead_id']][$r['channel']] = $r['reason'];
             } else {

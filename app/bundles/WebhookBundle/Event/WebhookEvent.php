@@ -1,35 +1,31 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\WebhookBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\WebhookBundle\Entity\Webhook;
 
-class WebhookEvent extends CommonEvent
+abstract class WebhookEvent extends CommonEvent
 {
     /**
      * @var Webhook
      */
     protected $entity;
 
-    /**
-     * @param bool   $isNew
-     * @param string $reason
-     */
     public function __construct(
         Webhook $webhook,
-        protected $isNew = false,
-        private $reason = '',
+        protected bool $isNew = false,
+        private string $reason = '',
     ) {
         $this->entity = $webhook;
     }
 
     /**
      * Returns the Webhook entity.
-     *
-     * @return Webhook
      */
-    public function getWebhook()
+    public function getWebhook(): Webhook
     {
         return $this->entity;
     }
@@ -42,7 +38,7 @@ class WebhookEvent extends CommonEvent
         $this->entity = $webhook;
     }
 
-    public function setReason($reason): void
+    public function setReason(string $reason): void
     {
         $this->reason = $reason;
     }

@@ -8,12 +8,9 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Contracts\EventDispatcher\Event;
 
-final class CampaignLeadChangeEvent extends Event
+abstract class CampaignLeadChangeEvent extends Event
 {
-    /**
-     * @var ?Lead
-     */
-    private $lead;
+    private ?Lead $lead = null;
 
     /**
      * @var Lead[]
@@ -22,12 +19,11 @@ final class CampaignLeadChangeEvent extends Event
 
     /**
      * @param Lead|Lead[] $leads
-     * @param ?string     $action
      */
     public function __construct(
         private readonly Campaign $campaign,
-        $leads,
-        private $action,
+        array|Lead $leads,
+        private readonly ?string $action,
     ) {
         if (is_array($leads)) {
             $this->leads = $leads;
@@ -46,10 +42,8 @@ final class CampaignLeadChangeEvent extends Event
 
     /**
      * Returns the Lead entity.
-     *
-     * @return Lead|null
      */
-    public function getLead()
+    public function getLead(): ?Lead
     {
         return $this->lead;
     }
@@ -66,10 +60,8 @@ final class CampaignLeadChangeEvent extends Event
 
     /**
      * Returns added or removed.
-     *
-     * @return string|null
      */
-    public function getAction()
+    public function getAction(): ?string
     {
         return $this->action;
     }

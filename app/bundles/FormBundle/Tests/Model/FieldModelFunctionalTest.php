@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Model;
 
-use Doctrine\DBAL\Schema\Column;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
@@ -51,8 +50,7 @@ final class FieldModelFunctionalTest extends MauticMysqlTestCase
         // Create form.
         $form = $this->createForm($formData);
 
-        /** @var ColumnSchemaHelper $helper */
-        $helper = $this->getContainer()->get(ColumnSchemaHelper::class);
+        $helper = $this->getService(ColumnSchemaHelper::class);
 
         // Table name to check the fields.
         $name         = 'form_results_'.$form->getId().'_'.$form->getAlias();
@@ -61,21 +59,20 @@ final class FieldModelFunctionalTest extends MauticMysqlTestCase
         // The table will have four column, 'submission_id', 'form_id', 'email', and 'fname'.
         $this->assertCount(5, $schemaHelper->getColumns());
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
 
         $ids = $this->getDeleteIds($fieldModel);
 
         // Let's delete the 'First name' field.
         $fieldModel->deleteEntities($ids);
 
-        $this->assertTrue($schemaHelper->checkColumnExists('email'), 'The table has \'email\' field.');
-        $this->assertFalse($schemaHelper->checkColumnExists('fname'), 'The table does not have the \'fname\' field.');
-        $this->assertFalse($schemaHelper->checkColumnExists('lname'), 'The table does not have the \'lname\' field.');
+        $this->assertTrue($schemaHelper->checkColumnExists('email'), "The table has 'email' field.");
+        $this->assertFalse($schemaHelper->checkColumnExists('fname'), "The table does not have the 'fname' field.");
+        $this->assertFalse($schemaHelper->checkColumnExists('lname'), "The table does not have the 'lname' field.");
     }
 
     /**
-     * @param mixed[] $payload
+     * @param array<array<string, mixed>, mixed> $payload
      */
     private function createForm(array $payload): Form
     {
@@ -83,8 +80,7 @@ final class FieldModelFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
-        /** @var FormModel $formModel */
-        $formModel = $this->getContainer()->get(FormModel::class);
+        $formModel = $this->getService(FormModel::class);
 
         return $formModel->getEntity($response['form']['id']);
     }
@@ -108,6 +104,7 @@ final class FieldModelFunctionalTest extends MauticMysqlTestCase
         ]);
 
         $ids = [];
+
         foreach ($fields as $field) {
             $ids[] = $field->getId();
         }

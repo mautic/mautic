@@ -2,7 +2,7 @@
 
 namespace Mautic\LeadBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\FindReplaceType;
 use Mautic\CoreBundle\Helper\ExportHelper;
@@ -24,12 +24,15 @@ use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class CompanyController extends FormController
+final class CompanyController extends AbstractFormController
 {
     use LeadDetailsTrait;
-    private const MAX_BATCH_REMOVE_CONTACTS = 1000;
+
+    private const int MAX_BATCH_REMOVE_CONTACTS = 1000;
 
     private CompanyRepository $companyRepository;
 
@@ -41,6 +44,8 @@ final class CompanyController extends FormController
 
     private LeadModel $leadModel;
 
+    private CompanyLeadRepository $companyLeadRepository;
+
     #[Required]
     public function autowireCompanyController(
         LeadModel $leadModel,
@@ -48,12 +53,14 @@ final class CompanyController extends FormController
         FieldModel $fieldModel,
         CompanyRepository $companyRepository,
         UserRepository $userRepository,
+        CompanyLeadRepository $companyLeadRepository,
     ): void {
         $this->leadModel = $leadModel;
         $this->companyModel = $companyModel;
         $this->fieldModel = $fieldModel;
         $this->companyRepository = $companyRepository;
         $this->userRepository = $userRepository;
+        $this->companyLeadRepository = $companyLeadRepository;
     }
 
     public function batchOwnersAction(Request $request): JsonResponse|Response
@@ -96,6 +103,23 @@ final class CompanyController extends FormController
         ]);
     }
 
+    #[Route(
+        path: '/s/companies/{objectAction}/{objectId}',
+        name: 'mautic_company_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
+    #[Route(
+        path: '/s/companies/{page}',
+        name: 'mautic_company_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, CompanyColumnsDictionary $companyColumnsDictionary, CompanySearchScopeProvider $companySearchScopeProvider, int $page = 1): Response
     {
         // set some permissions
@@ -122,7 +146,7 @@ final class CompanyController extends FormController
 
         $limit      = $pageHelper->getLimit();
         $start      = $pageHelper->getStart();
-        $search     = $request->get('search', $request->getSession()->get('mautic.company.filter', ''));
+        $search     = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.company.filter', '');
         $filter     = ['string' => $search, 'force' => []];
         $orderBy    = $request->getSession()->get('mautic.company.orderby', 'comp.companyname');
         $orderByDir = $request->getSession()->get('mautic.company.orderbydir', 'ASC');
@@ -152,7 +176,7 @@ final class CompanyController extends FormController
                 [
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $lastPage],
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_company_index',
                         'mauticContent' => 'company',
@@ -163,7 +187,7 @@ final class CompanyController extends FormController
 
         $pageHelper->rememberPage($page);
 
-        $tmpl  = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl  = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $companyIds = array_keys($companies);
         $leadCounts = ([] !== $companyIds) ? $this->companyRepository->getLeadCount($companyIds) : [];
 
@@ -195,9 +219,14 @@ final class CompanyController extends FormController
      * Refresh contacts list in company view with new parameters like order or page.
      *
      * @param int $objectId company id
-     * @param int $page
      */
-    public function contactsListAction(Request $request, $objectId, $page = 1): Response
+    #[Route(
+        path: '/s/company/{objectId}/contacts/{page}',
+        name: 'mautic_company_contacts_list',
+        requirements: ['objectId' => '\d+', 'page' => '\d+'],
+        defaults: ['page' => 0, 'objectId' => 0],
+    )]
+    public function contactsListAction(Request $request, int $objectId, int $page = 1): Response
     {
         if (empty($objectId)) {
             $this->throwAccessDenied();
@@ -216,8 +245,7 @@ final class CompanyController extends FormController
             'RETURN_ARRAY'
         );
 
-        $companiesRepo  = $this->companyModel->getCompanyLeadRepository();
-        $contacts       = $companiesRepo->getCompanyLeads($objectId);
+        $contacts       = $this->companyLeadRepository->getCompanyLeads($objectId);
 
         $leadIds = array_column($contacts, 'lead_id');
 
@@ -257,7 +285,7 @@ final class CompanyController extends FormController
                 'objectAction' => 'view',
                 'objectId'     => $companyId,
             ],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::viewAction',
+            'contentTemplate' => self::class.'::viewAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -285,13 +313,12 @@ final class CompanyController extends FormController
             $ids = json_decode($request->query->get('ids', '[]'), true);
 
             if (is_array($ids) && count($ids) <= self::MAX_BATCH_REMOVE_CONTACTS) {
-                $companyLeadRepository = $this->companyModel->getCompanyLeadRepository();
                 $removed = 0;
                 $ids = array_filter($ids, static fn (mixed $id): bool => is_int($id) || (is_string($id) && ctype_digit($id)));
 
                 foreach (array_unique(array_map(intval(...), $ids)) as $contactId) {
                     $contactId = (int) $contactId;
-                    if (!$companyLeadRepository->getCompanyLeadEntity($contactId, (int) $companyId)) {
+                    if (!$this->companyLeadRepository->getCompanyLeadEntity($contactId, (int) $companyId)) {
                         continue;
                     }
 
@@ -344,7 +371,7 @@ final class CompanyController extends FormController
      *
      * @param Company $entity
      */
-    public function newAction(Request $request, $entity = null): Response
+    public function newAction(Request $request, ?object $entity = null): Response
     {
         if (!$entity instanceof Company) {
             /** @var Company $entity */
@@ -363,14 +390,14 @@ final class CompanyController extends FormController
         $updateSelect = InputHelper::clean(
             'POST' === $method
                 ? ($company['updateSelect'] ?? false)
-                : $request->get('updateSelect', false)
+                : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false
         );
         $fields = $this->fieldModel->getPublishedFieldArrays('company');
-        $form   = $this->companyModel->createForm($entity, $this->formFactory, $action, ['fields' => $fields, 'update_select' => $updateSelect]);
+        $form   = $this->companyModel->createForm($entity, $action, ['fields' => $fields, 'update_select' => $updateSelect]);
 
         $viewParameters = ['page' => $page];
         $returnUrl      = $this->generateUrl('mautic_company_index', $viewParameters);
-        $template       = 'Mautic\LeadBundle\Controller\CompanyController::indexAction';
+        $template       = self::class.'::indexAction';
 
         // /Check for a submitted form and process it
         if ('POST' === $request->getMethod()) {
@@ -406,7 +433,7 @@ final class CompanyController extends FormController
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $viewParameters = ['objectAction' => 'view', 'objectId' => $entity->getId()];
                         $returnUrl      = $this->generateUrl('mautic_company_action', $viewParameters);
-                        $template       = 'Mautic\LeadBundle\Controller\CompanyController::viewAction';
+                        $template       = self::class.'::viewAction';
                     } else {
                         // return edit view so that all the session stuff is loaded
                         return $this->editAction($request, $entity->getId(), true);
@@ -447,12 +474,12 @@ final class CompanyController extends FormController
         $fields = $this->companyModel->organizeFieldsByGroup($fields);
         $groups = array_keys($fields);
         sort($groups);
-        $template = '@MauticLead/Company/form_'.($request->get('modal', false) ? 'embedded' : 'standalone').'.html.twig';
+        $template = '@MauticLead/Company/form_'.($request->attributes->all()['modal'] ?? $request->query->all()['modal'] ?? $request->request->all()['modal'] ?? false ? 'embedded' : 'standalone').'.html.twig';
 
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'tmpl'   => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'   => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'entity' => $entity,
                     'form'   => $form->createView(),
                     'fields' => $fields,
@@ -477,11 +504,8 @@ final class CompanyController extends FormController
 
     /**
      * Generates edit form and processes post data.
-     *
-     * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, int $objectId, bool $ignorePost = false): Response
     {
         $entity = $this->companyModel->getEntity($objectId);
 
@@ -496,7 +520,7 @@ final class CompanyController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -523,7 +547,8 @@ final class CompanyController extends FormController
         if (!$this->security->hasEntityAccess(
             'lead:leads:editown',
             'lead:leads:editother',
-            $entity->getPermissionUser())) {
+            $entity->getPermissionUser()
+        )) {
             $this->throwAccessDenied();
         } elseif ($this->companyModel->isLocked($entity)) {
             // deny access if the entity is locked
@@ -535,11 +560,10 @@ final class CompanyController extends FormController
         $company      = $request->request->all()['company'] ?? [];
         $updateSelect = 'POST' === $method
             ? ($company['updateSelect'] ?? false)
-            : $request->get('updateSelect', false);
+            : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
         $fields = $this->fieldModel->getPublishedFieldArrays('company');
         $form   = $this->companyModel->createForm(
             $entity,
-            $this->formFactory,
             $action,
             ['fields' => $fields, 'update_select' => $updateSelect]
         );
@@ -579,7 +603,7 @@ final class CompanyController extends FormController
                     if ($this->getFormButton($form, ['buttons', 'save'])->isClicked()) {
                         $viewParameters = ['objectAction' => 'view', 'objectId' => $objectId];
                         $returnUrl      = $this->generateUrl('mautic_company_action', $viewParameters);
-                        $template       = 'Mautic\LeadBundle\Controller\CompanyController::viewAction';
+                        $template       = self::class.'::viewAction';
                     }
                 }
             } else {
@@ -588,7 +612,7 @@ final class CompanyController extends FormController
 
                 $viewParameters = ['objectAction' => 'view', 'objectId' => $objectId];
                 $returnUrl      = $this->generateUrl('mautic_company_action', $viewParameters);
-                $template       = 'Mautic\LeadBundle\Controller\CompanyController::viewAction';
+                $template       = self::class.'::viewAction';
             }
 
             $passthrough = [
@@ -622,7 +646,7 @@ final class CompanyController extends FormController
             if ($valid) {
                 // Refetch and recreate the form in order to populate data manipulated in the entity itself
                 $company = $this->companyModel->getEntity($objectId);
-                $form    = $this->companyModel->createForm($company, $this->formFactory, $action, ['fields' => $fields, 'update_select' => $updateSelect]);
+                $form    = $this->companyModel->createForm($company, $action, ['fields' => $fields, 'update_select' => $updateSelect]);
             }
         } else {
             // lock the entity
@@ -632,12 +656,12 @@ final class CompanyController extends FormController
         $fields = $this->companyModel->organizeFieldsByGroup($fields);
         $groups = array_keys($fields);
         sort($groups);
-        $template = '@MauticLead/Company/form_'.($request->get('modal', false) ? 'embedded' : 'standalone').'.html.twig';
+        $template = '@MauticLead/Company/form_'.($request->attributes->all()['modal'] ?? $request->query->all()['modal'] ?? $request->request->all()['modal'] ?? false ? 'embedded' : 'standalone').'.html.twig';
 
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'tmpl'   => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'   => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'entity' => $entity,
                     'form'   => $form->createView(),
                     'fields' => $fields,
@@ -672,7 +696,7 @@ final class CompanyController extends FormController
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -748,6 +772,12 @@ final class CompanyController extends FormController
         );
     }
 
+    #[Route(
+        path: '/s/company/graph/{objectId}',
+        name: 'mautic_company_graph',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function graphAction(CompanyLeadRepository $companiesRepo, int $objectId): Response
     {
         $contacts       = $companiesRepo->getCompanyLeads($objectId);
@@ -769,11 +799,11 @@ final class CompanyController extends FormController
     /**
      * Get company's contacts for company view.
      *
-     * @param int        $companyId
-     * @param int        $page
      * @param array<int> $leadIds   filter to get only company's contacts
+     *
+     * @return array<string, mixed>
      */
-    public function getCompanyContacts(Request $request, $companyId, $page = 0, $leadIds = []): array
+    private function getCompanyContacts(Request $request, int $companyId, int $page = 0, array $leadIds = []): array
     {
         $this->setListFilters();
         $session = $request->getSession();
@@ -852,7 +882,7 @@ final class CompanyController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -908,7 +938,7 @@ final class CompanyController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -1117,7 +1147,7 @@ final class CompanyController extends FormController
     }
 
     /**
-     * @return array<string,array<int,array<string,mixed>>|string>
+     * @return array{string: mixed, force: array<mixed>}
      */
     private function getCurrentCompanyListFilter(Request $request): array
     {
@@ -1158,7 +1188,7 @@ final class CompanyController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_company_index',
                 'mauticContent' => 'company',
@@ -1256,7 +1286,7 @@ final class CompanyController extends FormController
                 [
                     'returnUrl'       => $this->generateUrl('mautic_company_action', $viewParameters),
                     'viewParameters'  => $viewParameters,
-                    'contentTemplate' => 'Mautic\LeadBundle\Controller\CompanyController::viewAction',
+                    'contentTemplate' => self::class.'::viewAction',
                     'passthroughVars' => [
                         'closeModal' => 1,
                     ],
@@ -1264,7 +1294,7 @@ final class CompanyController extends FormController
             );
         }
 
-        $tmpl = $request->get('tmpl', 'index');
+        $tmpl = $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
 
         return $this->delegateView(
             [
@@ -1292,7 +1322,12 @@ final class CompanyController extends FormController
     /**
      * Export company's data.
      */
-    public function companyExportAction(Request $request, ExportHelper $exportHelper, $companyId): Response|\Symfony\Component\HttpFoundation\StreamedResponse
+    #[Route(
+        path: '/s/companies/company/export/{companyId}',
+        name: 'mautic_company_export_action',
+        requirements: ['companyId' => '\d+'],
+    )]
+    public function companyExportAction(Request $request, ExportHelper $exportHelper, int $companyId): Response|StreamedResponse
     {
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -1307,7 +1342,7 @@ final class CompanyController extends FormController
             $this->throwAccessDenied();
         }
         $company       = $this->companyModel->getEntity($companyId);
-        $dataType      = $request->get('filetype', 'csv');
+        $dataType      = $request->attributes->all()['filetype'] ?? $request->query->all()['filetype'] ?? $request->request->all()['filetype'] ?? 'csv';
 
         if (!$company instanceof Company) {
             return $this->notFound();

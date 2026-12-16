@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
-use Doctrine\ORM\ORMException;
 use Doctrine\ORM\TransactionRequiredException;
 use Mautic\CategoryBundle\Entity\Category;
+use Mautic\CoreBundle\Entity\AuditLog;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Traits\ControllerTrait;
 use Mautic\DynamicContentBundle\DynamicContent\TypeList;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Tests\Functional\Fixtures\EmailFixturesHelper;
@@ -24,14 +27,12 @@ use Mautic\ProjectBundle\Entity\Project;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\RoleModel;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
-
-use function Symfony\Component\Clock\now;
-
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -39,19 +40,19 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 {
     use ControllerTrait;
 
-    private const SUBJECT_A      = 'Subject A';
+    private const string SUBJECT_A      = 'Subject A';
 
-    private const SUBJECT_B      = 'Subject B';
+    private const string SUBJECT_B      = 'Subject B';
 
-    private const SUBJECT_C      = 'Subject C';
+    private const string SUBJECT_C      = 'Subject C';
 
-    private const SEGMENT_B      = 'Segment B';
+    private const string SEGMENT_B      = 'Segment B';
 
-    private const CLICK_URL_LOW  = 'https://example.com/low';
+    private const string CLICK_URL_LOW  = 'https://example.com/low';
 
-    private const CLICK_URL_MID  = 'https://example.com/mid';
+    private const string CLICK_URL_MID  = 'https://example.com/mid';
 
-    private const CLICK_URL_HIGH = 'https://example.com/high';
+    private const string CLICK_URL_HIGH = 'https://example.com/high';
 
     protected function setUp(): void
     {
@@ -60,7 +61,11 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->configParams['mailer_from_name']       = 'Mautic Admin';
         $this->configParams['mailer_from_email']      = 'admin@email.com';
         $this->configParams['mailer_custom_headers']  = ['x-global-custom-header' => 'value123'];
-        $this->clientOptions                          = ['debug' => true];
+
+        // Debug enables the profiler, needed only by tests reading the db collector.
+        if (in_array($this->name(), ['testProfileEmailDetailPageForUnsentEmail', 'testProfileEmailDetailPageForSentEmail', 'testEmailDetailsPageShouldNotHavePendingCount'], true)) {
+            $this->clientOptions = ['debug' => true];
+        }
 
         parent::setUp();
     }
@@ -79,7 +84,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->detach($email);
 
-        $this->client->request('GET', '/s/emails');
+        $this->client->request(Request::METHOD_GET, '/s/emails');
         $clientResponse = $this->client->getResponse();
         $this->assertResponseIsSuccessful('Return code must be 200');
         $this->assertStringContainsString('February 7, 2020', (string) $clientResponse->getContent());
@@ -100,7 +105,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenFiltering(): void
     {
-        $this->client->request('GET', '/s/emails?search=has%3Aresults&tmpl=list');
+        $this->client->request(Request::METHOD_GET, '/s/emails?search=has%3Aresults&tmpl=list');
         $this->assertResponseIsSuccessful();
     }
 
@@ -446,7 +451,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $email = self::getMailerMessage();
         $this->assertInstanceOf(MauticMessage::class, $email);
 
-        $quote = $singleOrDoubleQuotes ? '\'' : '"';
+        $quote = $singleOrDoubleQuotes ? "'" : '"';
         // The order of the recipients is not guaranteed, so we need to check both possibilities.
         $this->assertSame('Subject A', $email->getSubject());
         $this->assertMatchesRegularExpression('#Ahoy <i>contact@(one|two)\.email</i><a href='.$quote.'(?:\R|)https://localhost/r/[a-z0-9]+\?ct=[a-zA-Z0-9%]+(?:\R|)'.$quote.'>Mautic</a><img height="1" width="1" src="https://localhost/email/[a-z0-9]+\.gif\?ct=[^"]+" alt="" />#', $email->getHtmlBody());
@@ -493,24 +498,9 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
     public static function provideHtmlForEmailTracking(): \Generator
     {
-        $variantQuotes   = ['single quote' => "'", 'double quote' => '"'];
-        $variantSpaces   = ['no space' => '$', 'start space' => ' $', 'end space' => '$ ', 'both spaces' => ' $ '];
-        $variantNewlines = ['no newlines' => '$', 'start \r\n' => "\r\n$", 'end \r\n' => "$\r\n", 'both \r\n' => "\r\n$\r\n", 'start \n' => "\n$", 'end \n' => "$\n", 'both \n' => "\n$\n"];
-
-        foreach ($variantQuotes as $quotesName => $variantQuote) {
-            foreach ($variantSpaces as $spaceName => $variantSpace) {
-                foreach ($variantNewlines as $newLineName => $variantNewline) {
-                    $href = $variantQuote
-                        .str_replace('$', str_replace('$', 'https://mautic.org', $variantSpace), $variantNewline)
-                        .$variantQuote;
-
-                    yield $quotesName.', '.$spaceName.', '.$newLineName => [
-                        'Ahoy <i>{contactfield=email}</i><a href='.$href.'>Mautic</a>',
-                        'single quote' === $quotesName,
-                    ];
-                }
-            }
-        }
+        // Whitespace/newline variants around href are covered in TrackableModelTest
+        yield 'single quote, both spaces, both \r\n' => ["Ahoy <i>{contactfield=email}</i><a href='\r\n https://mautic.org \r\n'>Mautic</a>", true];
+        yield 'double quote, both spaces, both \n' => ["Ahoy <i>{contactfield=email}</i><a href=\"\n https://mautic.org \n\">Mautic</a>", false];
     }
 
     public function testSegmentEmailSendWithAdvancedOptions(): void
@@ -634,7 +624,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $emails = $this->em->getRepository(Email::class)->findBy([], ['id' => 'ASC']);
+        $emails = $this->getService(EmailRepository::class)->findBy([], ['id' => 'ASC']);
         $this->assertCount(2, $emails);
 
         $firstEmail  = $emails[0];
@@ -648,6 +638,54 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('Email B Subject clone', $secondEmail->getSubject());
         $this->assertEquals('Email B clone', $secondEmail->getName());
         $this->assertEquals('Test html', $secondEmail->getCustomHtml());
+    }
+
+    public function testNewVariantDefaultWeightIsNotInheritedFromParent(): void
+    {
+        $segment = $this->createSegment('Variant default segment', 'variant-default-segment');
+        $parent  = $this->createEmail('Variant default parent', 'Variant default parent subject', 'list', 'blank', 'Parent html', $segment, ['weight' => 10, 'winnerCriteria' => 'email.openrate']);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+    }
+
+    public function testEmailVariantWeightIsVisibleAndEditable(): void
+    {
+        $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
+        $parent  = $this->createEmail('Variant weight parent', 'Variant weight parent subject', 'list', 'blank', 'Parent html', $segment);
+        $variant = $this->createEmail('Variant weight child', 'Variant weight child subject', 'list', 'blank', 'Child html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['winnerCriteria' => 'email.openrate']);
+        $parent->addVariantChild($variant);
+        $this->em->persist($parent);
+        $this->em->persist($variant);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+
+        $weight = $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]');
+        $this->assertCount(1, $weight);
+        $this->assertSame('50', $weight->attr('value'));
+        $this->assertCount(1, $crawler->filter('label[for="'.$weight->attr('id').'"]'));
+
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[variantSettings][weight]']->setValue('30');
+        $this->client->submit($form);
+        $this->em->clear();
+
+        $savedVariant = $this->getContainer()->get(\Mautic\EmailBundle\Entity\EmailRepository::class)->find($variant->getId());
+        $this->assertInstanceOf(Email::class, $savedVariant);
+        $this->assertSame(30, $savedVariant->getVariantSettings()['weight']);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('30', $crawler->filter('input[type="range"][name="emailform[variantSettings][weight]"]')->attr('value'));
     }
 
     public function testCloneWithTranslationsAndVariantsAction(): void
@@ -706,7 +744,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->em->clear();
-        $emailRepository = $this->em->getRepository(Email::class);
+        $emailRepository = $this->getService(EmailRepository::class);
         $emails          = $emailRepository->findBy([], ['id' => 'ASC']);
 
         $this->assertCount(8, $emails);
@@ -777,7 +815,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $email->addList($secondSegment);
         $this->em->flush();
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'sales']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
         $this->assertInstanceOf(User::class, $user);
 
         foreach ($user->getRole()->getPermissions() as $permission) {
@@ -833,7 +871,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         // Verify the parent email was updated with AB test settings
         $this->em->clear();
-        $updatedEmail = $this->em->getRepository(Email::class)->find($email->getId());
+        $updatedEmail = $this->getService(EmailRepository::class)->find($email->getId());
         $this->assertInstanceOf(Email::class, $updatedEmail);
 
         $settings = $updatedEmail->getVariantSettings();
@@ -846,7 +884,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsAvailableForPublishedStartedVariant(): void
     {
         [$parent, $variant] = $this->createManualWinnerEmailPair(true, true);
-        $router             = self::getContainer()->get(RouterInterface::class);
+        $router             = $this->getService(RouterInterface::class);
         $winnerUrl          = $router->generate('mautic_email_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
@@ -879,7 +917,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsUnavailableForUnpublishedVariant(): void
     {
         [$parent, $variant] = $this->createManualWinnerEmailPair(false, true);
-        $winnerUrl          = self::getContainer()->get(RouterInterface::class)->generate('mautic_email_action', [
+        $winnerUrl          = $this->getService(RouterInterface::class)->generate('mautic_email_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
         ]);
@@ -892,7 +930,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public function testManualWinnerActionIsUnavailableBeforeAbTestStarts(): void
     {
         [$parent, $variant] = $this->createManualWinnerEmailPair(true, false);
-        $winnerUrl          = self::getContainer()->get(RouterInterface::class)->generate('mautic_email_action', [
+        $winnerUrl          = $this->getService(RouterInterface::class)->generate('mautic_email_action', [
             'objectAction' => 'winner',
             'objectId'     => $variant->getId(),
         ]);
@@ -947,7 +985,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/emails/edit/'.$email->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['emailform[projects]']->setValue((string) $project->getId());
 
@@ -967,7 +1005,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->assertEmailVersion($email->getId(), $version);
 
-        $crawler = $this->client->request('GET', '/s/emails/edit/'.$email->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
         $form    = $crawler->selectButton('Save')->form();
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
@@ -983,7 +1021,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * @param array<mixed> $emails
      *
-     * @throws \Doctrine\ORM\Exception\ORMException
+     * @throws ORMException
      */
     private function addContactsToSegment(LeadList $segment, array $emails, ?callable $contactCallback = null): void
     {
@@ -1047,7 +1085,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->findOneBy(['name' => 'Email publish test']);
+        $email = $this->getService(EmailRepository::class)->findOneBy(['name' => 'Email publish test']);
         $this->assertInstanceOf(Email::class, $email);
         $this->assertTrue($email->getIsPublished());
     }
@@ -1059,7 +1097,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public function testPublishPermissionOnCreate(array $permissions, bool $expectDisabled, bool $publishedByDefault, bool $publishAfterSave): void
     {
         // Set user to be able to create emails, but not publish them.
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'sales']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
         $this->assertInstanceOf(User::class, $user);
         $this->setPermission($user->getRole(), ['email:emails' => $permissions]);
         $this->loginUser($user);
@@ -1092,7 +1130,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->findOneBy(['name' => 'Email publish test']);
+        $email = $this->getService(EmailRepository::class)->findOneBy(['name' => 'Email publish test']);
         $this->assertInstanceOf(Email::class, $email);
         $this->assertSame($publishAfterSave, $email->getIsPublished());
     }
@@ -1146,14 +1184,14 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     #[DataProvider('editPermissionDataProvider')]
     public function testPublishPermissionOnEdit(string $owner, string $user, array $permissions, bool $expectDisabled, bool $publishAfterSave): void
     {
-        $ownerUser  = $this->em->getRepository(User::class)->findOneBy(['username' => $owner]);
+        $ownerUser  = $this->getService(UserRepository::class)->findOneBy(['username' => $owner]);
         $email      = $this->createEmail('Email A', 'Email A Subject', 'template', 'blank', 'Test html');
         $this->assertInstanceOf(User::class, $ownerUser);
         $email->setCreatedBy($ownerUser);
         $this->em->flush();
 
         // Set user to be able to create emails, but not publish them.
-        $loggedInUser = $this->em->getRepository(User::class)->findOneBy(['username' => $user]);
+        $loggedInUser = $this->getService(UserRepository::class)->findOneBy(['username' => $user]);
         $this->assertInstanceOf(User::class, $loggedInUser);
         $this->setPermission($loggedInUser->getRole(), ['email:emails' => $permissions]);
 
@@ -1190,7 +1228,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->findOneBy(['name' => 'Email publish test']);
+        $email = $this->getService(EmailRepository::class)->findOneBy(['name' => 'Email publish test']);
         $this->assertInstanceOf(Email::class, $email);
         $this->assertSame($publishAfterSave, $email->getIsPublished());
     }
@@ -1288,7 +1326,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $form          = $crawler->selectButton('schedule_send[buttons][save]')->form();
 
         // Set publish up date to 1 hour ago
-        $publishUpDate = (new \DateTime('now -30 minutes'))->format('Y-m-d H:i');
+        $publishUpDate = new \DateTime('now -30 minutes')->format('Y-m-d H:i');
         $form['schedule_send[publishUp]']->setValue($publishUpDate);
         $form['schedule_send[continueSending]']->setValue('0');
 
@@ -1319,7 +1357,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         $commandTester = $this->testSymfonyCommand('mautic:broadcast:send', ['--channel' => 'email', '--id' => $email->getId()]);
 
-        $email = $this->em->getRepository(Email::class)->find($email->getId());
+        $email = $this->getService(EmailRepository::class)->find($email->getId());
         $this->assertFalse($email->getIsPublished(), $commandTester->getDisplay());
     }
 
@@ -1336,7 +1374,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $form          = $crawler->selectButton('schedule_send[buttons][save]')->form();
 
         // Set publish up date to 1 hour ago
-        $publishUpDate = (new \DateTime('now -1 hour'))->format('Y-m-d H:i');
+        $publishUpDate = new \DateTime('now -1 hour')->format('Y-m-d H:i');
         $form['schedule_send[publishUp]']->setValue($publishUpDate);
         $form['schedule_send[continueSending]']->setValue('1');
 
@@ -1366,7 +1404,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
         $commandTester = $this->testSymfonyCommand('mautic:broadcast:send', ['--channel' => 'email', '--id' => $email->getId()]);
 
-        $email = $this->em->getRepository(Email::class)->find($email->getId());
+        $email = $this->getService(EmailRepository::class)->find($email->getId());
         $this->assertTrue($email->getIsPublished(), $commandTester->getDisplay());
     }
 
@@ -1383,7 +1421,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $form    = $crawler->selectButton('schedule_send[buttons][save]')->form();
 
         // Set publish up date to 1 hour ago
-        $publishUpDate = (new \DateTime('now'))->format('Y-m-d H:i');
+        $publishUpDate = new \DateTime('now')->format('Y-m-d H:i');
         $form['schedule_send[publishUp]']->setValue($publishUpDate);
 
         $this->client->submit($form);
@@ -1393,7 +1431,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $form    = $crawler->selectButton('schedule_send[buttons][apply]')->form();
         $this->client->submit($form);
 
-        $email = $this->em->getRepository(Email::class)->find($email->getId());
+        $email = $this->getService(EmailRepository::class)->find($email->getId());
         $this->assertInstanceOf(Email::class, $email);
         $this->assertNotInstanceOf(\DateTimeInterface::class, $email->getPublishUp());
     }
@@ -1423,7 +1461,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @throws \Doctrine\ORM\Exception\ORMException
+     * @throws ORMException
      * @throws OptimisticLockException
      * @throws TransactionRequiredException
      */
@@ -1458,7 +1496,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         /** @var Email $updatedChild */
         $updatedChild      = $this->em->find(Email::class, $childEmail->getId());
         $translationParent = $updatedChild->getTranslationParent();
-        \assert($translationParent instanceof Email || null === $translationParent);
+        $this->assertTrue($translationParent instanceof Email || null === $translationParent);
 
         $this->assertInstanceOf(Email::class, $translationParent, 'Translation parent should be set.');
         $this->assertSame(
@@ -1529,7 +1567,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->findOneBy(['name' => $name]);
+        $email = $this->getService(EmailRepository::class)->findOneBy(['name' => $name]);
 
         if ($expectSaved) {
             $this->assertInstanceOf(Email::class, $email);
@@ -1612,7 +1650,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $email = $this->em->getRepository(Email::class)->findOneBy(['name' => $name]);
+        $email = $this->getService(EmailRepository::class)->findOneBy(['name' => $name]);
 
         $this->assertNotInstanceOf(Email::class, $email);
         $this->assertStringContainsString('The email contains an invalid URL: ://example.com', $crawler->text());
@@ -1666,6 +1704,102 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         // Should contain validation messages for both name length and subject being required
         $content = $response->getContent();
         $this->assertStringContainsString('Email name maximum length is 190 characters', (string) $content);
+    }
+
+    public function testEmailAuditLogs(): void
+    {
+        $segmentA = $this->createSegment('Segment A', 'segment-A');
+        $segmentB = $this->createSegment('Segment B', 'segment-B');
+        $this->em->flush();
+        $email = $this->createEmail('Email B', 'Email B Subject', 'list', 'blank', 'Test html', $segmentA, [
+            'totalWeight' => 100,
+            'winnerCriteria' => 'asset.downloads',
+        ]);
+        $this->em->flush();
+        $this->em->clear();
+
+        $auditLogs = $this->findEmailUpdateAuditLogs($email);
+        $this->assertCount(0, $auditLogs, 'There should be no audit log before editing.');
+
+        // Edit the email and save it without making any changes.
+        $crawler        = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
+        $buttonCrawler  = $crawler->selectButton('Save & Close');
+        $form           = $buttonCrawler->form();
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+        $this->em->clear();
+
+        $auditLogs = $this->findEmailUpdateAuditLogs($email);
+        $this->assertCount(1, $auditLogs, 'There should be one audit log record.');
+
+        // enable AB test
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/email/abtest/generate/{$email->getId()}");
+        $this->assertResponseIsSuccessful();
+
+        $form = $crawler->selectButton('generate_ab_test[buttons][apply]')->form();
+        $form['generate_ab_test[winnerCriteria]']->setValue('email.openrate');
+        $form['generate_ab_test[sendWinnerDelay]']->setValue('12');
+        $form['generate_ab_test[totalWeight]']->setValue('10');
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+        $this->em->clear();
+
+        $auditLogs = $this->findEmailUpdateAuditLogs($email);
+        $this->assertCount(2, $auditLogs, 'There should be another audit log record.');
+        $auditLog = $auditLogs[0];
+        $this->assertInstanceOf(AuditLog::class, $auditLog);
+        $details = $auditLog->getDetails();
+        $this->assertCount(1, $details);
+        $this->assertArrayHasKey('variantSettings', $details);
+        $variantSettings = $details['variantSettings'];
+        $this->assertCount(2, $variantSettings);
+        $this->assertEqualsCanonicalizing([
+            'totalWeight' => 100,
+            'enableAbTest' => null,
+            'winnerCriteria' => 'asset.downloads',
+            'sendWinnerDelay' => 24,
+        ], $variantSettings[0]);
+        $this->assertEqualsCanonicalizing([
+            'totalWeight' => 10,
+            'enableAbTest' => 1,
+            'winnerCriteria' => 'email.openrate',
+            'sendWinnerDelay' => 12,
+        ], $variantSettings[1]);
+
+        // Edit the email and change segment and audit log should only have segment change logs
+        $crawler        = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
+        $buttonCrawler  = $crawler->selectButton('Save & Close');
+        $form           = $buttonCrawler->form();
+
+        $listField = $form['emailform[lists]'];
+        $this->assertInstanceOf(ChoiceFormField::class, $listField);
+        $listField->setValue([$segmentA->getId(), $segmentB->getId()]);
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+        $this->em->clear();
+
+        $auditLogs = $this->findEmailUpdateAuditLogs($email);
+        $this->assertCount(3, $auditLogs, 'There should be another audit log record.');
+        $auditLog = $auditLogs[0];
+        $this->assertInstanceOf(AuditLog::class, $auditLog);
+        $details = $auditLog->getDetails();
+        $this->assertCount(1, $details);
+        $this->assertArrayHasKey('lists', $details);
+        $lists = $details['lists'];
+        $this->assertCount(2, $lists);
+        $this->assertEqualsCanonicalizing([$segmentA->getId()], $lists[0]);
+        $this->assertEqualsCanonicalizing([$segmentA->getId(), $segmentB->getId()], $lists[1]);
+
+        // Edit the email and save it without making any changes.
+        $crawler        = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
+        $buttonCrawler  = $crawler->selectButton('Save & Close');
+        $form           = $buttonCrawler->form();
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+        $this->em->clear();
+
+        $auditLogs = $this->findEmailUpdateAuditLogs($email);
+        $this->assertCount(3, $auditLogs, 'There should not be any new audit log record.');
     }
 
     private function createSegment(string $name, string $alias): LeadList
@@ -1768,8 +1902,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
      */
     private function setPermission(Role $role, array $permissions): void
     {
-        /** @var RoleModel $roleModel */
-        $roleModel = $this->getContainer()->get(RoleModel::class);
+        $roleModel = $this->getService(RoleModel::class);
         $roleModel->setRolePermissions($role, $permissions);
         $this->em->persist($role);
         $this->em->flush();
@@ -1791,5 +1924,17 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $email = $this->em->find(Email::class, $id);
         $this->assertInstanceOf(Email::class, $email);
         $this->assertSame($expectedVersion, $email->getVersion(), $message);
+    }
+
+    private function findEmailUpdateAuditLogs(Email $email): array
+    {
+        $auditLogRepository = $this->getService(AuditLogRepository::class);
+
+        return $auditLogRepository->findBy([
+            'bundle'   => 'email',
+            'object'   => 'email',
+            'action'   => 'update',
+            'objectId' => $email->getId(),
+        ], ['id' => 'DESC']);
     }
 }

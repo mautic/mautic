@@ -5,27 +5,30 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Helper\CsvHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Import;
+use Mautic\LeadBundle\Entity\ImportRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\ImportModel;
 use Mautic\LeadBundle\Model\TagModel;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Security\UserTokenSetter;
-use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[Group('non-parallel')]
 final class ImportControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     private string $csvFile;
 
     protected function beforeTearDown(): void
@@ -38,7 +41,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     public function testScheduleImport(): void
     {
         $this->generateSmallCSV();
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
         $tagName = 'tag1';
@@ -57,7 +60,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $html = $this->client->submit($form);
 
-        $this->assertStringContainsString('Match the columns from the imported file to Mautic\'s contact fields.', $html->text(null, false));
+        $this->assertStringContainsString("Match the columns from the imported file to Mautic's contact fields.", $html->text(null, false));
 
         $importButton = $html->selectButton('Import');
         $importForm   = $importButton->form();
@@ -66,7 +69,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->client->submit($importForm);
 
-        $importData = $this->em->getRepository(Import::class)->findOneBy(['object' => 'lead']);
+        $importData = $this->getService(ImportRepository::class)->findOneBy(['object' => 'lead']);
         $this->assertInstanceOf(Import::class, $importData);
         $importProperty = $importData->getProperties();
         $this->assertSame([$tagName], $importProperty['defaults']['tags']);
@@ -82,6 +85,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('dataImportCSV')]
+    #[ResetDatabase]
     public function testImportCSV(bool $createLead, string $expectedOutput): void
     {
         $this->generateSmallCSV();
@@ -107,8 +111,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $output = $this->createAndExecuteImport($import);
         $this->assertStringContainsString($expectedOutput, $output->getDisplay());
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $leadCount      = $leadRepository->count(['firstname' => 'John']);
         $this->assertSame(3, $leadCount);
 
@@ -124,10 +127,10 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     public function testImportWithSpecialCharacterTag(): void
     {
         $this->generateSmallCSV();
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->client->loginUser($user, 'mautic');
 
-        $tagRepository  = $this->em->getRepository(Tag::class);
+        $tagRepository  = $this->getService(TagRepository::class);
         $tagCountBefore = $tagRepository->count([]);
 
         $tagName = 'R&R';
@@ -150,7 +153,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $importForm->setValues(['lead_field_import[tags]' => [$tag->getId()]]);
         $this->client->submit($importForm);
 
-        $import = $this->em->getRepository(Import::class)->findOneBy(['object' => 'lead']);
+        $import = $this->getService(ImportRepository::class)->findOneBy(['object' => 'lead']);
         $output = $this->testSymfonyCommand('mautic:import', [
             '-e'      => 'dev',
             '--id'    => $import->getId(),
@@ -159,7 +162,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertStringContainsString('4 lines were processed, 3 items created, 0 items updated, 1 items ignored', $output->getDisplay());
 
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $leads          = $leadRepository->findBy(['firstname' => 'John']);
         $this->assertCount(3, $leads);
 
@@ -184,6 +187,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('dataImportWithInvalidDates')]
+    #[ResetDatabase]
     public function testImportWithInvalidDates(bool $createLead, string $expectedOutput): void
     {
         $this->generateSmallCSV([
@@ -216,13 +220,12 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertStringContainsString($expectedOutput, $output->getDisplay());
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $leadCount      = $leadRepository->count(['firstname' => 'John']);
         $this->assertSame(2, $leadCount);
 
         // Recheck import entity for ignored count
-        $importEntity = $this->em->getRepository(Import::class)->find($import->getId());
+        $importEntity = $this->getService(ImportRepository::class)->find($import->getId());
         $this->assertSame(5, $importEntity->getIgnoredCount());
     }
 
@@ -251,7 +254,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertStringContainsString(
-            'Match the columns from the imported file to Mautic\'s contact fields.',
+            "Match the columns from the imported file to Mautic's contact fields.",
             $html->text(null, false)
         );
 
@@ -266,8 +269,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertSelectorExists('.alert.alert-danger a.text-danger');
-        $translator = self::getContainer()->get(TranslatorInterface::class);
-        $this->assertInstanceOf(TranslatorInterface::class, $translator);
+        $translator = $this->getService(TranslatorInterface::class);
 
         $this->assertSelectorTextContains(
             '.alert.alert-danger a.text-danger',
@@ -292,8 +294,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $output = $this->createAndExecuteImport($import);
         $this->assertStringContainsString('2 items created', $output->getDisplay());
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $lead           = $leadRepository->findOneBy(['email' => 'john1@doe.email']);
 
         $this->assertInstanceOf(Lead::class, $lead);
@@ -318,13 +319,12 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $output = $this->createAndExecuteImport($import);
         $this->assertStringContainsString('2 items ignored', $output->getDisplay());
 
-        $importEntity = $this->em->getRepository(Import::class)->find($import->getId());
+        $importEntity = $this->getService(ImportRepository::class)->find($import->getId());
         $this->assertInstanceOf(Import::class, $importEntity);
         $this->assertSame(1, $importEntity->getInsertedCount());
         $this->assertSame(2, $importEntity->getIgnoredCount());
 
-        /** @var LeadRepository $leadRepository */
-        $leadRepository = $this->em->getRepository(Lead::class);
+        $leadRepository = $this->getService(LeadRepository::class);
         $validLead      = $leadRepository->findOneBy(['email' => 'john1@doe.email']);
 
         $this->assertInstanceOf(Lead::class, $validLead);
@@ -344,8 +344,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $field->setName($alias);
         $field->setProperties($properties);
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 
@@ -399,9 +398,8 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ]);
 
-        $this->getContainer()->get(UserTokenSetter::class)->setUser($import->getCreatedBy());
-        /** @var ImportModel $importModel */
-        $importModel = self::getContainer()->get(ImportModel::class);
+        $this->getService(UserTokenSetter::class)->setUser($import->getCreatedBy());
+        $importModel = $this->getService(ImportModel::class);
         $importModel->saveEntity($import);
 
         return $import;
@@ -442,7 +440,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $html = $this->client->submit($form);
 
-        $this->assertStringContainsString('Match the columns from the imported file to Mautic\'s contact fields.', $html->text());
+        $this->assertStringContainsString("Match the columns from the imported file to Mautic's contact fields.", $html->text());
 
         return $this->testSymfonyCommand('mautic:import', [
             '-e'      => 'dev',
@@ -456,8 +454,7 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $tag = new Tag();
         $tag->setTag($tagName);
 
-        /** @var TagModel $tagModel */
-        $tagModel = self::getContainer()->get(TagModel::class);
+        $tagModel = $this->getService(TagModel::class);
         $tagModel->saveEntity($tag);
 
         return $tag;

@@ -20,6 +20,7 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CampaignMapStatsControllerTest extends MauticMysqlTestCase
@@ -118,7 +119,7 @@ final class CampaignMapStatsControllerTest extends MauticMysqlTestCase
         $this->em->persist($campaign);
         $this->em->flush();
 
-        $this->client->request('GET', "s/campaign-map-stats/{$campaign->getId()}/2023-07-20/2023-07-25");
+        $this->client->request(Request::METHOD_GET, "s/campaign-map-stats/{$campaign->getId()}/2023-07-20/2023-07-25");
         $clientResponse = $this->client->getResponse();
         $crawler        = new Crawler($clientResponse->getContent(), $this->client->getInternalRequest()->getUri());
 
@@ -173,7 +174,7 @@ final class CampaignMapStatsControllerTest extends MauticMysqlTestCase
         ];
         $campaign = $this->createCampaignWithEmail($leadsPayload);
 
-        $this->client->request('GET', "s/campaign-map-stats/{$campaign->getId()}/2023-07-20/2023-07-25");
+        $this->client->request(Request::METHOD_GET, "s/campaign-map-stats/{$campaign->getId()}/2023-07-20/2023-07-25");
         $clientResponse = $this->client->getResponse();
         $crawler        = new Crawler($clientResponse->getContent(), $this->client->getInternalRequest()->getUri());
 
@@ -201,7 +202,7 @@ final class CampaignMapStatsControllerTest extends MauticMysqlTestCase
     {
         $campaign = $this->createCampaignWithEmail();
 
-        $result = $this->mapController->getMapOptions($campaign);
+        $result = new \ReflectionMethod($this->mapController, 'getMapOptions')->invoke($this->mapController, $campaign);
         $this->assertSame(CampaignMapStatsController::MAP_OPTIONS, $result);
     }
 
@@ -216,7 +217,7 @@ final class CampaignMapStatsControllerTest extends MauticMysqlTestCase
         $this->em->persist($campaign);
         $this->em->flush();
 
-        $result = $this->mapController->getMapOptions($campaign);
+        $result = new \ReflectionMethod($this->mapController, 'getMapOptions')->invoke($this->mapController, $campaign);
         $this->assertSame(['contacts' => CampaignMapStatsController::MAP_OPTIONS['contacts']], $result);
     }
 

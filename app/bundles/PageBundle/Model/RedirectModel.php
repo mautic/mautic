@@ -8,14 +8,18 @@ use Mautic\CoreBundle\Shortener\Shortener;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Event\RedirectGenerationEvent;
-use Mautic\PageBundle\PageEvents;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Redirect>
  */
-class RedirectModel extends FormModel
+final class RedirectModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'page.redirect';
+    }
+
     private Shortener $shortener;
 
     private RedirectRepository $redirectRepository;
@@ -37,7 +41,7 @@ class RedirectModel extends FormModel
     /**
      * @return Redirect|null
      */
-    public function getRedirectById($identifier)
+    public function getRedirectById(string $identifier): ?object
     {
         return $this->redirectRepository->findOneBy(['redirectId' => $identifier]);
     }
@@ -45,57 +49,31 @@ class RedirectModel extends FormModel
     /**
      * Generate a Mautic redirect/passthrough URL.
      *
-     * @param array $clickthrough
-     * @param bool  $shortenUrl
-     * @param array $utmTags
-     *
      * @return string
      */
     public function generateRedirectUrl(
         Redirect $redirect,
-        $clickthrough = [],
-        $shortenUrl = false,
-        $utmTags = [],
+        array $clickthrough = [],
     ) {
-        if (func_num_args() > 2) {
-            $deprecation = '$shortenUrl is deprecated. Please use \Mautic\PageBundle\Model\RedirectModel::shortenUrl.';
-            trigger_error($deprecation, E_USER_DEPRECATED);
-        }
-
-        if (func_num_args() > 3) {
-            $deprecation = '$utmTags is deprecated. Please use \Mautic\PageBundle\Model\RedirectModel::applyUtmTags.';
-            trigger_error($deprecation, E_USER_DEPRECATED);
-        }
-
-        if ($this->dispatcher->hasListeners(PageEvents::ON_REDIRECT_GENERATE)) {
+        if ($this->dispatcher->hasListeners(RedirectGenerationEvent::class)) {
             $event = new RedirectGenerationEvent($redirect, $clickthrough);
-            $this->dispatcher->dispatch($event, PageEvents::ON_REDIRECT_GENERATE);
+            $this->dispatcher->dispatch($event);
 
             $clickthrough = $event->getClickthrough();
         }
 
-        $url = $this->buildUrl(
+        return $this->buildUrl(
             'mautic_url_redirect',
             ['redirectId' => $redirect->getRedirectId()],
             true,
             $clickthrough
         );
-
-        if ([] !== $utmTags) {
-            $url = $this->applyUtmTags($url, $utmTags);
-        }
-
-        if ($shortenUrl) {
-            $url = $this->shortenUrl($url);
-        }
-
-        return $url;
     }
 
     /**
      * Generate UTMs params for url.
      */
-    public function getUtmTagsForUrl($rawUtmTags): array
+    public function getUtmTagsForUrl(array $rawUtmTags): array
     {
         $utmTags = [];
         foreach ($rawUtmTags as $utmTag => $value) {
@@ -109,10 +87,8 @@ class RedirectModel extends FormModel
      * Get a Redirect entity by URL.
      *
      * Use Mautic\PageBundle\Model\TrackableModel::getTrackableByUrl() if associated with a channel
-     *
-     * @return Redirect|null
      */
-    public function getRedirectByUrl($url)
+    public function getRedirectByUrl(string $url): Redirect
     {
         // Ensure the URL saved to the database does not have encoded ampersands
         $url = UrlHelper::decodeAmpersands($url);
@@ -120,7 +96,7 @@ class RedirectModel extends FormModel
         $redirect = $this->redirectRepository->findOneBy(['url' => $url]);
 
         if (null == $redirect) {
-            $redirect = $this->createRedirectEntity($url);
+            return $this->createRedirectEntity($url);
         }
 
         return $redirect;
@@ -131,7 +107,7 @@ class RedirectModel extends FormModel
      *
      * @return array<Redirect>
      */
-    public function getRedirectsByUrls(array $urls)
+    public function getRedirectsByUrls(array $urls): array
     {
         /** @var array<Redirect> $redirects */
         $redirects   = $this->redirectRepository->findByUrls(array_values($urls));
@@ -174,7 +150,7 @@ class RedirectModel extends FormModel
     /**
      * Create a Redirect entity for URL.
      */
-    public function createRedirectEntity($url): Redirect
+    public function createRedirectEntity(string $url): Redirect
     {
         $redirect = new Redirect();
         $redirect->setUrl($url);

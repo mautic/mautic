@@ -6,17 +6,16 @@ namespace Mautic\PageBundle\Tests\EventListener;
 
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Translation\MauticResourceTranslator;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Form\Type\ContactFrequencyType;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event\PageDisplayEvent;
-use Mautic\PageBundle\PageEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
-use Symfony\Component\Translation\Translator;
 
 final class PreferencePageTest extends MauticMysqlTestCase
 {
@@ -37,11 +36,10 @@ final class PreferencePageTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $container         = self::getContainer();
-        $this->dispatcher  = $container->get(EventDispatcherInterface::class);
-        $this->formFactory = $container->get(FormFactoryInterface::class);
-        $this->leadModel   = $container->get(LeadModel::class);
-        $this->disableTranslations($container->get('translator.default'));
+        $this->dispatcher  = $this->getService(EventDispatcherInterface::class);
+        $this->formFactory = $this->getService(FormFactoryInterface::class);
+        $this->leadModel   = $this->getService(LeadModel::class);
+        $this->disableTranslations($this->getService('translator.default'));
     }
 
     public function testDefaultLabelsWithoutForm(): void
@@ -183,7 +181,7 @@ final class PreferencePageTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return mixed[]
+     * @return array<string, mixed>
      */
     private function createParams(): array
     {
@@ -197,12 +195,12 @@ final class PreferencePageTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $params
+     * @param array<string, mixed> $params
      */
     private function dispatchEvent(Page $page, array $params): string
     {
         $event = new PageDisplayEvent($page->getCustomHtml(), $page, $params);
-        $this->dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY);
+        $this->dispatcher->dispatch($event);
 
         return strip_tags($event->getContent());
     }
@@ -226,7 +224,7 @@ final class PreferencePageTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $params
+     * @param array<string, mixed> $params
      */
     private function assertCustomLabels(array $params, string $content): void
     {
@@ -243,7 +241,7 @@ final class PreferencePageTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('mautic.lead.form.list', $content);
     }
 
-    private function disableTranslations(Translator $translator): void
+    private function disableTranslations(MauticResourceTranslator $translator): void
     {
         $translator->getCatalogue()->replace([]);
     }

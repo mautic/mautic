@@ -26,6 +26,9 @@ final class PackageBase
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $array
+     */
     public static function fromArray(array $array): self
     {
         return new self(
@@ -33,8 +36,8 @@ final class PackageBase
             $array['url'] ?? '',
             $array['repository'] ?? null,
             $array['description'] ?? null,
-            (int) $array['downloads'],
-            (int) $array['favers'],
+            (int) ($array['downloads'] ?? 0),
+            (int) ($array['favers'] ?? 0),
             (float) ($array['average_rating'] ?? 0),
             (int) ($array['total_review'] ?? $array['total_reviews'] ?? $array['reviewCount'] ?? 0),
             $array['type'] ?? null,

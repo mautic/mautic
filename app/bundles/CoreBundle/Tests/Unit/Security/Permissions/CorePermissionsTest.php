@@ -12,9 +12,10 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use MauticPlugin\MauticFocusBundle\Security\Permissions\FocusPermissions;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class CorePermissionsTest extends \PHPUnit\Framework\TestCase
+final class CorePermissionsTest extends TestCase
 {
     private CorePermissions $corePermissions;
 
@@ -44,10 +45,10 @@ final class CorePermissionsTest extends \PHPUnit\Framework\TestCase
 
     public function testSettingPermissionObject(): void
     {
-        $this->coreParametersHelper->method('all')
+        $this->coreParametersHelper->expects($this->exactly(6))->method('all')
             ->willReturn(['parameter_a' => 'value_a']);
 
-        $assetPermissions = new AssetPermissions($this->coreParametersHelper);
+        $assetPermissions = new AssetPermissions();
         $this->corePermissions->setPermissionObject($assetPermissions);
         $permissionObjects = $this->corePermissions->getPermissionObjects();
 

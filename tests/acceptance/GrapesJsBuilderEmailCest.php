@@ -4,27 +4,35 @@ declare(strict_types=1);
 
 use Facebook\WebDriver\WebDriverKeys;
 use Page\Acceptance\EmailsPage;
-use Step\Acceptance\SegmentStep;
 
 final class GrapesJsBuilderEmailCest
 {
     private const EDITED_CONTENT = 'GrapesJS email recovery content';
+
     private const EMAIL_FORM = 'form[name="emailform"]';
+
     private const VALIDATION_MODAL_BODY = '.gjs-mdl-dialog .panel-body';
+
     private const ACTIVE_BUILDER = '.builder.builder-active';
+
     private const EDITABLE_CONTENT = '[contenteditable="true"]';
 
     public function _before(AcceptanceTester $I): void
     {
+        $I->amOnPage('/s/logout');
+        $I->deleteSessionSnapshot('login');
         $I->login();
     }
 
-    public function emailContentSurvivesValidationErrorAndRecovery(AcceptanceTester $I, SegmentStep $segment): void
+    public function emailContentSurvivesValidationErrorAndRecovery(AcceptanceTester $I): void
     {
         $segmentName = 'Issue 17552 '.date('YmdHis');
         $emailName   = 'Issue 17552 recovery '.date('YmdHis');
 
-        $segment->createAContactSegment($segmentName);
+        $I->amOnPage('/s/segments/new');
+        $I->waitForElementVisible('#leadlist_name', AcceptanceTester::TIMEOUT);
+        $I->fillField('#leadlist_name', $segmentName);
+        $I->click('#leadlist_buttons_save_toolbar');
         $I->waitForElementNotVisible('form[name="leadlist"]', AcceptanceTester::TIMEOUT);
 
         $I->amOnPage('/s/emails/new');
@@ -135,7 +143,8 @@ mQuery(excluded)
     .trigger('chosen:updated');
 
 return true;
-JS,
+JS
+,
             [$segmentName]
         );
 

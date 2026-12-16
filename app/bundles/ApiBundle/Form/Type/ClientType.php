@@ -39,19 +39,18 @@ final class ClientType extends AbstractType
      */
     private function getApiMode()
     {
-        return $this->requestStack->getCurrentRequest()->get(
-            'api_mode',
-            $this->requestStack->getSession()->get('mautic.client.filter.api_mode', 'oauth2')
-        );
+        return $this->requestStack->getCurrentRequest()->attributes->all()['api_mode'] ?? $this->requestStack->getCurrentRequest()->query->all()['api_mode'] ?? $this->requestStack->getCurrentRequest()->request->all()['api_mode'] ?? $this->requestStack->getSession()->get('mautic.client.filter.api_mode', 'oauth2');
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $apiMode = $this->getApiMode();
+        /** @var Client $client */
+        $client = $options['data'];
         $builder->addEventSubscriber(new CleanFormSubscriber([]));
         $builder->addEventSubscriber(new FormExitSubscriber('api.client', $options));
 
-        if (!$options['data']->getId()) {
+        if (!$client->getId()) {
             $builder->add(
                 'api_mode',
                 ChoiceType::class,
@@ -61,7 +60,7 @@ final class ClientType extends AbstractType
                     'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
-                        'onchange' => 'Mautic.refreshApiClientForm(\''.$this->router->generate('mautic_client_action', ['objectAction' => 'new']).'\', this)',
+                        'onchange' => "Mautic.refreshApiClientForm('".$this->router->generate('mautic_client_action', ['objectAction' => 'new'])."', this)",
                     ],
                     'choices' => [
                         'OAuth 2'    => 'oauth2',
@@ -110,7 +109,7 @@ final class ClientType extends AbstractType
                 'disabled'   => true,
                 'required'   => false,
                 'mapped'     => false,
-                'data'       => $options['data']->getPublicId(),
+                'data'       => $client->getPublicId(),
             ]
         );
 
@@ -130,6 +129,7 @@ final class ClientType extends AbstractType
             FormEvents::POST_SUBMIT,
             function (FormEvent $event): void {
                 $form = $event->getForm();
+                /** @var Client $data */
                 $data = $event->getData();
 
                 if ($form->has('redirectUris')) {

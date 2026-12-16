@@ -10,12 +10,14 @@ use Mautic\CampaignBundle\Service\CampaignAuditService;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignAuditServiceTest extends MauticMysqlTestCase
 {
-    private const CAMPAIGN_NAME = 'Test Campaign';
+    private const string CAMPAIGN_NAME = 'Test Campaign';
 
     private CampaignAuditService $campaignAuditService;
 

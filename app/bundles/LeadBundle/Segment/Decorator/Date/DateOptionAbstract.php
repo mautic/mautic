@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\Segment\Decorator\Date;
 
+use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
@@ -19,7 +20,7 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
      * This function is responsible for setting date. $this->dateTimeHelper holds date with midnight today.
      * Eg. +1 day for "tomorrow", -1 for yesterday etc.
      */
-    abstract protected function modifyBaseDate(DateTimeHelper $dateTimeHelper);
+    abstract protected function modifyBaseDate(DateTimeHelper $dateTimeHelper): void;
 
     /**
      * This function is responsible for date modification for between operator.
@@ -117,7 +118,7 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
     }
 
     /**
-     * @return \Doctrine\DBAL\Query\Expression\CompositeExpression|string|null
+     * @return CompositeExpression|string|null
      */
     public function getWhere(ContactSegmentFilterCrate $contactSegmentFilterCrate)
     {

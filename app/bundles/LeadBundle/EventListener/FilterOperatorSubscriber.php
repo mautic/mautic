@@ -10,19 +10,21 @@ use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
 use Mautic\LeadBundle\Event\LeadListFiltersOperatorsEvent;
 use Mautic\LeadBundle\Exception\ChoicesNotFoundException;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Provider\FieldChoicesProviderInterface;
 use Mautic\LeadBundle\Provider\TypeOperatorProviderInterface;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\SegmentFilterIconTrait;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class FilterOperatorSubscriber implements EventSubscriberInterface
+final class FilterOperatorSubscriber
 {
     use SegmentFilterIconTrait;
 
+    /**
+     * @var array<string, string[]>
+     */
     private array $behaviorOperators = [
         'datetime' => [
             OperatorOptions::EQUAL_TO,
@@ -59,27 +61,17 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
     ];
 
     public function __construct(
-        private OperatorOptions $operatorOptions,
-        private LeadFieldRepository $leadFieldRepository,
-        private TypeOperatorProviderInterface $typeOperatorProvider,
-        private FieldChoicesProviderInterface $fieldChoicesProvider,
-        private TranslatorInterface $translator,
+        private readonly OperatorOptions $operatorOptions,
+        private readonly LeadFieldRepository $leadFieldRepository,
+        private readonly TypeOperatorProviderInterface $typeOperatorProvider,
+        private readonly FieldChoicesProviderInterface $fieldChoicesProvider,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LIST_FILTERS_OPERATORS_ON_GENERATE => ['onListOperatorsGenerate', 0],
-            LeadEvents::LIST_FILTERS_CHOICES_ON_GENERATE   => [
-                ['onGenerateSegmentFiltersAddStaticFields', 0],
-                ['onGenerateSegmentFiltersAddCustomFields', 0],
-                ['onGenerateSegmentFiltersAddBehaviors', 0],
-                ['onGenerateSegmentFiltersNormalizeOperatorLabels', -1000],
-            ],
-        ];
-    }
-
+    #[AsEventListener(
+        event: LeadListFiltersOperatorsEvent::class,
+    )]
     public function onListOperatorsGenerate(LeadListFiltersOperatorsEvent $event): void
     {
         foreach ($this->operatorOptions->getFilterExpressionFunctionsNonStatic() as $operatorName => $operatorOptions) {
@@ -87,6 +79,9 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onGenerateSegmentFiltersAddCustomFields(LeadListFiltersChoicesEvent $event): void
     {
         $this->leadFieldRepository->getListablePublishedFields()->map(function (LeadField $field) use ($event): void {
@@ -127,6 +122,11 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         });
     }
 
+    // priority 1 so static fields register before custom fields; addChoice() is first-wins
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+        priority: 1
+    )]
     public function onGenerateSegmentFiltersAddStaticFields(LeadListFiltersChoicesEvent $event): void
     {
         $event->addChoice(
@@ -364,6 +364,9 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+    )]
     public function onGenerateSegmentFiltersAddBehaviors(LeadListFiltersChoicesEvent $event): void
     {
         // Only show for segments and not dynamic content addressed by https://github.com/mautic/mautic/pull/9260
@@ -578,6 +581,10 @@ final class FilterOperatorSubscriber implements EventSubscriberInterface
         return $this->typeOperatorProvider->getOperatorsIncluding($this->behaviorOperators[$fieldType]);
     }
 
+    #[AsEventListener(
+        event: LeadListFiltersChoicesEvent::class,
+        priority: -1000
+    )]
     public function onGenerateSegmentFiltersNormalizeOperatorLabels(LeadListFiltersChoicesEvent $event): void
     {
         $choices = $event->getChoices();

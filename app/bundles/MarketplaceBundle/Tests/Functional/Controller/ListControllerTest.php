@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class ListControllerTest extends MauticMysqlTestCase
@@ -23,7 +24,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list.json'))  // Getting the package list from Packagist API.
         );
 
-        $crawler = $this->client->request('GET', '/s/marketplace');
+        $crawler = $this->client->request(Request::METHOD_GET, 's/marketplace');
 
         self::assertResponseIsSuccessful($this->client->getResponse()->getContent());
 
@@ -81,10 +82,10 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertPackageRows($crawler, ['Newsletter '.$label.' One'], [$label]);
         $this->assertStringContainsString('2 items, 2 pages in total', $crawler->text(null, true));
-        $popover = new Crawler($crawler->filter('button[data-toggle="popover"]')->attr('data-content'));
+        $popover = new Crawler($crawler->filter('button[data-bs-toggle="popover"]')->attr('data-bs-content'));
         $this->assertSame('type:'.$type, $popover->filter('#marketplace-package-type option[selected]')->attr('value'));
-        $this->assertCount(1, $popover->filter('[onclick="Mautic.applyFilters()"]'));
-        $this->assertCount(1, $popover->filter('[onclick="Mautic.resetFilters()"]'));
+        $this->assertCount(1, $popover->filter('[data-filter-action="apply"]'));
+        $this->assertCount(1, $popover->filter('[data-filter-action="reset"]'));
 
         $pageLink = $crawler->filter('a[href*="/marketplace/2?"]')->first()->attr('href');
         parse_str(parse_url($pageLink, PHP_URL_QUERY), $pageQuery);
@@ -101,7 +102,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             'Newsletter Campaign One', 'Newsletter Campaign Two',
         ], ['Plugin', 'Plugin', 'Theme', 'Theme', 'Campaign', 'Campaign']);
         $this->assertStringContainsString('6 items, 1 page in total', $crawler->text(null, true));
-        $popover = new Crawler($crawler->filter('button[data-toggle="popover"]')->attr('data-content'));
+        $popover = new Crawler($crawler->filter('button[data-bs-toggle="popover"]')->attr('data-bs-content'));
         $this->assertSame('', $popover->filter('#marketplace-package-type option[selected]')->attr('value'));
         $this->assertCount(0, $this->getClientMockHandler());
     }
@@ -118,7 +119,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             $response = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
             $crawler  = new Crawler($response['newContent']);
             $this->assertPackageRows($crawler, ['Newsletter '.$label.' One', 'Newsletter '.$label.' Two'], [$label, $label]);
-            $popover = new Crawler($crawler->filter('button[data-toggle="popover"]')->attr('data-content'));
+            $popover = new Crawler($crawler->filter('button[data-bs-toggle="popover"]')->attr('data-bs-content'));
             $this->assertSame('type:mautic-'.$type, $popover->filter('#marketplace-package-type option[selected]')->attr('value'));
         }
         $this->assertCount(0, $this->getClientMockHandler());
@@ -193,7 +194,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         $crawler = $this->client->request('GET', $backLink);
         self::assertResponseIsSuccessful();
         $this->assertSame($search, $crawler->filter('#list-search')->attr('value'));
-        $popover = new Crawler($crawler->filter('button[data-toggle="popover"]')->attr('data-content'));
+        $popover = new Crawler($crawler->filter('button[data-bs-toggle="popover"]')->attr('data-bs-content'));
         $this->assertSame('type:mautic-resource', $popover->filter('#marketplace-package-type option[selected]')->attr('value'));
         parse_str($handler->getLastRequest()->getUri()->getQuery(), $query);
         $this->assertSame('mautic-resource', $query['type']);
@@ -258,7 +259,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json'))
         );
 
-        $crawler = $this->client->request('GET', '/s/marketplace');
+        $crawler = $this->client->request(Request::METHOD_GET, 's/marketplace');
 
         self::assertResponseIsSuccessful();
 

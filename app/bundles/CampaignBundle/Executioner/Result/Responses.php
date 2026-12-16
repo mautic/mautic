@@ -2,7 +2,7 @@
 
 namespace Mautic\CampaignBundle\Executioner\Result;
 
-use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 
@@ -12,7 +12,10 @@ final class Responses
 
     private array $conditionResponses = [];
 
-    public function setFromLogs(ArrayCollection $logs): void
+    /**
+     * @param Collection<int, LeadEventLog> $logs
+     */
+    public function setFromLogs(Collection $logs): void
     {
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {
@@ -20,7 +23,7 @@ final class Responses
             $response = $metadata;
 
             if (isset($metadata['timeline']) && 1 === count($metadata)) {
-                // Legacy listeners set a string in CampaignExecutionEvent::setResult that Lead::appendToMetadata put into
+                // Legacy listeners set a string result that Lead::appendToMetadata put into
                 // under a timeline key for BC support. To keep BC for decisions, we have to extract that back out for the bubble
                 // up responses
 
@@ -31,22 +34,15 @@ final class Responses
         }
     }
 
-    /**
-     * @param mixed $response
-     */
-    public function setResponse(Event $event, $response): void
+    public function setResponse(Event $event, mixed $response): void
     {
         switch ($event->getEventType()) {
             case Event::TYPE_ACTION:
-                if (!isset($this->actionResponses[$event->getType()])) {
-                    $this->actionResponses[$event->getType()] = [];
-                }
+                $this->actionResponses[$event->getType()] ??= [];
                 $this->actionResponses[$event->getType()][$event->getId()] = $response;
                 break;
             case Event::TYPE_CONDITION:
-                if (!isset($this->conditionResponses[$event->getType()])) {
-                    $this->conditionResponses[$event->getType()] = [];
-                }
+                $this->conditionResponses[$event->getType()] ??= [];
                 $this->conditionResponses[$event->getType()][$event->getId()] = $response;
                 break;
         }
@@ -54,10 +50,8 @@ final class Responses
 
     /**
      * @param string|null $type
-     *
-     * @return array
      */
-    public function getActionResponses($type = null)
+    public function getActionResponses($type = null): array
     {
         if ($type) {
             return $this->actionResponses[$type] ?? [];
@@ -68,10 +62,8 @@ final class Responses
 
     /**
      * @param string|null $type
-     *
-     * @return array
      */
-    public function getConditionResponses($type = null)
+    public function getConditionResponses($type = null): array
     {
         if ($type) {
             return $this->conditionResponses[$type] ?? [];

@@ -2,7 +2,8 @@
 
 namespace Mautic\FormBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController as CommonFormController;
+use Mautic\CoreBundle\Controller\AbstractFormController as CommonFormController;
+use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
@@ -12,18 +13,17 @@ use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\FormBundle\Entity\FieldRepository;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Event\SubmissionEvent;
-use Mautic\FormBundle\Model\FieldModel;
 use Mautic\FormBundle\Model\FormModel;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\PageBundle\Helper\TokenHelper as PageTokenHelper;
 use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class PublicController extends CommonFormController
@@ -51,6 +51,10 @@ final class PublicController extends CommonFormController
 
     private array $tokens = [];
 
+    #[Route(
+        path: '/form/submit',
+        name: 'mautic_form_postresults',
+    )]
     public function submitAction(
         Request $request,
         DateHelper $dateTemplateHelper,
@@ -365,7 +369,7 @@ final class PublicController extends CommonFormController
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{callbackResponses: mixed[], response?: Response}
      */
     private function dispatchPostSubmitCallbacks(SubmissionEvent $submissionEvent, bool $messengerMode, bool $isAjax): array
     {
@@ -562,6 +566,10 @@ final class PublicController extends CommonFormController
     /**
      * Displays a message.
      */
+    #[Route(
+        path: '/form/message',
+        name: 'mautic_form_postmessage',
+    )]
     public function messageAction(Request $request, AnalyticsHelper $analyticsHelper, AssetsHelper $assetsHelper, ThemeHelper $themeHelper): Response
     {
         $session = $request->getSession();
@@ -589,15 +597,19 @@ final class PublicController extends CommonFormController
      * Gives a preview of the form.
      *
      * @throws \Exception
-     * @throws \Mautic\CoreBundle\Exception\FileNotFoundException
+     * @throws FileNotFoundException
      */
+    #[Route(
+        path: '/form/{id}',
+        name: 'mautic_form_preview',
+        defaults: ['id' => '0'],
+    )]
     public function previewAction(Request $request, AnalyticsHelper $analyticsHelper, AssetsHelper $assetsHelper, ThemeHelper $themeHelper, int $id = 0): Response
     {
-        $objectId          = (empty($id)) ? (int) $request->get('id') : $id;
-        $css               = InputHelper::string((string) $request->get('css'));
+        $objectId          = (empty($id)) ? (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null) : $id;
+        $css               = InputHelper::string((string) ($request->attributes->all()['css'] ?? $request->query->all()['css'] ?? $request->request->all()['css'] ?? null));
         $form              = $this->formModel->getEntity($objectId);
         $customStylesheets = (!empty($css)) ? explode(',', $css) : [];
-        $template          = null;
 
         if (null === $form || !$form->isPublished()) {
             return $this->notFound();
@@ -657,14 +669,20 @@ final class PublicController extends CommonFormController
     /**
      * Generates JS file for automatic form generation.
      */
-    public function generateAction(Request $request, FormModel $model): Response
+    #[Route(
+        path: '/form/generate.js',
+        name: 'mautic_form_generateform',
+    )]
+    public function generateAction(Request $request): Response
     {
         // Don't store a visitor with this request
-        defined('MAUTIC_NON_TRACKABLE_REQUEST') || define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        if (!defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
+            define('MAUTIC_NON_TRACKABLE_REQUEST', 1);
+        }
 
-        $formId = (int) $request->get('id');
-        $form   = $this->formModel->getEntity($formId);
-        $js     = '';
+        $formId = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
+        $form  = $this->formModel->getEntity($formId);
+        $js    = '';
 
         if (null !== $form) {
             $status = $form->getPublishStatus();
@@ -681,15 +699,19 @@ final class PublicController extends CommonFormController
         return $response;
     }
 
+    #[Route(
+        path: '/form/embed/{id}',
+        name: 'mautic_form_embed',
+    )]
     public function embedAction(Request $request): Response
     {
-        $formId = (int) $request->get('id');
+        $formId = (int) ($request->attributes->all()['id'] ?? $request->query->all()['id'] ?? $request->request->all()['id'] ?? null);
         $form  = $this->formModel->getEntity($formId);
 
         if (null !== $form) {
             $status = $form->getPublishStatus();
             if ('published' === $status) {
-                if ($request->get('video')) {
+                if ($request->attributes->all()['video'] ?? $request->query->all()['video'] ?? $request->request->all()['video'] ?? null) {
                     return $this->render(
                         '@MauticForm/Public/videoembed.html.twig',
                         ['form' => $form, 'fieldSettings' => $this->formModel->getCustomComponents()['fields']]
@@ -732,7 +754,12 @@ final class PublicController extends CommonFormController
         return str_replace(array_keys($this->tokens), array_values($this->tokens), $string);
     }
 
-    public function lookupCompanyAction(Request $request, FieldModel $fieldModel, CompanyModel $companyModel): JsonResponse
+    #[Route(
+        path: '/form/company-lookup/autocomplete',
+        name: 'mautic_form_company_lookup',
+        methods: ['POST'],
+    )]
+    public function lookupCompanyAction(Request $request): JsonResponse
     {
         $parameters = json_decode($request->getContent(), true);
         $search     = InputHelper::clean($parameters['search'] ?? '');

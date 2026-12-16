@@ -20,11 +20,11 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
     use CreateTestEntitiesTrait;
     use UserEntityTrait;
 
-    private const SHARE_ROUTE       = '/s/campaigns/share/';
+    private const string SHARE_ROUTE       = '/s/campaigns/share/';
 
-    private const CAMPAIGN_NAME     = 'Share Test Campaign';
+    private const string CAMPAIGN_NAME     = 'Share Test Campaign';
 
-    private const TEST_DESCRIPTION  = 'This is a test description for the campaign share form. This is a test description for the campaign share form. This is a test description for the campaign share form. ';
+    private const string TEST_DESCRIPTION  = 'This is a test description for the campaign share form. This is a test description for the campaign share form. This is a test description for the campaign share form. ';
 
     private Campaign $campaign;
 
@@ -126,8 +126,7 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
      */
     public function testConcurrentShareBuildsDoNotClobberEachOther(): void
     {
-        $shareService = self::getContainer()->get(CampaignShareService::class);
-        $this->assertInstanceOf(CampaignShareService::class, $shareService);
+        $shareService = $this->getService(CampaignShareService::class);
 
         $campaignOne = new Campaign();
         $campaignOne->setName('Concurrent Campaign One');
@@ -208,8 +207,7 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
 
     public function testShareDownloadServesStoredZip(): void
     {
-        $shareService = self::getContainer()->get(CampaignShareService::class);
-        $this->assertInstanceOf(CampaignShareService::class, $shareService);
+        $shareService = $this->getService(CampaignShareService::class);
         $shareDir = $shareService->getShareDir();
 
         if (!is_dir($shareDir)) {
@@ -239,8 +237,7 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
 
     public function testShareDownloadReturnsGoneForExpiredFile(): void
     {
-        $shareService = self::getContainer()->get(CampaignShareService::class);
-        $this->assertInstanceOf(CampaignShareService::class, $shareService);
+        $shareService = $this->getService(CampaignShareService::class);
         $shareDir = $shareService->getShareDir();
 
         if (!is_dir($shareDir)) {
@@ -269,7 +266,7 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
 
         // A builder image on disk, referenced from the campaign's email the same way
         // the email builder stores it (absolute URL under media/images).
-        $pathsHelper = self::getContainer()->get(PathsHelper::class);
+        $pathsHelper = $this->getService(PathsHelper::class);
         $imageDir    = rtrim($pathsHelper->getImagePath(), '/');
         if (!is_dir($imageDir)) {
             mkdir($imageDir, 0775, true);
@@ -402,7 +399,7 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
         $path = tempnam(sys_get_temp_dir(), 'share_banner_');
         rename($path, $path .= '.png');
         // 1x1 transparent PNG so the File constraint's mime sniffing sees a real image.
-        file_put_contents($path, (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true));
+        file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true));
 
         return $path;
     }

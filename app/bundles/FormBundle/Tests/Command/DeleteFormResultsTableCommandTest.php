@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Command;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
-use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -24,11 +22,9 @@ final class DeleteFormResultsTableCommandTest extends MauticMysqlTestCase
         // In case any form results table exists whose form is deleted in previous test cases
         $this->deleteAllFormResultsTable();
 
-        /** @var SubmissionRepository $submissionRepository */
-        $submissionRepository = $this->em->getRepository(Submission::class);
+        $submissionRepository = $this->getService(SubmissionRepository::class);
 
-        /** @var FormRepository $formRepository */
-        $formRepository = $this->em->getRepository(Form::class);
+        $formRepository = $this->getService(FormRepository::class);
 
         $deletedForms = 20;
 

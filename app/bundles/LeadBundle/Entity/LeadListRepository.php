@@ -3,51 +3,35 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\Query\ResultSetMapping;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 use Mautic\UserBundle\Entity\User;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * @extends CommonRepository<LeadList>
  */
-class LeadListRepository extends CommonRepository
+final class LeadListRepository extends CommonRepository
 {
-    use OperatorListTrait; // @deprecated to be removed in Mautic 3. Not used inside this class.
-
     use ExpressionHelperTrait;
     use RegexTrait;
     use ProjectRepositoryTrait;
 
-    /**
-     * @var bool
-     */
-    protected $listFiltersInnerJoinCompany = false;
+    public function getEntities(array $args = []): iterable
+    {
+        if (!isset($args['qb'])) {
+            $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
+            $q->select($this->getTableAlias().', cat')
+                ->leftJoin($this->getTableAlias().'.category', 'cat');
+            $args['qb'] = $q;
+        }
 
-    /**
-     * @var EventDispatcherInterface
-     */
-    protected $dispatcher;
-
-    /**
-     * Flag to check if some segment filter on a company field exists.
-     *
-     * @var bool
-     */
-    protected $hasCompanyFilter = false;
-
-    /**
-     * @var \Doctrine\DBAL\Schema\Column[]
-     */
-    protected $leadTableSchema;
-
-    /**
-     * @var \Doctrine\DBAL\Schema\Column[]
-     */
-    protected $companyTableSchema;
+        return parent::getEntities($args);
+    }
 
     private function getSingleEntity(int $id, bool $ignoreDeleted = true): ?LeadList
     {
@@ -83,16 +67,11 @@ class LeadListRepository extends CommonRepository
     /**
      * Get a list of lists.
      *
-     * @param string $alias
-     * @param string $id
      * @param bool   $justPublished if false, returns all published and unpublished segments
-     *
-     * @return array
      */
-    public function getLists(?User $user = null, $alias = '', $id = '', bool $justPublished = true)
+    public function getLists(?User $user = null, string $alias = '', string|int|null $id = '', bool $justPublished = true): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(LeadList::class, 'l', 'l.id');
+        $q = $this->createQueryBuilder('l', 'l.id');
 
         $q->select('partial l.{id, name, alias}');
 
@@ -128,18 +107,13 @@ class LeadListRepository extends CommonRepository
     /**
      * Get lists for a specific lead.
      *
-     * @param int|Lead[] $lead                 Lead ID or array of Leads
-     * @param bool       $forList
-     * @param bool       $singleArrayHydration
-     * @param bool       $isPublic
-     *
-     * @return mixed
+     * @param int|Lead[] $lead Lead ID or array of Leads
+     * @return ($singleArrayHydration is true ? array<int, array<string, mixed>> : array<int, LeadList>)
      */
-    public function getLeadLists($lead, $forList = false, $singleArrayHydration = false, $isPublic = false, $isPreferenceCenter = false)
+    public function getLeadLists($lead, bool $forList = false, bool $singleArrayHydration = false, bool $isPublic = false, bool $isPreferenceCenter = false): array
     {
         if (is_array($lead)) {
-            $q = $this->getEntityManager()->createQueryBuilder()
-                ->from(LeadList::class, 'l', 'l.id');
+            $q = $this->createQueryBuilder('l', 'l.id');
 
             if ($forList) {
                 $q->select('partial l.{id, alias, name}, partial il.{lead, list, dateAdded, manuallyAdded, manuallyRemoved}');
@@ -177,8 +151,7 @@ class LeadListRepository extends CommonRepository
 
             return $return;
         }
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(LeadList::class, 'l', 'l.id');
+        $q = $this->createQueryBuilder('l', 'l.id');
 
         if ($forList) {
             $q->select('partial l.{id, alias, name}, partial il.{lead, list, dateAdded, manuallyAdded, manuallyRemoved}');
@@ -222,7 +195,7 @@ class LeadListRepository extends CommonRepository
                 $qb->expr()->and(
                     $qb->expr()->in('ll.leadlist_id', ':ids'),
                     $qb->expr()->eq('ll.lead_id', ':leadId'),
-                    $qb->expr()->eq('ll.manually_removed', 0)
+                    $qb->expr()->eq('ll.manually_removed', '0')
                 )
             )
             ->setParameter('leadId', $lead->getId())
@@ -233,13 +206,10 @@ class LeadListRepository extends CommonRepository
 
     /**
      * Return a list of global lists.
-     *
-     * @return array
      */
-    public function getGlobalLists()
+    public function getGlobalLists(): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(LeadList::class, 'l', 'l.id');
+        $q = $this->createQueryBuilder('l', 'l.id');
 
         $q->select('partial l.{id, name, alias}')
             ->where($q->expr()->eq('l.isPublished', 'true'))
@@ -262,8 +232,7 @@ class LeadListRepository extends CommonRepository
      */
     public function getPreferenceCenterList(): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(LeadList::class, 'l', 'l.id');
+        $q = $this->createQueryBuilder('l', 'l.id');
 
         $q->select('l.id, l.name, l.publicName, l.alias')
             ->where($q->expr()->eq('l.isPublished', ':published'))
@@ -289,15 +258,20 @@ class LeadListRepository extends CommonRepository
             $listIds = [$listIds];
         }
 
-        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
-        $q->select('count(l.lead_id) as thecount, l.leadlist_id')
-            ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'l');
-
         $countListIds = count($listIds);
 
+        // The index hint has to be folded into the alias as the FROM is built: DBAL 4
+        // removed the query-part API that previously allowed rewriting it afterwards.
+        $fromAlias = 1 === $countListIds
+            ? sprintf('l USE INDEX (%s)', MAUTIC_TABLE_PREFIX.'manually_removed')
+            : 'l';
+
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $q->select('count(l.lead_id) as thecount, l.leadlist_id')
+            ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', $fromAlias);
+
         if (1 === $countListIds) {
-            $q          = $this->forceUseIndex($q, MAUTIC_TABLE_PREFIX.'manually_removed');
-            $expression = $q->expr()->eq('l.leadlist_id', $listIds[0]);
+            $expression = $q->expr()->eq('l.leadlist_id', (string) $listIds[0]);
         } else {
             $expression = $q->expr()->in('l.leadlist_id', ':listIds');
             $q->setParameter('listIds', $listIds, ArrayParameterType::INTEGER);
@@ -319,22 +293,57 @@ class LeadListRepository extends CommonRepository
 
         // Ensure lists without leads have a value
         foreach ($listIds as $l) {
-            if (!isset($return[$l])) {
-                $return[$l] = 0;
-            }
+            $return[$l] ??= 0;
         }
 
         return (1 === $countListIds) ? $return[$listIds[0]] : $return;
     }
 
-    private function forceUseIndex(QueryBuilder $qb, string $indexName): QueryBuilder
+    /**
+     * @return array{total: int, manuallyAdded: int, filterAdded: int|null, manuallyRemoved: int}
+     */
+    public function getSegmentStatistics(int $listId, bool $includeFilterAdded): array
     {
-        $fromPart             = $qb->getQueryPart('from');
-        $fromPart[0]['alias'] = sprintf('%s USE INDEX (%s)', $fromPart[0]['alias'], $indexName);
-        $qb->resetQueryPart('from');
-        $qb->from($fromPart[0]['table'], $fromPart[0]['alias']);
+        $queryBuilder = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $queryBuilder->select(
+            'COUNT(l.lead_id) AS total_count',
+            'COALESCE(SUM(CASE WHEN l.manually_added = :true THEN 1 ELSE 0 END), 0) AS manually_added_count'
+        )
+            ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'l');
 
-        return $qb;
+        if ($includeFilterAdded) {
+            $queryBuilder->addSelect('COALESCE(SUM(CASE WHEN l.manually_added = :false THEN 1 ELSE 0 END), 0) AS filter_added_count');
+        }
+
+        $stats = $queryBuilder->where(
+            $queryBuilder->expr()->eq('l.leadlist_id', ':listId'),
+            $queryBuilder->expr()->eq('l.manually_removed', ':false')
+        )
+            ->setParameter('listId', $listId)
+            ->setParameter('false', false, 'boolean')
+            ->setParameter('true', true, 'boolean')
+            ->executeQuery()
+            ->fetchAssociative() ?: [];
+
+        $removedQueryBuilder = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $manuallyRemoved     = (int) $removedQueryBuilder
+            ->select('COUNT(l.lead_id)')
+            ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'l')
+            ->where(
+                $removedQueryBuilder->expr()->eq('l.leadlist_id', ':listId'),
+                $removedQueryBuilder->expr()->eq('l.manually_removed', ':true')
+            )
+            ->setParameter('listId', $listId)
+            ->setParameter('true', true, 'boolean')
+            ->executeQuery()
+            ->fetchOne();
+
+        return [
+            'total'           => (int) ($stats['total_count'] ?? 0),
+            'manuallyAdded'   => (int) ($stats['manually_added_count'] ?? 0),
+            'filterAdded'     => $includeFilterAdded ? (int) ($stats['filter_added_count'] ?? 0) : null,
+            'manuallyRemoved' => $manuallyRemoved,
+        ];
     }
 
     public function arrangeFilters($filters): array
@@ -358,15 +367,10 @@ class LeadListRepository extends CommonRepository
         return $objectFilters;
     }
 
-    public function setDispatcher(EventDispatcherInterface $dispatcher): void
-    {
-        $this->dispatcher = $dispatcher;
-    }
-
     /**
-     * @return QueryBuilder
+     * @param array<string, mixed> $parameters
      */
-    protected function createFilterExpressionSubQuery($table, $alias, $column, $value, array &$parameters, $leadId = null, array $subQueryFilters = [])
+    protected function createFilterExpressionSubQuery($table, ?string $alias, $column, $value, array &$parameters, $leadId = null, array $subQueryFilters = []): QueryBuilder
     {
         $subQb   = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $subExpr = [];
@@ -408,13 +412,10 @@ class LeadListRepository extends CommonRepository
         return $subQb;
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $q
-     */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return $this->addStandardCatchAllWhereClause(
-            $q,
+            $queryBuilder,
             $filter,
             [
                 'l.name',
@@ -423,12 +424,9 @@ class LeadListRepository extends CommonRepository
         );
     }
 
-    /**
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $q
-     */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = parent::addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = parent::addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -436,28 +434,47 @@ class LeadListRepository extends CommonRepository
         $command         = $filter->command;
         $unique          = $this->generateRandomParameterName();
         $returnParameter = false; // returning a parameter that is not used will lead to a Doctrine error
+        $forceParameters = [];
 
         switch ($command) {
             case $this->translator->trans('mautic.lead.list.searchcommand.isglobal'):
             case $this->translator->trans('mautic.lead.list.searchcommand.isglobal', [], null, 'en_US'):
-                $expr            = $q->expr()->eq('l.isGlobal', ":{$unique}");
+                $expr            = $queryBuilder->expr()->eq('l.isGlobal', ":{$unique}");
                 $forceParameters = [$unique => true];
+                break;
+            case $this->translator->trans('mautic.lead.list.searchcommand.dynamic'):
+            case $this->translator->trans('mautic.lead.list.searchcommand.dynamic', [], null, 'en_US'):
+                [$staticExpr, $forceParameters] = $this->getStaticSegmentExpression($queryBuilder);
+                $expr                           = ($filter->not) ? $staticExpr : $this->negateExpression($queryBuilder, $staticExpr);
+                break;
+            case $this->translator->trans('mautic.lead.list.searchcommand.static'):
+            case $this->translator->trans('mautic.lead.list.searchcommand.static', [], null, 'en_US'):
+                [$expr, $forceParameters] = $this->getStaticSegmentExpression($queryBuilder);
+                if ($filter->not) {
+                    $expr = $this->negateExpression($queryBuilder, $expr);
+                }
+                break;
+            case $this->translator->trans('mautic.lead.list.searchcommand.ispreference'):
+            case $this->translator->trans('mautic.lead.list.searchcommand.ispreference', [], null, 'en_US'):
+                $column          = $queryBuilder instanceof \Doctrine\ORM\QueryBuilder ? 'l.isPreferenceCenter' : 'l.is_preference_center';
+                $expr            = $queryBuilder->expr()->eq($column, ":{$unique}");
+                $forceParameters = [$unique => !$filter->not];
                 break;
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
-                $expr            = $q->expr()->like('l.name', ':'.$unique);
+                $expr            = $queryBuilder->expr()->like('l.name', ':'.$unique);
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.lead.list.searchcommand.filters_field'):
             case $this->translator->trans('mautic.lead.list.searchcommand.filters_field', [], null, 'en_US'):
                 $pattern         = sprintf('%%s:5:"field";s:%d:"%s"%%', strlen($filter->string), $filter->string);
-                $expr            = $q->expr()->like('l.filters', ':'.$unique);
+                $expr            = $queryBuilder->expr()->like('l.filters', ':'.$unique);
                 $forceParameters = [$unique => $pattern];
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'leadlist_id',
                     'lead_list_projects_xref',
                     'l',
@@ -479,6 +496,47 @@ class LeadListRepository extends CommonRepository
         ];
     }
 
+    private function negateExpression(\Doctrine\ORM\QueryBuilder|QueryBuilder $q, object|string $expr): object|string
+    {
+        if ($q instanceof \Doctrine\ORM\QueryBuilder) {
+            return $q->expr()->not($expr);
+        }
+
+        return sprintf('NOT(%s)', (string) $expr);
+    }
+
+    /**
+     * @return array{mixed, array<string, string>}
+     */
+    private function getStaticSegmentExpression(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q): array
+    {
+        $column         = sprintf('%s.filters', $this->getTableAlias());
+        $emptyParameter = $this->generateRandomParameterName();
+        $nullParameter  = $this->generateRandomParameterName();
+
+        if ($q instanceof \Doctrine\ORM\QueryBuilder) {
+            $expr = $q->expr()->orX(
+                $q->expr()->isNull($column),
+                $q->expr()->eq($column, ":{$emptyParameter}"),
+                $q->expr()->eq($column, ":{$nullParameter}")
+            );
+        } else {
+            $expr = $q->expr()->or(
+                $q->expr()->isNull($column),
+                $q->expr()->eq($column, ":{$emptyParameter}"),
+                $q->expr()->eq($column, ":{$nullParameter}")
+            );
+        }
+
+        return [
+            $expr,
+            [
+                $emptyParameter => serialize([]),
+                $nullParameter  => serialize(null),
+            ],
+        ];
+    }
+
     /**
      * @return string[]
      */
@@ -486,6 +544,9 @@ class LeadListRepository extends CommonRepository
     {
         $commands = [
             'mautic.lead.list.searchcommand.isglobal',
+            'mautic.lead.list.searchcommand.dynamic',
+            'mautic.lead.list.searchcommand.static',
+            'mautic.lead.list.searchcommand.ispreference',
             'mautic.core.searchcommand.ispublished',
             'mautic.core.searchcommand.isunpublished',
             'mautic.core.searchcommand.name',
@@ -510,6 +571,9 @@ class LeadListRepository extends CommonRepository
         return $strings;
     }
 
+    /**
+     * @return array<int, string>
+     */
     public static function getRelativeDateTranslationKeys(): array
     {
         return [
@@ -567,7 +631,7 @@ class LeadListRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'campaign_leadlist_xref', 'clx')
             ->join('clx', MAUTIC_TABLE_PREFIX.'campaigns', 'c', 'c.id = clx.campaign_id');
         $q->where(
-            $q->expr()->eq('clx.leadlist_id', $segmentId)
+            $q->expr()->eq('clx.leadlist_id', (string) $segmentId)
         );
 
         $lists   = [];
@@ -596,11 +660,11 @@ SQL;
             ->executeQuery(
                 $sql,
                 [$contactId],
-                [\PDO::PARAM_INT]
+                [ParameterType::INTEGER]
             )
             ->fetchFirstColumn();
 
-        return !empty($segmentIds);
+        return $segmentIds !== [];
     }
 
     public function isNotContactInAnySegment(int $contactId): bool
@@ -629,13 +693,7 @@ SQL;
             return true; // Contact is not associated wit any segment
         }
 
-        foreach ($expectedSegmentIds as $expectedSegmentId) {
-            if (in_array($expectedSegmentId, $segmentIds)) { // No exact type comparison used!
-                return false;
-            }
-        }
-
-        return true;
+        return array_all($expectedSegmentIds, fn (int $expectedSegmentId): bool => !in_array($expectedSegmentId, $segmentIds));
     }
 
     /**
@@ -680,7 +738,7 @@ SQL;
                 $sql,
                 [$contactId, $expectedSegmentIds],
                 [
-                    \PDO::PARAM_INT,
+                    ParameterType::INTEGER,
                     ArrayParameterType::INTEGER,
                 ]
             )
@@ -689,7 +747,7 @@ SQL;
 
     public function setSegmentAsDeleted(int $leadListId): void
     {
-        $dateTime = (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB);
+        $dateTime = new \DateTimeImmutable()->format(DateTimeHelper::FORMAT_DB);
 
         $this->getEntityManager()->getConnection()->update(
             MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
@@ -775,7 +833,7 @@ SQL;
 
         $segmentIds = [];
         foreach ($query->getResult() as $property) {
-            $property       = \Mautic\CoreBundle\Helper\Serializer::decode($property['properties']);
+            $property       = Serializer::decode($property['properties']);
             $segmentIds     = array_merge($property['addToLists'], $property['removeFromLists'], $segmentIds);
         }
 
@@ -798,7 +856,7 @@ SQL;
 
         foreach ($query->getResult() as $rowFilters) {
             $segmentMembershipFilters = array_filter(
-                \Mautic\CoreBundle\Helper\Serializer::decode($rowFilters['filters']),
+                Serializer::decode($rowFilters['filters']),
                 fn (array $filter): bool => 'leadlist' === $filter['type']
             );
 
@@ -877,7 +935,7 @@ SQL;
 
         $segmentIds = [];
         foreach ($query->getResult() as $property) {
-            $property       = \Mautic\CoreBundle\Helper\Serializer::decode($property['properties']);
+            $property       = Serializer::decode($property['properties']);
             $segmentIds     = array_merge($property['addToLists'], $property['removeFromLists'], $segmentIds);
         }
 
@@ -889,9 +947,8 @@ SQL;
      */
     public function getLeadSegmentIds(int $leadId): array
     {
-        $qb = $this->getEntityManager()->createQueryBuilder();
+        $qb = $this->createQueryBuilder('ll');
         $qb->select('ll.id')
-            ->from(LeadList::class, 'll')
             ->innerJoin('ll.leads', 'l')
             ->where(
                 $qb->expr()->eq('l.lead', ':leadId')

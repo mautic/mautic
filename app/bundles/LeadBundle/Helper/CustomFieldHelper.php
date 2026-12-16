@@ -12,21 +12,18 @@ use Mautic\LeadBundle\Segment\OperatorOptions;
  */
 final class CustomFieldHelper
 {
-    public const TYPE_BOOLEAN = 'boolean';
+    public const string TYPE_BOOLEAN = 'boolean';
 
-    public const TYPE_NUMBER  = 'number';
+    public const string TYPE_NUMBER  = 'number';
 
-    public const TYPE_SELECT  = 'select';
+    public const string TYPE_SELECT  = 'select';
 
     /**
      * Fixes value type for specific field types.
      *
-     * @param string $type
-     * @param mixed  $value
-     *
-     * @return mixed
+     * @param \DateTimeInterface|mixed[]|string|int|float|bool|null $value
      */
-    public static function fixValueType($type, $value)
+    public static function fixValueType(string $type, \DateTimeInterface|array|string|int|float|bool|null $value): \DateTimeInterface|string|int|float|bool|array|null
     {
         if (null === $value) {
             // do not transform null values
@@ -44,11 +41,12 @@ final class CustomFieldHelper
     /**
      * @deprecated use the correctly spelled `fieldValueTransformer` instead
      *
-     * @param mixed $value This value can be at least array, string, null and maybe others
+     * @param mixed                $value This value can be at least array, string, null and maybe others
+     * @param array<string, mixed> $field
      *
      * @return mixed|string|null
      */
-    public static function fieldValueTransfomer(array $field, $value, ?DateTimeHelper $dateTimeHelper = null): mixed
+    public static function fieldValueTransfomer(array $field, mixed $value, ?DateTimeHelper $dateTimeHelper = null): mixed
     {
         return self::fieldValueTransformer($field, $value, null, $dateTimeHelper);
     }
@@ -108,7 +106,7 @@ final class CustomFieldHelper
     {
         foreach ($values as $alias => &$value) {
             if (!empty($fields[$alias]) && is_array($fields[$alias])) {
-                $value = self::fieldValueTransfomer($fields[$alias], $value, $dateTimeHelper);
+                $value = self::fieldValueTransformer($fields[$alias], $value, null, $dateTimeHelper);
             }
         }
 

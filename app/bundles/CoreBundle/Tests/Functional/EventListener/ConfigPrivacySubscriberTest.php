@@ -72,6 +72,6 @@ final class ConfigPrivacySubscriberTest extends MauticMysqlTestCase
     private function getConfigParameters(): array
     {
         // A new instance reads the local config file again, so the saved values are returned
-        return (new Configurator(self::getContainer()->get(PathsHelper::class)))->getParameters();
+        return new Configurator(self::getContainer()->get(PathsHelper::class))->getParameters();
     }
 }

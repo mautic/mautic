@@ -14,9 +14,10 @@ final class IP2LocationAPILookup extends AbstractRemoteDataLookup
         return "api.ip2location.com/?ip={$this->ip}&key={$this->auth}&package=WS9&format=json";
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         try {
+            /** @var \stdClass $record */
             $record = json_decode($response);
             if (isset($record->country_name)) {
                 $this->country   = $record->country_name;

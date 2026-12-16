@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Command;
 
+use Doctrine\DBAL\Exception;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\LeadBundle\Model\IpAddressModel;
@@ -27,7 +28,7 @@ TXT
 )]
 final class UnusedIpDeleteCommand extends ModeratedCommand
 {
-    private const DEFAULT_LIMIT = 10000;
+    private const int DEFAULT_LIMIT = 10000;
 
     public function __construct(
         private readonly IpAddressModel $ipAddressModel,
@@ -60,8 +61,8 @@ final class UnusedIpDeleteCommand extends ModeratedCommand
             $limit       = $input->getOption('limit') ?? self::DEFAULT_LIMIT;
             $deletedRows = $this->ipAddressModel->deleteUnusedIpAddresses((int) $limit);
             $output->writeln(sprintf('<info>%s unused IP addresses have been deleted</info>', $deletedRows));
-        } catch (\Doctrine\DBAL\Exception $e) {
-            $output->writeln(sprintf('<error>Deletion of unused IP addresses failed because of database error: %s</error>', $e->getMessage()));
+        } catch (Exception $exception) {
+            $output->writeln(sprintf('<error>Deletion of unused IP addresses failed because of database error: %s</error>', $exception->getMessage()));
             $this->completeRun();
 
             return Command::FAILURE;

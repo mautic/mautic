@@ -5,115 +5,83 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
+#[ORM\Entity(repositoryClass: AuditLogRepository::class)]
+#[ORM\Table(name: 'audit_log')]
+#[ORM\Index(name: 'object_search', columns: ['object', 'object_id'])]
+#[ORM\Index(name: 'timeline_search', columns: ['bundle', 'object', 'action', 'object_id'])]
+#[ORM\Index(name: 'date_added_index', columns: ['date_added'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class AuditLog
 {
     /**
-     * @var string
+     * @var int|string
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'bigint', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     protected $id;
 
     /**
      * @var int
      */
+    #[ORM\Column(name: 'user_id', type: 'integer')]
     protected $userId;
 
     /**
      * @var string
      */
+    #[ORM\Column(name: 'user_name', type: 'string', length: 191)]
     protected $userName;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 50)]
     protected $bundle;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 50)]
     protected $object;
 
     /**
-     * @var string
+     * @var int|string
      */
+    #[ORM\Column(name: 'object_id', type: 'bigint', options: ['unsigned' => true])]
     protected $objectId;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 50)]
     protected $action;
 
     /**
      * @var array
      */
+    #[ORM\Column(type: 'array', nullable: true)]
     protected $details = [];
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     protected $dateAdded;
 
     /**
      * @var string
      */
+    #[ORM\Column(name: 'ip_address', type: 'string', length: 45)]
     protected $ipAddress;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('audit_log')
-            ->setCustomRepositoryClass(AuditLogRepository::class)
-            ->addIndex(['object', 'object_id'], 'object_search')
-            ->addIndex(['bundle', 'object', 'action', 'object_id'], 'timeline_search')
-            ->addIndex(['date_added'], 'date_added_index');
-
-        $builder->addBigIntIdField();
-
-        $builder->createField('userId', 'integer')
-            ->columnName('user_id')
-            ->build();
-
-        $builder->createField('userName', 'string')
-            ->columnName('user_name')
-            ->build();
-
-        $builder->createField('bundle', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createField('object', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->addBigIntIdField('objectId', 'object_id', false);
-
-        $builder->createField('action', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createField('details', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->addDateAdded();
-
-        $builder->createField('ipAddress', 'string')
-            ->columnName('ip_address')
-            ->length(45)
-            ->build();
-    }
 
     public function getId(): int
     {
         return (int) $this->id;
     }
 
-    /**
-     * @param int $userId
-     */
-    public function setUserId($userId): static
+    public function setUserId(int $userId): static
     {
         $this->userId = $userId;
 
@@ -128,10 +96,7 @@ class AuditLog
         return $this->userId;
     }
 
-    /**
-     * @param string $object
-     */
-    public function setObject($object): static
+    public function setObject(string $object): static
     {
         $this->object = $object;
 
@@ -161,10 +126,7 @@ class AuditLog
         return (int) $this->objectId;
     }
 
-    /**
-     * @param string $action
-     */
-    public function setAction($action): static
+    public function setAction(string $action): static
     {
         $this->action = $action;
 
@@ -186,10 +148,7 @@ class AuditLog
         return $this;
     }
 
-    /**
-     * @return array
-     */
-    public function getDetails()
+    public function getDetails(): array
     {
         return $this->details;
     }
@@ -212,10 +171,7 @@ class AuditLog
         return $this->dateAdded;
     }
 
-    /**
-     * @param string $ipAddress
-     */
-    public function setIpAddress($ipAddress): static
+    public function setIpAddress(string $ipAddress): static
     {
         $this->ipAddress = $ipAddress;
 
@@ -230,10 +186,7 @@ class AuditLog
         return $this->ipAddress;
     }
 
-    /**
-     * @param string $bundle
-     */
-    public function setBundle($bundle): static
+    public function setBundle(string $bundle): static
     {
         $this->bundle = $bundle;
 
@@ -248,10 +201,7 @@ class AuditLog
         return $this->bundle;
     }
 
-    /**
-     * @param string $userName
-     */
-    public function setUserName($userName): static
+    public function setUserName(string $userName): static
     {
         $this->userName = $userName;
 

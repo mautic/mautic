@@ -24,7 +24,7 @@ TXT
 )]
 final class DeduplicateIdsCommand extends Command
 {
-    public const NAME = 'mautic:contacts:deduplicate:ids';
+    public const string NAME = 'mautic:contacts:deduplicate:ids';
 
     public function __construct(
         private readonly ContactDeduper $contactDeduper,
@@ -32,7 +32,7 @@ final class DeduplicateIdsCommand extends Command
         parent::__construct();
     }
 
-    public function configure(): void
+    protected function configure(): void
     {
         parent::configure();
 

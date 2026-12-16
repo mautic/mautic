@@ -11,11 +11,11 @@ use Mautic\LeadBundle\Entity\TimelineTrait;
 /**
  * @extends CommonRepository<MessageQueue>
  */
-class MessageQueueRepository extends CommonRepository
+final class MessageQueueRepository extends CommonRepository
 {
     use TimelineTrait;
 
-    public function findMessage($channel, $channelId, $leadId)
+    public function findMessage($channel, $channelId, $leadId): ?MessageQueue
     {
         $results = $this->createQueryBuilder('mq')
             ->where('IDENTITY(mq.lead) = :leadId')
@@ -33,7 +33,7 @@ class MessageQueueRepository extends CommonRepository
     /**
      * @return array<int, MessageQueue>
      */
-    public function getQueuedMessages($limit, $processStarted, $channel = null, $channelId = null)
+    public function getQueuedMessages($limit, $processStarted, $channel = null, $channelId = null): array
     {
         $q = $this->createQueryBuilder('mq');
 
@@ -99,11 +99,10 @@ class MessageQueueRepository extends CommonRepository
     /**
      * Get a lead's point log.
      *
-     * @param int|null $leadId
-     *
-     * @return array
+     * @param int|null             $leadId
+     * @param array<string, mixed> $options
      */
-    public function getLeadTimelineEvents($leadId = null, array $options = [])
+    public function getLeadTimelineEvents($leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->from(MAUTIC_TABLE_PREFIX.'message_queue', 'mq')

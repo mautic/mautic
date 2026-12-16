@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\ReportBundle\Scheduler\Option;
 
-class ExportOption
+final readonly class ExportOption
 {
-    private readonly int $reportId;
+    private int $reportId;
 
-    /**
-     * @param int|null $reportId
-     */
-    public function __construct($reportId)
+    public function __construct(int|string|null $reportId)
     {
         if (null !== $reportId && !is_numeric($reportId)) {
             throw new \InvalidArgumentException();

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\AssetBundle\Tests\Asset;
 
-use Doctrine\ORM\ORMException;
+use Doctrine\ORM\Exception\ORMException;
 use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -97,7 +97,7 @@ abstract class AbstractAssetTestCase extends MauticMysqlTestCase
      */
     protected function generateCsv(): void
     {
-        $uploadDir  = static::getContainer()->get(CoreParametersHelper::class)->get('upload_dir') ?? sys_get_temp_dir();
+        $uploadDir  = $this->getService(CoreParametersHelper::class)->get('upload_dir') ?? sys_get_temp_dir();
         $tmpFile    = tempnam($uploadDir, 'mautic_asset_test_');
         $file       = fopen($tmpFile, 'w');
 

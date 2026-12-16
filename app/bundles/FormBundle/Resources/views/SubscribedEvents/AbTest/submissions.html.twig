@@ -11,12 +11,12 @@
 <div class="panel overflow-hidden abtest-bar-chart">
     <div class="panel-body box-layout">
         <div class="col-xs-8 align-middle">
-            <h5 class="text-white dark-md fw-sb mb-xs">
+            <h5 class="text-secondary fw-semibold mb-5">
                 {{ label }}
             </h5>
         </div>
-        <div class="col-xs-4 align-top text-right">
-            <h3 class="text-white dark-sm"><span class="ri-bar-chart-box-line"></span></h3>
+        <div class="col-xs-4 align-top text-end">
+            <h3 class="text-secondary"><span class="ri-bar-chart-box-line"></span></h3>
         </div>
     </div>
     <div class="row">
@@ -31,6 +31,10 @@
         mQuery('#abStatsModal').on('shown.bs.modal', function (event) {
             var canvas = document.getElementById("abtest-bar-chart");
             var barData = mQuery.parseJSON('{{ chart.render|json_encode|replace({'\'': '\\\''}) }}');
+            const existingChart = Chart.getChart(canvas);
+            if (existingChart) {
+                existingChart.destroy();
+            }
             var barGraph = new Chart(canvas, {type: 'bar', data: barData});
         });
     });

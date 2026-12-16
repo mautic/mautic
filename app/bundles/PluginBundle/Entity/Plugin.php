@@ -3,103 +3,78 @@
 namespace Mautic\PluginBundle\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\CommonEntity;
 
+#[ORM\Entity(repositoryClass: PluginRepository::class)]
+#[ORM\Table(name: 'plugins')]
+#[ORM\UniqueConstraint(name: 'unique_bundle', columns: ['bundle'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Plugin extends CommonEntity implements CacheInvalidateInterface
 {
-    public const DESCRIPTION_DELIMITER_REGEX = "/\R---\R/";
+    public const string DESCRIPTION_DELIMITER_REGEX = "/\R---\R/";
 
-    public const CACHE_NAMESPACE             = 'Plugin';
+    public const string CACHE_NAMESPACE             = 'Plugin';
 
     /**
      * @var int
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
-    /**
-     * @var string
-     */
-    private $primaryDescription;
+    private ?string $primaryDescription = null;
 
-    /**
-     * @var string
-     */
-    private $secondaryDescription;
+    private ?string $secondaryDescription = null;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'is_missing', type: 'boolean')]
     private $isMissing = false;
 
     /**
      * @var string
      */
+    #[ORM\Column(type: 'string', length: 50)]
     private $bundle;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $version;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $author;
 
     /**
      * @var ArrayCollection<int, Integration>
      */
+    #[ORM\OneToMany(targetEntity: Integration::class, mappedBy: 'plugin', fetch: 'EXTRA_LAZY', indexBy: 'id')]
     private $integrations;
 
     public function __construct()
     {
         $this->integrations = new ArrayCollection();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('plugins')
-            ->setCustomRepositoryClass(PluginRepository::class)
-            ->addUniqueConstraint(['bundle'], 'unique_bundle');
-
-        $builder->addIdColumns();
-
-        $builder->createField('isMissing', 'boolean')
-            ->columnName('is_missing')
-            ->build();
-
-        $builder->createField('bundle', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createField('version', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('author', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createOneToMany('integrations', 'Integration')
-            ->setIndexBy('id')
-            ->mappedBy('plugin')
-            ->fetchExtraLazy()
-            ->build();
     }
 
     public function __clone()
@@ -115,10 +90,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->id;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(string $name): static
     {
         $this->name = $name;
 
@@ -133,10 +105,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->name;
     }
 
-    /**
-     * @param string $bundle
-     */
-    public function setBundle($bundle): void
+    public function setBundle(string $bundle): void
     {
         $this->bundle = $bundle;
     }
@@ -150,9 +119,9 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
     }
 
     /**
-     * @return ArrayCollection<int, Integration>
+     * @return Collection<int, Integration>
      */
-    public function getIntegrations()
+    public function getIntegrations(): Collection
     {
         return $this->integrations;
     }
@@ -165,10 +134,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->description;
     }
 
-    /**
-     * @param mixed $description
-     */
-    public function setDescription($description): void
+    public function setDescription(?string $description): void
     {
         $this->description = $description;
         $this->splitDescriptions();
@@ -187,10 +153,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->description && preg_match(self::DESCRIPTION_DELIMITER_REGEX, $this->description) >= 1;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getSecondaryDescription()
+    public function getSecondaryDescription(): ?string
     {
         return $this->secondaryDescription;
     }
@@ -203,10 +166,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->version;
     }
 
-    /**
-     * @param mixed $version
-     */
-    public function setVersion($version): void
+    public function setVersion(?string $version): void
     {
         $this->version = $version;
     }
@@ -219,10 +179,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->isMissing;
     }
 
-    /**
-     * @param mixed $isMissing
-     */
-    public function setIsMissing($isMissing): void
+    public function setIsMissing(?bool $isMissing): void
     {
         $this->isMissing = $isMissing;
     }
@@ -235,10 +192,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
         return $this->author;
     }
 
-    /**
-     * @param mixed $author
-     */
-    public function setAuthor($author): void
+    public function setAuthor(?string $author): void
     {
         $this->author = $author;
     }

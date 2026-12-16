@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Command;
 
+use Doctrine\ORM\Exception\ORMException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Command\DeleteContactSecondaryCompaniesCommand;
 use Mautic\LeadBundle\Entity\Company;
-use Mautic\LeadBundle\Entity\CompanyLead;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -19,8 +20,7 @@ final class DeleteContactSecondaryCompaniesCommandTest extends MauticMysqlTestCa
     public function testDeleteContactSecondaryCompanies(): void
     {
         $contact          = $this->getContactWithCompanies();
-        /** @var CompanyLeadRepository $companyLeadRepo */
-        $companyLeadRepo  = $this->em->getRepository(CompanyLead::class);
+        $companyLeadRepo  = $this->getService(CompanyLeadRepository::class);
 
         $contactCompanies = $companyLeadRepo->getCompaniesByLeadId($contact->getId());
         $this->assertCount(2, $contactCompanies);
@@ -38,8 +38,8 @@ final class DeleteContactSecondaryCompaniesCommandTest extends MauticMysqlTestCa
     }
 
     /**
-     * @throws \Doctrine\ORM\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @throws ORMException
+     * @throws OptimisticLockException
      */
     protected function getContactWithCompanies(): Lead
     {
@@ -59,8 +59,7 @@ final class DeleteContactSecondaryCompaniesCommandTest extends MauticMysqlTestCa
         $this->em->persist($contact);
         $this->em->flush();
 
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
         $this->assertTrue($leadModel->addToCompany($contact, $company));
         $this->assertTrue($leadModel->addToCompany($contact, $company2));
 

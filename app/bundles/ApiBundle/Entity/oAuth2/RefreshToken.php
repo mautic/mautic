@@ -5,43 +5,36 @@ declare(strict_types=1);
 namespace Mautic\ApiBundle\Entity\oAuth2;
 
 use Doctrine\ORM\Mapping as ORM;
+use FOS\OAuthServerBundle\Model\ClientInterface;
 use FOS\OAuthServerBundle\Model\RefreshToken as BaseRefreshToken;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Component\Security\Core\User\UserInterface;
 
+#[ORM\Entity]
+#[ORM\Table(name: 'oauth2_refreshtokens')]
+#[ORM\Index(name: 'oauth2_refresh_token_search', columns: ['token'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class RefreshToken extends BaseRefreshToken
 {
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
+    #[ORM\ManyToOne(targetEntity: Client::class)]
+    #[ORM\JoinColumn(name: 'client_id', nullable: false, onDelete: 'CASCADE')]
+    protected ClientInterface $client;
 
-        $builder->setTable('oauth2_refreshtokens')
-            ->addIndex(['token'], 'oauth2_refresh_token_search');
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'user_id', nullable: false, onDelete: 'CASCADE')]
+    protected ?UserInterface $user = null;
 
-        $builder->createField('id', 'integer')
-            ->makePrimaryKey()
-            ->generatedValue()
-            ->build();
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer')]
+    #[ORM\GeneratedValue]
+    protected $id;
 
-        $builder->createManyToOne('client', 'Client')
-            ->addJoinColumn('client_id', 'id', false, false, 'CASCADE')
-            ->build();
+    #[ORM\Column(type: 'string', length: 191, unique: true)]
+    protected string $token;
 
-        $builder->createManyToOne('user', User::class)
-            ->addJoinColumn('user_id', 'id', false, false, 'CASCADE')
-            ->build();
+    #[ORM\Column(name: 'expires_at', type: 'bigint', nullable: true)]
+    protected ?int $expiresAt = null;
 
-        $builder->createField('token', 'string')
-            ->unique()
-            ->build();
-
-        $builder->createField('expiresAt', 'bigint')
-            ->columnName('expires_at')
-            ->nullable()
-            ->build();
-
-        $builder->createField('scope', 'string')
-            ->nullable()
-            ->build();
-    }
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
+    protected ?string $scope = null;
 }

@@ -9,20 +9,19 @@ use Mautic\InstallBundle\Install\InstallService;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\BuilderIntegrationsHelper;
 use Symfony\Component\Asset\Packages;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class AssetsHelper
 {
     /**
      * Used for Mautic app.
      */
-    public const CONTEXT_APP = 'app';
+    public const string CONTEXT_APP = 'app';
 
     /**
      * Used within the content iframe when building content with a theme.
      */
-    public const CONTEXT_BUILDER = 'builder';
-
-    private ?AssetGenerationHelper $assetHelper = null;
+    public const string CONTEXT_BUILDER = 'builder';
 
     private string $context = self::CONTEXT_APP;
 
@@ -35,28 +34,30 @@ final class AssetsHelper
 
     private ?string $version = null;
 
-    /**
-     * @var string
-     */
-    private $siteUrl;
-
-    private ?PathsHelper $pathsHelper = null;
-
-    private BuilderIntegrationsHelper $builderIntegrationsHelper;
-
-    private InstallService $installService;
+    private readonly string $siteUrl;
 
     public function __construct(
         private readonly Packages $packages,
+        private readonly PathsHelper $pathsHelper,
+        private readonly AssetGenerationHelper $assetHelper,
+        private readonly BuilderIntegrationsHelper $builderIntegrationsHelper,
+        private readonly InstallService $installService,
+        #[Autowire(param: 'mautic.site_url')]
+        ?string $siteUrl,
     ) {
+        $siteUrl ??= '';
+
+        if ($siteUrl && str_ends_with($siteUrl, '/')) {
+            $siteUrl = substr($siteUrl, 0, -1);
+        }
+
+        $this->siteUrl = $siteUrl;
     }
 
     /**
-     * @param bool $includeEndingSlash
-     *
      * @return string
      */
-    public function getAssetPrefix($includeEndingSlash = false)
+    public function getAssetPrefix(bool $includeEndingSlash = false)
     {
         $prefix = $this->pathsHelper->getSystemPath('asset_prefix');
         if (!empty($prefix)) {
@@ -81,11 +82,8 @@ final class AssetsHelper
      * This function is meant for assets that may be overridden in the media folder.
      * This could be logo's, country flags, ...
      * So to be able to override an asset, it has to exist in the assets folder.
-     *
-     * @param string     $path
-     * @param bool|false $absolute
      */
-    public function getOverridableUrl($path, $absolute = false): false|string
+    public function getOverridableUrl(string $path, bool $absolute = false): false|string
     {
         $mediaPath  = $this->pathsHelper->getSystemPath('media', false);
         $assetsPath = $this->pathsHelper->getSystemPath('assets', false);
@@ -105,12 +103,8 @@ final class AssetsHelper
 
     /**
      * Set asset url path.
-     *
-     * @param string     $path
-     * @param bool|false $absolute
-     * @param bool|false $ignorePrefix
      */
-    public function getUrl($path, ?string $packageName = null, ?string $version = null, $absolute = false, $ignorePrefix = false): string
+    public function getUrl(string $path, ?string $packageName = null, ?string $version = null, bool $absolute = false, bool $ignorePrefix = false): string
     {
         // if we have http in the url it is absolute and we can just return it
         if (str_starts_with($path, 'http')) {
@@ -124,19 +118,15 @@ final class AssetsHelper
         }
 
         $path = $this->appendVersion($path, $version);
-        $url  = $this->packages->getUrl($path, $packageName);
 
         if ($absolute) {
-            $url = $this->siteUrl.'/'.$path;
+            return $this->siteUrl.'/'.$path;
         }
 
-        return $url;
+        return $this->packages->getUrl($path, $packageName);
     }
 
-    /**
-     * @return string
-     */
-    public function getBaseUrl()
+    public function getBaseUrl(): string
     {
         return $this->siteUrl;
     }
@@ -146,15 +136,11 @@ final class AssetsHelper
      *
      * If changing the context from app, it's important to reset the context back to app after
      * injecting/fetching assets for a different context.
-     *
-     * @param string $context
      */
-    public function setContext($context = self::CONTEXT_APP): self
+    public function setContext(string $context = self::CONTEXT_APP): self
     {
         $this->context = $context;
-        if (!isset($this->assets[$context])) {
-            $this->assets[$context] = [];
-        }
+        $this->assets[$context] ??= [];
 
         return $this;
     }
@@ -163,23 +149,18 @@ final class AssetsHelper
      * Adds a JS script to the template.
      *
      * @param string|array<string, string> $script
-     * @param string                       $location
-     * @param bool                         $async
-     * @param string                       $name
      */
-    public function addScript($script, $location = 'head', $async = false, $name = null): self
+    public function addScript($script, string $location = 'head', bool $async = false, ?string $name = null): self
     {
         $assets     = &$this->assets[$this->context];
         $addScripts = function ($s) use ($location, &$assets, $async, $name): void {
             $name = $name ?: 'script_'.hash('sha1', uniqid((string) mt_rand()));
 
-            if ('head' == $location) {
+            if ('head' === $location) {
                 // special place for these so that declarations and scripts can be mingled
                 $assets['headDeclarations'][$name] = ['script' => [$s, $async]];
             } else {
-                if (!isset($assets['scripts'][$location])) {
-                    $assets['scripts'][$location] = [];
-                }
+                $assets['scripts'][$location] ??= [];
 
                 if (!in_array($s, $assets['scripts'][$location])) {
                     $assets['scripts'][$location][$name] = [$s, $async];
@@ -200,19 +181,14 @@ final class AssetsHelper
 
     /**
      * Adds JS script declarations to the template.
-     *
-     * @param string $script
-     * @param string $location
      */
-    public function addScriptDeclaration($script, $location = 'head'): self
+    public function addScriptDeclaration(string $script, string $location = 'head'): self
     {
-        if ('head' == $location) {
+        if ('head' === $location) {
             // special place for these so that declarations and scripts can be mingled
             $this->assets[$this->context]['headDeclarations'][] = ['declaration' => $script];
         } else {
-            if (!isset($this->assets[$this->context]['scriptDeclarations'][$location])) {
-                $this->assets[$this->context]['scriptDeclarations'][$location] = [];
-            }
+            $this->assets[$this->context]['scriptDeclarations'][$location] ??= [];
 
             if (!in_array($script, $this->assets[$this->context]['scriptDeclarations'][$location])) {
                 $this->assets[$this->context]['scriptDeclarations'][$location][] = $script;
@@ -230,9 +206,7 @@ final class AssetsHelper
     public function addStylesheet($stylesheet): self
     {
         $addSheet = function ($s): void {
-            if (!isset($this->assets[$this->context]['stylesheets'])) {
-                $this->assets[$this->context]['stylesheets'] = [];
-            }
+            $this->assets[$this->context]['stylesheets'] ??= [];
 
             if (!in_array($s, $this->assets[$this->context]['stylesheets'])) {
                 $this->assets[$this->context]['stylesheets'][] = $s;
@@ -257,9 +231,7 @@ final class AssetsHelper
      */
     public function addStyleDeclaration($styles): self
     {
-        if (!isset($this->assets[$this->context]['styleDeclarations'])) {
-            $this->assets[$this->context]['styleDeclarations'] = [];
-        }
+        $this->assets[$this->context]['styleDeclarations'] ??= [];
 
         if (!in_array($styles, $this->assets[$this->context]['styleDeclarations'])) {
             $this->assets[$this->context]['styleDeclarations'][] = $styles;
@@ -270,18 +242,13 @@ final class AssetsHelper
 
     /**
      * Adds a custom declaration to <head />.
-     *
-     * @param string $declaration
-     * @param string $location
      */
-    public function addCustomDeclaration($declaration, $location = 'head'): self
+    public function addCustomDeclaration(string $declaration, string $location = 'head'): self
     {
-        if ('head' == $location) {
+        if ('head' === $location) {
             $this->assets[$this->context]['headDeclarations'][] = ['custom' => $declaration];
         } else {
-            if (!isset($this->assets[$this->context]['customDeclarations'][$location])) {
-                $this->assets[$this->context]['customDeclarations'][$location] = [];
-            }
+            $this->assets[$this->context]['customDeclarations'][$location] ??= [];
 
             if (!in_array($declaration, $this->assets[$this->context]['customDeclarations'][$location])) {
                 $this->assets[$this->context]['customDeclarations'][$location][] = $declaration;
@@ -324,10 +291,8 @@ final class AssetsHelper
 
     /**
      * Outputs the script files and declarations.
-     *
-     * @param string $location
      */
-    public function outputScripts($location): void
+    public function outputScripts(string $location): void
     {
         if (isset($this->assets[$this->context]['scripts'][$location])) {
             foreach (array_reverse($this->assets[$this->context]['scripts'][$location]) as $s) {
@@ -414,10 +379,7 @@ final class AssetsHelper
         }
     }
 
-    /**
-     * @param bool|false $includeEditor
-     */
-    public function outputSystemScripts($includeEditor = false): void
+    public function outputSystemScripts(bool $includeEditor = false): void
     {
         $assets = $this->assetHelper->getAssets();
 
@@ -444,19 +406,18 @@ final class AssetsHelper
                 $builderName = 'legacy';
             }
 
-            echo '<script>Mautic.getActiveBuilderName = function() { return \''.$builderName.'\'; }</script>'."\n";
+            echo "<script>Mautic.getActiveBuilderName = function() { return '".$builderName."'; }</script>\n";
         }
     }
 
     /**
      * Fetch system scripts.
      *
-     * @param bool $render        If true, a string will be returned of rendered script for header
-     * @param bool $includeEditor
+     * @param bool $render If true, a string will be returned of rendered script for header
      *
      * @return array<string, string>|string
      */
-    public function getSystemScripts($render = false, $includeEditor = false)
+    public function getSystemScripts(bool $render = false, bool $includeEditor = false)
     {
         $assets = $this->assetHelper->getAssets();
 
@@ -499,7 +460,7 @@ final class AssetsHelper
      * @param string $onLoadCallback        Mautic namespaced function to call for the script onload
      * @param string $alreadyLoadedCallback Mautic namespaced function to call if the script has already been loaded
      */
-    public function includeScript($assetFilePath, $onLoadCallback = '', $alreadyLoadedCallback = ''): string
+    public function includeScript($assetFilePath, string $onLoadCallback = '', string $alreadyLoadedCallback = ''): string
     {
         return '<script async="async" type="text/javascript" data-source="mautic">Mautic.loadScript(\''.$this->getUrl($assetFilePath)."', '{$onLoadCallback}', '{$alreadyLoadedCallback}');</script>";
     }
@@ -509,7 +470,7 @@ final class AssetsHelper
      */
     public function includeStylesheet($assetFilePath): string
     {
-        return '<script async="async" type="text/javascript" data-source="mautic">Mautic.loadStylesheet(\''.$this->getUrl($assetFilePath).'\');</script>';
+        return '<script async="async" type="text/javascript" data-source="mautic">Mautic.loadStylesheet(\''.$this->getUrl($assetFilePath)."');</script>";
     }
 
     /**
@@ -518,7 +479,7 @@ final class AssetsHelper
      * @param array<string>         $protocols  http/https, ftp, mail, twitter
      * @param array<string, string> $attributes
      */
-    public function makeLinks(string $text, $protocols = ['http', 'mail'], array $attributes = []): ?string
+    public function makeLinks(string $text, array $protocols = ['http', 'mail'], array $attributes = []): ?string
     {
         // clear tags in text
         $text = InputHelper::url($text, false, $protocols);
@@ -537,7 +498,7 @@ final class AssetsHelper
         }, $text);
 
         // Extract text links for each protocol
-        foreach ((array) $protocols as $protocol) {
+        foreach ($protocols as $protocol) {
             $text = match ($protocol) {
                 'http', 'https' => preg_replace_callback('~(?:(https?)://([^\s<]+)|(www\.[^\s<]+?\.[^\s<]+))(?<![\.,:])~i', function ($match) use ($protocol, &$links, $attr): string {
                     if ($match[1]) {
@@ -567,7 +528,7 @@ final class AssetsHelper
         }
 
         // Insert all link
-        return preg_replace_callback('/<(\d+)>/', function ($match) use (&$links): string {
+        return preg_replace_callback('/<(\d+)>/', function (array $match) use (&$links): string {
             return $links[(int) $match[1] - 1];
         }, $text);
     }
@@ -590,11 +551,9 @@ final class AssetsHelper
     }
 
     /**
-     * @param string    $country
-     * @param bool|true $urlOnly
-     * @param string    $class
+     * @param string $country
      */
-    public function getCountryFlag($country, $urlOnly = true, $class = ''): string
+    public function getCountryFlag($country, bool $urlOnly = true, string $class = ''): string
     {
         $country  = ucwords(iconv('UTF-8', 'ASCII//TRANSLIT', str_replace(' ', '-', $country)));
         $flagImg  = (string) $this->getOverridableUrl('images/flags/'.$country.'.png');
@@ -619,28 +578,6 @@ final class AssetsHelper
         return 'assets';
     }
 
-    public function setAssetHelper(AssetGenerationHelper $helper): void
-    {
-        $this->assetHelper = $helper;
-    }
-
-    /**
-     * @param ?string $siteUrl can be null on installation
-     */
-    public function setSiteUrl($siteUrl): void
-    {
-        if ($siteUrl && str_ends_with($siteUrl, '/')) {
-            $siteUrl = substr($siteUrl, 0, -1);
-        }
-
-        $this->siteUrl = $siteUrl;
-    }
-
-    public function setPathsHelper(PathsHelper $pathsHelper): void
-    {
-        $this->pathsHelper = $pathsHelper;
-    }
-
     /**
      * @param string     $secretKey
      * @param string|int $version
@@ -648,16 +585,6 @@ final class AssetsHelper
     public function setVersion($secretKey, $version): void
     {
         $this->version = substr(hash('sha1', $secretKey.$version), 0, 8);
-    }
-
-    public function setBuilderIntegrationsHelper(BuilderIntegrationsHelper $builderIntegrationsHelper): void
-    {
-        $this->builderIntegrationsHelper = $builderIntegrationsHelper;
-    }
-
-    public function setInstallService(InstallService $installService): void
-    {
-        $this->installService = $installService;
     }
 
     private function escape(string $string): string

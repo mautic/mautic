@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomContentEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class EmailPreviewButtonSubscriber implements EventSubscriberInterface
+final readonly class EmailPreviewButtonSubscriber
 {
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
@@ -18,16 +17,7 @@ final readonly class EmailPreviewButtonSubscriber implements EventSubscriberInte
     ) {
     }
 
-    /**
-     * @return mixed[]
-     */
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::VIEW_INJECT_CUSTOM_CONTENT => ['injectContent', 0],
-        ];
-    }
-
+    #[AsEventListener(event: CustomContentEvent::class)]
     public function injectContent(CustomContentEvent $event): void
     {
         if (!$event->checkContext('@MauticEmail/Email/preview.html.twig', 'email.preview.buttons')) {

@@ -6,16 +6,16 @@ namespace Mautic\EmailBundle\Tests\Functional\Form\Type;
 
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
-use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
+use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadCategory;
 use Mautic\LeadBundle\Entity\LeadList;
-use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
@@ -62,14 +62,14 @@ final class EmailTypeTest extends MauticMysqlTestCase
         $commandTester = $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segment->getId()]);
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         $this->assertStringContainsString(($contactIdsCount = count($contactIds)).' total contact(s) to be added', $commandTester->getDisplay());
-        $segmentLeadCount = $this->em->getRepository(ListLead::class)->count(['list' => $segment]);
+        $segmentLeadCount = $this->getService(ListLeadRepository::class)->count(['list' => $segment]);
         $this->assertSame($contactIdsCount, $segmentLeadCount);
 
         $campaign      = $this->createCampaign($segment, $emailId = (int) $email->getId());
         $commandTester = $this->testSymfonyCommand('mautic:campaigns:update', ['-i' => ($campaignId = $campaign->getId())]);
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         $this->assertStringContainsString($contactIdsCount.' total contact(s) to be added', $commandTester->getDisplay());
-        $campaignLeadCount = $this->em->getRepository(CampaignLead::class)->count(['campaign' => $campaign]);
+        $campaignLeadCount = $this->getService(LeadRepository::class)->count(['campaign' => $campaign]);
         $this->assertSame($contactIdsCount, $campaignLeadCount);
 
         $this->em->clear();
@@ -78,7 +78,7 @@ final class EmailTypeTest extends MauticMysqlTestCase
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         $this->assertStringContainsString($contactIdsCount.' total events(s) to be processed', $commandTester->getDisplay());
 
-        $stats = $this->em->getRepository(Stat::class)->count(['email' => $emailId]);
+        $stats = $this->getService(StatRepository::class)->count(['email' => $emailId]);
         $this->assertSame($expectedEmailCopiesCount, $stats);
     }
 
@@ -151,10 +151,10 @@ final class EmailTypeTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         self::assertResponseStatusCodeSame(Response::HTTP_CREATED);
-        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][0], $clientResponse->getContent());
-        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][1], $clientResponse->getContent());
-        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][2], $clientResponse->getContent());
-        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][3], $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][0], (string) $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][1], (string) $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][2], (string) $clientResponse->getContent());
+        $this->assertSame(Response::HTTP_CREATED, $response['statusCodes'][3], (string) $clientResponse->getContent());
 
         return [
             $response['contacts'][0]['id'],
@@ -169,8 +169,7 @@ final class EmailTypeTest extends MauticMysqlTestCase
      */
     private function addContactToDnc(array $contactIds): void
     {
-        /** @var DoNotContactModel $dncModel */
-        $dncModel = self::getContainer()->get(DoNotContactModel::class);
+        $dncModel = $this->getService(DoNotContactModel::class);
 
         foreach ($contactIds as $contactId) {
             $dncModel->addDncForContact($contactId, 'email', DoNotContact::MANUAL, 'Some comment');

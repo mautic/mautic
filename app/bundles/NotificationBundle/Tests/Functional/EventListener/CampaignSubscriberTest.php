@@ -9,6 +9,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event as CampaignEvent;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
@@ -18,9 +19,9 @@ use Mautic\NotificationBundle\Api\OneSignalApi;
 use Mautic\NotificationBundle\Entity\Notification;
 use Mautic\NotificationBundle\Entity\NotificationRepository;
 use Mautic\NotificationBundle\EventListener\CampaignSubscriber;
+use Mautic\NotificationBundle\Helper\OneSignalIntegrationHelper;
 use Mautic\NotificationBundle\Model\NotificationModel;
 use Mautic\NotificationBundle\Tests\NotificationTrait;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
 use PHPUnit\Framework\Assert;
 use Psr\Http\Message\RequestInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -30,20 +31,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
 {
     use NotificationTrait;
 
-    /**
-     * @var string
-     */
-    private const REST_API_ID = 'restApiID';
-
-    /**
-     * @var string
-     */
-    private const API_ID = 'apiID';
-
-    /**
-     * @var string
-     */
-    private const ONESIGNAL_API_BASE_URL = 'https://onesignal.com/api/v1/notifications';
+    private const string ONESIGNAL_API_BASE_URL = 'https://onesignal.com/api/v1/notifications';
 
     public function testLeadNotContactable(): void
     {
@@ -421,10 +409,10 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
 
     public function testNotificationsSentInBatches(): void
     {
-        $subscriber = new class(self::getContainer()->get(IntegrationHelper::class), self::getContainer()->get(NotificationModel::class), self::getContainer()->get(OneSignalApi::class), self::getContainer()->get(EventDispatcherInterface::class), self::getContainer()->get(DoNotContactModel::class), self::getContainer()->get(TranslatorInterface::class), self::getContainer()->get(NotificationRepository::class)) extends CampaignSubscriber {
-            protected const MAX_PLAYER_IDS_PER_REQUEST = 2;
+        $subscriber = new class($this->getService(OneSignalIntegrationHelper::class), $this->getService(NotificationModel::class), $this->getService(OneSignalApi::class), $this->getService(EventDispatcherInterface::class), $this->getService(DoNotContactModel::class), $this->getService(TranslatorInterface::class), $this->getService(NotificationRepository::class)) extends CampaignSubscriber {
+            protected const int MAX_PLAYER_IDS_PER_REQUEST = 2;
         };
-        self::getContainer()->set('mautic.notification.campaignbundle.subscriber', $subscriber);
+        self::getContainer()->set(CampaignSubscriber::class, $subscriber);
 
         $notification = $this->createNotification($this->em);
         $this->em->flush();
@@ -511,7 +499,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $expectedData
+     * @param array<array<string, mixed>, mixed> $expectedData
      */
     private function responseDataAssertion(
         array $expectedData,
@@ -557,7 +545,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
     private function convertToTrackedUrl(Notification $notification, Lead $leadOne): string
     {
         /** @var AbstractNotificationApi $api */
-        $api          = self::getContainer()->get(OneSignalApi::class);
+        $api          = $this->getService(OneSignalApi::class);
         $clickThrough = [
             'notification' => $notification->getId(),
             'lead'         => $leadOne->getId(),
@@ -592,7 +580,7 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
 
     private function findEventLog(CampaignEvent $event, Lead $leadOne): LeadEventLog
     {
-        $log = $this->em->getRepository(LeadEventLog::class)->findOneBy([
+        $log = $this->getService(LeadEventLogRepository::class)->findOneBy([
             'event'    => $event->getId(),
             'lead'     => $leadOne,
             'rotation' => 1,

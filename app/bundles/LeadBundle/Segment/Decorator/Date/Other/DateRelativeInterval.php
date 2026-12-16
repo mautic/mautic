@@ -14,12 +14,9 @@ final class DateRelativeInterval implements FilterDecoratorInterface
 {
     use ParseDateFilterValueTrait;
 
-    /**
-     * @param string $originalValue
-     */
     public function __construct(
         private readonly DateDecorator $dateDecorator,
-        private $originalValue,
+        private array|string $originalValue,
         private readonly DateOptionParameters $dateOptionParameters,
     ) {
     }
@@ -63,9 +60,11 @@ final class DateRelativeInterval implements FilterDecoratorInterface
     public function getParameterValue(ContactSegmentFilterCrate $contactSegmentFilterCrate): mixed
     {
         $date = $this->dateOptionParameters->getDefaultDate();
-        $date->modify($this->parseDateFilterValue(
-            $this->originalValue,
-            $contactSegmentFilterCrate->getOperator())
+        $date->modify(
+            $this->parseDateFilterValue(
+                $this->originalValue,
+                $contactSegmentFilterCrate->getOperator()
+            )
         );
 
         $operator = $this->getOperator($contactSegmentFilterCrate);

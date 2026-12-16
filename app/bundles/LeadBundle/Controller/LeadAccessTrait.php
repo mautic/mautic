@@ -6,22 +6,27 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Contracts\Service\Attribute\Required;
 
 trait LeadAccessTrait
 {
+    private LeadModel $leadAccessLeadModel;
+
+    #[Required]
+    public function autowireLeadAccessTrait(
+        LeadModel $leadAccessLeadModel,
+    ): void {
+        $this->leadAccessLeadModel = $leadAccessLeadModel;
+    }
+
     /**
      * Determines if the user has access to the lead the note is for.
-     *
-     * @param bool $isPlugin
-     *
-     * @return Response|Lead
      */
-    protected function checkLeadAccess($leadId, $action, $isPlugin = false, $integration = '')
+    protected function checkLeadAccess($leadId, $action, bool $isPlugin = false, $integration = ''): Response|Lead
     {
         if (!$leadId instanceof Lead) {
             // make sure the user has view access to this lead
-            $leadModel = $this->getModel('lead');
-            $lead      = $leadModel->getEntity((int) $leadId);
+            $lead = $this->leadAccessLeadModel->getEntity((int) $leadId);
         } else {
             $lead   = $leadId;
             $leadId = $lead->getId();
@@ -37,7 +42,7 @@ trait LeadAccessTrait
                     [
                         'returnUrl'       => $returnUrl,
                         'viewParameters'  => ['page' => $page],
-                        'contentTemplate' => $isPlugin ? 'Mautic\LeadBundle\Controller\LeadController::pluginIndexAction' : 'Mautic\LeadBundle\Controller\LeadController::indexAction',
+                        'contentTemplate' => $isPlugin ? LeadController::class.'::pluginIndexAction' : LeadController::class.'::indexAction',
                         'passthroughVars' => [
                             'activeLink'    => $isPlugin ? '#mautic_plugin_timeline_index' : '#mautic_contact_index',
                             'mauticContent' => 'leadTimeline',
@@ -74,11 +79,8 @@ trait LeadAccessTrait
      */
     protected function checkAllAccess($action, $limit)
     {
-        /** @var LeadModel $model */
-        $model = $this->getModel('lead');
-
         // make sure the user has view access to leads
-        $repo = $model->getRepository();
+        $repo = $this->leadAccessLeadModel->getRepository();
 
         // order by lastactive, filter
         $leads = $repo->getEntities(
@@ -95,9 +97,10 @@ trait LeadAccessTrait
                 'orderByDir'     => 'DESC',
                 'limit'          => $limit,
                 'hydration_mode' => 'HYDRATE_ARRAY',
-            ]);
+            ]
+        );
 
-        if (null === $leads) {
+        if (count($leads) === 0) {
             return $this->notFound();
         }
 

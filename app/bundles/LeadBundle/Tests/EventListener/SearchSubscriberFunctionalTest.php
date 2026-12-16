@@ -12,8 +12,8 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Ramsey\Uuid\Uuid;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class SearchSubscriberFunctionalTest extends MauticMysqlTestCase
@@ -29,11 +29,10 @@ final class SearchSubscriberFunctionalTest extends MauticMysqlTestCase
         $qb    = $this->em->getConnection()->createQueryBuilder();
         $event = new LeadBuildSearchEvent((string) $this->email->getId(), 'email_pending', $alias, false, $qb);
 
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
 
-        $dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS);
-        $expectedQuery = 'l.id IN (SELECT l.id FROM '.MAUTIC_TABLE_PREFIX.'leads l WHERE (l.id NOT IN (SELECT dnc.lead_id FROM '.MAUTIC_TABLE_PREFIX.'lead_donotcontact dnc WHERE (dnc.lead_id = l.id) AND (dnc.channel = \'email\'))) AND (NOT EXISTS (SELECT null FROM '.MAUTIC_TABLE_PREFIX.'email_stats stat WHERE (stat.lead_id = l.id) AND (stat.lead_id IS NOT NULL) AND (stat.email_id IN (:variantIds)))) AND (l.id NOT IN (SELECT mq.lead_id FROM '.MAUTIC_TABLE_PREFIX.'message_queue mq WHERE (mq.lead_id = l.id) AND (mq.status <> \'sent\') AND (mq.channel = \'email\') AND (mq.channel_id IN (:variantIds)))) AND (l.id IN (SELECT ll.lead_id FROM '.MAUTIC_TABLE_PREFIX.'lead_lists_leads ll WHERE (ll.lead_id = l.id) AND (ll.leadlist_id IN (:listIds)) AND (ll.manually_removed = 0))) AND (l.id NOT IN (SELECT lc.lead_id FROM '.MAUTIC_TABLE_PREFIX.'lead_categories lc INNER JOIN '.MAUTIC_TABLE_PREFIX.'emails e ON e.category_id = lc.category_id WHERE (e.id = '.$this->email->getId().') AND (lc.manually_removed = 1))) AND ((l.email IS NOT NULL) AND (l.email <> \'\')))';
+        $dispatcher->dispatch($event);
+        $expectedQuery = 'l.id IN (SELECT l.id FROM '.MAUTIC_TABLE_PREFIX.'leads l WHERE (l.id NOT IN (SELECT dnc.lead_id FROM '.MAUTIC_TABLE_PREFIX."lead_donotcontact dnc WHERE (dnc.lead_id = l.id) AND (dnc.channel = 'email'))) AND (NOT EXISTS (SELECT null FROM ".MAUTIC_TABLE_PREFIX.'email_stats stat WHERE (stat.lead_id = l.id) AND (stat.lead_id IS NOT NULL) AND (stat.email_id IN (:variantIds)))) AND (l.id NOT IN (SELECT mq.lead_id FROM '.MAUTIC_TABLE_PREFIX."message_queue mq WHERE (mq.lead_id = l.id) AND (mq.status <> 'sent') AND (mq.channel = 'email') AND (mq.channel_id IN (:variantIds)))) AND (l.id IN (SELECT ll.lead_id FROM ".MAUTIC_TABLE_PREFIX.'lead_lists_leads ll WHERE (ll.lead_id = l.id) AND (ll.leadlist_id IN (:listIds)) AND (ll.manually_removed = 0))) AND (l.id NOT IN (SELECT lc.lead_id FROM '.MAUTIC_TABLE_PREFIX.'lead_categories lc INNER JOIN '.MAUTIC_TABLE_PREFIX.'emails e ON e.category_id = lc.category_id WHERE (e.id = '.$this->email->getId().") AND (lc.manually_removed = 1))) AND ((l.email IS NOT NULL) AND (l.email <> '')))";
         $this->assertSame($expectedQuery, $event->getSubQuery());
     }
 
@@ -42,7 +41,7 @@ final class SearchSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->prepareTestData();
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', sprintf('/s/contacts?search=email_pending:%d', $this->email->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/contacts?search=email_pending:%d', $this->email->getId()));
         self::assertResponseIsSuccessful();
 
         $text = $crawler->text();

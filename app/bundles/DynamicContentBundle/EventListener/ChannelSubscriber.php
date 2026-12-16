@@ -4,20 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\DynamicContentBundle\EventListener;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Event\ChannelEvent;
 use Mautic\ReportBundle\Model\ReportModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class ChannelSubscriber implements EventSubscriberInterface
+final class ChannelSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ChannelEvents::ADD_CHANNEL => ['onAddChannel', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ChannelEvent::class,
+    )]
     public function onAddChannel(ChannelEvent $event): void
     {
         $event->addChannel(

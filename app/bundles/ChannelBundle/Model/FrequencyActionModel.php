@@ -15,12 +15,7 @@ final readonly class FrequencyActionModel
     ) {
     }
 
-    /**
-     * Update channels.
-     *
-     * @param string $preferredChannel
-     */
-    public function update(array $contactIds, array $params, $preferredChannel): void
+    public function update(array $contactIds, array $params, ?string $preferredChannel): void
     {
         $contacts = $this->contactModel->getLeadsByIds($contactIds);
 
@@ -34,17 +29,15 @@ final readonly class FrequencyActionModel
     }
 
     /**
-     * @param string $preferredChannel
+     * @param array<string, mixed> $params
      */
-    private function updateFrequencyRules(Lead $contact, array $params, $preferredChannel): void
+    private function updateFrequencyRules(Lead $contact, array $params, ?string $preferredChannel): void
     {
         $frequencyRules = $contact->getFrequencyRules()->toArray();
         $channels       = $this->contactModel->getPreferenceChannels();
 
         foreach ($channels as $channel) {
-            if (null === $preferredChannel) {
-                $preferredChannel = $channel;
-            }
+            $preferredChannel ??= $channel;
 
             $frequencyRule = $frequencyRules[$channel] ?? new FrequencyRule();
             $frequencyRule->setChannel($channel);

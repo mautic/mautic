@@ -4,15 +4,15 @@ namespace Mautic\ApiBundle\Helper;
 
 use Doctrine\ORM\Tools\Pagination\Paginator;
 
-class EntityResultHelper
+final class EntityResultHelper
 {
     /**
-     * @param array<mixed>|Paginator<mixed> $results
-     * @param callable|null                 $callback
+     * @param iterable<mixed> $results
+     * @param callable|null   $callback
      *
      * @return array<mixed>|\ArrayObject<int,mixed>
      */
-    public function getArray($results, $callback = null): \ArrayObject|array
+    public function getArray(iterable $results, $callback = null): \ArrayObject|array
     {
         $entities = [];
 
@@ -28,18 +28,16 @@ class EntityResultHelper
 
         // solving array/object discrepancy for empty values
         if ($this->isKeyedById($results) && [] === $entities) {
-            $entities = new \ArrayObject();
+            return new \ArrayObject();
         }
 
         return $entities;
     }
 
     /**
-     * @param mixed $entityRow
-     *
      * @return mixed
      */
-    private function getEntityData($entityRow)
+    private function getEntityData(mixed $entityRow)
     {
         if (is_array($entityRow) && isset($entityRow[0])) {
             return $this->getDataForArray($entityRow);
@@ -49,7 +47,7 @@ class EntityResultHelper
     }
 
     /**
-     * @param mixed[] $array
+     * @param non-empty-array<mixed, mixed> $array
      */
     private function getDataForArray(array $array): mixed
     {
@@ -79,7 +77,7 @@ class EntityResultHelper
     /**
      * @param array<mixed>|Paginator<mixed> $results
      */
-    private function isKeyedById($results): bool
+    private function isKeyedById(iterable $results): bool
     {
         return !$results instanceof Paginator;
     }

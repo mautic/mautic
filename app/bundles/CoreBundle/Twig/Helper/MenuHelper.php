@@ -27,7 +27,7 @@ final readonly class MenuHelper
      * @param array<string, mixed> $attributes
      * @param array<string, mixed> $overrides
      */
-    public function parseAttributes($attributes, $overrides = []): string
+    public function parseAttributes(array $attributes, array $overrides = []): string
     {
         if (!is_array($attributes)) {
             $attributes = [];
@@ -69,10 +69,7 @@ final readonly class MenuHelper
         $item->setAttribute('class', trim($classes));
     }
 
-    /**
-     * @param ItemInterface $menu
-     */
-    public function invisibleChildSelected($menu, MatcherInterface $matcher): bool
+    public function invisibleChildSelected(ItemInterface $menu, MatcherInterface $matcher): bool
     {
         /** @var ItemInterface $item */
         foreach ($menu as $item) {
@@ -101,13 +98,10 @@ final readonly class MenuHelper
      *
      * @param ItemInterface|string|array<ItemInterface|string> $menu
      * @param array<string, mixed>                             $options
-     * @param string                                           $renderer
      */
-    public function render($menu, array $options = [], $renderer = null): string
+    public function render($menu, array $options = [], ?string $renderer = null): string
     {
-        if (null === $renderer) {
-            $renderer = $menu;
-        }
+        $renderer ??= $menu;
         $options['menu'] = $menu;
 
         return $this->helper->render($menu, $options, $renderer);

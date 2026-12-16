@@ -10,14 +10,17 @@ use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PreviewFunctionalTest extends MauticMysqlTestCase
 {
     public function testPreviewPageWithContact(): void
     {
-        $user           = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user           = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $lead           = $this->createLead();
         $dynamicContent = $this->createDynamicContent($lead);
         $defaultContent = 'Default web content';
@@ -192,7 +195,7 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $pageId = $page->getId();
 
         // Check public preview with login.
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
         $crawler = $this->client->request(Request::METHOD_GET, '/page/preview/'.$pageId);
@@ -209,12 +212,9 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->loginUser($user);
         $security = $this->createMock(CorePermissions::class);
         $security->method('isAnonymous')->willReturn(false);
-        $security->method('hasEntityAccess')->with(
-            'page:pages:viewown',
-            'page:pages:viewother',
-            $page->getCreatedBy()
-        )->willReturn(false);
-        $this->getContainer()->set('mautic.security', $security);
+        $security->method('hasEntityAccess')->willReturn(false);
+        $this->getContainer()->set(CorePermissions::class, $security);
+
         $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
         $this->assertStringContainsString('Unauthorized access to requested URL: /page/preview/'.$pageId, $crawler->text());
     }

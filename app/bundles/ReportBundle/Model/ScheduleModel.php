@@ -11,27 +11,19 @@ use Mautic\ReportBundle\Entity\SchedulerRepository;
 use Mautic\ReportBundle\Scheduler\Model\SchedulerPlanner;
 use Mautic\ReportBundle\Scheduler\Option\ExportOption;
 
-class ScheduleModel
+final readonly class ScheduleModel
 {
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly SchedulerPlanner $schedulerPlanner,
-        private readonly SchedulerRepository $schedulerRepository,
+        private EntityManagerInterface $entityManager,
+        private SchedulerPlanner $schedulerPlanner,
+        private SchedulerRepository $schedulerRepository,
     ) {
-    }
-
-    /**
-     * Avoid the default AbstractCommonModel::getRepository() as it caches it to a static property.
-     */
-    public function getRepository(): SchedulerRepository
-    {
-        return $this->schedulerRepository;
     }
 
     /**
      * @return Scheduler[]
      */
-    public function getScheduledReportsForExport(ExportOption $exportOption)
+    public function getScheduledReportsForExport(ExportOption $exportOption): array
     {
         return $this->schedulerRepository->getScheduledReportsForExport($exportOption);
     }

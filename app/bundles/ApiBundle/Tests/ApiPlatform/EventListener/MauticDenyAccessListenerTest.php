@@ -8,20 +8,22 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
-use Mautic\ApiBundle\ApiEvents;
 use Mautic\ApiBundle\ApiPlatform\EventListener\MauticDenyAccessListener;
 use Mautic\ApiBundle\Event\ApiPlatformPermissionContextEvent;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Test\AttributeEventListenerRegistrar;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcher;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MauticDenyAccessListenerTest extends TestCase
 {
     private MockObject&CorePermissions $corePermissionsMock;
@@ -44,14 +46,11 @@ final class MauticDenyAccessListenerTest extends TestCase
         $this->configureRequest($this->createFormEntityMock());
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new class() implements EventSubscriberInterface {
-            public static function getSubscribedEvents(): array
-            {
-                return [
-                    ApiEvents::API_PLATFORM_PERMISSION_CONTEXT => ['onApiPlatformPermissionContext', 0],
-                ];
-            }
-
+        AttributeEventListenerRegistrar::register($dispatcher, new class() {
+            #[AsEventListener(
+                event: ApiPlatformPermissionContextEvent::class,
+                priority: 0
+            )]
             public function onApiPlatformPermissionContext(ApiPlatformPermissionContextEvent $event): void
             {
                 $permission = $event->getPermission();
@@ -174,9 +173,10 @@ final class MauticDenyAccessListenerTest extends TestCase
             }
         };
 
-        $requestObject = new class($customObjectMock) {
-            public function __construct(private readonly object $customObject)
-            {
+        $requestObject = new readonly class($customObjectMock) {
+            public function __construct(
+                private object $customObject,
+            ) {
             }
 
             public function getCustomObject(): object
@@ -223,9 +223,10 @@ final class MauticDenyAccessListenerTest extends TestCase
             }
         };
 
-        $requestObject = new class($customFieldMock) {
-            public function __construct(private readonly object $customField)
-            {
+        $requestObject = new readonly class($customFieldMock) {
+            public function __construct(
+                private object $customField,
+            ) {
             }
 
             public function getCustomField(): object
@@ -281,6 +282,9 @@ final class MauticDenyAccessListenerTest extends TestCase
 
     private function createFormEntityMock(): FormEntity
     {
-        return $this->createConfiguredMock(FormEntity::class, ['getCreatedBy' => 0]);
+        $formEntity = new FormEntity();
+        $formEntity->setCreatedBy(0);
+
+        return $formEntity;
     }
 }

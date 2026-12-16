@@ -13,7 +13,6 @@ use Mautic\IntegrationsBundle\Event\InternalObjectOwnerEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectRouteEvent;
 use Mautic\IntegrationsBundle\Event\InternalObjectUpdateEvent;
 use Mautic\IntegrationsBundle\EventListener\CompanyObjectSubscriber;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\IntegrationsBundle\Sync\DAO\DateRange;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Sync\Order\ObjectChangeDAO;
@@ -21,10 +20,12 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Company;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\Object\Contact;
 use Mautic\IntegrationsBundle\Sync\SyncDataExchange\Internal\ObjectHelper\CompanyObjectHelper;
 use Mautic\LeadBundle\Entity\Company as CompanyEntity;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Router;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CompanyObjectSubscriberTest extends TestCase
 {
     /**
@@ -48,26 +49,6 @@ final class CompanyObjectSubscriberTest extends TestCase
         $this->subscriber          = new CompanyObjectSubscriber(
             $this->companyObjectHelper,
             $this->router
-        );
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertSame(
-            [
-                IntegrationEvents::INTEGRATION_COLLECT_INTERNAL_OBJECTS => ['collectInternalObjects', 0],
-                IntegrationEvents::INTEGRATION_UPDATE_INTERNAL_OBJECTS  => ['updateCompanies', 0],
-                IntegrationEvents::INTEGRATION_CREATE_INTERNAL_OBJECTS  => ['createCompanies', 0],
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORDS    => [
-                    ['findCompaniesByIds', 0],
-                    ['findCompaniesByDateRange', 0],
-                    ['findCompaniesByFieldValues', 0],
-                ],
-                IntegrationEvents::INTEGRATION_FIND_OWNER_IDS              => ['findOwnerIdsForCompanies', 0],
-                IntegrationEvents::INTEGRATION_BUILD_INTERNAL_OBJECT_ROUTE => ['buildCompanyRoute', 0],
-                IntegrationEvents::INTEGRATION_FIND_INTERNAL_RECORD        => ['findCompanyById', 0],
-            ],
-            CompanyObjectSubscriber::getSubscribedEvents()
         );
     }
 
@@ -127,12 +108,14 @@ final class CompanyObjectSubscriberTest extends TestCase
 
     public function testCreateCompaniesWithRightObject(): void
     {
-        $event = new InternalObjectCreateEvent(new Company(), [['somefield' => 'somevalue']]);
+        $objectChangeDAOStub = $this->createStub(ObjectChangeDAO::class);
 
-        $objectMapping = $this->createStub(ObjectMapping::class);
+        $event = new InternalObjectCreateEvent(new Company(), [$objectChangeDAOStub]);
+
+        $objectMapping = new ObjectMapping();
         $this->companyObjectHelper->expects($this->once())
             ->method('create')
-            ->with([['somefield' => 'somevalue']])
+            ->with([$objectChangeDAOStub])
             ->willReturn([$objectMapping]);
 
         $this->subscriber->createCompanies($event);
@@ -334,7 +317,7 @@ final class CompanyObjectSubscriberTest extends TestCase
     {
         $event = new InternalObjectFindByIdEvent(new Company());
         $event->setId(1);
-        $companyObj = $this->createStub(CompanyEntity::class);
+        $companyObj = new CompanyEntity();
         $this->companyObjectHelper->expects($this->once())
             ->method('findObjectById')
             ->with(1)

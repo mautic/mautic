@@ -4,12 +4,11 @@ namespace Mautic\PageBundle\EventListener;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class MaintenanceSubscriber implements EventSubscriberInterface
+final readonly class MaintenanceSubscriber
 {
     public function __construct(
         private Connection $db,
@@ -17,13 +16,10 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::MAINTENANCE_CLEANUP_DATA => ['onDataCleanup', 10], // Cleanup before visitors are processed
-        ];
-    }
-
+    #[AsEventListener(
+        event: MaintenanceEvent::class,
+        priority: 10
+    )]
     public function onDataCleanup(MaintenanceEvent $event): void
     {
         $this->cleanData($event, 'page_hits');
@@ -48,7 +44,8 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
                     $qb->expr()->and(
                         $qb->expr()->lte('l.date_added', ':date2'),
                         $qb->expr()->isNull('l.last_active')
-                    ));
+                    )
+                );
                 $qb->setParameter('date2', $event->getDate()->format('Y-m-d H:i:s'));
             }
 
@@ -65,7 +62,8 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
                     $subQb->expr()->and(
                         $subQb->expr()->lte('l.date_added', ':date2'),
                         $subQb->expr()->isNull('l.last_active')
-                    ));
+                    )
+                );
                 $subQb->setParameter('date2', $event->getDate()->format('Y-m-d H:i:s'));
             }
             $rows = 0;
@@ -83,7 +81,9 @@ final readonly class MaintenanceSubscriber implements EventSubscriberInterface
                 $rows += $qb->delete(MAUTIC_TABLE_PREFIX.$table)
                   ->where(
                       $qb->expr()->in(
-                          'lead_id', ':leadsIds')
+                          'lead_id',
+                          ':leadsIds'
+                      )
                   )
                   ->setParameter('leadsIds', array_map(intval(...), $leadsIds), ArrayParameterType::INTEGER)
                     ->executeStatement();

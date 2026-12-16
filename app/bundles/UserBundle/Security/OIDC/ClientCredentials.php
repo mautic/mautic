@@ -9,8 +9,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final readonly class ClientCredentials
 {
     private string $clientUrl;
+
     private string $clientId;
+
     private string $clientSecret;
+
     private string $mappingField;
 
     public function __construct(

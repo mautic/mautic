@@ -12,9 +12,9 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\LeadBundle\Field\DTO\CustomFieldObject;
@@ -26,6 +26,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: LeadFieldRepository::class)]
+#[ORM\Table(name: 'lead_fields')]
+#[ORM\Index(name: 'idx_object_field_order_is_published', columns: ['object', 'field_order', 'is_published'])]
+#[ORM\HasLifecycleCallbacks]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('lead:leads:viewown')"),
@@ -44,15 +49,17 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInterface
+#[LeadFieldMinimumLength]
+#[UniqueEntity(fields: ['alias'], message: 'mautic.lead.field.alias.unique')]
+class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
-    public const MAX_VARCHAR_LENGTH      = 191;
+    public const int MAX_VARCHAR_LENGTH      = 191;
 
-    public const CACHE_NAMESPACE         = 'LeadField';
+    public const string CACHE_NAMESPACE         = 'LeadField';
 
-    public const TYPES_SUPPORTING_LENGTH = [
+    public const array TYPES_SUPPORTING_LENGTH = [
         'text',
         'select',
         'phone',
@@ -60,12 +67,15 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         'email',
     ];
 
-    public const ENTITY_NAME        = 'lead_field';
+    public const string ENTITY_NAME        = 'lead_field';
 
     /**
      * @var int
      */
     #[Groups(['leadfield:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     private bool $isCloned = false;
@@ -74,104 +84,118 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
      * @var string
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[Assert\NotBlank(message: 'mautic.lead.field.label.notblank')]
+    #[Assert\Length(max: 191, maxMessage: 'mautic.lead.field.label.maxlength')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $label;
 
     /**
      * @var string
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(type: 'string', length: 191)]
     private $alias;
 
     /**
      * @var string
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(type: 'string', length: 50)]
     private $type = 'text';
 
     /**
      * @var string|null
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'field_group', type: 'string', length: 191, nullable: true)]
     private $group = 'core';
 
     /**
      * @var string|null
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'default_value', type: 'string', length: 191, nullable: true)]
     private $defaultValue;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_required', type: 'boolean')]
     private $isRequired = false;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_fixed', type: 'boolean')]
     private $isFixed = false;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_visible', type: 'boolean')]
     private $isVisible = true;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_short_visible', type: 'boolean', options: ['default' => false])]
     private $isShortVisible = false;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_listable', type: 'boolean')]
     private $isListable = true;
 
     /**
      * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_publicly_updatable', type: 'boolean')]
     private $isPubliclyUpdatable = false;
 
-    /**
-     * @var bool|null
-     */
     #[Groups(['leadfield:read', 'leadfield:write'])]
-    private $isUniqueIdentifer = false;
+    #[ORM\Column(name: 'is_unique_identifer', type: 'boolean', nullable: true)]
+    private ?bool $isUniqueIdentifer = false;
 
     /**
      * Workaround for incorrectly spelled $isUniqueIdentifer.
-     *
-     * @var bool
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
-    private $isUniqueIdentifier = false;
+    private ?bool $isUniqueIdentifier = false;
 
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'char_length_limit', type: 'integer', nullable: true)]
     private ?int $charLengthLimit = 64;
 
     /**
      * @var int|null
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'field_order', type: 'integer', nullable: true)]
     private $order = 1;
 
     /**
      * @var string|null
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(type: 'string', length: 191, nullable: true)]
     private $object = 'lead';
 
     /**
      * @var array
      */
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(type: 'array', nullable: true)]
     private $properties = [];
 
     #[Groups(['leadfield:read', 'leadfield:write'])]
+    #[ORM\Column(name: 'is_index', type: 'boolean', options: ['default' => false])]
     private bool $isIndex = false;
 
     /**
@@ -179,12 +203,14 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
      * Entity cannot be published and we cannot work with it until column is created.
      */
     #[Groups(['leadfield:read'])]
+    #[ORM\Column(name: 'column_is_not_created', type: 'boolean', options: ['default' => false])]
     private bool $columnIsNotCreated = false;
 
     /**
      * The column in lead_fields table was not removed yet if this property is true.
      */
     #[Groups(['leadfield:read'])]
+    #[ORM\Column(name: 'column_is_not_removed', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $columnIsNotRemoved = false;
 
     /**
@@ -192,12 +218,10 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
      * $isPublished is always set on false if $columnIsNotCreated is true.
      */
     #[Groups(['leadfield:read'])]
+    #[ORM\Column(name: 'original_is_published_value', type: 'boolean', options: ['default' => false])]
     private bool $originalIsPublishedValue = false;
 
-    /**
-     * @var CustomFieldObject
-     */
-    private $customFieldObject;
+    private ?CustomFieldObject $customFieldObject = null;
 
     public function __clone()
     {
@@ -209,115 +233,8 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         parent::__clone();
     }
 
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-        $builder->addLifecycleEvent('identifierWorkaround', 'postLoad');
-
-        $builder->setTable('lead_fields')
-            ->setCustomRepositoryClass(LeadFieldRepository::class)
-            ->addIndex(['object', 'field_order', 'is_published'], 'idx_object_field_order_is_published');
-
-        $builder->addId();
-
-        $builder->addField('label', 'string');
-
-        $builder->addField('alias', 'string');
-
-        $builder->createField('type', 'string')
-            ->length(50)
-            ->build();
-
-        $builder->createField('group', 'string')
-            ->columnName('field_group')
-            ->nullable()
-            ->build();
-
-        $builder->createField('defaultValue', 'string')
-            ->columnName('default_value')
-            ->nullable()
-            ->build();
-
-        $builder->createField('isRequired', 'boolean')
-            ->columnName('is_required')
-            ->build();
-
-        $builder->createField('isFixed', 'boolean')
-            ->columnName('is_fixed')
-            ->build();
-
-        $builder->createField('isVisible', 'boolean')
-            ->columnName('is_visible')
-            ->build();
-
-        $builder->createField('isShortVisible', 'boolean')
-            ->columnName('is_short_visible')
-            ->nullable(false)
-            ->option('default', false)
-            ->build();
-
-        $builder->createField('isListable', 'boolean')
-            ->columnName('is_listable')
-            ->build();
-
-        $builder->createField('isPubliclyUpdatable', 'boolean')
-            ->columnName('is_publicly_updatable')
-            ->build();
-
-        $builder->addNullableField('isUniqueIdentifer', 'boolean', 'is_unique_identifer');
-
-        $builder->createField('isIndex', 'boolean')
-            ->columnName('is_index')
-            ->option('default', false)
-            ->nullable(false)
-            ->build();
-
-        $builder->createField('charLengthLimit', 'integer')
-            ->columnName('char_length_limit')
-            ->nullable()
-            ->build();
-
-        $builder->createField('order', 'integer')
-            ->columnName('field_order')
-            ->nullable()
-            ->build();
-
-        $builder->createField('object', 'string')
-            ->nullable()
-            ->build();
-
-        $builder->createField('properties', 'array')
-            ->nullable()
-            ->build();
-
-        $builder->createField('columnIsNotCreated', 'boolean')
-            ->columnName('column_is_not_created')
-            ->option('default', false)
-            ->build();
-
-        $builder->createField('columnIsNotRemoved', Types::BOOLEAN)
-            ->columnName('column_is_not_removed')
-            ->option('default', false)
-            ->build();
-
-        $builder->createField('originalIsPublishedValue', 'boolean')
-            ->columnName('original_is_published_value')
-            ->option('default', false)
-            ->build();
-
-        static::addUuidField($builder);
-    }
-
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
-        $metadata->addPropertyConstraint('label', new Assert\NotBlank(
-            message: 'mautic.lead.field.label.notblank'
-        ));
-
-        $metadata->addPropertyConstraint('label', new Assert\Length(max: 191, maxMessage: 'mautic.lead.field.label.maxlength'));
-
-        $metadata->addConstraint(new UniqueEntity(fields: ['alias'], message: 'mautic.lead.field.alias.unique'));
-
         $metadata->addConstraint(new Assert\Callback(
             function (LeadField $field, ExecutionContextInterface $context): void {
                 $violations = $context->getValidator()->validate($field, [new FieldAliasKeyword()]);
@@ -329,8 +246,6 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
                 }
             },
         ));
-
-        $metadata->addConstraint(new LeadFieldMinimumLength());
     }
 
     /**
@@ -387,10 +302,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->isCloned;
     }
 
-    /**
-     * @param string $label
-     */
-    public function setLabel($label): static
+    public function setLabel(?string $label): static
     {
         $this->isChanged('label', $label);
         $this->label = $label;
@@ -408,10 +320,8 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
 
     /**
      * Proxy function to setLabel().
-     *
-     * @param string $label
      */
-    public function setName($label): static
+    public function setName(string $label): static
     {
         $this->isChanged('label', $label);
 
@@ -428,10 +338,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->label;
     }
 
-    /**
-     * @param string $type
-     */
-    public function setType($type): static
+    public function setType(string $type): static
     {
         $this->isChanged('type', $type);
         $this->type = $type;
@@ -448,9 +355,9 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     }
 
     /**
-     * @param string|array<string> $defaultValue
+     * @param string|array<string>|null $defaultValue
      */
-    public function setDefaultValue($defaultValue): static
+    public function setDefaultValue(array|string|null $defaultValue): static
     {
         $defaultValue = is_array($defaultValue) ? implode('|', $defaultValue) : $defaultValue;
         $this->isChanged('defaultValue', $defaultValue);
@@ -467,10 +374,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->defaultValue;
     }
 
-    /**
-     * @param bool $isRequired
-     */
-    public function setIsRequired($isRequired): static
+    public function setIsRequired(bool $isRequired): static
     {
         $this->isChanged('isRequired', $isRequired);
         $this->isRequired = $isRequired;
@@ -527,7 +431,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     /**
      * @param mixed[] $properties
      */
-    public function setProperties($properties): static
+    public function setProperties(array $properties): static
     {
         $this->isChanged('properties', $properties);
         $this->properties = $properties;
@@ -538,7 +442,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     /**
      * @return mixed[]
      */
-    public function getProperties()
+    public function getProperties(): array
     {
         return $this->properties;
     }
@@ -584,10 +488,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->customFieldObject->getObject();
     }
 
-    /**
-     * @param string $object
-     */
-    public function setObject($object): static
+    public function setObject(?string $object): static
     {
         $this->isChanged('object', $object);
         $this->object = $object;
@@ -661,20 +562,16 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
 
     /**
      * Get the unique identifer state of the field.
-     *
-     * @return bool|null
      */
-    public function getIsUniqueIdentifer()
+    public function getIsUniqueIdentifer(): ?bool
     {
         return $this->isUniqueIdentifer;
     }
 
     /**
      * Set the unique identifer state of the field.
-     *
-     * @param mixed $isUniqueIdentifer
      */
-    public function setIsUniqueIdentifer($isUniqueIdentifer): static
+    public function setIsUniqueIdentifer(?bool $isUniqueIdentifer): static
     {
         if ($isUniqueIdentifer) {
             $this->isIndex = true;
@@ -687,28 +584,21 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
 
     /**
      * Wrapper for incorrectly spelled setIsUniqueIdentifer.
-     *
-     * @return bool
      */
-    public function getIsUniqueIdentifier()
+    public function getIsUniqueIdentifier(): ?bool
     {
         return $this->isUniqueIdentifer;
     }
 
     /**
      * Wrapper for incorrectly spelled setIsUniqueIdentifer.
-     *
-     * @param mixed $isUniqueIdentifier
      */
-    public function setIsUniqueIdentifier($isUniqueIdentifier): static
+    public function setIsUniqueIdentifier(?bool $isUniqueIdentifier): static
     {
         return $this->setIsUniqueIdentifer($isUniqueIdentifier);
     }
 
-    /**
-     * @param string $alias
-     */
-    public function setAlias($alias): static
+    public function setAlias(?string $alias): static
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -761,10 +651,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->group;
     }
 
-    /**
-     * @param mixed $group
-     */
-    public function setGroup($group): void
+    public function setGroup(?string $group): void
     {
         $this->group = $group;
     }
@@ -777,10 +664,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         return $this->isPubliclyUpdatable;
     }
 
-    /**
-     * @param mixed $isPubliclyUpdatable
-     */
-    public function setIsPubliclyUpdatable($isPubliclyUpdatable): void
+    public function setIsPubliclyUpdatable(?bool $isPubliclyUpdatable): void
     {
         $this->isPubliclyUpdatable = (bool) $isPubliclyUpdatable;
     }
@@ -788,6 +672,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     /**
      * Workaround for mispelled isUniqueIdentifer.
      */
+    #[ORM\PostLoad]
     public function identifierWorkaround(): void
     {
         $this->isUniqueIdentifier = $this->isUniqueIdentifer;
@@ -824,7 +709,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     public function setColumnWasCreated(): void
     {
         $this->columnIsNotCreated = false;
-        $this->setIsPublished($this->getOriginalIsPublishedValue());
+        $this->setIsPublished($this->originalIsPublishedValue);
     }
 
     public function disablePublishChange(): bool

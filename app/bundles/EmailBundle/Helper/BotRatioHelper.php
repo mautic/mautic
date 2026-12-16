@@ -9,26 +9,22 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-class BotRatioHelper
+final readonly class BotRatioHelper
 {
     /**
      * @param string[] $blockedUserAgents
      * @param string[] $blockedIPAddresses
      */
     public function __construct(
-        private readonly DeviceDetectorFactoryInterface $deviceDetectorFactory,
-
+        private DeviceDetectorFactoryInterface $deviceDetectorFactory,
         #[Autowire(env: 'float:MAUTIC_BOT_HELPER_BOT_RATIO_THRESHOLD')]
-        private readonly float $botRatioThreshold = 0.6,
-
+        private float $botRatioThreshold = 0.6,
         #[Autowire(env: 'int:MAUTIC_BOT_HELPER_TIME_EMAIL_THRESHOLD')]
-        private readonly int $timeFromEmailThreshold = 2,
-
+        private int $timeFromEmailThreshold = 2,
         #[Autowire(env: 'json:MAUTIC_BOT_HELPER_BLOCKED_USER_AGENTS')]
-        private readonly array $blockedUserAgents = [],
-
+        private array $blockedUserAgents = [],
         #[Autowire(env: 'json:MAUTIC_BOT_HELPER_BLOCKED_IP_ADDRESSES')]
-        private readonly array $blockedIPAddresses = [],
+        private array $blockedIPAddresses = [],
     ) {
     }
 
@@ -75,12 +71,6 @@ class BotRatioHelper
             return true;
         }
 
-        foreach ($this->blockedUserAgents as $blockedUserAgent) {
-            if (str_contains($userAgent, $blockedUserAgent)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($this->blockedUserAgents, fn (string $blockedUserAgent): bool => str_contains($userAgent, $blockedUserAgent));
     }
 }

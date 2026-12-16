@@ -13,7 +13,7 @@ use Twilio\Exceptions\ConfigurationException;
 use Twilio\Exceptions\TwilioException;
 use Twilio\Rest\Client;
 
-class TwilioTransport implements TransportInterface, MMSTransportInterface
+final class TwilioTransport implements TransportInterface, MMSTransportInterface
 {
     private ?Client $client = null;
 
@@ -86,13 +86,11 @@ class TwilioTransport implements TransportInterface, MMSTransportInterface
     }
 
     /**
-     * @param string $number
-     *
      * @return string
      *
      * @throws NumberParseException
      */
-    private function sanitizeNumber($number)
+    private function sanitizeNumber(string $number)
     {
         $util   = PhoneNumberUtil::getInstance();
         $parsed = $util->parse($number, 'US');

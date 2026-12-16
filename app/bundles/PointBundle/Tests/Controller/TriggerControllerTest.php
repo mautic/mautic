@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\PointBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\PointBundle\Entity\TriggerEventRepository;
 use Mautic\PointBundle\Model\TriggerModel;
 use Mautic\PointBundle\Tests\Functional\TriggerTrait;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,11 +31,10 @@ final class TriggerControllerTest extends MauticMysqlTestCase
 
     public function testCloneAction(): void
     {
-        /** @var TriggerModel $triggerModel */
-        $triggerModel = self::getContainer()->get(TriggerModel::class);
+        $triggerModel = $this->getService(TriggerModel::class);
 
         $triggerRepo      = $triggerModel->getRepository();
-        $triggerEventRepo = $triggerModel->getEventRepository();
+        $triggerEventRepo = $this->getService(TriggerEventRepository::class);
 
         $trigger = $this->createTrigger('Trigger', 5);
         $this->createAddTagEvent('tag1', $trigger);

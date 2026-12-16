@@ -18,6 +18,11 @@ use Symfony\Contracts\Service\Attribute\Required;
  */
 final class EventLogModel extends AbstractCommonModel
 {
+    public static function getName(): string
+    {
+        return 'campaign.event_log';
+    }
+
     private EventModel $eventModel;
 
     private IpLookupHelper $ipLookupHelper;
@@ -49,7 +54,12 @@ final class EventLogModel extends AbstractCommonModel
         return 'campaign:campaigns';
     }
 
-    public function getEntities(array $args = [])
+    /**
+     * @param array<string, mixed> $args
+     *
+     * @return iterable<Event|LeadEventLog>
+     */
+    public function getEntities(array $args = []): iterable
     {
         /** @var LeadEventLog[] $logs */
         $logs = parent::getEntities($args);
@@ -77,6 +87,8 @@ final class EventLogModel extends AbstractCommonModel
     }
 
     /**
+     * @param array<string, mixed> $parameters
+     *
      * @return string|mixed[]
      */
     public function updateContactEvent(Event $event, Lead $contact, array $parameters): string|array
@@ -108,6 +120,7 @@ final class EventLogModel extends AbstractCommonModel
         $logs    = $event->getContactLog($contact);
         $created = false;
         if (count($logs)) {
+            /** @var LeadEventLog $log */
             $log = $logs[0];
             if ($log->getDateTriggered()) {
                 return $this->translator->trans(
@@ -134,7 +147,7 @@ final class EventLogModel extends AbstractCommonModel
                 );
             }
 
-            $log = (new LeadEventLog())
+            $log = new LeadEventLog()
                 ->setLead($contact)
                 ->setEvent($event);
             $created = true;
@@ -191,7 +204,7 @@ final class EventLogModel extends AbstractCommonModel
                     $log->setChannel(InputHelper::clean($value));
                     break;
                 case 'channelId':
-                    $log->setChannel(intval($value));
+                    $log->setChannel((string) intval($value));
                     break;
             }
         }
@@ -204,10 +217,7 @@ final class EventLogModel extends AbstractCommonModel
     public function saveEntity(LeadEventLog $entity): void
     {
         $triggerDate = $entity->getTriggerDate();
-        if (null === $triggerDate) {
-            // Reschedule for now
-            $triggerDate = new \DateTime();
-        }
+        $triggerDate ??= new \DateTime();
 
         $this->eventScheduler->rescheduleLogs(new ArrayCollection([$entity]), $triggerDate);
     }

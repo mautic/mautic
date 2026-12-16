@@ -10,21 +10,22 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Entity\ListLeadRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 
 final class ListModelFunctionalTest extends MauticMysqlTestCase
 {
     public function testPublicSegmentsInContactPreferences(): void
     {
-        $user           = $this->em->getRepository(User::class)->findBy([], [], 1)[0];
+        $user           = $this->getService(UserRepository::class)->findBy([], [], 1)[0];
         $firstLeadList  = $this->createLeadList($user, 'First', true);
         $secondLeadList = $this->createLeadList($user, 'Second', false);
         $thirdLeadList  = $this->createLeadList($user, 'Third', true);
         $this->em->flush();
 
-        /** @var LeadListRepository $repo */
-        $repo  = $this->em->getRepository(LeadList::class);
+        $repo  = $this->getService(LeadListRepository::class);
         $lists = $repo->getGlobalLists();
 
         $this->assertCount(2, $lists);
@@ -35,11 +36,9 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
 
     public function testSegmentLineChartData(): void
     {
-        /** @var ListModel $segmentModel */
-        $segmentModel = self::getContainer()->get(ListModel::class);
+        $segmentModel = $this->getService(ListModel::class);
 
-        /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
         $segment = new LeadList();
         $segment->setName('Segment A');
@@ -90,11 +89,9 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
 
     public function testSegmentLineChartDataWithoutFetchDataFromLeadListTable(): void
     {
-        /** @var ListModel $segmentModel */
-        $segmentModel = self::getContainer()->get(ListModel::class);
+        $segmentModel = $this->getService(ListModel::class);
 
-        /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getService(LeadRepository::class);
 
         $segment = new LeadList();
         $segment->setName('Segment A');
@@ -148,7 +145,7 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         $segmentModel = self::getContainer()->get(ListModel::class);
 
         /** @var LeadRepository $contactRepository */
-        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository = $this->getContainer()->get(LeadRepository::class);
 
         $segment = new LeadList();
         $segment->setName('Test Segment');
@@ -159,7 +156,7 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
 
         $segmentModel->addLead($contact, $segment, false);
 
-        $listLead = $this->em->getRepository(ListLead::class)->findOneBy([
+        $listLead = $this->getContainer()->get(ListLeadRepository::class)->findOneBy([
             'lead' => $contact,
             'list' => $segment,
         ]);
@@ -170,7 +167,7 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         $segmentModel->addLead($contact, $segment, true);
 
         $this->em->clear();
-        $listLead = $this->em->getRepository(ListLead::class)->findOneBy([
+        $listLead = $this->getContainer()->get(ListLeadRepository::class)->findOneBy([
             'lead' => $contact,
             'list' => $segment,
         ]);

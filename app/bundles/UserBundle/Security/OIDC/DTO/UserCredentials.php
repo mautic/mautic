@@ -6,7 +6,13 @@ namespace Mautic\UserBundle\Security\OIDC\DTO;
 
 final readonly class UserCredentials
 {
-    public function __construct(private string $id, private ?string $email = null, private ?string $preferredUsername = null, private ?string $givenName = null, private ?string $familyName = null)
+    public function __construct(
+        private string $id,
+        private ?string $email = null,
+        private ?string $preferredUsername = null,
+        private ?string $givenName = null,
+        private ?string $familyName = null
+    )
     {
     }
 

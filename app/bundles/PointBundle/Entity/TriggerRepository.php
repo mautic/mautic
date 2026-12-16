@@ -3,22 +3,21 @@
 namespace Mautic\PointBundle\Entity;
 
 use Doctrine\Common\Collections\Order;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
  * @extends CommonRepository<Trigger>
  */
-class TriggerRepository extends CommonRepository
+final class TriggerRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
 
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->_em
-            ->createQueryBuilder()
+        $q = $this->createQueryBuilder($this->getTableAlias())
             ->select($this->getTableAlias().', cat')
-            ->from(Trigger::class, $this->getTableAlias())
             ->leftJoin($this->getTableAlias().'.category', 'cat')
             ->leftJoin($this->getTableAlias().'.group', 'pl');
 
@@ -29,14 +28,11 @@ class TriggerRepository extends CommonRepository
 
     /**
      * Get a list of published triggers with color and points.
-     *
-     * @return array
      */
-    public function getTriggerColors()
+    public function getTriggerColors(): array
     {
-        $q = $this->_em->createQueryBuilder()
-            ->select('partial t.{id, color, points}')
-            ->from(Trigger::class, 't', 't.id');
+        $q = $this->createQueryBuilder('t', 't.id')
+            ->select('partial t.{id, color, points}');
 
         $q->where($this->getPublishedByDateOrmExpression($q));
         $q->orderBy('t.points', Order::Ascending->value);
@@ -49,19 +45,19 @@ class TriggerRepository extends CommonRepository
         return 't';
     }
 
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             't.name',
             't.description',
         ]);
     }
 
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $queryBuilder, \stdClass $filter): array
     {
         return match ($filter->command) {
             $this->translator->trans('mautic.project.searchcommand.name'), $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US') => $this->handleProjectFilter(
-                $this->_em->getConnection()->createQueryBuilder(),
+                $this->getEntityManager()->getConnection()->createQueryBuilder(),
                 'point_trigger_id',
                 'point_trigger_projects_xref',
                 $this->getTableAlias(),
@@ -69,7 +65,7 @@ class TriggerRepository extends CommonRepository
                 $filter->not
             ),
             // Handle standard search commands
-            default => $this->addStandardSearchCommandWhereClause($q, $filter),
+            default => $this->addStandardSearchCommandWhereClause($queryBuilder, $filter),
         };
     }
 

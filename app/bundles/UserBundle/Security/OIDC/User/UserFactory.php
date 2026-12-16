@@ -14,10 +14,15 @@ use Mautic\UserBundle\Security\OIDC\Settings;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-#[AsAlias(UserFactoryInterface::class)]
+#[AsAlias(id: UserFactoryInterface::class)]
 final readonly class UserFactory implements UserFactoryInterface
 {
-    public function __construct(private Settings $parameters, private UserRepository $userRepository, private RoleRepository $roleRepository, private LoggerInterface $logger)
+    public function __construct(
+        private Settings $parameters,
+        private UserRepository $userRepository,
+        private RoleRepository $roleRepository,
+        private LoggerInterface $logger
+    )
     {
     }
 
@@ -39,9 +44,10 @@ final readonly class UserFactory implements UserFactoryInterface
             throw new OidcException('mautic.open_id.registration.exception.email_required');
         }
 
-        if ($this->userRepository->findOneBy(['email' => $credentials->getEmail()])) {
-            $this->logger->debug('Could not register user through Open ID Connect. Email is already taken.');
-            throw new OidcException('mautic.open_id.registration.exception.email_taken');
+        if ($this->userRepository->findOneBy(['email' => $credentials->getEmail()])
+            || $this->userRepository->findOneBy(['username' => $credentials->getEmail()])) {
+            $this->logger->debug('Could not register user through Open ID Connect. Identity is already taken.');
+            throw new OidcException('mautic.open_id.registration.exception.identity_taken');
         }
 
         $username    = $this->getUniqueUsername($credentials);
@@ -59,7 +65,9 @@ final readonly class UserFactory implements UserFactoryInterface
     private function getUniqueUsername(UserCredentials $credentials): string
     {
         $username = $credentials->getPreferredUsername();
-        if (!$username || $this->userRepository->findOneBy(['username' => $username])) {
+        if (!$username
+            || $this->userRepository->findOneBy(['username' => $username])
+            || $this->userRepository->findOneBy(['email' => $username])) {
             $username = $credentials->getEmail();
         }
 

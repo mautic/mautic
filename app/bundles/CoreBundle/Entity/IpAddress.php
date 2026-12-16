@@ -7,9 +7,12 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Symfony\Component\Serializer\Attribute\Groups;
 
+#[ORM\Entity(repositoryClass: IpAddressRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'ip_search', columns: ['ip_address'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('lead:leads:viewown')"),
@@ -26,7 +29,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
 )]
 class IpAddress
 {
-    public const TABLE_NAME = 'ip_addresses';
+    public const string TABLE_NAME = 'ip_addresses';
 
     /**
      * Set by factory of configured IPs to not track.
@@ -38,34 +41,17 @@ class IpAddress
      * @var int
      */
     #[Groups(['ipaddress:read', 'ipaddress:write', 'download:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var mixed[]
      */
     #[Groups(['ipaddress:read', 'ipaddress:write', 'download:read'])]
+    #[ORM\Column(name: 'ip_details', type: 'array', nullable: true)]
     private $ipDetails;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(IpAddressRepository::class)
-            ->addIndex(['ip_address'], 'ip_search');
-
-        $builder->addId();
-
-        $builder->createField('ipAddress', 'string')
-            ->columnName('ip_address')
-            ->length(45)
-            ->build();
-
-        $builder->createField('ipDetails', 'array')
-            ->columnName('ip_details')
-            ->nullable()
-            ->build();
-    }
 
     /**
      * Prepares the metadata for API usage.
@@ -89,12 +75,10 @@ class IpAddress
             ->build();
     }
 
-    /**
-     * @param string|null $ipAddress
-     */
     public function __construct(
         #[Groups(['ipaddress:read', 'ipaddress:write', 'download:read'])]
-        private $ipAddress = null,
+        #[ORM\Column(name: 'ip_address', type: 'string', length: 45)]
+        private ?string $ipAddress = null,
     ) {
     }
 
@@ -106,17 +90,14 @@ class IpAddress
         return $this->id;
     }
 
-    public function setIpAddress($ipAddress): static
+    public function setIpAddress(?string $ipAddress): static
     {
         $this->ipAddress = $ipAddress;
 
         return $this;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getIpAddress()
+    public function getIpAddress(): ?string
     {
         return $this->ipAddress;
     }
@@ -124,7 +105,7 @@ class IpAddress
     /**
      * @param array<string,string> $ipDetails
      */
-    public function setIpDetails($ipDetails): static
+    public function setIpDetails(array $ipDetails): static
     {
         $this->ipDetails = $ipDetails;
 
@@ -134,7 +115,7 @@ class IpAddress
     /**
      * @return array<string,string>|null
      */
-    public function getIpDetails()
+    public function getIpDetails(): ?array
     {
         return $this->ipDetails;
     }

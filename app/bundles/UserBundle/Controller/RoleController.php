@@ -2,10 +2,11 @@
 
 namespace Mautic\UserBundle\Controller;
 
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
-use Mautic\UserBundle\Entity;
+use Mautic\CoreBundle\Security\Permissions\AbstractPermissions;
 use Mautic\UserBundle\Entity\PermissionRepository;
+use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Helper\RoleSearchScopeProvider;
 use Mautic\UserBundle\Model\RoleModel;
@@ -13,31 +14,51 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\PreconditionRequiredHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class RoleController extends FormController
+final class RoleController extends AbstractFormController
 {
-    private const PERMISSION_VIEW = 'user:roles:view';
+    private const string PERMISSION_VIEW = 'user:roles:view';
 
-    private const PERMISSION_CREATE = 'user:roles:create';
+    private const string PERMISSION_CREATE = 'user:roles:create';
 
-    private const PERMISSION_EDIT   = 'user:roles:edit';
+    private const string PERMISSION_EDIT   = 'user:roles:edit';
 
-    private const PERMISSION_DELETE = 'user:roles:delete';
+    private const string PERMISSION_DELETE = 'user:roles:delete';
 
-    private const FLASH_MENU_LINK = '%menu_link%';
+    private const string FLASH_MENU_LINK = '%menu_link%';
 
-    private const FLASH_URL       = '%url%';
+    private const string FLASH_URL       = '%url%';
 
-    private const TEMPLATE_FORM = '@MauticUser/Role/form.html.twig';
+    private const string TEMPLATE_FORM = '@MauticUser/Role/form.html.twig';
 
     private RoleModel $roleModel;
+
+    private PermissionRepository $permissionRepository;
+
+    private UserRepository $userRepository;
 
     #[Required]
     public function autowireRoleController(
         RoleModel $roleModel,
+        PermissionRepository $permissionRepository,
+        UserRepository $userRepository,
     ): void {
-        $this->roleModel = $roleModel;
+        $this->roleModel            = $roleModel;
+        $this->permissionRepository = $permissionRepository;
+        $this->userRepository       = $userRepository;
+    }
+
+    #[Route(
+        path: '/s/roles/{objectAction}/{objectId}',
+        name: 'mautic_role_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
     }
 
     /**
@@ -57,13 +78,19 @@ final class RoleController extends FormController
     /**
      * Generate's default role list view.
      */
+    #[Route(
+        path: '/s/roles/{page}',
+        name: 'mautic_role_index',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 0],
+    )]
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, RoleSearchScopeProvider $roleSearchScopeProvider, int $page = 1): Response
     {
         if (!$this->security->isGranted(self::PERMISSION_VIEW)) {
             $this->throwAccessDenied();
         }
 
-        $this->setListFilters();
+        $this->setListFilters($this->getSessionBase());
 
         $pageHelper = $pageHelperFactory->make('mautic.role', $page);
 
@@ -71,8 +98,8 @@ final class RoleController extends FormController
         $start      = $pageHelper->getStart();
         $orderBy    = $request->getSession()->get('mautic.role.orderby', 'r.name');
         $orderByDir = $request->getSession()->get('mautic.role.orderbydir', 'ASC');
-        $filter     = $request->get('search', $request->getSession()->get('mautic.role.filter', ''));
-        $tmpl       = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $filter     = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $request->getSession()->get('mautic.role.filter', '');
+        $tmpl       = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
         $items = $this->roleModel->getEntities(
             [
                 'start'      => $start,
@@ -97,7 +124,7 @@ final class RoleController extends FormController
                     'page' => $lastPage,
                     'tmpl' => $tmpl,
                 ],
-                'contentTemplate' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_role_index',
                     'mauticContent' => 'role',
@@ -139,7 +166,7 @@ final class RoleController extends FormController
         }
 
         // retrieve the entity
-        $entity = new Entity\Role();
+        $entity = new Role();
 
         // set the return URL for post actions
         $returnUrl = $this->generateUrl('mautic_role_index');
@@ -150,7 +177,7 @@ final class RoleController extends FormController
 
         // get the user form factory
         $permissionsConfig = $this->getPermissionsConfig($entity);
-        $form              = $this->roleModel->createForm($entity, $this->formFactory, $action, ['permissionsConfig' => $permissionsConfig['config']]);
+        $form              = $this->roleModel->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config']]);
 
         // /Check for a submitted form and process it
         if ('POST' === $request->getMethod()) {
@@ -180,7 +207,7 @@ final class RoleController extends FormController
                 return $this->postActionRedirect([
                     'returnUrl'       => $returnUrl,
                     'viewParameters'  => ['page' => $page],
-                    'contentTemplate' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
+                    'contentTemplate' => self::class.'::indexAction',
                     'passthroughVars' => [
                         'activeLink'    => '#mautic_role_index',
                         'mauticContent' => 'role',
@@ -237,7 +264,7 @@ final class RoleController extends FormController
         return [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\\UserBundle\\Controller\\RoleController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_role_index',
                 'mauticContent' => 'role',
@@ -266,12 +293,12 @@ final class RoleController extends FormController
     /**
      * @param array<string, mixed> $postActionVars
      */
-    private function handleRoleClone(Request $request, int $objectId, Entity\Role $source, RoleModel $model, array $postActionVars): Response
+    private function handleRoleClone(Request $request, int $objectId, Role $source, RoleModel $model, array $postActionVars): Response
     {
         $entity            = $model->cloneEntity($source);
         $permissionsConfig = $this->getPermissionsConfig($source);
         $action            = $this->generateUrl('mautic_role_action', ['objectAction' => 'clone', 'objectId' => $objectId]);
-        $form              = $model->createForm($entity, $this->formFactory, $action, ['permissionsConfig' => $permissionsConfig['config']]);
+        $form              = $model->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config']]);
         if (!$request->isMethod('POST')) {
             return $this->renderRoleCloneForm($form, $permissionsConfig, $action);
         }
@@ -284,7 +311,7 @@ final class RoleController extends FormController
     /**
      * @param array<string, mixed> $postActionVars
      */
-    private function handleRoleClonePost(Request $request, Entity\Role $entity, RoleModel $model, FormInterface $form, array $postActionVars): ?Response
+    private function handleRoleClonePost(Request $request, Role $entity, RoleModel $model, FormInterface $form, array $postActionVars): ?Response
     {
         $cancelled = $this->isFormCancelled($form);
         $valid     = !$cancelled && $this->isFormValid($form);
@@ -344,9 +371,8 @@ final class RoleController extends FormController
      * Generate's role edit form and processes post data.
      *
      * @param int  $objectId
-     * @param bool $ignorePost
      */
-    public function editAction(Request $request, $objectId, $ignorePost = false): Response
+    public function editAction(Request $request, $objectId, bool $ignorePost = false): Response
     {
         if (!$this->security->isGranted(self::PERMISSION_EDIT)) {
             $this->throwAccessDenied();
@@ -362,7 +388,7 @@ final class RoleController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_role_index',
                 'mauticContent' => 'role',
@@ -390,7 +416,7 @@ final class RoleController extends FormController
 
         $permissionsConfig = $this->getPermissionsConfig($entity);
         $action            = $this->generateUrl('mautic_role_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $form              = $this->roleModel->createForm($entity, $this->formFactory, $action, ['permissionsConfig' => $permissionsConfig['config']]);
+        $form              = $this->roleModel->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config']]);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -425,7 +451,7 @@ final class RoleController extends FormController
             }
             // the form has to be rebuilt because the permissions were updated
             $permissionsConfig = $this->getPermissionsConfig($entity);
-            $form              = $this->roleModel->createForm($entity, $this->formFactory, $action, ['permissionsConfig' => $permissionsConfig['config']]);
+            $form              = $this->roleModel->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config']]);
         } else {
             // lock the entity
             $this->roleModel->lockEntity($entity);
@@ -446,17 +472,18 @@ final class RoleController extends FormController
         ]);
     }
 
-    private function getPermissionsConfig(Entity\Role $role): array
+    /**
+     * @return array{config: array<string, array{label: string, permissionObject: AbstractPermissions, ratio: array{int, int}, data: mixed}>, list: array<string, array<string, list<int|string>>>}
+     */
+    private function getPermissionsConfig(Role $role): array
     {
         $permissionObjects = $this->security->getPermissionObjects();
-        $permissionRepo    = $this->doctrine->getRepository(Entity\Permission::class);
-        \assert($permissionRepo instanceof PermissionRepository);
 
-        $permissionsArray = ($role->getId()) ? $permissionRepo->getPermissionsByRole($role, true) : [];
+        $permissionsArray = ($role->getId()) ? $this->permissionRepository->getPermissionsByRole($role, true) : [];
 
         $permissions     = [];
         $permissionsList = [];
-        /** @var \Mautic\CoreBundle\Security\Permissions\AbstractPermissions $object */
+        /** @var AbstractPermissions $object */
         foreach ($permissionObjects as $object) {
             if (!is_object($object)) {
                 continue;
@@ -512,7 +539,7 @@ final class RoleController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_role_index',
                 'success'       => $success,
@@ -571,7 +598,7 @@ final class RoleController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_role_index',
                 'mauticContent' => 'role',
@@ -581,13 +608,11 @@ final class RoleController extends FormController
         if (Request::METHOD_POST === $request->getMethod()) {
             $ids       = json_decode($request->query->get('ids', ''));
             $deleteIds = [];
-            $userRepo  = $this->doctrine->getRepository(Entity\User::class);
-            \assert($userRepo instanceof UserRepository);
 
             // Loop over the IDs to perform access checks pre-delete
             foreach ($ids as $objectId) {
                 $entity = $model->getEntity($objectId);
-                $users  = $userRepo->findByRole($entity);
+                $users  = $this->userRepository->findByRole($entity);
 
                 if (null === $entity) {
                     $flashes[] = [

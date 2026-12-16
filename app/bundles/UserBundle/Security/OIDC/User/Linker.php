@@ -10,10 +10,13 @@ use Mautic\UserBundle\Exception\OidcException;
 use Mautic\UserBundle\Exception\OidcIdTakenException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-#[AsAlias(LinkerInterface::class)]
+#[AsAlias(id: LinkerInterface::class)]
 final readonly class Linker implements LinkerInterface
 {
-    public function __construct(private EntityManagerInterface $entityManager, private OidcSubjectIdRepository $subjectIdRepository)
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private OidcSubjectIdRepository $subjectIdRepository
+    )
     {
     }
 
@@ -21,7 +24,7 @@ final readonly class Linker implements LinkerInterface
     {
         $subjectId = $this->subjectIdRepository->findOneBy(['subjectID' => $identifier]);
 
-        if (!$subjectId) {
+        if (!$subjectId || $subjectId->getSubjectID() !== $identifier) {
             return null;
         }
 

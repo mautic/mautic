@@ -20,9 +20,11 @@ use Mautic\IntegrationsBundle\Sync\SyncJudge\SyncJudgeInterface;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Helper\ValueHelper;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Internal\ObjectChangeGenerator;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ObjectChangeGeneratorTest extends TestCase
 {
     /**
@@ -49,7 +51,7 @@ final class ObjectChangeGeneratorTest extends TestCase
 
     public function testFieldsAreAddedToObjectChangeAndIntegrationFirstNameWins(): void
     {
-        $this->valueHelper->method('getValueForMautic')
+        $this->valueHelper->expects($this->exactly(2))->method('getValueForMautic')
             ->willReturnCallback(
                 fn (NormalizedValueDAO $normalizedValueDAO, string $fieldState, string $syncDirection): NormalizedValueDAO => $normalizedValueDAO
             );
@@ -78,14 +80,14 @@ final class ObjectChangeGeneratorTest extends TestCase
             $syncReport->getObject($objectName, 2)
         );
 
-        $this->assertEquals($integration, $objectChangeDAO->getIntegration());
+        $this->assertSame($integration, $objectChangeDAO->getIntegration());
 
         // object and object ID should be Mautic's (from the Mautic's POV)
-        $this->assertEquals(Contact::NAME, $objectChangeDAO->getObject());
+        $this->assertSame(Contact::NAME, $objectChangeDAO->getObject());
         $this->assertEquals(1, $objectChangeDAO->getObjectId());
 
         // mapped object and ID should be the integrations
-        $this->assertEquals($objectName, $objectChangeDAO->getMappedObject());
+        $this->assertSame($objectName, $objectChangeDAO->getMappedObject());
         $this->assertEquals(2, $objectChangeDAO->getMappedObjectId());
 
         // Email should be a required field
@@ -106,7 +108,7 @@ final class ObjectChangeGeneratorTest extends TestCase
 
     public function testFieldsAreAddedToObjectChangeAndInternalFirstNameWins(): void
     {
-        $this->valueHelper->method('getValueForMautic')
+        $this->valueHelper->expects($this->exactly(2))->method('getValueForMautic')
             ->willReturnCallback(
                 fn (NormalizedValueDAO $normalizedValueDAO, string $fieldState, string $syncDirection): NormalizedValueDAO => $normalizedValueDAO
             );
@@ -145,14 +147,14 @@ final class ObjectChangeGeneratorTest extends TestCase
             $syncReport->getObject($objectName, 2)
         );
 
-        $this->assertEquals($integration, $objectChangeDAO->getIntegration());
+        $this->assertSame($integration, $objectChangeDAO->getIntegration());
 
         // object and object ID should be Mautic's (from the Mautic's POV)
-        $this->assertEquals(Contact::NAME, $objectChangeDAO->getObject());
+        $this->assertSame(Contact::NAME, $objectChangeDAO->getObject());
         $this->assertEquals(1, $objectChangeDAO->getObjectId());
 
         // mapped object and ID should be the integrations
-        $this->assertEquals($objectName, $objectChangeDAO->getMappedObject());
+        $this->assertSame($objectName, $objectChangeDAO->getMappedObject());
         $this->assertEquals(2, $objectChangeDAO->getMappedObjectId());
 
         // Email should be a required field
@@ -175,7 +177,7 @@ final class ObjectChangeGeneratorTest extends TestCase
     {
         $exceptionMessage = 'exceptionMessage';
 
-        $this->valueHelper->method('getValueForMautic')
+        $this->valueHelper->expects($this->exactly(2))->method('getValueForMautic')
             ->willThrowException(new RequiredValueException($exceptionMessage));
 
         $integrationName  = 'Test';
@@ -240,7 +242,7 @@ final class ObjectChangeGeneratorTest extends TestCase
     {
         $exceptionMessage = 'exceptionMessage';
 
-        $this->valueHelper->method('getValueForMautic')
+        $this->valueHelper->expects($this->exactly(2))->method('getValueForMautic')
             ->willThrowException(new RequiredValueException($exceptionMessage));
 
         $integrationName = 'Test';
@@ -305,7 +307,7 @@ final class ObjectChangeGeneratorTest extends TestCase
     {
         $exceptionMessage = 'exceptionMessage';
 
-        $this->valueHelper->method('getValueForMautic')
+        $this->valueHelper->expects($this->once())->method('getValueForMautic')
             ->willThrowException(new RequiredValueException($exceptionMessage));
 
         $integrationName = 'Test';
@@ -386,7 +388,7 @@ final class ObjectChangeGeneratorTest extends TestCase
 
         $integrationName   = 'Integration A';
         $reportDAO         = new ReportDAO($integrationName);
-        $mappingManualDAO  = new MappingManualDAO($integrationName);
+        $mappingManualDAO  = new MappingManualDAO($integrationName, []);
         $objectMappingDAO  = new ObjectMappingDAO(Contact::NAME, 'Lead');
         $internalObject    = new ReportObjectDAO(Contact::NAME, 123);
         $integrationObject = new ReportObjectDAO('Lead', 'integration-id-1');
@@ -416,20 +418,19 @@ final class ObjectChangeGeneratorTest extends TestCase
 
     private function getMappingManual(string $integration, string $objectName): MappingManualDAO
     {
-        $mappingManual = new MappingManualDAO($integration);
         $objectMapping = new ObjectMappingDAO(Contact::NAME, $objectName);
         $objectMapping->addFieldMapping(
             'email',
             'email',
             ObjectMappingDAO::SYNC_BIDIRECTIONALLY,
-            true);
+            true
+        );
         $objectMapping->addFieldMapping(
             'firstname',
             'first_name'
         );
-        $mappingManual->addObjectMapping($objectMapping);
 
-        return $mappingManual;
+        return new MappingManualDAO($integration, [$objectMapping]);
     }
 
     private function getIntegrationSyncReport(string $integration, string $objectName): ReportDAO

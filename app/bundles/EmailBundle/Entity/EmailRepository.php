@@ -8,10 +8,13 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Query;
-use Doctrine\ORM\Query\Expr;
+use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\ChannelBundle\Entity\MessageQueue;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\CoreBundle\Entity\ResettableVariantsInterface;
+use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Event\SearchCommandEvent;
 use Mautic\CoreBundle\Event\SearchQueryEvent;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
@@ -25,38 +28,37 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends CommonRepository<Email>
  */
-class EmailRepository extends CommonRepository
+class EmailRepository extends CommonRepository implements ResettableVariantsInterface
 {
     use ProjectRepositoryTrait;
     use QueryBuilderManipulatorTrait;
 
+    public const string EMAILS_PREFIX        = 'e';
+
+    public const string DNC_PREFIX           = 'dnc';
+
+    public const string DNC_COUNT_PREFIX     = 'dnc_count';
+
+    public const string TRACKABLE_PREFIX     = 'tr';
+
+    public const string REDIRECT_PREFIX      = 'pr';
+
     protected EventDispatcherInterface $dispatcher;
 
     #[Required]
-    public function autowireDispatcher(EventDispatcherInterface $dispatcher): void
+    public function autowireDispatcher(
+        EventDispatcherInterface $dispatcher
+    ): void
     {
         $this->dispatcher = $dispatcher;
     }
 
-    public const EMAILS_PREFIX        = 'e';
-
-    public const DNC_PREFIX           = 'dnc';
-
-    public const DNC_COUNT_PREFIX     = 'dnc_count';
-
-    public const TRACKABLE_PREFIX     = 'tr';
-
-    public const REDIRECT_PREFIX      = 'pr';
-
     /**
-     * * Get an array of do not email.
+     * Get suppressed email addresses keyed by contact ID.
      *
-     * @param array $leadIds
-     * @param int[] $reasons
-     *
-     * @throws Exception
+     * @param int[] $reasons Empty to include all reasons
      */
-    public function getDoNotEmailList($leadIds = [], array $reasons = []): array
+    public function getDoNotEmailList(array $leadIds = [], array $reasons = []): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('l.id, l.email')
@@ -65,13 +67,12 @@ class EmailRepository extends CommonRepository
             ->where($q->expr()->eq('dnc.channel', $q->expr()->literal('email')))
             ->andWhere($q->expr()->neq('l.email', $q->expr()->literal('')));
 
-        if (count($reasons)) {
-            $q->andWhere(
-                $q->expr()->in('dnc.reason', ':reasons')
-            )->setParameter('reasons', $reasons, ArrayParameterType::INTEGER);
+        if ([] !== $reasons) {
+            $q->andWhere($q->expr()->in('dnc.reason', ':reasons'))
+                ->setParameter('reasons', $reasons, ArrayParameterType::INTEGER);
         }
 
-        if ($leadIds) {
+        if ($leadIds !== []) {
             $q->andWhere(
                 $q->expr()->in('l.id', ':leadIds')
             )
@@ -91,11 +92,9 @@ class EmailRepository extends CommonRepository
     /**
      * Check to see if an email is set as do not contact.
      *
-     * @param string $email
-     *
      * @return false|array{id: numeric-string, unsubscribed: bool, bounced: bool, manual: bool, comments: string}
      */
-    public function checkDoNotEmail($email): false|array
+    public function checkDoNotEmail(string $email): false|array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('dnc.*')
@@ -139,12 +138,9 @@ class EmailRepository extends CommonRepository
      *
      * @return Paginator
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
-        $q = $this->getEntityManager()
-            ->createQueryBuilder()
-            ->select('e')
-            ->from(Email::class, 'e', 'e.id');
+        $q = $this->createQueryBuilder('e', 'e.id');
         if (empty($args['iterable_mode'])) {
             $q->leftJoin('e.category', 'c');
 
@@ -160,23 +156,16 @@ class EmailRepository extends CommonRepository
 
     /**
      * Get amounts of sent and read emails.
-     *
-     * @return array
      */
-    public function getSentReadCount()
+    public function getSentReadCount(): array
     {
         // Get entities
-        $q = $this->getEntityManager()->createQueryBuilder();
-        $q->select('SUM(e.sentCount) as sent_count, SUM(e.readCount) as read_count')
-            ->from(Email::class, 'e');
+        $q = $this->createQueryBuilder('e');
+        $q->select('SUM(e.sentCount) as sent_count, SUM(e.readCount) as read_count');
         $results = $q->getQuery()->getSingleResult(Query::HYDRATE_ARRAY);
 
-        if (!isset($results['sent_count'])) {
-            $results['sent_count'] = 0;
-        }
-        if (!isset($results['read_count'])) {
-            $results['read_count'] = 0;
-        }
+        $results['sent_count'] ??= 0;
+        $results['read_count'] ??= 0;
 
         return $results;
     }
@@ -186,23 +175,21 @@ class EmailRepository extends CommonRepository
      *
      * @param int|EmailPendingQueryOptions $emailIdOrOptions
      * @param int[]|null                   $variantIds
-     * @param int[]|null                   $listIds
-     * @param bool                         $countOnly
+     * @param int|int[]|null               $listIds
      * @param int|null                     $limit
      * @param int|null                     $minContactId
      * @param int|null                     $maxContactId
-     * @param bool                         $countWithMaxMin
      * @param \DateTime|null               $maxDate
      */
     public function getEmailPendingQuery(
         $emailIdOrOptions,
-        $variantIds = null,
+        ?array $variantIds = null,
         $listIds = null,
-        $countOnly = false,
+        bool $countOnly = false,
         $limit = null,
         $minContactId = null,
         $maxContactId = null,
-        $countWithMaxMin = false,
+        bool $countWithMaxMin = false,
         $maxDate = null,
         ?int $maxThreads = null,
         ?int $threadId = null,
@@ -236,8 +223,8 @@ class EmailRepository extends CommonRepository
                 )
             );
 
-        if ($emailIdOrOptions instanceof EmailPendingQueryOptions && $emailIdOrOptions->isSentToDnc()) {
-            $dncQb->andWhere($dncQb->expr()->eq('dnc.reason', DoNotContact::BOUNCED));
+        if ($emailIdOrOptions instanceof EmailPendingQueryOptions && $emailIdOrOptions->getSendToDnc()) {
+            $dncQb->andWhere($dncQb->expr()->eq('dnc.reason', (string) DoNotContact::BOUNCED));
         }
 
         // Do not include contacts where the message is pending in the message queue
@@ -271,8 +258,8 @@ class EmailRepository extends CommonRepository
             $mqQb->andWhere($mqQb->expr()->in('mq.channel_id', ':variantIds'))
                 ->setParameter('variantIds', $variantIds, ArrayParameterType::INTEGER);
         } else {
-            $statQb->andWhere($statQb->expr()->eq('stat.email_id', (int) $emailId));
-            $mqQb->andWhere($mqQb->expr()->eq('mq.channel_id', (int) $emailId));
+            $statQb->andWhere($statQb->expr()->eq('stat.email_id', (string) ((int) $emailId)));
+            $mqQb->andWhere($mqQb->expr()->eq('mq.channel_id', (string) ((int) $emailId)));
         }
 
         // Only include those who belong to the associated lead lists
@@ -367,10 +354,10 @@ class EmailRepository extends CommonRepository
     public function getBatchMaxContactId(Email $email, int $minId, int $batchSize): int
     {
         $pq = $this->getEmailPendingQuery(
-            (new EmailPendingQueryOptions($email->getId()))
+            new EmailPendingQueryOptions($email->getId())
                 ->setVariantIds($email->getRelatedEntityIds())
                 ->setSegmentMembershipViaJoin(true)
-                ->setSentToDnc($email->getSendToDnc())
+                ->setSendToDnc($email->getSendToDnc())
         );
 
         $pq->select('DISTINCT l.id');
@@ -390,33 +377,29 @@ class EmailRepository extends CommonRepository
     /**
      * @param int        $emailId
      * @param int[]|null $variantIds
-     * @param int[]|null $listIds
-     * @param bool       $countOnly
+     * @param int|int[]|null $listIds
      * @param int|null   $limit
      * @param int|null   $minContactId
      * @param int|null   $maxContactId
-     * @param bool       $countWithMaxMin
-     *
-     * @return array|int
      */
     public function getEmailPendingLeads(
         $emailId,
-        $variantIds = null,
+        ?array $variantIds = null,
         $listIds = null,
-        $countOnly = false,
+        bool $countOnly = false,
         $limit = null,
         $minContactId = null,
         $maxContactId = null,
-        $countWithMaxMin = false,
+        bool $countWithMaxMin = false,
         ?int $maxThreads = null,
         ?int $threadId = null,
         ?\DateTimeInterface $sendStopDate = null,
         bool $sendToDnc = false,
-    ) {
+    ): array|int {
         $q = $this->getEmailPendingQuery(
-            (new EmailPendingQueryOptions($emailId))
+            new EmailPendingQueryOptions($emailId)
                 ->setVariantIds($variantIds)
-                ->setListIds($listIds)
+                ->setListIds(is_int($listIds) ? [$listIds] : $listIds)
                 ->setCountOnly($countOnly)
                 ->setLimit($limit)
                 ->setMinContactId($minContactId)
@@ -425,7 +408,7 @@ class EmailRepository extends CommonRepository
                 ->setMaxThreads($maxThreads)
                 ->setThreadId($threadId)
                 ->setSendStopDate($sendStopDate)
-                ->setSentToDnc($sendToDnc)
+                ->setSendToDnc($sendToDnc)
         );
 
         if (!$q instanceof QueryBuilder) {
@@ -451,16 +434,8 @@ class EmailRepository extends CommonRepository
 
     /**
      * @param string|array<int|string> $search
-     * @param int                      $limit
-     * @param int                      $start
-     * @param bool                     $viewOther
-     * @param bool                     $topLevel
-     * @param string|null              $emailType
-     * @param int|null                 $variantParentId
-     *
-     * @return array
      */
-    public function getEmailList($search = '', $limit = 10, $start = 0, $viewOther = false, $topLevel = false, $emailType = null, array $ignoreIds = [], $variantParentId = null)
+    public function getEmailList(string|array $search = '', int $limit = 10, int $start = 0, bool $viewOther = false, bool|string|array $topLevel = false, ?string $emailType = null, array $ignoreIds = [], ?int $variantParentId = null): array
     {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, subject, name, language}');
@@ -536,9 +511,9 @@ class EmailRepository extends CommonRepository
     /**
      * @return array<string, int>
      */
-    public function getSentReadNotReadCount(QueryBuilder $queryBuilder): array
+    public function getSentReadNotReadCount(TrackingQueryBuilder $queryBuilder): array
     {
-        $queryBuilder->resetQueryPart('groupBy');
+        $queryBuilder->resetGroupBy();
         $this->resetJoinsExceptDncCount($queryBuilder);
 
         $queryBuilder->select('SUM( e.sent_count) as sent_count, SUM( e.read_count) as read_count');
@@ -556,7 +531,7 @@ class EmailRepository extends CommonRepository
         return $results;
     }
 
-    public function getUnsubscribedCount(QueryBuilder $queryBuilder): int
+    public function getUnsubscribedCount(TrackingQueryBuilder $queryBuilder): int
     {
         $this->resetJoinsExceptDncCount($queryBuilder);
         $this->addDNCTableForEmails($queryBuilder);
@@ -566,7 +541,7 @@ class EmailRepository extends CommonRepository
         return $queryBuilder->executeQuery()->rowCount();
     }
 
-    public function getUniqueClicks(QueryBuilder $queryBuilder): int
+    public function getUniqueClicks(TrackingQueryBuilder $queryBuilder): int
     {
         $this->addTrackableTablesForEmailStats($queryBuilder);
         $queryBuilder->select('SUM( tr.unique_hits) as `unique_clicks`');
@@ -574,7 +549,7 @@ class EmailRepository extends CommonRepository
         return (int) $queryBuilder->executeQuery()->fetchOne();
     }
 
-    private function addTrackableTablesForEmailStats(QueryBuilder $qb): void
+    private function addTrackableTablesForEmailStats(TrackingQueryBuilder $qb): void
     {
         $trTable = MAUTIC_TABLE_PREFIX.'channel_url_trackables';
         $prTable = MAUTIC_TABLE_PREFIX.'page_redirects';
@@ -584,7 +559,7 @@ class EmailRepository extends CommonRepository
                 self::EMAILS_PREFIX,
                 $trTable,
                 self::TRACKABLE_PREFIX,
-                'e.id = tr.channel_id AND tr.channel = \'email\''
+                "e.id = tr.channel_id AND tr.channel = 'email'"
             );
         }
         if (!$this->isJoined($qb, $prTable, self::TRACKABLE_PREFIX, self::REDIRECT_PREFIX)) {
@@ -600,7 +575,7 @@ class EmailRepository extends CommonRepository
     /**
      * Add the Do Not Contact table to the query builder.
      */
-    private function addDNCTableForEmails(QueryBuilder $qb): void
+    private function addDNCTableForEmails(TrackingQueryBuilder $qb): void
     {
         $table = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
 
@@ -609,7 +584,7 @@ class EmailRepository extends CommonRepository
                 self::EMAILS_PREFIX,
                 $table,
                 self::DNC_PREFIX,
-                'e.id = dnc.channel_id AND dnc.channel=\'email\''
+                "e.id = dnc.channel_id AND dnc.channel='email'"
             );
         }
     }
@@ -617,7 +592,7 @@ class EmailRepository extends CommonRepository
     /**
      * Remove the report joins, but keep the per-email DNC counts. Report filters on DNC columns reference them.
      */
-    private function resetJoinsExceptDncCount(QueryBuilder $qb): void
+    private function resetJoinsExceptDncCount(TrackingQueryBuilder $qb): void
     {
         $dncCountJoins = array_filter(
             $qb->getQueryParts()['join'][self::EMAILS_PREFIX] ?? [],
@@ -631,7 +606,7 @@ class EmailRepository extends CommonRepository
         }
     }
 
-    private function isJoined(QueryBuilder $query, string $table, string $fromAlias, string $alias): bool
+    private function isJoined(TrackingQueryBuilder $query, string $table, string $fromAlias, string $alias): bool
     {
         $joins = $query->getQueryParts()['join'][$fromAlias] ?? null;
 
@@ -649,33 +624,27 @@ class EmailRepository extends CommonRepository
     }
 
     /**
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $q
-     * @param object                                  $filter
-     *
      * @return array{0: mixed, 1: array<string, mixed>}
      */
-    protected function addCatchAllWhereClause($q, $filter): array
+    protected function addCatchAllWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        return $this->addStandardCatchAllWhereClause($q, $filter, [
+        return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, [
             'e.name',
             'e.subject',
         ]);
     }
 
     /**
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $q
-     * @param object                                  $filter
-     *
      * @return array{0: mixed, 1: array<string, mixed>}
      */
-    protected function addSearchCommandWhereClause($q, $filter): array
+    protected function addSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|QueryBuilder $queryBuilder, \stdClass $filter): array
     {
-        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->addStandardSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
 
-        [$expr, $parameters] = $this->dispatchAddSearchCommandWhereClause($q, $filter);
+        [$expr, $parameters] = $this->dispatchAddSearchCommandWhereClause($queryBuilder, $filter);
         if ($expr) {
             return [$expr, $parameters];
         }
@@ -709,13 +678,23 @@ class EmailRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr            = '('.$q->expr()->eq('e.language', ":{$unique}").' OR '.$q->expr()->like('e.language', ":{$langUnique}").')';
+                $expr            = '('.$queryBuilder->expr()->eq('e.language', ":{$unique}").' OR '.$queryBuilder->expr()->like('e.language', ":{$langUnique}").')';
                 $returnParameter = true;
+                break;
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered'):
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'template'];
+                break;
+            case $this->translator->trans('mautic.email.email.searchcommand.segment'):
+            case $this->translator->trans('mautic.email.email.searchcommand.segment', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'list'];
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
-                    $this->_em->getConnection()->createQueryBuilder(),
+                    $this->getEntityManager()->getConnection()->createQueryBuilder(),
                     'email_id',
                     'email_projects_xref',
                     $this->getTableAlias(),
@@ -724,18 +703,18 @@ class EmailRepository extends CommonRepository
                 );
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
-                $expr            = $q->expr()->like('e.name', ":$unique");
+                $expr            = $queryBuilder->expr()->like('e.name', ":{$unique}");
                 $returnParameter = true;
                 break;
             case $this->translator->trans('mautic.email.email.searchcommand.subject'):
             case $this->translator->trans('mautic.email.email.searchcommand.subject', [], null, 'en_US'):
-                $expr            = $q->expr()->like('e.subject', ":$unique");
+                $expr            = $queryBuilder->expr()->like('e.subject', ":{$unique}");
                 $returnParameter = true;
                 break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $q->expr()->not($expr);
+            $expr = $queryBuilder->expr()->not($expr);
         }
 
         if (!empty($forceParameters)) {
@@ -764,6 +743,8 @@ class EmailRepository extends CommonRepository
             'mautic.email.email.searchcommand.ispending',
             'mautic.core.searchcommand.category',
             'mautic.core.searchcommand.lang',
+            'mautic.email.email.searchcommand.triggered',
+            'mautic.email.email.searchcommand.segment',
             'mautic.project.searchcommand.name',
         ];
 
@@ -793,9 +774,8 @@ class EmailRepository extends CommonRepository
      * Resets variant_start_date, variant_read_count, variant_sent_count.
      *
      * @param string[]|string|int $relatedIds
-     * @param string              $date
      */
-    public function resetVariants($relatedIds, $date): void
+    public function resetVariants($relatedIds, string $date): void
     {
         if (!is_array($relatedIds)) {
             $relatedIds = [(string) $relatedIds];
@@ -824,7 +804,7 @@ class EmailRepository extends CommonRepository
     {
         /** @var Email $parent */
         $parent    = $entity->getVariantParent() ?: $entity;
-        $hasParent = $entity->getVariantParent() instanceof \Mautic\CoreBundle\Entity\VariantEntityInterface;
+        $hasParent = $entity->getVariantParent() instanceof VariantEntityInterface;
 
         if ($hasParent) {
             $entity->setPublishUp($parent->getPublishUp());
@@ -834,7 +814,6 @@ class EmailRepository extends CommonRepository
         } else {
             $variantsToUpdateFromParent = $entity->getVariantChildren()->toArray();
             foreach ($variantsToUpdateFromParent as $variant) {
-                \assert($variant instanceof Email);
                 $variant->setPublishUp($parent->getPublishUp());
                 $variant->setPublishDown($parent->getPublishDown());
                 $variant->setIsPublished($parent->getIsPublished());
@@ -890,7 +869,7 @@ class EmailRepository extends CommonRepository
             ->where('es.id = :statId')
             ->andWhere('es.is_read = 1');
 
-        $q->update(MAUTIC_TABLE_PREFIX.'emails', 'e')
+        $q->update(MAUTIC_TABLE_PREFIX.'emails e')
             ->set('read_count', 'read_count + 1')
             ->where(
                 $q->expr()->and(
@@ -938,6 +917,12 @@ class EmailRepository extends CommonRepository
             $qb->expr()->eq($this->getTableAlias().'.emailType', $qb->expr()->literal('list'))
         );
 
+        // Translation children must not be broadcast independently. They are sent
+        // by the parent's broadcast to the contacts with a matching preferred locale.
+        $expr->add(
+            $qb->expr()->isNull($this->getTableAlias().'.translationParent')
+        );
+
         if (null !== $id && 0 !== $id) {
             $expr->add(
                 $qb->expr()->eq($this->getTableAlias().'.id', (int) $id)
@@ -954,7 +939,7 @@ class EmailRepository extends CommonRepository
      * @param int $minContactId
      * @param int $maxContactId
      */
-    private function setMinMaxIds(QueryBuilder $q, string $column, $minContactId, $maxContactId): QueryBuilder
+    private function setMinMaxIds(TrackingQueryBuilder $q, string $column, $minContactId, $maxContactId): TrackingQueryBuilder
     {
         if ($minContactId && is_numeric($minContactId)) {
             $q->andWhere($column.' >= :minContactId');
@@ -977,7 +962,7 @@ class EmailRepository extends CommonRepository
         return $qb->select('lc.lead_id')
             ->from(MAUTIC_TABLE_PREFIX.'lead_categories', 'lc')
             ->innerJoin('lc', MAUTIC_TABLE_PREFIX.'emails', 'e', 'e.category_id = lc.category_id')
-            ->where($qb->expr()->eq('e.id', $emailId))
+            ->where($qb->expr()->eq('e.id', (string) $emailId))
             ->andWhere('lc.manually_removed = 1');
     }
 
@@ -1021,7 +1006,7 @@ class EmailRepository extends CommonRepository
             ->executeQuery()
             ->fetchFirstColumn();
 
-        if (!$excludedListIds) {
+        if ($excludedListIds === []) {
             return null;
         }
 
@@ -1045,26 +1030,22 @@ class EmailRepository extends CommonRepository
      */
     public function getPublishedEmailsWithVariant(): array
     {
-        $qb   = $this->getEntityManager()->createQueryBuilder();
+        $qb   = $this->createQueryBuilder($this->getTableAlias());
         $expr = $this->getPublishedByDateOrmExpression($qb, $this->getTableAlias());
 
-        $qb->select($this->getTableAlias())
-            ->from(Email::class, $this->getTableAlias())
-            ->innerJoin(Email::class, 'v', Expr\Join::WITH, $qb->expr()->andX(
-                $qb->expr()->eq($this->getTableAlias(), 'v.variantParent'),
-                $qb->expr()->eq('v.isPublished', true)
-            ))
+        $qb->innerJoin(Email::class, 'v', Join::WITH, $qb->expr()->andX(
+            $qb->expr()->eq($this->getTableAlias(), 'v.variantParent'),
+            $qb->expr()->eq('v.isPublished', true)
+        ))
             ->where($expr);
 
         return $qb->getQuery()->getResult();
     }
 
     /**
-     * @param \Doctrine\ORM\QueryBuilder|QueryBuilder $query
-     *
-     * @return array<mixed>
+     * @return array{\Doctrine\ORM\Query\Expr\Base|\Doctrine\ORM\Query\Expr\Comparison|null, array<mixed>}
      */
-    private function dispatchAddSearchCommandWhereClause($query, object $filter): array
+    private function dispatchAddSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $query, object $filter): array
     {
         $searchQueryEvent = new SearchQueryEvent($filter, $query, $this->getTableAlias(), 'email');
         $this->dispatcher->dispatch($searchQueryEvent);
@@ -1076,7 +1057,7 @@ class EmailRepository extends CommonRepository
      * @param \DateTimeInterface $maxDate
      * @param int[]|null         $listIds
      */
-    private function emailPendingSegmentMembershipViaJoin(QueryBuilder $q, $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
+    private function emailPendingSegmentMembershipViaJoin(TrackingQueryBuilder $q, ?array $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
     {
         $q->join('l', MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'll', $q->expr()->and(
             $q->expr()->eq('l.id', 'll.lead_id'),
@@ -1091,7 +1072,7 @@ class EmailRepository extends CommonRepository
      * @param \DateTimeInterface $maxDate
      * @param int[]|null         $listIds
      */
-    private function emailPendingSegmentMembershipViaSubQuery(QueryBuilder $q, $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
+    private function emailPendingSegmentMembershipViaSubQuery(TrackingQueryBuilder $q, ?array $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
     {
         $subQuery = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $subQuery->select('ll.lead_id')
@@ -1115,7 +1096,7 @@ class EmailRepository extends CommonRepository
      * @param \DateTimeInterface $maxDate
      * @param int[]|null         $listIds
      */
-    private function emailPendingSegmentMembershipQueryApplyParameters(QueryBuilder $q, $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
+    private function emailPendingSegmentMembershipQueryApplyParameters(QueryBuilder $q, ?array $listIds = null, $maxDate = null, ?\DateTimeInterface $sendStopDate = null): void
     {
         $q->setParameter('listIds', $listIds, ArrayParameterType::INTEGER);
 
@@ -1126,7 +1107,7 @@ class EmailRepository extends CommonRepository
 
         if ($sendStopDate) {
             $q->andWhere($q->expr()->lt('ll.date_added', ':sendStopDate'))
-                ->setParameter('sendStopDate', (new DateTimeHelper($sendStopDate))->toUtcString());
+                ->setParameter('sendStopDate', new DateTimeHelper($sendStopDate)->toUtcString());
         }
     }
 }

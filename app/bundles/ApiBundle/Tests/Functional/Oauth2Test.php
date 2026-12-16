@@ -5,29 +5,22 @@ declare(strict_types=1);
 namespace Mautic\ApiBundle\Tests\Functional;
 
 use Mautic\ApiBundle\Entity\oAuth2\AccessToken;
+use Mautic\ApiBundle\Entity\oAuth2\AccessTokenRepository;
 use Mautic\ApiBundle\Entity\oAuth2\Client;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * This test must run in a separate process because it sets the global constant
- * MAUTIC_INSTALLER which breaks other tests.
- */
-#[PreserveGlobalState(false)]
-#[RunTestsInSeparateProcesses]
+#[AllowMockObjectsWithoutExpectations]
 final class Oauth2Test extends MauticMysqlTestCase
 {
-    protected function setUp(): void
-    {
-        $this->useCleanupRollback = false;
-
-        parent::setUp();
-    }
+    protected $useCleanupRollback = false;
 
     #[DataProvider('provideMethods')]
     public function testAuthorize(string $method): void
@@ -101,6 +94,26 @@ final class Oauth2Test extends MauticMysqlTestCase
         $this->assertSame('{"errors":[{"message":"The access token provided is invalid.","code":401,"type":"invalid_grant"}]}', $response->getContent());
     }
 
+    public function testApiAccessControlRequiresPathSegmentBoundary(): void
+    {
+        $this->client->enableReboot();
+
+        // Disable the default logging in via username and password.
+        $this->clientServer = [];
+        $this->setUpSymfony($this->configParams);
+
+        $this->client->request(Request::METHOD_GET, '/api-keys');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+
+        $this->client->request(Request::METHOD_GET, '/api/users');
+        self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
+    }
+
+    /**
+     * Authenticated API calls define the global MAUTIC_AUDITLOG_USER constant, which breaks audit log tests that run later.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testAuthWorkflow(): void
     {
         $this->client->disableReboot();
@@ -151,9 +164,14 @@ final class Oauth2Test extends MauticMysqlTestCase
         $this->assertStringContainsString('"users":[', (string) $this->client->getResponse()->getContent());
     }
 
+    /**
+     * Authenticated API calls define the global MAUTIC_AUDITLOG_USER constant, which breaks audit log tests that run later.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testUserBoundBearerTokenAuthenticatesOnApiV1AndApiV2(): void
     {
-        $adminUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $adminUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $adminUser);
 
         $accessToken = $this->createUserBoundAccessToken($adminUser);
@@ -186,7 +204,7 @@ final class Oauth2Test extends MauticMysqlTestCase
 
     private function createUserBoundAccessToken(User $user): AccessToken
     {
-        $existingToken = $this->em->getRepository(AccessToken::class)->findOneBy(['token' => 'test_user_bound_bearer_token']);
+        $existingToken = $this->getService(AccessTokenRepository::class)->findOneBy(['token' => 'test_user_bound_bearer_token']);
         if ($existingToken instanceof AccessToken) {
             $this->em->remove($existingToken);
             $this->em->flush();
@@ -211,7 +229,7 @@ final class Oauth2Test extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $reloadedToken = $this->em->getRepository(AccessToken::class)->findOneBy(['token' => 'test_user_bound_bearer_token']);
+        $reloadedToken = $this->getService(AccessTokenRepository::class)->findOneBy(['token' => 'test_user_bound_bearer_token']);
         $this->assertInstanceOf(AccessToken::class, $reloadedToken);
 
         return $reloadedToken;

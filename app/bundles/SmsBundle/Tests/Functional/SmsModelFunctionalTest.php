@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\SmsBundle\Collection\RecipientCollection;
 use Mautic\SmsBundle\Entity\Sms;
+use Mautic\SmsBundle\Entity\StatRepository;
 use Mautic\SmsBundle\Model\SmsModel;
 use Mautic\SmsBundle\Sms\TransportChain;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -53,10 +54,9 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
             )
             ->willReturn(new RecipientCollection($sms));
 
-        $this->getContainer()->set('mautic.sms.transport_chain', $transportMock);
+        $this->getContainer()->set(TransportChain::class, $transportMock);
 
-        /** @var SmsModel $smsModel */
-        $smsModel = $this->getContainer()->get(SmsModel::class);
+        $smsModel = $this->getService(SmsModel::class);
         $this->assertInstanceOf(Sms::class, $sms);
 
         // 4. Send SMS
@@ -110,15 +110,15 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                 'message'    => 'Hello',
                 'count'      => 1,
                 'recipients' => [
-                    '123456789' => 'Hello',
+                    ['123456789', 'Hello'],
                 ],
             ],
             [
                 'message'    => 'Bonjour',
                 'count'      => 2,
                 'recipients' => [
-                    '234567891' => 'Bonjour',
-                    '345678912' => 'Bonjour',
+                    ['234567891', 'Bonjour'],
+                    ['345678912', 'Bonjour'],
                 ],
             ],
         ];
@@ -132,7 +132,7 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                     $recipientMessages = [];
 
                     foreach ($collection as $recipient) {
-                        $recipientMessages[$recipient->getLead()->getMobile()] = $recipient->getFinalMessage();
+                        $recipientMessages[] = [$recipient->getLead()->getMobile(), $recipient->getFinalMessage()];
                     }
 
                     $this->assertCount($expectedBatches[$callIndex]['count'], $collection);
@@ -155,10 +155,9 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                 return $collection;
             });
 
-        $this->getContainer()->set('mautic.sms.transport_chain', $transportMock);
+        $this->getContainer()->set(TransportChain::class, $transportMock);
 
-        /** @var SmsModel $smsModel */
-        $smsModel = $this->getContainer()->get(SmsModel::class);
+        $smsModel = $this->getService(SmsModel::class);
         $this->assertInstanceOf(Sms::class, $sms);
 
         // 6. Send SMS
@@ -166,7 +165,7 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(3, $results, 'Total results count should be 3.');
 
         // 7. Validate SMS stats per contact
-        $statRepo = $smsModel->getStatRepository();
+        $statRepo = $this->getService(StatRepository::class);
         $this->assertInstanceOf(Lead::class, $contact1);
 
         $stat1 = $statRepo->getLeadStats($contact1->getId());

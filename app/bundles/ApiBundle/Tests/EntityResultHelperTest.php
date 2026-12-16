@@ -7,11 +7,13 @@ namespace Mautic\ApiBundle\Tests;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EntityResultHelperTest extends TestCase
 {
-    public const NEW_TITLE = 'Callback Title';
+    public const string NEW_TITLE = 'Callback Title';
 
     public function testGetArrayEntities(): void
     {
@@ -33,6 +35,7 @@ final class EntityResultHelperTest extends TestCase
             $this->modifyEntityData($entity);
         });
 
+        /** @var Lead $entity */
         foreach ($arrayResult as $entity) {
             $this->assertEquals(self::NEW_TITLE, $entity->getTitle());
         }
@@ -69,6 +72,7 @@ final class EntityResultHelperTest extends TestCase
             $this->modifyEntityData($entity);
         });
 
+        /** @var Lead $entity */
         foreach ($arrayResult as $entity) {
             $this->assertEquals(self::NEW_TITLE, $entity->getTitle());
         }
@@ -95,6 +99,7 @@ final class EntityResultHelperTest extends TestCase
 
         $this->assertEquals($expectedResult, $arrayResult);
 
+        /** @var Lead $entity */
         foreach ($arrayResult as $entity) {
             $this->assertEquals($entity->getTitle(), 'Title '.$entity->getId());
         }
@@ -103,6 +108,7 @@ final class EntityResultHelperTest extends TestCase
             $this->modifyEntityData($entity);
         });
 
+        /** @var Lead $entity */
         foreach ($arrayResult as $entity) {
             $this->assertEquals(self::NEW_TITLE, $entity->getTitle());
         }

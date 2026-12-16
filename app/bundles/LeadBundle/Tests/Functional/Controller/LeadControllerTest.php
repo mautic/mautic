@@ -4,29 +4,31 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
-use Mautic\CoreBundle\Entity\Notification;
+use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\LeadBundle\Command\ContactScheduledExportCommand;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
+use Mautic\LeadBundle\Entity\ContactExportSchedulerRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class LeadControllerTest extends MauticMysqlTestCase
 {
-    public const USERNAME           = 'jhony';
+    public const string USERNAME           = 'jhony';
 
-    private const BATCH_EXPORT_PATH = 's/contacts/batchExport';
+    private const string BATCH_EXPORT_PATH = 's/contacts/batchExport';
 
-    private const SIGNATURE_TOKEN   = '{signature}';
+    private const string SIGNATURE_TOKEN   = '{signature}';
 
     /**
      * @var array<string>
@@ -60,10 +62,9 @@ final class LeadControllerTest extends MauticMysqlTestCase
         $contactExportSchedulerRows = $this->checkContactExportScheduler(1);
         /** @var ContactExportScheduler $contactExportScheduler */
         $contactExportScheduler     = $contactExportSchedulerRows[0];
-        $this->testSymfonyCommand(ContactScheduledExportCommand::COMMAND_NAME, ['--ids' => $contactExportScheduler->getId()]);
+        $this->testSymfonyCommand(ContactScheduledExportCommand::COMMAND_NAME, ['--ids' => (string) $contactExportScheduler->getId()]);
         $this->checkContactExportScheduler(0);
-        /** @var CoreParametersHelper $coreParametersHelper */
-        $coreParametersHelper    = self::getContainer()->get(CoreParametersHelper::class);
+        $coreParametersHelper    = $this->getService(CoreParametersHelper::class);
         $zipFileName             = 'contacts_export_'.$contactExportScheduler->getScheduledDateTime()
                 ->format('Y_m_d_H_i_s').'.zip';
         $this->filePaths[] = $filePath = $coreParametersHelper->get('contact_export_dir').'/'.$zipFileName;
@@ -111,16 +112,15 @@ final class LeadControllerTest extends MauticMysqlTestCase
             ['filetype' => 'csv']
         );
 
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         /** @var ContactExportScheduler $contactExportScheduler */
         $contactExportScheduler = $this->checkContactExportScheduler(1)[0];
-        /** @var DateHelper $dateHelper */
-        $dateHelper             = self::getContainer()->get(DateHelper::class);
+        $dateHelper             = $this->getService(DateHelper::class);
         $requestedAt            = $dateHelper->toFull($this->getScheduledDateTimeForDisplay($contactExportScheduler));
-        $requestingAdmin        = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $requestingAdmin        = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
 
-        $requesterNotifications = $this->em->getRepository(Notification::class)->findBy(
+        $requesterNotifications = $this->getService(NotificationRepository::class)->findBy(
             [
                 'user'   => $requestingAdmin,
                 'header' => 'mautic.lead.export.being.prepared.header',
@@ -128,7 +128,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
         );
         $this->assertCount(1, $requesterNotifications);
 
-        $adminNotifications = $this->em->getRepository(Notification::class)->findBy(
+        $adminNotifications = $this->getService(NotificationRepository::class)->findBy(
             [
                 'user'   => $secondaryAdmin,
                 'header' => 'mautic.lead.export.admin.notification.header',
@@ -142,7 +142,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString($requestedAt, (string) $adminNotifications[0]->getMessage());
         $this->assertStringNotContainsString('http', (string) $adminNotifications[0]->getMessage());
 
-        $requesterAdminNotifications = $this->em->getRepository(Notification::class)->findBy(
+        $requesterAdminNotifications = $this->getService(NotificationRepository::class)->findBy(
             [
                 'user'   => $requestingAdmin,
                 'header' => 'mautic.lead.export.admin.notification.header',
@@ -150,7 +150,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
         );
         $this->assertCount(0, $requesterAdminNotifications);
 
-        $nonAdminNotifications = $this->em->getRepository(Notification::class)->findBy(
+        $nonAdminNotifications = $this->getService(NotificationRepository::class)->findBy(
             [
                 'user'   => $user,
                 'header' => 'mautic.lead.export.admin.notification.header',
@@ -184,20 +184,18 @@ final class LeadControllerTest extends MauticMysqlTestCase
             self::BATCH_EXPORT_PATH,
             ['filetype' => 'csv']
         );
-        $this->assertTrue($this->client->getResponse()->isOk());
+        $this->assertResponseIsSuccessful();
 
         /** @var ContactExportScheduler $contactExportScheduler */
         $contactExportScheduler = $this->checkContactExportScheduler(1)[0];
-        $requestingAdmin        = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
-        /** @var DateHelper $dateHelper */
-        $dateHelper      = self::getContainer()->get(DateHelper::class);
+        $requestingAdmin        = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
+        $dateHelper      = $this->getService(DateHelper::class);
         $requestedAt     = $dateHelper->toFull($this->getScheduledDateTimeForDisplay($contactExportScheduler));
 
-        $this->testSymfonyCommand(ContactScheduledExportCommand::COMMAND_NAME, ['--ids' => $contactExportScheduler->getId()]);
+        $this->testSymfonyCommand(ContactScheduledExportCommand::COMMAND_NAME, ['--ids' => (string) $contactExportScheduler->getId()]);
         $this->checkContactExportScheduler(0);
 
-        /** @var CoreParametersHelper $coreParametersHelper */
-        $coreParametersHelper = self::getContainer()->get(CoreParametersHelper::class);
+        $coreParametersHelper = $this->getService(CoreParametersHelper::class);
         $zipFileName          = 'contacts_export_'.$contactExportScheduler->getScheduledDateTime()->format('Y_m_d_H_i_s').'.zip';
         $this->filePaths[]    = $filePath = $coreParametersHelper->get('contact_export_dir').'/'.$zipFileName;
         $downloadLink         = $this->router->generate(
@@ -256,8 +254,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
             $contacts[] = $contact;
         }
 
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
         $leadModel->saveEntities($contacts);
     }
 
@@ -266,7 +263,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
      */
     private function checkContactExportScheduler(int $count): array
     {
-        $repo    = $this->em->getRepository(ContactExportScheduler::class);
+        $repo    = $this->getService(ContactExportSchedulerRepository::class);
         $allRows = $repo->findAll();
         $this->assertCount($count, $allRows);
 
@@ -290,7 +287,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
 
     private function setAdminUser(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
         $this->client->setServerParameter('PHP_AUTH_USER', 'admin');
@@ -321,7 +318,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
     public function testBatchOwnersCanRemoveOwner(): void
     {
         $this->setAdminUser();
-        $owner = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $owner = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $owner);
         $contact = new Lead();
         $contact->setFirstname('Owned')->setEmail('owned@example.com')->setOwner($owner);
@@ -336,7 +333,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
 
         self::assertResponseIsSuccessful();
         $this->em->clear();
-        $updatedContact = $this->em->getRepository(Lead::class)->find($contact->getId());
+        $updatedContact = $this->getContainer()->get(LeadRepository::class)->find($contact->getId());
         $this->assertInstanceOf(Lead::class, $updatedContact);
         $this->assertNotInstanceOf(User::class, $updatedContact->getOwner());
     }
@@ -376,8 +373,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
         $user->setLastName('Doe');
         $user->setUsername($username);
         $user->setEmail($email);
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
         $user->setRole($role);
         $user->setIsPublished(true);

@@ -7,12 +7,15 @@ namespace Mautic\UserBundle\Tests\Security\OIDC\Functional\Entity;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\OidcSubjectId;
+use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Security\OIDC\User\LinkerInterface;
 
 final class SubjectIdTest extends MauticMysqlTestCase
 {
     private User $linkedUser;
+
     private User $unlinkedUser;
 
     protected function setUp(): void
@@ -50,7 +53,7 @@ final class SubjectIdTest extends MauticMysqlTestCase
 
     public function testInsertingNewSubjectId(): void
     {
-        $subjectIdRepo         = $this->em->getRepository(OidcSubjectId::class);
+        $subjectIdRepo         = $this->getService(OidcSubjectIdRepository::class);
         $subjectIdFromDatabase = $subjectIdRepo->findOneBy(['subjectID' => 'linked_admin']);
         $this->assertInstanceOf(OidcSubjectId::class, $subjectIdFromDatabase);
 
@@ -60,7 +63,7 @@ final class SubjectIdTest extends MauticMysqlTestCase
 
     public function testUpdateSubjectId(): void
     {
-        $subjectIdRepo = $this->em->getRepository(OidcSubjectId::class);
+        $subjectIdRepo = $this->getService(OidcSubjectIdRepository::class);
 
         $subjectId = $subjectIdRepo->findOneBy(['subjectID' => 'linked_admin']);
         $this->assertInstanceOf(OidcSubjectId::class, $subjectId);
@@ -76,7 +79,7 @@ final class SubjectIdTest extends MauticMysqlTestCase
 
     public function testDeleteSubjectId(): void
     {
-        $subjectIdRepo = $this->em->getRepository(OidcSubjectId::class);
+        $subjectIdRepo = $this->getService(OidcSubjectIdRepository::class);
 
         $subjectId = $subjectIdRepo->findOneBy(['subjectID' => 'linked_admin']);
         $this->assertInstanceOf(OidcSubjectId::class, $subjectId);
@@ -89,7 +92,7 @@ final class SubjectIdTest extends MauticMysqlTestCase
 
     public function testDeleteUserCascade(): void
     {
-        $subjectIdRepo = $this->em->getRepository(OidcSubjectId::class);
+        $subjectIdRepo = $this->getService(OidcSubjectIdRepository::class);
 
         $this->em->remove($this->linkedUser);
         $this->em->flush();
@@ -100,11 +103,30 @@ final class SubjectIdTest extends MauticMysqlTestCase
 
     public function testSubjectUserIsUnique(): void
     {
-        $subjectId = new OidcSubjectId($this->linkedUser, 'test2');
+        // Detach the existing row, so the duplicate reaches the database constraint rather than the ORM identity map
+        $this->em->clear();
+        $subjectId = new OidcSubjectId($this->em->getReference(User::class, $this->linkedUser->getId()), 'test2');
 
         $this->expectException(UniqueConstraintViolationException::class);
         $this->em->persist($subjectId);
         $this->em->flush();
+    }
+
+    public function testSubjectIdIsCaseSensitive(): void
+    {
+        $linker = self::getContainer()->get(LinkerInterface::class);
+        $this->assertNull($linker->findLinkedUser('LINKED_ADMIN', null));
+
+        $this->em->persist(new OidcSubjectId($this->unlinkedUser, 'LINKED_ADMIN'));
+        $this->em->flush();
+        $this->em->clear();
+
+        $upperCaseUser = $linker->findLinkedUser('LINKED_ADMIN', $this->unlinkedUser);
+        $lowerCaseUser = $linker->findLinkedUser('linked_admin', $this->linkedUser);
+        $this->assertInstanceOf(User::class, $upperCaseUser);
+        $this->assertInstanceOf(User::class, $lowerCaseUser);
+        $this->assertSame('unlinked_admin', $upperCaseUser->getUsername());
+        $this->assertSame('linked_admin', $lowerCaseUser->getUsername());
     }
 
     public function testSubjectIdIsUnique(): void

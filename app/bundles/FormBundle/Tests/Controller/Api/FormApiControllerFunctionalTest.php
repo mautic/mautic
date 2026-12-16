@@ -4,20 +4,52 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Controller\Api;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Entity\Field;
+use Mautic\FormBundle\Entity\FieldRepository;
+use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Entity\Submission;
+use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Event\FormBuilderEvent;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
+    protected function setUp(): void
+    {
+        parent::setUp();
 
-    private const TEST_PAYLOAD = [
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            FormBuilderEvent::class,
+            static function (FormBuilderEvent $event): void {
+                $event->addFormField('test.custom', [
+                    'label'          => 'Test custom field',
+                    'formType'       => FormType::class,
+                    'template'       => '@MauticForm/Field/text.html.twig',
+                    'builderOptions' => [
+                        'addMappedFieldList' => false,
+                        'addIsRequired'      => false,
+                        'addDefaultValue'    => false,
+                        'addSaveResult'      => false,
+                    ],
+                ]);
+            },
+        );
+    }
+
+    private const array TEST_PAYLOAD = [
         'name'        => 'API form',
         'description' => 'Form created via API test',
         'formType'    => 'standalone',
@@ -33,22 +65,25 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                 'isRequired'   => true,
             ],
             [
-                'label'     => 'Number',
-                'type'      => 'number',
-                'alias'     => 'number',
-                'leadField' => 'points', // @deprecated Setting leadField, no mappedField or mappedObject (BC).
+                'label'        => 'Number',
+                'type'         => 'number',
+                'alias'        => 'number',
+                'mappedObject' => 'contact',
+                'mappedField'  => 'points',
             ],
             [
-                'label'     => 'Company',
-                'type'      => 'text',
-                'alias'     => 'company',
-                'leadField' => 'company', // @deprecated Setting leadField, no mappedField or mappedObject (BC).
+                'label'        => 'Company',
+                'type'         => 'text',
+                'alias'        => 'company',
+                'mappedObject' => 'contact',
+                'mappedField'  => 'company',
             ],
             [
-                'label'     => 'Company Phone',
-                'type'      => 'tel',
-                'alias'     => 'phone',
-                'leadField' => 'companyphone', // @deprecated Setting leadField, no mappedField or mappedObject (BC).
+                'label'        => 'Company Phone',
+                'type'         => 'tel',
+                'alias'        => 'phone',
+                'mappedObject' => 'company',
+                'mappedField'  => 'companyphone',
             ],
             [
                 'label'        => 'Country',
@@ -93,9 +128,10 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
      * @param array<string, mixed> $expectedResponse
      */
     #[DataProvider('formDataProvider')]
+    #[ResetDatabase]
     public function testAddAndEditForms(array $payload, array $expectedResponse): void
     {
-        $this->client->request('POST', '/api/forms/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -107,7 +143,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $formId = $response['form']['id'];
         $this->assertGreaterThan(0, $formId);
         $this->assertEquals($payload['name'], $response['form']['name']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertEquals($payload['isPublished'], $response['form']['isPublished']);
         $this->assertEquals($payload['description'], $response['form']['description']);
         $this->assertIsArray($response['form']['fields']);
@@ -117,19 +152,17 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertEquals($payload['fields'][$i]['label'], $response['form']['fields'][$i]['label']);
             $this->assertEquals($payload['fields'][$i]['alias'], $response['form']['fields'][$i]['alias']);
             $this->assertEquals($payload['fields'][$i]['type'], $response['form']['fields'][$i]['type']);
-            $this->assertEquals($expectedResponse['fields'][$i]['leadField'], $response['form']['fields'][$i]['leadField']);
             $this->assertEquals($expectedResponse['fields'][$i]['mappedField'], $response['form']['fields'][$i]['mappedField']);
             $this->assertEquals($expectedResponse['fields'][$i]['mappedObject'], $response['form']['fields'][$i]['mappedObject']);
         }
 
         // Edit PATCH:
-        $this->client->request('PATCH', "/api/forms/{$formId}/edit", ['name' => $expectedResponse['newName']]);
+        $this->client->request(Request::METHOD_PATCH, "/api/forms/{$formId}/edit", ['name' => $expectedResponse['newName']]);
         $clientResponse = $this->client->getResponse();
         $responsePatch  = json_decode($clientResponse->getContent(), true);
         $this->assertResponseIsSuccessful();
         $this->assertSame($formId, $responsePatch['form']['id'], 'ID of the created form does not match with the edited one.');
         $this->assertEquals($expectedResponse['newName'], $responsePatch['form']['name']);
-        $this->assertEquals($payload['formType'], $responsePatch['form']['formType']);
         $this->assertEquals($payload['isPublished'], $responsePatch['form']['isPublished']);
         $this->assertEquals($payload['description'], $responsePatch['form']['description']);
         $this->assertIsArray($responsePatch['form']['fields']);
@@ -139,7 +172,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertEquals($payload['fields'][$i]['label'], $responsePatch['form']['fields'][$i]['label']);
             $this->assertEquals($payload['fields'][$i]['alias'], $responsePatch['form']['fields'][$i]['alias']);
             $this->assertEquals($payload['fields'][$i]['type'], $responsePatch['form']['fields'][$i]['type']);
-            $this->assertEquals($expectedResponse['fields'][$i]['leadField'], $responsePatch['form']['fields'][$i]['leadField']);
             $this->assertEquals($expectedResponse['fields'][$i]['mappedField'], $responsePatch['form']['fields'][$i]['mappedField']);
             $this->assertEquals($expectedResponse['fields'][$i]['mappedObject'], $responsePatch['form']['fields'][$i]['mappedObject']);
         }
@@ -158,22 +190,25 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                 'description' => 'Functional API test',
                 'fields'      => [
                     [
-                        'label'     => 'Email',
-                        'alias'     => 'email',
-                        'type'      => 'text',
-                        'leadField' => 'email',
+                        'label'        => 'Email',
+                        'alias'        => 'email',
+                        'type'         => 'text',
+                        'mappedObject' => 'contact',
+                        'mappedField'  => 'email',
                     ],
                     [
                         'label'        => 'Company Address',
                         'type'         => 'text',
                         'alias'        => 'companyaddress1',
-                        'leadField'    => 'companyaddress1',
+                        'mappedObject' => 'company',
+                        'mappedField'  => 'companyaddress1',
                     ],
                     [
                         'label'        => 'Company Phone',
                         'type'         => 'tel',
                         'alias'        => 'phone',
-                        'leadField'    => 'companyphone',
+                        'mappedObject' => 'company',
+                        'mappedField'  => 'companyphone',
                     ],
                     [
                         'label'        => 'Country',
@@ -190,21 +225,17 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                 'fields'       => [
                     [
                         'mappedObject' => 'contact',
-                        'leadField'    => 'email',
                         'mappedField'  => 'email',
                     ],
                     [
                         'mappedObject' => 'company',
-                        'leadField'    => 'companyaddress1',
                         'mappedField'  => 'companyaddress1',
                     ],
                     [
                         'mappedObject' => 'company',
-                        'leadField'    => 'companyphone',
                         'mappedField'  => 'companyphone',
                     ], [
                         'mappedObject' => 'contact',
-                        'leadField'    => 'country',
                         'mappedField'  => 'country',
                     ],
                 ],
@@ -230,13 +261,13 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                         'alias'        => 'companyemail1',
                         'mappedField'  => 'companyemail',
                         'mappedObject' => 'company',
-                        'leadField'    => 'companyemail',
                     ],
                     [
                         'label'        => 'Phone',
                         'type'         => 'tel',
                         'alias'        => 'phone',
-                        'leadField'    => 'position',
+                        'mappedObject' => 'contact',
+                        'mappedField'  => 'position',
                     ],
                 ],
                 'postAction'  => 'return',
@@ -246,17 +277,14 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                 'fields'       => [
                     [
                         'mappedObject' => 'contact',
-                        'leadField'    => 'lastname',
                         'mappedField'  => 'lastname',
                     ],
                     [
                         'mappedObject' => 'company',
-                        'leadField'    => 'companyemail',
                         'mappedField'  => 'companyemail',
                     ],
                     [
                         'mappedObject' => 'contact',
-                        'leadField'    => 'position',
                         'mappedField'  => 'position',
                     ],
                 ],
@@ -264,6 +292,192 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
     }
 
+    #[ResetDatabase]
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testApiResolvesRegisteredCustomFieldMetadata(): void
+    {
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', [
+            'name'   => 'API form with custom field',
+            'fields' => [[
+                'label'            => 'Custom field',
+                'type'             => 'test.custom',
+                'isCustom'         => false,
+                'customParameters' => [
+                    'template' => '@invalid/template.html.twig',
+                ],
+            ]],
+        ]);
+
+        $response = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, $response->getContent());
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $formId       = (int) $responseData['form']['id'];
+
+        $this->em->clear();
+
+        $form = self::getContainer()->get(FormRepository::class)->find($formId);
+        $this->assertInstanceOf(Form::class, $form);
+
+        $customField = $form->getFields()->filter(
+            static fn (Field $field): bool => 'test.custom' === $field->getType(),
+        )->first();
+
+        $this->assertInstanceOf(Field::class, $customField);
+        $this->assertTrue($customField->isCustom());
+        $this->assertSame(
+            '@MauticForm/Field/text.html.twig',
+            $customField->getCustomParameters()['template'] ?? null,
+        );
+
+        $this->client->request(Request::METHOD_PATCH, "/api/forms/{$formId}/edit", [
+            'name'   => 'Updated API form with built-in field',
+            'fields' => [[
+                'id'   => $customField->getId(),
+                'type' => 'text',
+            ]],
+        ]);
+
+        $this->assertResponseIsSuccessful($this->client->getResponse()->getContent());
+
+        $this->em->clear();
+
+        $form = self::getContainer()->get(FormRepository::class)->find($formId);
+        $this->assertInstanceOf(Form::class, $form);
+
+        $builtInField = $form->getFields()->first();
+        $this->assertInstanceOf(Field::class, $builtInField);
+        $this->assertFalse($builtInField->isCustom());
+        $this->assertSame([], $builtInField->getCustomParameters());
+    }
+
+    #[ResetDatabase]
+    public function testApiRejectsUnavailableCustomFieldWithoutClearingMetadata(): void
+    {
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', [
+            'name'   => 'API form with unavailable custom field',
+            'fields' => [[
+                'label' => 'Custom field',
+                'type'  => 'text',
+            ]],
+        ]);
+
+        $response = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, $response->getContent());
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $formId       = (int) $responseData['form']['id'];
+
+        $this->em->clear();
+
+        $form = self::getContainer()->get(FormRepository::class)->find($formId);
+        $this->assertInstanceOf(Form::class, $form);
+
+        $customField = $form->getFields()->first();
+        $this->assertInstanceOf(Field::class, $customField);
+
+        $fieldRepository = self::getContainer()->get(FieldRepository::class);
+        $customField     = $fieldRepository->find($customField->getId());
+        $this->assertInstanceOf(Field::class, $customField);
+
+        $customParameters = ['template' => '@UnavailablePlugin/Field/custom.html.twig'];
+        $customField->setType('plugin.unavailable');
+        $customField->setIsCustom(true);
+        $customField->setCustomParameters($customParameters);
+        $fieldRepository->saveEntity($customField);
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/forms/{$formId}/edit", [
+            'fields' => [[
+                'id'    => $customField->getId(),
+                'label' => 'Updated custom field',
+            ]],
+        ]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getContent());
+
+        $this->em->clear();
+
+        $form = self::getContainer()->get(FormRepository::class)->find($formId);
+        $this->assertInstanceOf(Form::class, $form);
+
+        $customField = $form->getFields()->first();
+        $this->assertInstanceOf(Field::class, $customField);
+        $this->assertSame('plugin.unavailable', $customField->getType());
+        $this->assertTrue($customField->isCustom());
+        $this->assertSame($customParameters, $customField->getCustomParameters());
+    }
+
+    #[ResetDatabase]
+    public function testBatchApiRejectsUnavailableCustomFieldWithoutCreatingForm(): void
+    {
+        $formName = 'Batch API form with unavailable custom field';
+
+        $this->client->request(Request::METHOD_POST, '/api/forms/batch/new', [[
+            'name'   => $formName,
+            'fields' => [[
+                'label' => 'Unavailable custom field',
+                'type'  => 'plugin.unavailable',
+            ]],
+        ]]);
+
+        $response = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, $response->getContent());
+
+        $responseData = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $responseData['statusCodes'][0]);
+        $this->assertSame(
+            'Form field type "plugin.unavailable" is not registered.',
+            $responseData['errors'][0]['message'],
+        );
+        $this->assertSame([], $responseData['forms']);
+        $this->assertNull(self::getContainer()->get(FormRepository::class)->findOneBy(['name' => $formName]));
+    }
+
+    #[ResetDatabase]
+    public function testBatchApiRejectsUnavailableCustomFieldWithoutReturningUnsavedChanges(): void
+    {
+        $originalName = 'API form before rejected batch update';
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', [
+            'name'   => $originalName,
+            'fields' => [[
+                'label' => 'Text field',
+                'type'  => 'text',
+            ]],
+        ]);
+
+        $createResponse = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, $createResponse->getContent());
+
+        $createData = json_decode($createResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $formId     = (int) $createData['form']['id'];
+        $fieldId    = (int) $createData['form']['fields'][0]['id'];
+
+        $this->client->request(Request::METHOD_PATCH, '/api/forms/batch/edit', [[
+            'id'     => $formId,
+            'name'   => 'Unsaved batch update',
+            'fields' => [[
+                'id'   => $fieldId,
+                'type' => 'plugin.unavailable',
+            ]],
+        ]]);
+
+        $updateResponse = $this->client->getResponse();
+        $this->assertResponseStatusCodeSame(Response::HTTP_OK, $updateResponse->getContent());
+
+        $updateData = json_decode($updateResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $updateData['statusCodes'][0]);
+        $this->assertSame([], $updateData['forms']);
+
+        $this->em->clear();
+
+        $form = self::getContainer()->get(FormRepository::class)->find($formId);
+        $this->assertInstanceOf(Form::class, $form);
+        $this->assertSame($originalName, $form->getName());
+    }
+
+    #[ResetDatabase]
     public function testSingleFormWorkflow(): void
     {
         $payload    = self::TEST_PAYLOAD;
@@ -280,45 +494,28 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertGreaterThan(0, $formId);
         $this->assertEquals($payload['name'], $response['form']['name']);
         $this->assertEquals($payload['description'], $response['form']['description']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertNotEmpty($response['form']['cachedHtml']);
         $this->assertCount($fieldCount, $response['form']['fields']);
         $this->assertEquals($payload['fields'][0]['label'], $response['form']['fields'][0]['label']);
         $this->assertEquals($payload['fields'][0]['type'], $response['form']['fields'][0]['type']);
         $this->assertEquals($payload['fields'][0]['mappedObject'], $response['form']['fields'][0]['mappedObject']);
         $this->assertEquals($payload['fields'][0]['mappedField'], $response['form']['fields'][0]['mappedField']);
-        $this->assertEquals(
-            $payload['fields'][0]['mappedField'],
-            $response['form']['fields'][0]['leadField']
-        ); // @deprecated leadField was replaced by mappedField. Check for BC.
         $this->assertEquals($payload['fields'][0]['showLabel'], $response['form']['fields'][0]['showLabel']);
         $this->assertEquals($payload['fields'][0]['isRequired'], $response['form']['fields'][0]['isRequired']);
         $this->assertEquals($payload['fields'][1]['label'], $response['form']['fields'][1]['label']);
         $this->assertEquals($payload['fields'][1]['type'], $response['form']['fields'][1]['type']);
         $this->assertEquals('contact', $response['form']['fields'][1]['mappedObject']);
         $this->assertEquals('points', $response['form']['fields'][1]['mappedField']);
-        $this->assertEquals(
-            $payload['fields'][1]['leadField'],
-            $response['form']['fields'][1]['leadField']
-        ); // @deprecated leadField was replaced by mappedField. Check for BC.
         $this->assertTrue($response['form']['fields'][1]['showLabel']);
         $this->assertFalse($response['form']['fields'][1]['isRequired']);
         $this->assertEquals($payload['fields'][2]['label'], $response['form']['fields'][2]['label']);
         $this->assertEquals($payload['fields'][2]['type'], $response['form']['fields'][2]['type']);
         $this->assertEquals('contact', $response['form']['fields'][2]['mappedObject']);
         $this->assertEquals('company', $response['form']['fields'][2]['mappedField']);
-        $this->assertEquals(
-            $payload['fields'][2]['leadField'],
-            $response['form']['fields'][2]['leadField']
-        ); // @deprecated leadField was replaced by mappedField. Check for BC.
         $this->assertEquals($payload['fields'][3]['label'], $response['form']['fields'][3]['label']);
         $this->assertEquals($payload['fields'][3]['type'], $response['form']['fields'][3]['type']);
         $this->assertEquals('company', $response['form']['fields'][3]['mappedObject']);
         $this->assertEquals('companyphone', $response['form']['fields'][3]['mappedField']);
-        $this->assertEquals(
-            $payload['fields'][3]['leadField'],
-            $response['form']['fields'][3]['leadField']
-        ); // @deprecated leadField was replaced by mappedField. Check for BC.
 
         // Edit PATCH:
         $patchPayload = [
@@ -353,7 +550,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('API form renamed', $response['form']['name']);
         $this->assertEquals($payload['description'], $response['form']['description']);
         $this->assertCount($fieldCount, $response['form']['fields']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertNotEmpty($response['form']['cachedHtml']);
 
         // Edit PUT:
@@ -368,7 +564,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['name'], $response['form']['name']);
         $this->assertEquals('Form created via API test renamed', $response['form']['description']);
         $this->assertCount($fieldCount, $response['form']['fields']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertNotEmpty($response['form']['cachedHtml']);
 
         // Get:
@@ -381,7 +576,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['name'], $response['form']['name']);
         $this->assertEquals($payload['description'], $response['form']['description']);
         $this->assertCount($fieldCount, $response['form']['fields']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertNotEmpty($response['form']['cachedHtml']);
 
         // Submit the form:
@@ -401,7 +595,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Ensure the submission was created properly.
-        $submissions = $this->em->getRepository(Submission::class)->findAll();
+        $submissions = $this->getService(SubmissionRepository::class)->findAll();
 
         $this->assertCount(1, $submissions);
 
@@ -427,7 +621,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(123, $contact->getPoints());
         $this->assertSame('Doe Corp', $contact->getCompany());
 
-        $companies = $this->em->getRepository(Company::class)->findAll();
+        $companies = $this->getService(CompanyRepository::class)->findAll();
 
         $this->assertCount(1, $companies);
 
@@ -438,7 +632,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('+420444555666', $company->getPhone());
 
         // The previous request changes user to anonymous.
-        $this->loginUser($this->em->getRepository(User::class)->findOneBy(['username' => 'admin']));
+        $this->loginUser($this->getService(UserRepository::class)->findOneBy(['username' => 'admin']));
 
         // Delete:
         $this->client->request(Request::METHOD_DELETE, "/api/forms/{$formId}/delete");
@@ -450,7 +644,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($payload['name'], $response['form']['name']);
         $this->assertEquals($payload['description'], $response['form']['description']);
         $this->assertCount($fieldCount, $response['form']['fields']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertNotEmpty($response['form']['cachedHtml']);
 
         // Get (ensure that the form is gone):
@@ -462,18 +655,19 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(Response::HTTP_NOT_FOUND, $response['errors'][0]['code']);
     }
 
+    #[ResetDatabase]
     public function testFormWithChangeTagsAction(): void
     {
         // Create tag:
         $tag1Payload = ['tag' => 'add this'];
         $tag2Payload = ['tag' => 'remove this'];
 
-        $this->client->request('POST', '/api/tags/new', $tag1Payload);
+        $this->client->request(Request::METHOD_POST, '/api/tags/new', $tag1Payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $tag1Id         = $response['tag']['id'];
 
-        $this->client->request('POST', '/api/tags/new', $tag2Payload);
+        $this->client->request(Request::METHOD_POST, '/api/tags/new', $tag2Payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $tag2Id         = $response['tag']['id'];
@@ -485,10 +679,11 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             'description' => 'Functional API test',
             'fields'      => [
                 [
-                    'label'     => 'lab',
-                    'alias'     => 'email',
-                    'type'      => 'text',
-                    'leadField' => 'email',
+                    'label'        => 'lab',
+                    'alias'        => 'email',
+                    'type'         => 'text',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
             ],
             'actions' => [
@@ -507,7 +702,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Create form with lead.changetags action:
-        $this->client->request('POST', '/api/forms/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
 
@@ -519,7 +714,6 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $formId = $response['form']['id'];
         $this->assertGreaterThan(0, $formId);
         $this->assertEquals($payload['name'], $response['form']['name']);
-        $this->assertEquals($payload['formType'], $response['form']['formType']);
         $this->assertEquals($payload['isPublished'], $response['form']['isPublished']);
         $this->assertEquals($payload['description'], $response['form']['description']);
         $this->assertIsArray($response['form']['fields']);
@@ -529,7 +723,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->assertEquals($payload['fields'][$i]['label'], $response['form']['fields'][$i]['label']);
             $this->assertEquals($payload['fields'][$i]['alias'], $response['form']['fields'][$i]['alias']);
             $this->assertEquals($payload['fields'][$i]['type'], $response['form']['fields'][$i]['type']);
-            $this->assertEquals($payload['fields'][$i]['leadField'], $response['form']['fields'][$i]['leadField']);
+            $this->assertEquals($payload['fields'][$i]['mappedField'], $response['form']['fields'][$i]['mappedField']);
         }
         $this->assertIsArray($response['form']['actions']);
         $this->assertCount(count($payload['actions']), $response['form']['actions']);
@@ -543,6 +737,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($tag2Payload['tag'], $response['form']['actions'][0]['properties']['remove_tags'][0]);
     }
 
+    #[ResetDatabase]
     public function testFormWithDuplicateFieldAliases(): void
     {
         // Create form
@@ -553,10 +748,11 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             'description' => 'Functional API test',
             'fields'      => [
                 [
-                    'label'     => 'Email',
-                    'alias'     => 'email',
-                    'type'      => 'text',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'alias'        => 'email',
+                    'type'         => 'text',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
             ],
             'postAction'  => 'return',
@@ -637,13 +833,17 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_PUT, '/api/forms/123/edit', $payload);
         $response        = $this->client->getResponse();
+        /** @var \stdClass $responseContent */
         $responseContent = json_decode($response->getContent());
 
         $this->assertNotEmpty($responseContent->errors, 'No errors were returned when trying to save an invalid form');
-        $this->assertSame('Form Field ID 123 not found', $responseContent->errors[0]->message);
+        /** @var \stdClass $firstError */
+        $firstError = $responseContent->errors[0];
+        $this->assertSame('Form Field ID 123 not found', $firstError->message);
         $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND, 'Return code must be 404.');
     }
 
+    #[ResetDatabase]
     public function testFormIsNotUnpublishedWhenEdited(): void
     {
         $payload = [
@@ -663,7 +863,7 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ];
 
-        $this->client->request('POST', '/api/forms/new', $payload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
