@@ -34,18 +34,32 @@ final class SocialMediaFieldsMigrationSafetyTest extends TestCase
     public function testSegmentUsingRemovedFieldStopsMigration(): void
     {
         $connection = $this->createConnection();
-        $connection->method('fetchAllAssociative')->willReturn([
-            ['alias' => 'skype', 'type' => 'text', 'field_group' => 'social'],
-        ]);
-        $connection->method('fetchOne')->willReturnCallback(
-            static fn (string $sql): int|false => str_contains($sql, '`filters` LIKE') ? 42 : false
+        $connection->method('fetchAllAssociative')->willReturnCallback(
+            static fn (string $sql, array $params = []): array => str_contains($sql, '`filters` LIKE') && str_contains($params[0], 'skype')
+                ? [['id' => 42, 'filters' => serialize([['field' => 'skype', 'object' => 'lead']])]]
+                : []
         );
 
         $migration = $this->createMigration($connection);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage("Segment 42 filters on contact field 'googleplus'");
+        $this->expectExceptionMessage("Segment 42 filters on contact field 'skype'");
         $migration->up($this->createSchema());
+    }
+
+    public function testCompanySegmentUsingSameAliasDoesNotBlockMigration(): void
+    {
+        $connection = $this->createConnection();
+        $connection->method('fetchAllAssociative')->willReturnCallback(
+            static fn (string $sql, array $params = []): array => str_contains($sql, '`filters` LIKE') && str_contains($params[0], 'skype')
+                ? [['id' => 42, 'filters' => serialize([['field' => 'skype', 'object' => 'company']])]]
+                : []
+        );
+
+        $migration = $this->createMigration($connection);
+        $migration->up($this->createSchema());
+
+        $this->assertNotEmpty($migration->getSql());
     }
 
     public function testExistingIndexIsNotCreatedAgain(): void

@@ -208,12 +208,22 @@ final class Version20260629095751 extends PreUpAssertionMigration
         foreach (self::REMOVED_FIELDS as $alias) {
             $aliasLength = strlen($alias);
             $filter      = "%s:5:\"field\";s:{$aliasLength}:\"{$alias}\";%";
-            $segmentId   = $this->connection->fetchOne(
-                "SELECT `id` FROM `{$segmentsTableName}` WHERE `filters` LIKE ? LIMIT 1",
+            $segments    = $this->connection->fetchAllAssociative(
+                "SELECT `id`, `filters` FROM `{$segmentsTableName}` WHERE `filters` LIKE ?",
                 [$filter]
             );
-            if (false !== $segmentId) {
-                throw new \RuntimeException("Segment {$segmentId} filters on contact field '{$alias}'. Remove that filter before upgrading.");
+
+            foreach ($segments as $segment) {
+                $filters = unserialize($segment['filters'], ['allowed_classes' => false]);
+                if (!is_array($filters)) {
+                    throw new \RuntimeException("Segment {$segment['id']} has invalid filters. Resolve them before upgrading.");
+                }
+
+                foreach ($filters as $segmentFilter) {
+                    if (is_array($segmentFilter) && $alias === ($segmentFilter['field'] ?? null) && 'lead' === ($segmentFilter['object'] ?? 'lead')) {
+                        throw new \RuntimeException("Segment {$segment['id']} filters on contact field '{$alias}'. Remove that filter before upgrading.");
+                    }
+                }
             }
         }
     }

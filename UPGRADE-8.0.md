@@ -8,7 +8,7 @@
 
 ### Social media integrations
 
-`MauticSocialBundle` and the bundled `mautic/plugin-social` package have been removed. This removes the Facebook, Twitter/X, Instagram and Foursquare integrations, Social Monitoring, tweets, the `twitter.tweet` campaign action and the `plugin.loginSocial` form field. CRM integrations in `MauticCrmBundle` are unaffected, as are contact social-profile fields and social links in emails.
+`MauticSocialBundle` and the bundled `mautic/plugin-social` package have been removed. This removes the Facebook, Twitter/X, Instagram and Foursquare integrations, Social Monitoring, tweets, the `twitter.tweet` campaign action and the `plugin.loginSocial` form field. CRM integrations in `MauticCrmBundle` and social links in emails are unaffected. Contact social-profile field changes are described below.
 
 Before upgrading:
 
@@ -18,6 +18,12 @@ Before upgrading:
 - For Composer-managed installations, remove any explicit `mautic/plugin-social` requirement from the project's `composer.json` as part of the upgrade.
 
 After upgrading, clear the application cache and run `bin/console mautic:plugins:reload` to mark the removed plugin as missing. Existing integration settings and social tables are retained; this removal does not delete historical data or automatically rewrite campaigns and forms.
+
+### Default contact social fields
+
+The default `googleplus`, `foursquare` and `skype` contact fields are removed, including their stored values. Back up or export these values before upgrading. Remove segment filters that use these contact fields; the migration stops with the affected segment ID if one remains. A field with one of these aliases, or with the new `tiktok` or `youtube` alias, must have the expected text type and social group. Resolve incompatible custom fields before upgrading.
+
+The Twitter field is displayed as X, but its `twitter` alias remains unchanged. TikTok and YouTube become default contact fields. Plugins calling `IntegrationHelper::getSocialProfileUrlRegex(true)` must handle the `twitter` entry as an array of patterns rather than a single regex string; iterate over the patterns to support both `x.com` and legacy `twitter.com` URLs.
 
 ### Other removed code
 

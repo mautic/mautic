@@ -52,10 +52,12 @@ final class IntegrationHelperTest extends TestCase
         $this->assertCount(2, $patterns['twitter']);
         $this->assertMatchesRegularExpression($patterns['twitter'][0], 'https://x.com/mautic');
         $this->assertMatchesRegularExpression($patterns['twitter'][1], 'https://twitter.com/mautic');
+        $this->assertMatchesRegularExpression($patterns['twitter'][1], 'https://mobile.twitter.com/mautic');
         $this->assertDoesNotMatchRegularExpression($patterns['twitter'][0], 'https://box.com/alice');
         $this->assertMatchesRegularExpression($patterns['tiktok'], 'https://tiktok.com/@mautic');
         $this->assertDoesNotMatchRegularExpression($patterns['tiktok'], 'https://not-tiktok.com/@alice');
         $this->assertMatchesRegularExpression($patterns['youtube'][0], 'https://youtube.com/@mautic');
+        $this->assertMatchesRegularExpression($patterns['youtube'][1], 'https://m.youtube.com/user/mautic');
         $this->assertDoesNotMatchRegularExpression($patterns['youtube'][0], 'https://not-youtube.com/@alice');
     }
 }

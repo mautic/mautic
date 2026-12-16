@@ -360,7 +360,7 @@ final class IntegrationHelper
             return [
                 'twitter' => [
                     '~^(?:https?://)?(?:www\.)?x\.com/([^/?#]+)~i',
-                    '~^(?:https?://)?(?:www\.)?twitter\.com/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:(?:www|mobile)\.)?twitter\.com/([^/?#]+)~i',
                 ],
                 'facebook' => [
                     "/facebook.com\/(.*?)($|\/)/",
@@ -372,8 +372,8 @@ final class IntegrationHelper
                 'pinterest' => "/pinterest.com\/(.*?)($|\/)/",
                 'klout'     => "/klout.com\/(.*?)($|\/)/",
                 'youtube'   => [
-                    '~^(?:https?://)?(?:www\.)?youtube\.com/@([^/?#]+)~i',
-                    '~^(?:https?://)?(?:www\.)?youtube\.com/user/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/@([^/?#]+)~i',
+                    '~^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/user/([^/?#]+)~i',
                     '~^(?:https?://)?(?:www\.)?youtu\.be/user/([^/?#]+)~i',
                 ],
                 'flickr' => "/flickr.com\/photos\/(.*?)($|\/)/",

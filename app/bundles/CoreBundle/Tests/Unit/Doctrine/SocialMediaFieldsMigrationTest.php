@@ -9,6 +9,7 @@ use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\SkipMigration;
+use Doctrine\Migrations\Query\Query;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
 use Mautic\Migrations\Version20260629095751;
 use PHPUnit\Framework\TestCase;
@@ -32,7 +33,7 @@ final class SocialMediaFieldsMigrationTest extends TestCase
         $migration->up($schema);
 
         $statements = array_map(
-            static fn ($query): string => $query->getStatement(),
+            static fn (Query $query): string => $query->getStatement(),
             $migration->getSql(),
         );
         $sql = implode("\n", $statements);
@@ -68,7 +69,7 @@ final class SocialMediaFieldsMigrationTest extends TestCase
         $migration->up($schema);
 
         $statements = array_map(
-            static fn ($query): string => $query->getStatement(),
+            static fn (Query $query): string => $query->getStatement(),
             $migration->getSql(),
         );
 
