@@ -36,6 +36,7 @@ use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
@@ -72,6 +73,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly StatRepository $statRepository,
         private readonly FormRepository $formRepository,
+        private readonly TagRepository $tagRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -246,6 +248,14 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
                 if (method_exists($event, $func)) {
                     $event->{$func}($v);
                 }
+            }
+
+            if ('lead.tags' === $event->getType()) {
+                $tagProperties = $event->getProperties();
+                $tagProperties['tags'] = $this->tagRepository->getCampaignEventTagNames($tagProperties);
+                $tagProperties['tags_format'] = TagRepository::CAMPAIGN_TAG_NAMES;
+                unset($tagProperties['properties']);
+                $event->setProperties($tagProperties);
             }
 
             ChannelExtractor::setChannel($event, $event, $this->eventCollector->getEventConfig($event));

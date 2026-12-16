@@ -515,7 +515,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             $result = $this->validateContactDevice($event, $lead, $this->leadModel->getDeviceRepository());
         } elseif ($event->checkContext('lead.tags')) {
             $tagRepo = $this->leadModel->getTagRepository();
-            $result  = $tagRepo->checkLeadByTags($lead, $event->getConfig()['tags']);
+            $result  = $tagRepo->checkLeadByTags($lead, $tagRepo->getCampaignEventTagNames($event->getConfig()));
         } elseif ($event->checkContext('lead.segments')) {
             $result = $this->leadListRepository->checkLeadSegmentsByIds($lead, $event->getConfig()['segments']);
         } elseif ($event->checkContext('lead.stages')) {

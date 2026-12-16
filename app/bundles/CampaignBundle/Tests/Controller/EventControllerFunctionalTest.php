@@ -117,7 +117,8 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertContactTagsSelected($crawler, []);
     }
 
-    public function testPersistedContactTagsConditionRepopulatesSavedTagsWhenEditing(): void
+    #[DataProvider('persistedContactTagFormats')]
+    public function testPersistedContactTagsConditionRepopulatesSavedTagsWhenEditing(string $format): void
     {
         $campaign    = $this->createCampaign();
         $tag         = new Tag('issue-17561-persisted-tag');
@@ -137,12 +138,19 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $event->setEventType('condition');
         $event->setTriggerInterval(1);
         $event->setTriggerMode('immediate');
-        $event->setProperties(['tags' => [$tagId]]);
+        $properties = match ($format) {
+            'ids'   => ['tags' => [$tagId]],
+            'names' => ['tags' => [$tag->getTag()]],
+        };
+        $event->setProperties($properties);
 
         $this->em->persist($event);
         $this->em->flush();
         $eventId = (string) $event->getId();
         $this->em->clear();
+        // The functional client reuses its kernel; discard cached
+        // form choices referencing detached Doctrine entities.
+        self::getContainer()->get('services_resetter')->reset();
 
         $crawler = $this->reopenContactTagsCondition($campaignId, $eventId);
         $this->assertContactTagsSelected($crawler, [$tagId]);
@@ -168,6 +176,20 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
 
         $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
         $this->assertContactTagsSelected($crawler, []);
+
+        $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertSame([], $reloaded->getProperties()['tags']);
+        $crawler = $this->reopenContactTagsCondition($campaignId, (string) $reloaded->getId());
+        $this->assertContactTagsSelected($crawler, []);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function persistedContactTagFormats(): iterable
+    {
+        yield 'legacy IDs' => ['ids'];
+        yield 'historical names' => ['names'];
     }
 
     public function testContactTagsFormKeepsClearedSelectionWhenReopeningBuilderData(): void
@@ -240,12 +262,120 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
         $this->assertContactTagsSelected($crawler, [$tagId]);
 
-        $responseData   = $this->submitContactTagsForm($crawler, [$tagId], $modifiedEvents);
+        $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $eventId  = (string) $reloaded->getId();
+        $this->assertSame([$numericName], $reloaded->getProperties()['tags']);
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId);
+        $this->assertContactTagsSelected($crawler, [$tagId]);
+
+        // Submit the reopened browser form without setting the selection again.
+        $responseData   = $this->submitContactTagsForm($crawler, null);
         $modifiedEvents = $responseData['modifiedEvents'];
         $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, [$numericName]);
 
-        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertSame([$numericName], $reloaded->getProperties()['tags']);
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId);
         $this->assertContactTagsSelected($crawler, [$tagId]);
+    }
+
+    #[DataProvider('deletedContactTagSelections')]
+    public function testDeletedContactTagsCanStillBeEdited(bool $persisted, bool $keepRemainingTag): void
+    {
+        $campaign = $this->createCampaign();
+        $campaignId = (string) $campaign->getId();
+        $deleted = new Tag('issue-17561-deleted');
+        $remaining = new Tag('issue-17561-remaining');
+        $this->em->persist($deleted);
+        $this->em->persist($remaining);
+        $this->em->flush();
+        $deletedId = (string) $deleted->getId();
+        $remainingId = (string) $remaining->getId();
+
+        $this->client->xmlHttpRequest('GET', sprintf(
+            '/s/campaigns/events/new?type=lead.tags&eventType=condition&campaignId=%s',
+            $campaignId
+        ));
+        $this->assertResponseIsSuccessful();
+        $selectedIds = $keepRemainingTag ? [$deletedId, $remainingId] : [$deletedId];
+        $responseData = $this->submitContactTagsForm($this->getContactTagsFormCrawler(), $selectedIds);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $eventId = (string) $responseData['eventId'];
+        if ($persisted) {
+            $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+            $eventId = (string) $reloaded->getId();
+            $modifiedEvents = [];
+        }
+
+        $deleted = $this->em->find(Tag::class, $deletedId);
+        $this->assertInstanceOf(Tag::class, $deleted);
+        $this->em->remove($deleted);
+        $this->em->flush();
+        $this->em->clear();
+        self::getContainer()->get('services_resetter')->reset();
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertContactTagsSelected($crawler, $keepRemainingTag ? [$remainingId] : []);
+        $responseData = $this->submitContactTagsForm($crawler, null, $modifiedEvents);
+        $modifiedEvents = $responseData['modifiedEvents'];
+        $expectedNames = $keepRemainingTag ? ['issue-17561-remaining'] : [];
+        $this->assertContactTagRuntimeNames($modifiedEvents, $eventId, $expectedNames);
+        $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, $modifiedEvents);
+        $this->assertSame($expectedNames, $reloaded->getProperties()['tags']);
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function deletedContactTagSelections(): iterable
+    {
+        yield 'builder, partial deletion' => [false, true];
+        yield 'builder, all deleted' => [false, false];
+        yield 'persisted, partial deletion' => [true, true];
+        yield 'persisted, all deleted' => [true, false];
+    }
+
+    public function testSavingLegacyTagIdsDoesNotSelectCollidingNumericNames(): void
+    {
+        $campaign = $this->createCampaign();
+        $campaignId = (string) $campaign->getId();
+        $legacy = new Tag('issue-17561-legacy-collision');
+        $this->em->persist($legacy);
+        $this->em->flush();
+        $legacyId = (string) $legacy->getId();
+        $numeric = new Tag($legacyId);
+        $this->em->persist($numeric);
+        $this->em->flush();
+
+        $eventId = 'new-legacy-condition';
+        $eventData = [
+            'id'         => $eventId,
+            'name'       => 'Legacy tags',
+            'type'       => 'lead.tags',
+            'eventType'  => 'condition',
+            'properties' => ['tags' => [$legacyId]],
+        ];
+        $reloaded = $this->saveAndReloadContactTagsCondition($campaignId, $eventId, [$eventId => $eventData]);
+        $this->assertSame(['issue-17561-legacy-collision'], $reloaded->getProperties()['tags']);
+        $crawler = $this->reopenContactTagsCondition($campaignId, (string) $reloaded->getId());
+        $this->assertContactTagsSelected($crawler, [$legacyId]);
+
+        // A deleted legacy ID must not fall back to the surviving numeric name.
+        $reloaded = $this->em->find(Event::class, $reloaded->getId());
+        $this->assertInstanceOf(Event::class, $reloaded);
+        $reloaded->setProperties(['tags' => [$legacyId]]);
+        $legacy = $this->em->find(Tag::class, $legacyId);
+        $this->assertInstanceOf(Tag::class, $legacy);
+        $this->em->remove($legacy);
+        $this->em->flush();
+        $persistedId = (string) $reloaded->getId();
+        $this->em->clear();
+        self::getContainer()->get('services_resetter')->reset();
+
+        $crawler = $this->reopenContactTagsCondition($campaignId, $persistedId);
+        $this->assertContactTagsSelected($crawler, []);
+        $responseData = $this->submitContactTagsForm($crawler, null);
+        $this->assertContactTagRuntimeNames($responseData['modifiedEvents'], $persistedId, []);
     }
 
     /**
@@ -830,15 +960,17 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param list<string>             $tagIds
+     * @param list<string>|null        $tagIds
      * @param array<string|int, mixed> $modifiedEvents
      *
      * @return array<string, mixed>
      */
-    private function submitContactTagsForm(Crawler $crawler, array $tagIds, array $modifiedEvents = []): array
+    private function submitContactTagsForm(Crawler $crawler, ?array $tagIds, array $modifiedEvents = []): array
     {
         $form = $crawler->filterXPath('//form[@name="campaignevent"]')->form();
-        $form->setValues(['campaignevent[properties][tags]' => $tagIds]);
+        if (null !== $tagIds) {
+            $form->setValues(['campaignevent[properties][tags]' => $tagIds]);
+        }
         $formData = $form->getPhpValues();
         if ([] === $tagIds) {
             // Browsers omit a multiple-select field when no options are selected.
@@ -877,6 +1009,8 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertArrayHasKey($eventId, $modifiedEvents);
         $this->assertArrayHasKey('tags', $modifiedEvents[$eventId]['properties']);
         $this->assertSame($tagNames, $modifiedEvents[$eventId]['properties']['tags']);
+        $this->assertSame('names', $modifiedEvents[$eventId]['properties']['tags_format']);
+        $this->assertArrayNotHasKey('properties', $modifiedEvents[$eventId]['properties']);
     }
 
     /**
@@ -892,6 +1026,31 @@ final class EventControllerFunctionalTest extends MauticMysqlTestCase
         sort($selectedIds);
         sort($tagIds);
         $this->assertSame($tagIds, $selectedIds, 'Contact Tags must select exactly the current tag IDs.');
+    }
+
+    /**
+     * @param array<string|int, mixed> $modifiedEvents
+     */
+    private function saveAndReloadContactTagsCondition(string $campaignId, string $eventId, array $modifiedEvents): Event
+    {
+        $campaign = $this->em->find(Campaign::class, $campaignId);
+        $this->assertInstanceOf(Campaign::class, $campaign);
+        $campaignModel = self::getContainer()->get(CampaignModel::class);
+        $events = $campaignModel->setEvents($campaign, $modifiedEvents, ['connections' => []], []);
+        $this->em->flush();
+        $persistedId = $events[$eventId]->getId();
+        $this->em->clear();
+        // The functional client reuses its kernel; discard cached
+        // form choices referencing detached Doctrine entities.
+        self::getContainer()->get('services_resetter')->reset();
+
+        $campaign = $this->em->find(Campaign::class, $campaignId);
+        $this->assertInstanceOf(Campaign::class, $campaign);
+        $event = $campaign->getEvents()->get($persistedId);
+        $this->assertInstanceOf(Event::class, $event);
+        $this->assertSame('names', $event->getProperties()['tags_format']);
+
+        return $event;
     }
 
     private function createCampaign(): Campaign

@@ -214,6 +214,53 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    #[DataProvider('numericTagConditionFormats')]
+    public function testTagConditionRuntimeDistinguishesNamesFromLegacyIds(bool $namesFormat): void
+    {
+        $legacy = new Tag('issue-17561-runtime-legacy');
+        $this->em->persist($legacy);
+        $this->em->flush();
+        $legacyId = (string) $legacy->getId();
+        $numeric = new Tag($legacyId);
+        $this->em->persist($numeric);
+        $this->em->flush();
+
+        $legacyContact = $this->createContact('legacy-tag@example.com');
+        $legacyContact->addTag($legacy);
+        $numericContact = $this->createContact('numeric-tag@example.com');
+        $numericContact->addTag($numeric);
+        $this->em->flush();
+        $legacyContactId = $legacyContact->getId();
+        $numericContactId = $numericContact->getId();
+        $this->em->clear();
+
+        $properties = ['tags' => [$legacyId]];
+        if ($namesFormat) {
+            $properties['tags_format'] = 'names';
+        }
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        foreach ([$legacyContactId => !$namesFormat, $numericContactId => $namesFormat] as $contactId => $expected) {
+            $execution = new CampaignExecutionEvent([
+                'lead'            => $this->contactRepository->getEntity($contactId),
+                'event'           => ['type' => 'lead.tags', 'properties' => $properties],
+                'eventDetails'    => [],
+                'systemTriggered' => true,
+                'eventSettings'   => [],
+            ], false);
+            $dispatcher->dispatch($execution, LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
+            $this->assertSame($expected, $execution->getResult());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function numericTagConditionFormats(): iterable
+    {
+        yield 'explicit names' => [true];
+        yield 'legacy IDs' => [false];
+    }
+
     public function testLeadFieldStageValueCondition(): void
     {
         $application = new Application(self::$kernel);

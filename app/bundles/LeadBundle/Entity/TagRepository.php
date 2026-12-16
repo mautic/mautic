@@ -10,6 +10,45 @@ use Mautic\CoreBundle\Entity\CommonRepository;
  */
 class TagRepository extends CommonRepository
 {
+    public const CAMPAIGN_TAG_NAMES = 'names';
+
+    /**
+     * Resolve only lead.tags condition properties. New form submissions explicitly
+     * store names, including numeric names. Unmarked numeric values retain the
+     * legacy form's ID convention, without falling back to a different tag's name.
+     * Historical unmarked numeric names cannot be distinguished from legacy IDs.
+     *
+     * @param array<string, mixed> $properties
+     *
+     * @return list<string>
+     */
+    public function getCampaignEventTagNames(array $properties): array
+    {
+        $values = $properties['tags'] ?? [];
+        if (self::CAMPAIGN_TAG_NAMES === ($properties['tags_format'] ?? null)) {
+            return array_values(array_map(strval(...), $values));
+        }
+
+        $ids = array_filter($values, static fn (int|string $value): bool => ctype_digit((string) $value));
+        $namesById = [];
+        if ([] !== $ids) {
+            foreach ($this->findBy(['id' => $ids]) as $tag) {
+                $namesById[$tag->getId()] = $tag->getTag();
+            }
+        }
+
+        $names = [];
+        foreach ($values as $value) {
+            if (!ctype_digit((string) $value)) {
+                $names[] = (string) $value;
+            } elseif (isset($namesById[(int) $value])) {
+                $names[] = $namesById[(int) $value];
+            }
+        }
+
+        return $names;
+    }
+
     /**
      * Delete an entity through the repository.
      *
@@ -98,7 +137,7 @@ class TagRepository extends CommonRepository
     }
 
     /**
-     * Check Lead tags by Ids.
+     * Check Lead tags by name.
      */
     public function checkLeadByTags(Lead $lead, $tags): bool
     {
