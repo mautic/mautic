@@ -123,7 +123,11 @@ Mautic.leadOnLoad = function (container, response) {
     }
 
     if (mQuery('#anonymousLeadButton').length) {
-        var searchValue = mQuery('#list-search').typeahead('val').toLowerCase();
+        // Use the effective search value (scope dropdown + visible input), not just the
+        // visible input: a complete command like "is:anonymous" is parsed out of the
+        // visible box and stored in the scope dropdown, so the box alone can be empty
+        // while the filter is still active.
+        var searchValue = Mautic.getLiveSearchFilterValue('list-search').toLowerCase();
         var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
         if (searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1) {
@@ -1381,7 +1385,10 @@ Mautic.updateLeadList = function () {
 };
 
 Mautic.toggleAnonymousLeads = function() {
-    var searchValue = mQuery('#list-search').typeahead('val');
+    // Same reasoning as the button-lighting code above: read the effective search
+    // value (scope dropdown + visible input), not just the visible input, or this
+    // never sees a filter the dropdown is already holding and keeps re-adding it.
+    var searchValue = Mautic.getLiveSearchFilterValue('list-search');
     var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
     if (searchValue.toLowerCase().indexOf('!' + string) == 0) {
