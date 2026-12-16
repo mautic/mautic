@@ -2463,6 +2463,34 @@ The following classes are final; update callers rather than overrides:
 - `Mautic\UserBundle\Model\RoleModel::setRolePermissions()` requires `?array $rawPermissions`. Arrays and `null` remain valid; other values are rejected.
 - `Mautic\CampaignBundle\Entity\CampaignRepository::getContactSingleSegmentByCampaign()` requires `int|string|null $contactId`. Pass the contact ID or `null`, not a contact object.
 - `Mautic\CoreBundle\Helper\PRedisConnectionHelper::getRedisEndpoints()` requires `iterable|string $configuredUrls`. Pass a URL string or an iterable of URLs; `null` is not accepted.
+- `Mautic\CoreBundle\ErrorHandler\ErrorHandler::handleError()` requires `int $level` and `string $message`, `handleException()` requires `\Throwable $exception`, and `prepareExceptionForOutput()` requires `\Throwable|Symfony\Component\ErrorHandler\Exception\FlattenException $exception`. `setDebugLogger()` takes `?Psr\Log\LoggerInterface $logger`, and `getDebugLogger()` now returns `?Psr\Log\LoggerInterface`.
+- `Mautic\CoreBundle\Event\CustomAssetsEvent` methods used by plugin listeners now have native parameter types: `addCustomDeclaration(string $declaration)`, `addScript(string|array $script, ..., ?string $name = null)`, `addScriptDeclaration(string $script)`, `addStylesheet(string|array $stylesheet)` and `addStyleDeclaration(string $styles)`. Callers with `declare(strict_types=1)` must pass these types.
+
+#### Message queues, notifications and statistics
+
+Update plugin calls to match the parameter types below. Incompatible arguments can raise a `TypeError`. Pass a `\DateTimeInterface` instance for the queue start time and convert numeric notification user IDs and limits to integers. The global `prof_flag()` function now requires a string label (`string $str`).
+
+| Class | Method | Newly typed parameters |
+| --- | --- | --- |
+| `Mautic\ChannelBundle\Entity\MessageQueueRepository` | `findMessage()` | `string $channel`, `int\|string $channelId`, `int\|string $leadId` |
+| `MessageQueueRepository` | `getQueuedMessages()` | `int $limit`, `\DateTimeInterface $processStarted`, `?string $channel`, `int\|string\|null $channelId` |
+| `MessageQueueRepository` | `getQueuedChannelCount()` | `string $channel` |
+| `Mautic\ChannelBundle\Model\MessageQueueModel` | `processFrequencyRules()` | `int\|string\|null $campaignEventId` |
+| `MessageQueueModel` | `sendMessages()` | `?string $channel`, `int\|string\|null $channelId` |
+| `MessageQueueModel` | `reschedule()` | `int\|string\|null $leadId`, `?string $channel`, `int\|string\|null $channelId` |
+| `Mautic\CoreBundle\Entity\NotificationRepository` | `markAllReadForUser()` | `?int $userId` |
+| `NotificationRepository` | `clearNotificationsForUser()` | `?int $userId`, `?int $id`, `?int $limit` |
+| `NotificationRepository` | `getNotifications()` | `?int $userId`, `int\|string\|null $afterId`, `?string $type`, `?int $limit` |
+
+For `Mautic\StatsBundle\Aggregate\Helper\CalculatorHelper`, pass a year as an integer or string. Format other periods as strings before calling these methods. Each label method also requires a `string $labelFormat`.
+
+| Methods | Period parameter | Example |
+| --- | --- | --- |
+| `getYearLabel()`, `getYearDateString()` | `int\|string $year` | `2026` |
+| `getMonthLabel()`, `getMonthDateString()` | `string $month` | `'2026-03'` |
+| `getDayLabel()`, `getDayDateString()` | `string $day` | `'2026-03-16'` |
+| `getWeekDateString()` | `string $date` | `'2026-12'` (week 12) |
+| `getHourLabel()`, `getHourDateString()` | `string $hour` | `'2026-03-16 09'` |
 
 #### Legacy integration parameters
 
