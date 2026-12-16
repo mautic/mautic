@@ -55,6 +55,10 @@ class ContactFinder
     public function findByAddress(?string $address): Result
     {
         $result = new Result();
+        if (null === $address) {
+            return $result;
+        }
+
         // Search by email address
         if ($contacts = $this->leadRepository->getContactsByEmail($address)) {
             $result->setContacts($contacts);
