@@ -377,7 +377,7 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
     public function testInvalidOptionsAreRejected(array $options, string $expectedMessage): void
     {
         $this->expectException(InvalidOptionException::class);
-        $this->expectExceptionMessage($expectedMessage);
+        $this->expectExceptionMessageIsOrContains($expectedMessage);
 
         $this->em->clear();
         $this->testSymfonyCommand(DeleteSubmissionsOfDeletedContactsCommand::COMMAND_NAME, $options);

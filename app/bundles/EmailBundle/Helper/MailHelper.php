@@ -130,17 +130,11 @@ final class MailHelper
 
     public array $metadata = [];
 
-    /**
-     * @var string
-     */
-    private $subject              = '';
+    private ?string $subject              = '';
 
     private ?string $subjectInitial = null;
 
-    /**
-     * @var string
-     */
-    private $plainText              = '';
+    private ?string $plainText              = '';
 
     private ?string $plainTextInitial = null;
 
@@ -674,7 +668,7 @@ final class MailHelper
      *
      * @param string $template
      */
-    public function setTemplate($template, array $vars = [], bool $returnContent = false, $charset = null): ?string
+    public function setTemplate($template, array $vars = [], bool $returnContent = false, ?string $charset = null): ?string
     {
         $content = $this->twig->render($template, $vars);
 
@@ -690,15 +684,12 @@ final class MailHelper
         return null;
     }
 
-    public function setSubject($subject): void
+    public function setSubject(?string $subject): void
     {
         $this->subject = $subject;
     }
 
-    /**
-     * @return string
-     */
-    public function getSubject()
+    public function getSubject(): ?string
     {
         return $this->subject;
     }
@@ -706,7 +697,7 @@ final class MailHelper
     /**
      * Set a plain text part.
      */
-    public function setPlainText($content): void
+    public function setPlainText(?string $content): void
     {
         $this->plainText = $content;
 
@@ -714,10 +705,7 @@ final class MailHelper
         $this->contentHash = md5($this->body['content'].$this->plainText);
     }
 
-    /**
-     * @return string
-     */
-    public function getPlainText()
+    public function getPlainText(): ?string
     {
         return $this->plainText;
     }
@@ -736,7 +724,7 @@ final class MailHelper
         $this->plainTextSet = true;
     }
 
-    public function setBody($content, string $contentType = 'text/html', $charset = null, bool $ignoreTrackingPixel = false): void
+    public function setBody(?string $content, string $contentType = 'text/html', ?string $charset = null, bool $ignoreTrackingPixel = false): void
     {
         if (!$ignoreTrackingPixel && $this->coreParametersHelper->get('mailer_append_tracking_pixel')) {
             // Append tracking pixel
@@ -831,8 +819,10 @@ final class MailHelper
 
     /**
      * Set to address(es).
+     *
+     * @param string|array<string|int, string|null> $addresses
      */
-    public function setTo($addresses, $name = null): bool
+    public function setTo(string|array $addresses, ?string $name = null): bool
     {
         $name = $this->cleanName($name);
 
@@ -840,7 +830,7 @@ final class MailHelper
             $addresses = [$addresses => $name];
         } elseif (0 === array_keys($addresses)[0]) {
             // We need an array of $email => $name pairs
-            $addresses = array_reduce($addresses, function (array $address, $item) use ($name): array {
+            $addresses = array_reduce($addresses, function (array $address, ?string $item) use ($name): array {
                 $address[$item] = $name;
 
                 return $address;
@@ -1234,7 +1224,7 @@ final class MailHelper
         $this->headers = $headers;
     }
 
-    public function addCustomHeader($name, $value): void
+    public function addCustomHeader(string $name, string $value): void
     {
         $this->headers[$name] = $value;
     }
@@ -1526,7 +1516,7 @@ final class MailHelper
     /**
      * Queues the details to note if a lead received an asset if no errors are generated.
      */
-    private function queueAssetDownloadEntry($contactEmail = null, ?array $metadata = null): void
+    private function queueAssetDownloadEntry(?string $contactEmail = null, ?array $metadata = null): void
     {
         if ($this->internalSend || [] === $this->assets) {
             return;
@@ -1566,7 +1556,7 @@ final class MailHelper
     /**
      * @return Redirect|object|null
      */
-    public function getTrackableLink($url)
+    public function getTrackableLink(string $url)
     {
         // Ensure a valid URL and that it has not already been found
         if (!str_starts_with($url, 'http') && !str_starts_with($url, 'ftp')) {
@@ -1586,7 +1576,7 @@ final class MailHelper
     /**
      * @param string|null $emailAddress
      */
-    public function createEmailStat(bool $persist = true, $emailAddress = null, $listId = null): Stat
+    public function createEmailStat(bool $persist = true, $emailAddress = null, ?int $listId = null): Stat
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
@@ -1686,7 +1676,7 @@ final class MailHelper
     /**
      * Generate bounce email for the lead.
      */
-    public function generateBounceEmail($idHash = null): string|false
+    public function generateBounceEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 
@@ -1710,7 +1700,7 @@ final class MailHelper
     /**
      * Generate an unsubscribe email for the lead.
      */
-    public function generateUnsubscribeEmail($idHash = null): string|false
+    public function generateUnsubscribeEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 

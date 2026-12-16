@@ -46,10 +46,7 @@ final class IpLookupHelper
      */
     private $trackPrivateIPRanges;
 
-    /**
-     * @var string
-     */
-    private $realIp;
+    private ?string $realIp = null;
 
     private readonly CoreParametersHelper $coreParametersHelper;
 
@@ -115,17 +112,15 @@ final class IpLookupHelper
     /**
      * Get an IpAddress entity for current session or for passed in IP address.
      *
-     * @param string $ip
-     *
      * @return IpAddress
      */
-    public function getIpAddress($ip = null)
+    public function getIpAddress(mixed $ip = null)
     {
         $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
 
         $ip ??= $this->getIpAddressFromRequest();
 
-        if (empty($ip) || !$this->ipIsValid($ip)) {
+        if (empty($ip) || !is_string($ip) || !$this->ipIsValid($ip)) {
             // assume local as the ip is empty
             $ip = '127.0.0.1';
         }
@@ -200,7 +195,7 @@ final class IpLookupHelper
     /**
      * Validates if an IP address if valid.
      */
-    public function ipIsValid($ip): string|bool
+    public function ipIsValid(string $ip): string|bool
     {
         $filterFlagNoPrivRange = $this->trackPrivateIPRanges ? 0 : FILTER_FLAG_NO_PRIV_RANGE;
 
@@ -219,7 +214,7 @@ final class IpLookupHelper
         self::$ipAddresses = [];
     }
 
-    private function getClientIpFromProxyList(string $ip)
+    private function getClientIpFromProxyList(string $ip): ?string
     {
         // Proxies are included
         $ips = explode(',', $ip);
@@ -245,10 +240,7 @@ final class IpLookupHelper
         return null;
     }
 
-    /**
-     * @return string
-     */
-    public function getRealIp()
+    public function getRealIp(): ?string
     {
         return $this->realIp;
     }

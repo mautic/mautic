@@ -883,7 +883,7 @@ final class PageController extends AbstractStandardFormController
                 $this->throwAccessDenied();
             }
             $entity = $model->getEntity();
-            $entity->setSessionId($objectId);
+            $entity->setSessionId((string) $objectId);
         } else {
             $isNew  = false;
             $entity = $model->getEntity($objectId);

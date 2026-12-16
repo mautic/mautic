@@ -11,7 +11,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
  */
 final class StatDeviceRepository extends CommonRepository
 {
-    public function getDeviceStats($emailIds, ?\DateTime $fromDate = null, ?\DateTime $toDate = null): array
+    public function getDeviceStats(array|int|string|null $emailIds, ?\DateTime $fromDate = null, ?\DateTime $toDate = null): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

@@ -90,7 +90,7 @@ class Client extends BaseClient implements IdentifierInterface
      */
     protected $changes;
 
-    protected function isChanged(string $prop, $val): void
+    protected function isChanged(string $prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();

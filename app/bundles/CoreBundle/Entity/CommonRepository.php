@@ -232,7 +232,7 @@ abstract class CommonRepository extends ServiceEntityRepository
         }
     }
 
-    public function findOneBySlugs($alias, $catAlias = null, $lang = null): ?object
+    public function findOneBySlugs(string $alias, ?string $catAlias = null, ?string $lang = null): ?object
     {
         try {
             $q = $this->createQueryBuilder($this->getTableAlias())
@@ -1283,7 +1283,7 @@ abstract class CommonRepository extends ServiceEntityRepository
         return true;
     }
 
-    protected function buildDbalJoinsFromAssociations(DbalQueryBuilder $q, $associations, $alias, array $allowed): bool
+    protected function buildDbalJoinsFromAssociations(DbalQueryBuilder $q, array $associations, string $alias, array $allowed): bool
     {
         $joinAdded = false;
         foreach ($associations as $property => $association) {

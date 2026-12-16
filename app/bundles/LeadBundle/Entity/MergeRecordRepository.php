@@ -21,7 +21,7 @@ final class MergeRecordRepository extends CommonRepository
         return $this->getEntityManager()->wrapInTransaction($callback);
     }
 
-    public function findMergedContact($id): ?Lead
+    public function findMergedContact(mixed $id): ?Lead
     {
         $record = $this->findOneBy(['mergedId' => (int) $id], ['dateAdded' => 'desc']);
         if ($record instanceof MergeRecord) {

@@ -49,9 +49,9 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 abstract class PageTestAbstract extends TestCase
 {
-    protected static $mockId   = 123;
+    protected static int $mockId   = 123;
 
-    protected static $mockName = 'Mock test name';
+    protected static string $mockName = 'Mock test name';
 
     protected string $mockTrackingId;
 
