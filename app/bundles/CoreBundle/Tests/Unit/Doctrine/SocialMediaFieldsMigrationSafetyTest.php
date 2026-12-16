@@ -27,7 +27,7 @@ final class SocialMediaFieldsMigrationSafetyTest extends TestCase
         $migration = $this->createMigration($connection);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage("Contact field 'skype' differs from the default social field");
+        $this->expectExceptionMessageIsOrContains("Contact field 'skype' differs from the default social field");
         $migration->up($this->createSchema());
     }
 
@@ -43,7 +43,7 @@ final class SocialMediaFieldsMigrationSafetyTest extends TestCase
         $migration = $this->createMigration($connection);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage("Segment 42 filters on contact field 'skype'");
+        $this->expectExceptionMessageIsOrContains("Segment 42 filters on contact field 'skype'");
         $migration->up($this->createSchema());
     }
 
