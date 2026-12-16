@@ -693,7 +693,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                         $fieldsToUpdate = $this->getBlankFieldsToUpdate($fieldsToUpdate, $existingPersons[$object], $mappedData, $config);
                         $personFound    = true;
                         foreach ($existingPersons[$object] as $person) {
-                            if (!empty($fieldsToUpdate)) {
+                            if ($fieldsToUpdate !== []) {
                                 if (isset($fieldsToUpdate['AccountId'])) {
                                     $accountId = $this->getCompanyName($fieldsToUpdate['AccountId'], 'Id', 'Name');
                                     if (!$accountId) {
