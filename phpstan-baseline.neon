@@ -589,42 +589,6 @@ parameters:
 			path: app/bundles/FormBundle/Entity/Form.php
 
 		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:getSubmissionCountsByEmail\(\) has parameter \$emailId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:getSubmissionCountsByPage\(\) has parameter \$pageId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:updateLead\(\) has parameter \$fromLeadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:updateLead\(\) has parameter \$toLeadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:validateSubmissions\(\) has parameter \$formId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
-			message: '#^Method Mautic\\FormBundle\\Entity\\SubmissionRepository\:\:validateSubmissions\(\) has parameter \$ids with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
