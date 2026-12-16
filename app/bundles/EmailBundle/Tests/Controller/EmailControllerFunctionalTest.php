@@ -663,6 +663,20 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('50', $weight->attr('value'));
     }
 
+    public function testAddVariantLinkOnDetailPageOpensVariantForm(): void
+    {
+        $segment = $this->createSegment('Variant link segment', 'variant-link-segment');
+        $parent  = $this->createEmail('Variant link parent', 'Variant link parent subject', 'list', 'blank', 'Parent html', $segment, ['enableAbTest' => true, 'totalWeight' => 100, 'winnerCriteria' => 'email.openrate']);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $crawler = $this->client->click($crawler->selectLink('Add variant')->link());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('input[name="emailform[variantSettings][weight]"]'));
+    }
+
     public function testEmailVariantWeightIsVisibleAndEditable(): void
     {
         $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
