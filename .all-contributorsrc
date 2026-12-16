@@ -1996,6 +1996,15 @@
       "contributions": [
         "userTesting"
       ]
+    },
+    {
+      "login": "davidcelekli",
+      "name": "David M. Celekli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/318849139?v=4",
+      "profile": "http://davidcelekli.com",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
