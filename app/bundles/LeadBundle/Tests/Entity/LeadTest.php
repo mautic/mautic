@@ -151,16 +151,17 @@ final class LeadTest extends TestCase
         $lead->setPoints(10);
         $lead->adjustPoints(5);
 
-        // LeadRepository::postSaveEntity() stores the points it read back from the database.
-        $lead->setActualPoints(15);
-        $this->assertSame(15, $lead->getPoints());
+        // LeadRepository::postSaveEntity() stores the points it read back from the database. Not 15, because
+        // another request added 7 points in the meantime.
+        $lead->setActualPoints(22);
+        $this->assertSame(22, $lead->getPoints());
 
         // A second adjustment before the next save, e.g. a "Change contact's points" form action after the
         // contact was merged (and saved) during the same form submission.
         $lead->adjustPoints(3);
 
-        $this->assertSame(18, $lead->getPoints());
-        $this->assertEquals($this->getLeadChangedArray(15, 18), $lead->getChanges());
+        $this->assertSame(25, $lead->getPoints());
+        $this->assertEquals($this->getLeadChangedArray(22, 25), $lead->getChanges());
         $this->assertSame(['+' => 3], $lead->getPointChanges());
     }
 
