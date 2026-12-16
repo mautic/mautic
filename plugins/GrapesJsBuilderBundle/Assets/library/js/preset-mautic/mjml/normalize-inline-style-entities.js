@@ -128,6 +128,16 @@ export default function normalizeInlineStyleEntities(mjml) {
       continue;
     }
 
+    if (mjml.startsWith('<![CDATA[', start)) {
+      const end = mjml.indexOf(']]>', start + 9);
+      if (end < 0) {
+        return output + mjml.slice(start);
+      }
+      output += mjml.slice(start, end + 3);
+      cursor = end + 3;
+      continue;
+    }
+
     let end = start + 1;
     let quote = null;
 

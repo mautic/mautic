@@ -294,6 +294,65 @@ async function main() {
 
   const pseudoTag = '<p style="font-family:&#34;X&#34;;">x</p>';
   const normalizedTag = `<p style="font-family:'X';">x</p>`;
+  const cdata = `<![CDATA[x > ${pseudoTag}]]>`;
+  cases.push(
+    [
+      'CDATA_IN_MJ_RAW_SVG',
+      `<mj-raw><svg><text>${cdata}</text></svg></mj-raw>`,
+      `<mj-raw><svg><text>${cdata}</text></svg></mj-raw>`,
+    ],
+    [
+      'CDATA_FOLLOWED_BY_REAL_STYLE_IN_MJ_RAW',
+      `<mj-raw>${cdata}${pseudoTag}</mj-raw>`,
+      `<mj-raw>${cdata}${normalizedTag}</mj-raw>`,
+    ],
+    [
+      'UNTERMINATED_CDATA',
+      `${pseudoTag}<![CDATA[x > ${pseudoTag}</mj-raw>${pseudoTag}`,
+      `${normalizedTag}<![CDATA[x > ${pseudoTag}</mj-raw>${pseudoTag}`,
+    ],
+    [
+      'CDATA_IN_HTML_COMMENT',
+      `<!-- ${cdata} -->${pseudoTag}`,
+      `<!-- ${cdata} -->${normalizedTag}`,
+    ],
+    [
+      'UNTERMINATED_CDATA_IN_HTML_COMMENT',
+      `<!-- <![CDATA[x > ${pseudoTag} -->${pseudoTag}`,
+      `<!-- <![CDATA[x > ${pseudoTag} -->${normalizedTag}`,
+    ],
+    [
+      'MULTIPLE_CDATA_SECTIONS',
+      `<mj-raw>${cdata}<![CDATA[y > ${pseudoTag}]]>${pseudoTag}</mj-raw>`,
+      `<mj-raw>${cdata}<![CDATA[y > ${pseudoTag}]]>${normalizedTag}</mj-raw>`,
+    ],
+    [
+      'CDATA_FIRST_CLOSING_DELIMITER',
+      `<![CDATA[x > <![CDATA[${pseudoTag}]]>${pseudoTag}]]>`,
+      `<![CDATA[x > <![CDATA[${pseudoTag}]]>${normalizedTag}]]>`,
+    ],
+    [
+      'EMPTY_CDATA',
+      `<![CDATA[]]>${pseudoTag}`,
+      `<![CDATA[]]>${normalizedTag}`,
+    ],
+    [
+      'CDATA_OPENING_CASE_SENSITIVE',
+      `<![cdata[x > ${pseudoTag}]]>`,
+      `<![cdata[x > ${normalizedTag}]]>`,
+    ],
+    [
+      'CDATA_IN_SINGLE_QUOTED_ATTRIBUTE',
+      `<p data-note='<![CDATA[x > ]]>' style="font-family:&#34;X&#34;;">x</p>`,
+      `<p data-note='<![CDATA[x > ]]>' style="font-family:'X';">x</p>`,
+    ],
+    [
+      'UNTERMINATED_CDATA_IN_DOUBLE_QUOTED_ATTRIBUTE',
+      `<p data-note="<![CDATA[x >" style="font-family:&#34;X&#34;;">x</p>`,
+      `<p data-note="<![CDATA[x >" style="font-family:'X';">x</p>`,
+    ],
+  );
+
   for (const element of [
     'mj-style', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes',
     'textarea', 'title', 'noscript',
@@ -312,6 +371,9 @@ async function main() {
 
     const wrongClose = `<${element}>${pseudoTag}</${element}-other>${pseudoTag}`;
     cases.push([`RAW_TEXT_CLOSE_NAME_BOUNDARY_${element}`, wrongClose, wrongClose]);
+
+    const cdataBody = `<${element}><![CDATA[x > ${pseudoTag}</${element}>`;
+    cases.push([`CDATA_IN_RAW_TEXT_${element}`, cdataBody + pseudoTag, cdataBody + normalizedTag]);
   }
 
   for (const [name, input, expected] of [
