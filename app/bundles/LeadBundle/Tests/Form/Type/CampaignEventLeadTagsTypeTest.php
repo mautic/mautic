@@ -18,8 +18,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class CampaignEventLeadTagsTypeTest extends TestCase
 {
     /**
-     * @param array<string, mixed>             $properties
-     * @param list<string>                     $expectedIds
+     * @param array<string, mixed>              $properties
+     * @param list<string>                      $expectedIds
      * @param list<array<string, list<string>>> $expectedQueries
      */
     #[DataProvider('persistedSelections')]

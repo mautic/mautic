@@ -71,7 +71,7 @@ final class TagModelFunctionalTest extends MauticMysqlTestCase
         if ('ids' === $format) {
             $this->assertSame([$primaryId], $properties['tags']);
         }
-        $this->assertNotInstanceOf(\Mautic\LeadBundle\Entity\Tag::class, $this->em->find(Tag::class, $secondaryId));
+        $this->assertNotInstanceOf(Tag::class, $this->em->find(Tag::class, $secondaryId));
     }
 
     /**
