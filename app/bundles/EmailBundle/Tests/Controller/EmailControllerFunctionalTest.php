@@ -663,6 +663,36 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('50', $weight->attr('value'));
     }
 
+    public function testAddVariantLinkOnAbTestDetailsOpensTheVariantForm(): void
+    {
+        $segment = $this->createSegment('Add variant segment', 'add-variant-segment');
+        $parent  = $this->createEmail('Add variant parent', 'Add variant parent subject', 'list', 'blank', 'Parent html', $segment, [
+            'enableAbTest'    => true,
+            'totalWeight'     => 20,
+            'winnerCriteria'  => 'email.openrate',
+            'sendWinnerDelay' => 24,
+        ]);
+        $variant = $this->createEmail('Add variant child', 'Add variant child subject', 'list', 'blank', 'Child html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['winnerCriteria' => 'email.openrate']);
+        $parent->addVariantChild($variant);
+        $this->em->persist($parent);
+        $this->em->persist($variant);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $addVariantLink = $crawler->filter('.abtest-sidebar-actions a')->reduce(
+            fn (Crawler $link): bool => str_contains($link->text(), 'Add variant')
+        );
+        $this->assertCount(1, $addVariantLink);
+
+        $this->client->request(Request::METHOD_GET, $addVariantLink->attr('href'));
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $this->client->getCrawler()->filter('input[type="range"][name="emailform[variantSettings][weight]"]'));
+    }
+
     public function testEmailVariantWeightIsVisibleAndEditable(): void
     {
         $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
