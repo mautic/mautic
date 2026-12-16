@@ -67,7 +67,8 @@ final readonly class BuildJsSubscriber
     }
 
     // A withdrawal of tracking consent waits for the page events that are still on their way, whether they went out
-    // as a request or as the tracking image. The returned function says that one of them got its answer.
+    // as a request or as the tracking image, and for the lookup of the contact that follows the image.
+    // The returned function says that one of them got its answer.
     m.countPageEventInFlight = function() {
         var settled = false;
 
@@ -339,7 +340,7 @@ JS;
         };
         window.addEventListener('pagehide', leave);
 
-        // The answer to a page event that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
+        // The answer to a page event or a contact lookup that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
         // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes.
         var waited = 0;
         var send   = function() {
