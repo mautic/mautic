@@ -865,7 +865,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      *
      * @return array{array<mixed>, array<mixed>}
      */
-    public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
+    public function prepareRequest(string $url, array $parameters, string $method, array $settings, ?string $authType): array
     {
         $clientIdKey     = $this->getClientIdKey();
         $clientSecretKey = $this->getClientSecretKey();
