@@ -2470,6 +2470,20 @@ The following classes are final; update callers rather than overrides:
 
 `getLeadDoNotContactByDate()` now also declares an `array` return type, so overrides must add `: array`.
 
+#### Integration repository parameters
+
+When calling `Mautic\PluginBundle\Entity\IntegrationEntityRepository`, pass entity names as strings and IDs as integers or strings. For a single ID, call `getIntegrationEntity()` or wrap the ID in an array for `getIntegrationEntities()`. Pass date strings or `null` for the date range. Incompatible values can raise a `TypeError`.
+
+| Method | Newly typed parameters |
+| --- | --- |
+| `getIntegrationEntity()` | `string $integration`, `string $integrationEntity`, `string $internalEntity`, `int\|string $internalEntityId`, `?string $leadFields` |
+| `getIntegrationEntities()` | `string $integration`, `string $integrationEntity`, `string $internalEntity`, `array $internalEntityIds` |
+| `findLeadsToUpdate()` | `?string $fromDate`, `?string $toDate` |
+| `findLeadsToCreate()` | `string $integration`, `string $leadFields`, `?string $fromDate`, `?string $toDate` |
+| `getIntegrationEntityCount()` | `int\|string $leadId`, `?string $integration`, `?string $integrationEntity`, `?string $internalEntity` |
+| `getIntegrationEntityByLead()` | `int\|string $leadId`, `?string $integrationEntity`, `?string $internalEntity` |
+| `findLeadsToDelete()`, `updateErrorLeads()` | `int\|string $leadId` |
+
 #### Native array and iterable property types
 
 Properties previously documented only with `@var array` or `@var iterable` now declare native types (#18087). A subclass redeclaring an inherited non-private property must retain its type; removing the type or changing `iterable` to `array` is incompatible. Assignments must also satisfy the declared type. Classes using these traits and redeclaring their properties must keep compatible types, visibility, staticness and defaults.
