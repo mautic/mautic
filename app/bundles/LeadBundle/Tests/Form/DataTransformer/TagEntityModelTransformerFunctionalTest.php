@@ -34,7 +34,7 @@ final class TagEntityModelTransformerFunctionalTest extends MauticMysqlTestCase
             'add_tags'    => [$tagId],
             'remove_tags' => [],
         ], ['csrf_protection' => false]);
-        $this->assertSame([$tagId], $form->get('add_tags')->getViewData());
+        $this->assertSame([$tagId], array_values($form->get('add_tags')->getViewData()));
         $form->submit(['add_tags' => [$tagId], 'remove_tags' => []]);
         $this->assertTrue($form->isSynchronized());
         $this->assertTrue($form->isValid());

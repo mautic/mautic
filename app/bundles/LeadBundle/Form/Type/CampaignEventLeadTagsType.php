@@ -30,15 +30,6 @@ final class CampaignEventLeadTagsType extends AbstractType
             function (FormEvent $event): void {
                 $data = $event->getData();
 
-                if (
-                    is_array($data)
-                    && isset($data['properties']['tags'])
-                    && !array_key_exists('tags', $data)
-                ) {
-                    $data['tags'] = $data['properties']['tags'];
-                    $data['tags_format'] = $data['properties']['tags_format'] ?? null;
-                }
-
                 if (!is_array($data)) {
                     return;
                 }
@@ -53,9 +44,8 @@ final class CampaignEventLeadTagsType extends AbstractType
         $builder->addEventListener(FormEvents::SUBMIT, static function (FormEvent $event): void {
             $data = $event->getData();
             $data['tags_format'] = TagRepository::CAMPAIGN_TAG_NAMES;
-            // Drop the stale parent copy retained by PropertiesTrait so it cannot
-            // override the current selection (including an intentional clear).
-            unset($data['properties']);
+            // The top-level selection, including an intentional clear, is authoritative.
+            // Retain the historical nested payload rather than deleting persisted data.
             $event->setData($data);
         });
 

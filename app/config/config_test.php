@@ -4,6 +4,7 @@ use Doctrine\Bundle\FixturesBundle\DependencyInjection\CompilerPass\FixturesComp
 use Mautic\CoreBundle\Loader\ParameterLoader;
 use Mautic\CoreBundle\Test\EnvLoader;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\HttpKernel\DependencyInjection\ServicesResetter;
 
 /** @var Symfony\Component\DependencyInjection\ContainerBuilder $container */
 
@@ -157,3 +158,6 @@ $container->register('test.service_container', Mautic\CoreBundle\Test\Container\
     ->setArgument('$kernel', new Reference('kernel'))
     ->setArgument('$privateServicesLocatorId', 'test.private_services_locator')
     ->setPublic(true);
+
+// Allow functional tests to reset cached form choices through a typed service.
+$container->setAlias(ServicesResetter::class, 'services_resetter')->setPublic(true);
