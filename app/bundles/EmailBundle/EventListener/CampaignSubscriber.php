@@ -25,6 +25,7 @@ use Mautic\EmailBundle\Form\Type\EmailClickDecisionType;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\EmailBundle\Form\Type\EmailToUserType;
 use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\EmailBundle\Helper\MarketingEmailLock;
 use Mautic\EmailBundle\Helper\UrlMatcher;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Model\SendEmailToUser;
@@ -43,6 +44,8 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         private TranslatorInterface $translator,
         private LeadModel $leadModel,
         private StatRepository $statRepository,
+        // Optional only for legacy direct callers; the container injects the guard.
+        private ?MarketingEmailLock $marketingEmailLock = null, // @phpstan-ignore mautic.noNullableServiceInConstructor
     ) {
     }
 
@@ -52,6 +55,7 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             CampaignEvents::CAMPAIGN_ON_BUILD        => ['onCampaignBuild', 0],
             EventPreview::class                      => ['onEventPreviewRequest', 0],
             EmailEvents::EMAIL_ON_OPEN               => ['onEmailOpen', 0],
+            EmailEvents::EMAIL_PRE_SEND              => ['onEmailPreSend', -1024],
             EmailEvents::ON_CAMPAIGN_BATCH_ACTION    => [
                 ['onCampaignTriggerActionSendEmailToContact', 0],
                 ['onCampaignTriggerActionSendEmailToUser', 1],
@@ -59,6 +63,11 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             EmailEvents::ON_CAMPAIGN_TRIGGER_DECISION => ['onCampaignTriggerDecision', 0],
             EmailEvents::EMAIL_ON_REPLY               => ['onEmailReply', 0],
         ];
+    }
+
+    public function onEmailPreSend(): void
+    {
+        $this->marketingEmailLock?->refresh();
     }
 
     public function onCampaignBuild(CampaignBuilderEvent $event): void
@@ -332,32 +341,11 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             $credentialArray[$logId] = $leadCredentials;
         }
 
-        if (MailHelper::EMAIL_TYPE_MARKETING == $type) {
-            $statRepository = $this->emailModel->getStatRepository();
-            // Determine if this lead has received the email before and if so, don't send it again
-            $stats = $statRepository->getSentCountForContacts($contactIds, $emailId);
-
-            // Merge stats from variant children
-            foreach ($email->getVariantChildren() as $child) {
-                $stats = array_merge(
-                    $stats,
-                    $statRepository->getSentCountForContacts($contactIds, $child->getId())
-                );
+        $sendEmail = function () use (&$credentialArray, $email, $options, $event, $pending): void {
+            if (0 === count($credentialArray)) {
+                return;
             }
 
-            foreach ($stats as $contactId => $sentCount) {
-                /** @var LeadEventLog $log */
-                $log = $event->findLogByContactId($contactId);
-                // Pass with a note to the UI because no use retrying
-                $event->passWithError(
-                    $log,
-                    $this->translator->trans('mautic.email.contact_already_received_marketing_email', ['%contact%' => $credentialArray[$log->getId()]['primaryIdentifier']])
-                );
-                unset($credentialArray[$log->getId()]);
-            }
-        }
-
-        if (count($credentialArray)) {
             $errors = $this->emailModel->sendEmail($email, $credentialArray, $options);
 
             // Fail those that failed to send
@@ -378,7 +366,83 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             foreach (array_keys($credentialArray) as $logId) {
                 $event->pass($pending->get($logId));
             }
+        };
+
+        if (MailHelper::EMAIL_TYPE_MARKETING == $type) {
+            $marketingEmailIds = [$emailId];
+            foreach ($email->getVariantChildren() as $child) {
+                $marketingEmailIds[] = (int) $child->getId();
+            }
+
+            // Keep protected units short so a large --batch-limit neither
+            // monopolizes the shared stripes nor delays lease renewal.
+            foreach (array_chunk($credentialArray, 16, true) as $credentialsChunk) {
+                $credentialArray = $credentialsChunk;
+                $contactIds = [];
+                foreach (array_keys($credentialArray) as $logId) {
+                    $contactId = $contacts->get($logId)?->getId();
+                    if ($contactId) {
+                        $contactIds[$contactId] = $contactId;
+                    }
+                }
+                $locks = [];
+                try {
+                    foreach ($credentialArray as $logId => $credentials) {
+                        $contact = $contacts->get($logId);
+                        $contactId = $contact?->getId();
+                        if (!$contact instanceof Lead || !$contactId) {
+                            continue;
+                        }
+
+                        $contactLocks = null === $this->marketingEmailLock ? [] : $this->marketingEmailLock->acquire($marketingEmailIds, (int) $contactId);
+                        if (null !== $contactLocks) {
+                            $locks[$logId] = $contactLocks;
+                            continue;
+                        }
+
+                        // Another worker may still fail its send: contention must
+                        // remain retryable and must not advance successful children.
+                        $event->fail(
+                            $pending->get($logId),
+                            $this->translator->trans('mautic.email.send.inprogress'),
+                            new \DateInterval('PT1M')
+                        );
+                        unset($credentialArray[$logId], $contactIds[$contactId]);
+                    }
+
+                    $statRepository = $this->emailModel->getStatRepository();
+                    // Determine if this lead has received the email before and if so, don't send it again
+                    $stats = $statRepository->getSentCountForContacts($contactIds, $emailId);
+
+                    // Merge stats from variant children
+                    foreach ($email->getVariantChildren() as $child) {
+                        // Contact IDs are numeric keys and must not be reindexed.
+                        $stats += $statRepository->getSentCountForContacts($contactIds, $child->getId());
+                    }
+
+                    foreach ($stats as $contactId => $sentCount) {
+                        /** @var LeadEventLog $log */
+                        $log = $event->findLogByContactId($contactId);
+                        // Pass with a note to the UI because no use retrying
+                        $event->passWithError(
+                            $log,
+                            $this->translator->trans('mautic.email.contact_already_received_marketing_email', ['%contact%' => $credentialArray[$log->getId()]['primaryIdentifier']])
+                        );
+                        unset($credentialArray[$log->getId()]);
+                    }
+
+                    $sendEmail();
+                } finally {
+                    foreach ($locks as $contactLocks) {
+                        $this->marketingEmailLock?->release($contactLocks);
+                    }
+                }
+            }
+
+            return;
         }
+
+        $sendEmail();
     }
 
     /**
