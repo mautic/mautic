@@ -448,6 +448,233 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
+    public function testDecodeTokensDoesNotExpandNestedTokensInsideHrefAttributes(): void
+    {
+        $content = '<html><body><a href="{dwc=outer}">{dwc=inner}</a></body></html>';
+        $contact = new Lead();
+        $event   = $this->createMock(PageDisplayEvent::class);
+
+        $event->method('getLead')->willReturn($contact);
+        $event->method('getContent')->willReturn($content);
+
+        $this->dynamicContentHelper->expects($this->once())
+            ->method('findDwcTokens')
+            ->with($content, $contact)
+            ->willReturn([
+                '{dwc=outer}' => [
+                    'content' => '<p>{dwc=inner}</p>',
+                    'filters'  => [],
+                ],
+                '{dwc=inner}' => [
+                    'content' => '<img src=x onerror=alert(1)>',
+                    'filters'  => [],
+                ],
+            ]);
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->willReturnCallback(function (string $output): void {
+                $dom = new \DOMDocument();
+                $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+                $link = $dom->getElementsByTagName('a')->item(0);
+
+                $this->assertInstanceOf(\DOMElement::class, $link);
+                $this->assertFalse($link->hasAttribute('onerror'));
+                $this->assertSame('{dwc=inner}', trim($link->getAttribute('href')));
+            });
+
+        $this->subscriber->decodeTokens($event);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('opaqueReplacementProvider')]
+    public function testDecodeTokensPreservesOpaqueReplacements(array $tokens, array $expected, string $content): void
+    {
+        $contact = new Lead();
+        $event   = $this->createMock(PageDisplayEvent::class);
+
+        $event->method('getLead')->willReturn($contact);
+        $event->method('getContent')->willReturn($content);
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn($tokens);
+
+        $event->expects($this->once())
+            ->method('setContent')
+            ->willReturnCallback(function (string $output) use ($expected): void {
+                foreach ($expected as $value) {
+                    $this->assertStringContainsString($value, $output);
+                }
+            });
+
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, array{content: string, filters: array<mixed>}>, list<string>, string}>
+     */
+    public static function opaqueReplacementProvider(): iterable
+    {
+        yield 'UTF-8 text' => [
+            [
+                '{dwc=first}'  => ['content' => '<p>Привет, José</p>', 'filters' => []],
+                '{dwc=second}' => ['content' => '<p>second</p>', 'filters' => []],
+            ],
+            ['Привет, José'],
+            '<html><body>{dwc=first} {dwc=second}</body></html>',
+        ];
+        yield 'script body' => [
+            [
+                '{dwc=first}'  => ['content' => '<script>document.write("<div>visible</div>");</script>', 'filters' => []],
+                '{dwc=second}' => ['content' => '<p>second</p>', 'filters' => []],
+            ],
+            ['document.write("<div>visible</div>");', '<p>second</p>'],
+            '<html><body>{dwc=first} {dwc=second}</body></html>',
+        ];
+        yield 'placeholder-looking text is preserved' => [
+            [
+                '{dwc=first}'  => ['content' => '<p>__MAUTIC_DWC_OPAQUE_replacement_0__</p>', 'filters' => []],
+                '{dwc=second}' => ['content' => '<p>second</p>', 'filters' => []],
+            ],
+            ['__MAUTIC_DWC_OPAQUE_replacement_0__'],
+            '<html><body>{dwc=first} {dwc=second}</body></html>',
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('attributeCollisionProvider')]
+    public function testDecodeTokensKeepsLiteralPlaceholdersInAttributes(string $content, array $tokens, string $attribute, string $expected): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn($tokens);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(function (string $output) use ($attribute, $expected): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $element = $dom->getElementsByTagName('a')->item(0);
+            $this->assertInstanceOf(\DOMElement::class, $element);
+            $this->assertSame($expected, $element->getAttribute($attribute));
+            $this->assertFalse($element->hasAttribute('data-broken'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, array{content: string, filters: array<mixed>}>, string, string}>
+     */
+    public static function attributeCollisionProvider(): iterable
+    {
+        yield 'literal title placeholder' => [
+            '<html><body><a title="__MAUTIC_DWC_OPAQUE_replacement_0__">{dwc=a}</a></body></html>',
+            ['{dwc=a}' => ['content' => '<p" data-broken="yes</p>', 'filters' => []]],
+            'title',
+            '__MAUTIC_DWC_OPAQUE_replacement_0__',
+        ];
+        yield 'placeholder returned by attribute token' => [
+            '<html><body><a href="{dwc=outer}">{dwc=inner}</a></body></html>',
+            [
+                '{dwc=outer}' => ['content' => '__MAUTIC_DWC_OPAQUE_replacement_0__', 'filters' => []],
+                '{dwc=inner}' => ['content' => '<p" data-broken="yes</p>', 'filters' => []],
+            ],
+            'href',
+            '__MAUTIC_DWC_OPAQUE_replacement_0__',
+        ];
+        yield 'single-quoted non-URL attribute' => [
+            "<html><body><a title='{dwc=a}'>{dwc=a}</a></body></html>",
+            ['{dwc=a}' => ['content' => '<p>safe" data-broken="yes</p>', 'filters' => []]],
+            'title',
+            'safe" data-broken="yes',
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('fakeScriptSlotProvider')]
+    public function testFakeScriptMarkersCannotHideSlotAttributes(string $slotContent): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=a}';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn($slotContent);
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => '<p>https://example.com/?q=" onmouseover="alert(1)</p>', 'filters' => []]]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertFalse($link->hasAttribute('onmouseover'));
+            self::assertSame('https://example.com/?q=" onmouseover="alert(1)', $link->getAttribute('href'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function fakeScriptSlotProvider(): iterable
+    {
+        yield 'comments' => ['<!-- <script> --> <a href="{dwc=a}">link</a> <!-- </script> -->'];
+        yield 'quoted attributes' => ['<div data-template="<script>"><a href="{dwc=a}">link</a><span data-template="</script>"></span></div>'];
+    }
+
+    public function testSlotScriptBodiesStayLiteralWithDwcTokens(): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=a}';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<script data-check="a>b">document.write("<div>visible</div>"); const label = "<span>{dwc=a}</span>";</script><a href="{dwc=a}">link</a>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => 'https://example.com', 'filters' => []]]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            self::assertStringContainsString('document.write("<div>visible</div>");', $result);
+            self::assertStringContainsString('const label = "<span>https://example.com</span>";', $result);
+            self::assertStringContainsString('<a href="https://example.com">link</a>', $result);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    public function testSlotAttributesEscapeReplacementHtml(): void
+    {
+        $content = '<div data-slot="dwc" data-param-slot-name="slot"></div>';
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<a href="{dwc=link}">{dwc=link}</a>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=link}' => ['content' => '<p>https://example.com/?q=" onmouseover="alert(1)</p>']]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertFalse($link->hasAttribute('onmouseover'));
+            self::assertSame('https://example.com/?q=" onmouseover="alert(1)', $link->getAttribute('href'));
+            self::assertCount(1, $link->getElementsByTagName('p'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    public function testOpaqueMarkerCannotOverlapInsertionBoundary(): void
+    {
+        $content = '<p>__MAUTIC_DWC_OPAQUE_replacement_0{dwc=a}</p>';
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=a}' => ['content' => 'X']]);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            self::assertStringContainsString('__MAUTIC_DWC_OPAQUE_replacement_0X', $result);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    public function testDecodeTokensDoesNotMistakeQuotedScriptTextForAnAttribute(): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<html><body>__MAUTIC_DWC_ATTRIBUTE_0__<a title="unchanged"></a><script>var value = "{dwc=a}";</script></body></html>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn([
+            '{dwc=a}' => ['content' => 'replaced', 'filters' => []],
+        ]);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(function (string $output): void {
+            $this->assertStringContainsString('var value = "replaced";', $output);
+            $this->assertStringContainsString('__MAUTIC_DWC_ATTRIBUTE_0__', $output);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
     public function testOnTokenReplacement(): void
     {
         $content = <<< HTML
