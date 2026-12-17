@@ -35,6 +35,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Messenger\Exception\TransportException as MessengerTransportException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Header\HeaderInterface;
@@ -151,6 +152,8 @@ class MailHelper
      * @var bool
      */
     protected $queueEnabled = false;
+
+    private bool $shouldFailRecipientsOnQueueError = false;
 
     /**
      * @var array
@@ -414,7 +417,11 @@ class MailHelper
                     $this->message->clearMetadata();
                 }
                 $this->skip = false;
-            } catch (TransportExceptionInterface $exception) {
+            } catch (TransportExceptionInterface|MessengerTransportException $exception) {
+                if ($exception instanceof MessengerTransportException && !$this->shouldFailRecipientsOnQueueError) {
+                    throw $exception;
+                }
+
                 /*
                     The nature of symfony/mailer is working with transactional emails only
                     if a message fails to send, all the contacts on that message will be considered failed
@@ -629,6 +636,8 @@ class MailHelper
         $this->idHashState      = true;
 
         if ($cleanSlate) {
+            $this->shouldFailRecipientsOnQueueError = false;
+
             $this->appendTrackingPixel = false;
             $this->queueEnabled        = false;
             $this->from                = $this->getSystemFrom();
@@ -1495,6 +1504,15 @@ class MailHelper
         if ($this->tokenizationEnabled) {
             $this->queueEnabled = $enabled;
         }
+    }
+
+    /**
+     * Counts the recipients of an email as failed when the message queue does not take it, until the next clean reset.
+     * Without this, the exception of the queue goes to the caller.
+     */
+    public function failRecipientsOnQueueError(): void
+    {
+        $this->shouldFailRecipientsOnQueueError = true;
     }
 
     /**
