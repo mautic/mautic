@@ -25,7 +25,7 @@ final readonly class SubmissionTotalSubscriber implements EventSubscriberInterfa
         private SubmissionTotalRepository $submissionTotalRepository,
         private AggregateAnalyticsHelper $aggregateAnalyticsHelper,
         private RouterInterface $router,
-        private LoggerInterface $logger,
+        private LoggerInterface $mauticLogger,
     ) {
     }
 
@@ -52,7 +52,7 @@ final readonly class SubmissionTotalSubscriber implements EventSubscriberInterfa
         try {
             $this->submissionTotalRepository->increment($form->getId(), $submission->getDateSubmitted());
         } catch (DBALException $exception) {
-            $this->logger->warning('Failed to record submission total for form {formId}.', [
+            $this->mauticLogger->warning('Failed to record submission total for form {formId}.', [
                 'formId'    => $form->getId(),
                 'exception' => $exception,
             ]);
