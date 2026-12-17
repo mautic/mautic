@@ -507,13 +507,13 @@ final class PublicController extends AbstractFormController
         // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
         // With link click tracking off, every click is handled as untracked.
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
-        $isRequestTrackable   = $ipLookupHelper->isRequestTrackable();
-        $clickthrough         = $this->decodeClickthrough($ct);
-        $isClickthroughBroken = null !== $ct && '' !== $ct && [] === $clickthrough;
-        $isClickTrackable     = $isRequestTrackable && !$isClickthroughBroken && $this->coreParametersHelper->get('track_link_clicks', true);
+        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
+        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        $clickthrough       = $this->decodeClickthrough($ct);
 
-        if ($isClickthroughBroken) {
+        if ($isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough) {
             $logger->warning('Invalid clickthrough value', ['clickthrough' => $ct]);
+            $isClickTrackable = false;
         }
 
         $isHitTrackable = false;
@@ -534,7 +534,7 @@ final class PublicController extends AbstractFormController
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
+            if (is_string($ct) && str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {
                     $url .= '&ct='.$ct;
                 } else {
