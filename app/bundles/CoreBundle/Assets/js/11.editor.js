@@ -183,6 +183,20 @@ Mautic.getFeedItems = function (queryText) {
     }
 }
 
+Mautic.syncCkEditorDynamicTokenConfigs = function() {
+    if (!Array.isArray(Mautic.builderTokensForCkEditor) || Mautic.builderTokensForCkEditor.length === 0) {
+        return;
+    }
+    if (typeof ckEditors === 'undefined') {
+        return;
+    }
+    ckEditors.forEach(function(editor) {
+        if (editor.config.has('dynamicToken')) {
+            editor.config.set('dynamicToken', Mautic.builderTokensForCkEditor);
+        }
+    });
+};
+
 Mautic.getTokensForPlugIn = function(method) {
     method = typeof method != 'undefined' ? method : 'page:getBuilderTokens';
 
@@ -190,7 +204,8 @@ Mautic.getTokensForPlugIn = function(method) {
     // Cleared on page unload so the next email/page gets a fresh list.
     if (
         Mautic.builderTokensMethod === method
-        && !mQuery.isEmptyObject(Mautic.builderTokensForCkEditor)
+        && Array.isArray(Mautic.builderTokensForCkEditor)
+        && Mautic.builderTokensForCkEditor.length > 0
     ) {
         return Mautic.builderTokensForCkEditor;
     }
@@ -208,6 +223,7 @@ Mautic.getTokensForPlugIn = function(method) {
                     return {'id':i, 'name':value};
                 });
                 Mautic.builderTokensMethod = method;
+                Mautic.syncCkEditorDynamicTokenConfigs();
             }
         },
         error: function (request, textStatus, errorThrown) {
