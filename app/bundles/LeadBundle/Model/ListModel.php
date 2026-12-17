@@ -752,6 +752,9 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * Remove a lead from lists.
      *
+     * @param Lead|array<string, mixed>|int|string $lead
+     * @param LeadList|array<int|string>          $lists
+     *
      * @throws \Exception
      */
     public function removeLead($lead, $lists, bool $manuallyRemoved = false, bool $batchProcess = false, bool $skipFindOne = false): void
@@ -994,7 +997,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      * @param bool                 $canViewOthers
      * @param array<string, mixed> $filter
      */
-    public function getLifeCycleSegmentChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat, array $filter, $canViewOthers, $listName): array
+    public function getLifeCycleSegmentChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat, array $filter, $canViewOthers, string $listName): array
     {
         $chart = new PieChart();
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -1029,7 +1032,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getStagesBarChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
+    public function getStagesBarChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $data           = [];
         $data['values'] = [];
@@ -1093,7 +1096,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getDeviceGranularityData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
+    public function getDeviceGranularityData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $data           = [];
         $data['values'] = [];
@@ -1196,10 +1199,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         return $this->getEntities(['filter' => $filter]);
     }
 
-    /**
-     * @param $segmentId *
-     */
-    public function getSegmentsWithDependenciesOnSegment($segmentId, string $returnProperty = 'name'): array
+    public function getSegmentsWithDependenciesOnSegment(int $segmentId, string $returnProperty = 'name'): array
     {
         $filter = [
             'force'  => [
