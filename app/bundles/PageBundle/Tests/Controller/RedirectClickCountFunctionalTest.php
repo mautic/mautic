@@ -204,6 +204,20 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('', $this->getBlockedTrackingCookieValue(), 'only the click goes untracked, not the visitor');
     }
 
+    public function testClickthroughSentAsAListIsNotAddedToAnAssetLink(): void
+    {
+        [$redirect] = $this->createLink();
+        $redirect->setUrl('https://example.com/asset/1:guide');
+        $this->em->persist($redirect);
+        $this->em->flush();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => ['email' => (string) self::EMAIL_ID]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('https://example.com/asset/1:guide', $this->client->getResponse()->headers->get('Location'));
+    }
+
     /**
      * @return iterable<string, array{array<string, string>}>
      */
