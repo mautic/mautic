@@ -603,9 +603,11 @@ export const editorLifecycleMixin = {
     ckeditorContent = ckeditorContent.replace(/ data-gjs-span="1"/g, '');
     const baseContent = this.resolveBaseContent(ckeditorContent);
 
-    return this.normalizeWordInlineStyles(
-      this.normalizeListMarkerStyles(
-        this.normalizeIndentationStyles(this.normalizeLinkUnderlineColors(baseContent))
+    return this.normalizeTextDirection(
+      this.normalizeWordInlineStyles(
+        this.normalizeListMarkerStyles(
+          this.normalizeIndentationStyles(this.normalizeLinkUnderlineColors(baseContent))
+        )
       )
     );
   },
