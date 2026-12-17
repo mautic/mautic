@@ -126,11 +126,8 @@ Mautic.leadOnLoad = function (container, response) {
         var searchValue = Mautic.getContactListSearch().toLowerCase();
         var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-        if (searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1) {
-            mQuery('#anonymousLeadButton').addClass('btn-primary');
-        } else {
-            mQuery('#anonymousLeadButton').removeClass('btn-primary');
-        }
+        const active = searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1;
+        mQuery('#anonymousLeadButton').toggleClass('btn-primary', active).toggleClass('btn-ghost', !active);
     }
 
     var leadMap = [];
@@ -1395,17 +1392,14 @@ Mautic.toggleAnonymousLeads = function() {
 
     if (searchValue.toLowerCase().indexOf('!' + string) >= 0) {
         searchValue = searchValue.replace('!' + string, string);
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else if (searchValue.toLowerCase().indexOf(string) == -1) {
         if (searchValue) {
             searchValue = searchValue + ' ' + string;
         } else {
             searchValue = string;
         }
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else {
         searchValue = mQuery.trim(searchValue.replace(string, ''));
-        mQuery('#anonymousLeadButton').removeClass('btn-primary');
     }
     searchValue = searchValue.replace("  ", " ");
     Mautic.setSearchFilter(null, 'list-search', searchValue);

@@ -172,16 +172,16 @@ JS);
                 $I->waitForElement('.twitter-typeahead '.ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
                 $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
                 $I->dontSee('Anonymous visitor', '#leadTable');
-                $I->seeElement(ContactPage::$anonymousContactsButton.':not(.btn-primary)');
+                $I->seeElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)');
 
                 $I->click(ContactPage::$anonymousContactsButton);
                 $I->waitForJS("return !document.body.textContent.includes('Known person');", AcceptanceTester::TIMEOUT);
-                $I->waitForElement('.btn-primary'.ContactPage::$anonymousContactsButton, AcceptanceTester::TIMEOUT);
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-primary:not(.btn-ghost)', AcceptanceTester::TIMEOUT);
 
                 $I->click(ContactPage::$anonymousContactsButton);
                 $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
                 $I->dontSee('Anonymous visitor', '#leadTable');
-                $I->waitForElement(ContactPage::$anonymousContactsButton.':not(.btn-primary)', AcceptanceTester::TIMEOUT);
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)', AcceptanceTester::TIMEOUT);
                 $I->assertSame($dropdownValue, $I->executeJS('return document.querySelector("'.ContactPage::$searchFilterDropdown.'").value;'));
             }
         } finally {
