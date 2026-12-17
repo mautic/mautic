@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 final class EditorHtmlCest
 {
-    private const AUTOSAVE_SECONDS    = 2;
-    private const DESCRIPTION_EDITOR  = '#leadlist_description + .ck-editor';
+    private const DESCRIPTION_EDITOR = '#leadlist_description + .ck-editor';
     private const EMAIL_BODY_EDITOR   = '#lead_quickemail_body + .ck-editor';
     private const EMAIL_BODY_CONTENT  = self::EMAIL_BODY_EDITOR.' .ck-editor__editable';
     private const EMAIL_MODAL         = '#MauticSharedModal';
@@ -23,7 +22,7 @@ final class EditorHtmlCest
     {
         $subject = 'Unedited template';
         $this->pickTemplateOnContactPage($I, $subject);
-        $I->wait(self::AUTOSAVE_SECONDS);
+        $I->waitForJS("return ckEditors.get(document.querySelector('#lead_quickemail_body')).plugins.get('Autosave').state === 'synchronized';", AcceptanceTester::TIMEOUT);
 
         $sentHtml = $this->sendEmail($I, $subject);
 
@@ -46,11 +45,23 @@ final class EditorHtmlCest
     {
         $subject = 'Template edited in source mode';
         $this->pickTemplateOnContactPage($I, $subject);
-        $I->waitForElementClickable(self::EMAIL_SOURCE_BUTTON, AcceptanceTester::TIMEOUT);
-        $I->click(self::EMAIL_SOURCE_BUTTON);
-        $I->waitForElementVisible(self::EMAIL_SOURCE_TEXT, AcceptanceTester::TIMEOUT);
-        $I->fillField(self::EMAIL_SOURCE_TEXT, '<p>Source text</p>');
+        $this->editInSourceMode($I, '<p>Source text</p>');
 
+        $sentHtml = $this->sendEmail($I, $subject);
+
+        $I->assertStringContainsString('<p>Source text</p>', $sentHtml);
+        $I->assertStringNotContainsString('Template text', $sentHtml);
+    }
+
+    public function openSourceEditIsSentAfterAnotherTemplateIsPicked(AcceptanceTester $I): void
+    {
+        $subject      = 'Template picked second';
+        $otherEmailId = $this->createTemplate($I, $subject);
+        $this->pickTemplateOnContactPage($I, 'Template picked first');
+        $this->editInSourceMode($I, '<p>Source text</p>');
+        $this->pickTemplate($I, $otherEmailId, $subject);
+
+        $I->seeInField(self::EMAIL_SOURCE_TEXT, '<p>Source text</p>');
         $sentHtml = $this->sendEmail($I, $subject);
 
         $I->assertStringContainsString('<p>Source text</p>', $sentHtml);
@@ -82,13 +93,26 @@ final class EditorHtmlCest
 
     private function pickTemplateOnContactPage(AcceptanceTester $I, string $subject): void
     {
+        $emailId   = $this->createTemplate($I, $subject);
         $contactId = $I->haveInDatabase('test_leads', [
             'is_published'    => 1,
             'points'          => 0,
             'email'           => 'editor-html@example.com',
             'date_identified' => '2026-01-01 00:00:00',
         ]);
-        $I->haveInDatabase('test_emails', [
+
+        $I->amOnPage("/s/contacts/view/{$contactId}");
+        $sendEmailButton = "a[href='/s/contacts/email/{$contactId}']";
+        $I->waitForElementClickable($sendEmailButton, AcceptanceTester::TIMEOUT);
+        $I->click($sendEmailButton);
+        $I->waitForElementVisible(self::EMAIL_BODY_EDITOR, AcceptanceTester::TIMEOUT);
+
+        $this->pickTemplate($I, $emailId, $subject);
+    }
+
+    private function createTemplate(AcceptanceTester $I, string $subject): int
+    {
+        return $I->haveInDatabase('test_emails', [
             'is_published'       => 1,
             'name'               => $subject,
             'subject'            => $subject,
@@ -103,18 +127,20 @@ final class EditorHtmlCest
             'variant_sent_count' => 0,
             'revision'           => 1,
         ]);
+    }
 
-        $I->amOnPage("/s/contacts/view/{$contactId}");
-        $sendEmailButton = "a[href='/s/contacts/email/{$contactId}']";
-        $I->waitForElementClickable($sendEmailButton, AcceptanceTester::TIMEOUT);
-        $I->click($sendEmailButton);
-        $I->waitForElementVisible(self::EMAIL_BODY_EDITOR, AcceptanceTester::TIMEOUT);
+    private function pickTemplate(AcceptanceTester $I, int $emailId, string $subject): void
+    {
+        $I->executeJS("mQuery('#lead_quickemail_templates').val(arguments[0]).trigger('change');", [$emailId]);
+        $I->waitForJS("return document.querySelector('#lead_quickemail_subject').value === '{$subject}';", AcceptanceTester::TIMEOUT);
+    }
 
-        $I->click('#lead_quickemail_templates_chosen');
-        $templateOption = "//*[@id='lead_quickemail_templates_chosen']//li[contains(@class, 'active-result')][contains(normalize-space(), '{$subject}')]";
-        $I->waitForElementClickable($templateOption, AcceptanceTester::TIMEOUT);
-        $I->click($templateOption);
-        $I->waitForText('Template text', AcceptanceTester::TIMEOUT, self::EMAIL_BODY_CONTENT);
+    private function editInSourceMode(AcceptanceTester $I, string $html): void
+    {
+        $I->waitForElementClickable(self::EMAIL_SOURCE_BUTTON, AcceptanceTester::TIMEOUT);
+        $I->click(self::EMAIL_SOURCE_BUTTON);
+        $I->waitForElementVisible(self::EMAIL_SOURCE_TEXT, AcceptanceTester::TIMEOUT);
+        $I->fillField(self::EMAIL_SOURCE_TEXT, $html);
     }
 
     private function sendEmail(AcceptanceTester $I, string $subject): string
