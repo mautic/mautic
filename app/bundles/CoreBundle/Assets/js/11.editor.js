@@ -191,7 +191,7 @@ Mautic.syncCkEditorDynamicTokenConfigs = function() {
         return;
     }
     ckEditors.forEach(function(editor) {
-        if (editor.config.has('dynamicToken')) {
+        if (editor.config.get('dynamicToken') !== undefined) {
             editor.config.set('dynamicToken', Mautic.builderTokensForCkEditor);
         }
     });
