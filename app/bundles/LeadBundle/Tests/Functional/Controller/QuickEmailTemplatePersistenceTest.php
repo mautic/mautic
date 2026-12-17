@@ -94,7 +94,7 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $lead     = $this->persistLead();
         $template = $this->persistTemplate();
         $dateAdded = $template->getDateAdded();
-        $this->assertNotNull($dateAdded);
+        $this->assertInstanceOf(\DateTimeInterface::class, $dateAdded);
 
         $seenEmail = null;
         $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
@@ -123,13 +123,13 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertInstanceOf(Email::class, $seenEmail);
         $this->assertTrue($seenEmail->isPublished());
-        $this->assertNotNull($seenEmail->getDateAdded());
+        $this->assertInstanceOf(\DateTimeInterface::class, $seenEmail->getDateAdded());
         $this->assertSame($dateAdded->getTimestamp(), $seenEmail->getDateAdded()->getTimestamp());
 
         $stored = $this->reloadTemplate($template);
         $this->assertTemplateUnchanged($stored);
         $this->assertTrue($stored->isPublished());
-        $this->assertNotNull($stored->getDateAdded());
+        $this->assertInstanceOf(\DateTimeInterface::class, $stored->getDateAdded());
     }
 
     public function testFailedQuickEmailLeavesTheTemplateUnchanged(): void
