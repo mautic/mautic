@@ -30,10 +30,15 @@ final class TagModelFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $primaryId = $primary->getId();
         $secondaryId = $secondary->getId();
+        $paddedSecondaryId = str_pad((string) $secondaryId, strlen((string) $secondaryId) + 2, '0', STR_PAD_LEFT);
         $properties = match ($format) {
             'names' => ['tags' => [$secondary->getTag()]],
             'marked names' => ['tags' => [$secondary->getTag()], 'tags_format' => TagRepository::CAMPAIGN_TAG_NAMES],
             'ids' => ['tags' => [$secondaryId], 'tags_format' => TagRepository::CAMPAIGN_TAG_IDS],
+            'padded ids' => ['tags' => [$paddedSecondaryId], 'tags_format' => TagRepository::CAMPAIGN_TAG_IDS],
+            'mixed ids' => ['tags' => [$secondaryId, $paddedSecondaryId], 'tags_format' => TagRepository::CAMPAIGN_TAG_IDS],
+            'nested padded ids' => ['properties' => ['tags' => [$paddedSecondaryId], 'other' => 'preserved']],
+            'nested mixed ids' => ['properties' => ['tags' => [$secondaryId, $paddedSecondaryId], 'other' => 'preserved']],
             'nested ids' => ['properties' => ['tags' => [$secondaryId], 'other' => 'preserved']],
             'nested names' => ['properties' => ['tags' => [$secondary->getTag()], 'tags_format' => TagRepository::CAMPAIGN_TAG_NAMES]],
             'both' => ['tags' => [$secondary->getTag()], 'properties' => ['tags' => [$secondaryId]]],
@@ -62,13 +67,13 @@ final class TagModelFunctionalTest extends MauticMysqlTestCase
         if (isset($properties['properties']['tags']) && 'nested names' !== $format) {
             $this->assertSame([$primaryId], $properties['properties']['tags']);
         }
-        if ('nested ids' === $format) {
+        if (in_array($format, ['nested ids', 'nested padded ids', 'nested mixed ids'], true)) {
             $this->assertSame('preserved', $properties['properties']['other']);
         }
         if (in_array($format, ['names', 'marked names', 'both'], true)) {
             $this->assertSame(TagRepository::CAMPAIGN_TAG_NAMES, $properties['tags_format']);
         }
-        if ('ids' === $format) {
+        if (in_array($format, ['ids', 'padded ids', 'mixed ids'], true)) {
             $this->assertSame([$primaryId], $properties['tags']);
         }
         $this->assertNotInstanceOf(Tag::class, $this->em->find(Tag::class, $secondaryId));
@@ -79,7 +84,7 @@ final class TagModelFunctionalTest extends MauticMysqlTestCase
      */
     public static function campaignConditionFormats(): iterable
     {
-        foreach (['names', 'marked names', 'ids', 'nested ids', 'nested names', 'both', 'cleared'] as $format) {
+        foreach (['names', 'marked names', 'ids', 'nested ids', 'nested names', 'both', 'cleared', 'padded ids', 'mixed ids', 'nested padded ids', 'nested mixed ids'] as $format) {
             yield $format => [$format];
         }
     }

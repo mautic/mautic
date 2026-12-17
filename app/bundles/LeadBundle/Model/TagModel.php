@@ -418,12 +418,20 @@ class TagModel extends FormModel
         $updated = [];
         $seen    = [];
 
+        $isId   = is_int($oldValue);
+        $oldKey = (string) $oldValue;
+
         foreach ($values as $value) {
-            if ((string) $value === (string) $oldValue) {
-                $value = $newValue;
+            $dedupeKey = (string) $value;
+            if ($isId && ctype_digit($dedupeKey)) {
+                $dedupeKey = ltrim($dedupeKey, '0') ?: '0';
             }
 
-            $dedupeKey = (string) $value;
+            if ($dedupeKey === $oldKey) {
+                $value     = $newValue;
+                $dedupeKey = (string) $newValue;
+            }
+
             if (isset($seen[$dedupeKey])) {
                 continue;
             }
