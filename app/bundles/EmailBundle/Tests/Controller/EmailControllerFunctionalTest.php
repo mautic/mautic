@@ -757,6 +757,34 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('12', $form['emailform[variantSettings][weight]']->getValue());
     }
 
+    public function testVariantWeightRejectsBlankButAcceptsZero(): void
+    {
+        $segment = $this->createSegment('Variant segment', 'variant-segment');
+        $parent  = $this->createEmail('Parent', 'Parent subject', 'list', 'blank', 'Parent html', $segment, ['winnerCriteria' => 'email.openrate']);
+        $sibling = $this->createEmail('Sibling', 'Sibling subject', 'list', 'blank', 'Sibling html', $segment);
+        $sibling->setVariantParent($parent);
+        $sibling->setVariantSettings(['weight' => 90]);
+        $this->em->flush();
+        $this->em->clear();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[variantSettings][weight]']->setValue('');
+        $crawler = $this->client->submit($form);
+        $this->em->clear();
+        $this->assertCount(1, $this->em->find(Email::class, $parent->getId())->getVariantChildren());
+        $this->assertStringContainsString('A value is required.', $crawler->text());
+
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[name]']->setValue('Zero weight');
+        $form['emailform[variantSettings][weight]']->setValue('0');
+        $this->client->submit($form);
+        $this->em->clear();
+        $variant = $this->em->getRepository(Email::class)->findOneBy(['name' => 'Zero weight']);
+        $this->assertInstanceOf(Email::class, $variant);
+        $this->assertSame(0, $variant->getVariantSettings()['weight']);
+    }
+
     public function testAddVariantLinkOnAbTestDetailsOpensTheVariantForm(): void
     {
         $segment = $this->createSegment('Add variant segment', 'add-variant-segment');
