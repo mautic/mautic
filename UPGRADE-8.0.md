@@ -1611,7 +1611,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\WebhookBundle\Model\WebhookModel` | `queueWebhook()` | `?Mautic\WebhookBundle\Entity\Event $event` |
     | `Mautic\WebhookBundle\Model\WebhookModel` | `serializeData()` | `array $payload` |
 
-    `Mautic\CoreBundle\Doctrine\QueryFormatter\MysqlFormatter::toNumeric()` now declares the `string` return type. It already returned a string, so callers need no change.
+    `Mautic\CoreBundle\Doctrine\QueryFormatter\MysqlFormatter::toNumeric()` now declares the `string` return type. Its `$field` parameter requires a `string`, so pass a column name or SQL expression; `null` now throws a `TypeError`.
 
 - The `$action` parameter of controller helpers now declares a native `string` type: `AbstractStandardFormController::afterEntitySave()`, `afterFormProcessed()`, `beforeEntitySave()`, `beforeFormProcessed()`, `checkActionPermission()`, `getFormEntity()`, `getFormView()`, `getPostActionRedirectArguments()`, `getPostActionControllerAction()` and `getViewArguments()`, `FetchCommonApiController::checkEntityAccess()` and `ListController::changeList()`, plus their overrides in core controllers. Callers that pass a non-string action now get a `TypeError`. Plugin controllers that override one of these methods may keep the parameter untyped or declare `string`.
 
