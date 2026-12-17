@@ -83,6 +83,10 @@ final class CustomFieldHelper
             $type = OperatorOptions::IN_LAST;
         }
 
+        if ('time' === $type && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($value))) {
+            return $normalizedTime;
+        }
+
         $dtHelper = $dateTimeHelper ?: new DateTimeHelper($value, null, 'local');
         // Parse standalone dates and times in the configured local timezone.
         $dtHelper->setDateTime($value, in_array($type, ['date', 'time'], true) ? null : DateTimeHelper::FORMAT_DB);

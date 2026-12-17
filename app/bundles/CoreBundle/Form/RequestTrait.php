@@ -13,6 +13,7 @@ use Mautic\CoreBundle\Form\Type\SelectType;
 use Mautic\CoreBundle\Form\Type\TimezoneType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\CoreBundle\Helper\ArrayHelper;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\LeadBundle\Form\Type\HtmlType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -118,7 +119,7 @@ trait RequestTrait
                 case PublishUpDateType::class:
                 case PublishDownDateType::class:
                     // Prevent zero based date placeholders
-                    if (TimeType::class === $type::class && null !== ($normalizedTime = $this->normalizeTimeValue($params[$name]))) {
+                    if (TimeType::class === $type::class && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($params[$name]))) {
                         $params[$name] = $normalizedTime;
                         break;
                     }
@@ -192,7 +193,7 @@ trait RequestTrait
             case 'date':
             case 'time':
                 // Prevent zero based date placeholders
-                if ('time' === $leadField['type'] && null !== ($normalizedTime = $this->normalizeTimeValue($fieldData[$leadField['alias']]))) {
+                if ('time' === $leadField['type'] && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($fieldData[$leadField['alias']]))) {
                     $fieldData[$leadField['alias']] = $normalizedTime;
                     break;
                 }
@@ -235,14 +236,5 @@ trait RequestTrait
                 $fieldData[$leadField['alias']] = InputHelper::email($fieldData[$leadField['alias']]);
                 break;
         }
-    }
-
-    private function normalizeTimeValue(mixed $value): ?string
-    {
-        if (!is_string($value) || !preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/D', $value, $timeParts)) {
-            return null;
-        }
-
-        return sprintf('%02d:%s:%s', (int) $timeParts[1], $timeParts[2], $timeParts[3] ?? '00');
     }
 }

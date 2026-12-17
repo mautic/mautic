@@ -196,6 +196,17 @@ final class CustomFieldHelperTest extends TestCase
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform time field properly');
     }
 
+    public function testStandaloneClockTimeDoesNotUseDateTimeParsing(): void
+    {
+        $dateTimeHelper = $this->createMock(DateTimeHelper::class);
+        $dateTimeHelper->expects($this->never())->method('setDateTime');
+
+        $this->assertSame(
+            '02:30:00',
+            CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '02:30', null, $dateTimeHelper)
+        );
+    }
+
     public function testBareDateAndTimeUseConfiguredTimezone(): void
     {
         $originalTimezone = date_default_timezone_get();

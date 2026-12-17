@@ -134,7 +134,8 @@ trait EntityFieldsBuildFormTrait
                         $opts['input']  = 'string';
                         $opts['widget'] = 'single_text';
                         $opts['html5']  = false;
-                        if ($value) {
+                        $normalizedTime = TimeType::class === $type ? DateTimeHelper::normalizeTimeValue($value) : null;
+                        if ($value && null === $normalizedTime) {
                             try {
                                 $dtHelper = new DateTimeHelper($value, null, 'local');
                             } catch (\Exception) {
@@ -156,13 +157,20 @@ trait EntityFieldsBuildFormTrait
                         } else {
                             $opts['attr']['data-toggle'] = 'time';
                             // $opts['with_seconds']   = true; // @todo figure out why this cause the contact form to fail.
-                            $opts['data']          = (!empty($value)) ? $dtHelper->toLocalString('H:i:s') : null;
+                            $opts['data']          = $normalizedTime ?? (!empty($value) ? $dtHelper->toLocalString('H:i:s') : null);
                         }
 
                         $builder->addEventListener(
                             FormEvents::PRE_SUBMIT,
                             function (FormEvent $event) use ($alias, $type): void {
                                 $data = $event->getData();
+
+                                if (TimeType::class === $type && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($data[$alias] ?? null))) {
+                                    $data[$alias] = $normalizedTime;
+                                    $event->setData($data);
+
+                                    return;
+                                }
 
                                 if (!empty($data[$alias])) {
                                     if (false === ($timestamp = strtotime($data[$alias]))) {
