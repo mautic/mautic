@@ -310,7 +310,11 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
         $queryBuilder->expects($this->once())
             ->method('addLogic')
             ->with(
-                $this->callback(static fn (CompositeExpression $expression): bool => '(l.email IS NULL) OR (NOT l.email BETWEEN paramenter_holder_1 AND paramenter_holder_2)' === (string) $expression),
+                $this->callback(function (CompositeExpression $expression): bool {
+                    $this->assertSame('(l.email IS NULL) OR (NOT l.email BETWEEN paramenter_holder_1 AND paramenter_holder_2)', (string) $expression);
+
+                    return true;
+                }),
                 CompositeExpression::TYPE_AND
             );
 
