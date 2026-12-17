@@ -760,6 +760,32 @@ TEXT;
         $this->createModelWithRepository($repository)->getTrackablesByUrls(['https://example.com'], 'email', 1);
     }
 
+    public function testLinksAreReturnedWhenTheLockCannotBeReleased(): void
+    {
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->method('findByUrls')->willReturn([]);
+        $repository->method('lockCreation')->willReturn(true);
+        $repository->expects($this->exactly(2))->method('saveEntities');
+        $repository->method('unlockCreation')->willThrowException(new DBALException('Connection lost'));
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('Connection lost'));
+
+        $this->assertCount(1, $this->createModelWithRepository($repository, $logger)->getTrackablesByUrls(['https://example.com'], 'email', 1));
+    }
+
+    public function testSaveErrorIsKeptWhenTheLockCannotBeReleased(): void
+    {
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->method('findByUrls')->willReturn([]);
+        $repository->method('lockCreation')->willReturn(true);
+        $repository->method('saveEntities')->willThrowException(new DBALException('Deadlock'));
+        $repository->method('unlockCreation')->willThrowException(new DBALException('Connection lost'));
+
+        $this->expectExceptionObject(new DBALException('Deadlock'));
+        $this->createModelWithRepository($repository)->getTrackablesByUrls(['https://example.com'], 'email', 1);
+    }
+
     private function createModelWithRepository(TrackableRepository $repository, ?LoggerInterface $logger = null): TrackableModel
     {
         $model = new TrackableModel(
