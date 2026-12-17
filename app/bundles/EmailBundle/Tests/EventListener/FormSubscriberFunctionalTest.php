@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -21,7 +22,7 @@ final class FormSubscriberFunctionalTest extends MauticMysqlTestCase
 
     public function testEmailIsSentToUserWhenContactTrackingIsBlocked(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
 
         $email = $this->createEmail('Form notification');

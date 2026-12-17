@@ -1549,6 +1549,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         $mailer            = $this->mailHelper->getMailer();
+        $lead['id']        ??= null;
         $lead['companies'] ??= isset($lead['id'])
             ? $this->companyRepository->getCompaniesByLeadId($lead['id'])
             : [];
