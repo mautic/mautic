@@ -61,7 +61,7 @@ class EmailDefaultsHelper
     {
         [, $translated] = $this->pageModel->getTranslatedEntity($page, $lead, $request);
 
-        return $translated instanceof Page ? $translated : $page;
+        return $translated instanceof Page && $translated !== $page && $translated->isPublished() ? $translated : $page;
     }
 
     private function applyUtmTagDefaults(Email $email): void

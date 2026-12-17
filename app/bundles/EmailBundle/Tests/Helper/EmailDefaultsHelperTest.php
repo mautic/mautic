@@ -72,6 +72,21 @@ final class EmailDefaultsHelperTest extends TestCase
         $this->assertSame($existingPage, $this->helper->resolvePreferenceCenter($email));
     }
 
+    public function testResolvePreferenceCenterFallsBackToParentWhenMatchedTranslationIsUnpublished(): void
+    {
+        $page        = $this->createPreferenceCenterPageMock(true);
+        $translation = $this->createPreferenceCenterPageMock(false);
+
+        $email = new Email();
+        $email->setPreferenceCenter($page);
+
+        $this->entityManager->expects($this->never())->method('find');
+        $this->coreParametersHelper->expects($this->never())->method('get');
+        $this->pageModel->expects($this->once())->method('getTranslatedEntity')->willReturn([$page, $translation]);
+
+        $this->assertSame($page, $this->helper->resolvePreferenceCenter($email));
+    }
+
     public function testDoesNotOverwriteExistingUtmTags(): void
     {
         $existingUtmTags = [
