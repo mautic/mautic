@@ -1199,9 +1199,6 @@ class ListModel extends FormModel implements GlobalSearchInterface
         return $this->getEntities(['filter' => $filter]);
     }
 
-    /**
-     * @param $segmentId *
-     */
     public function getSegmentsWithDependenciesOnSegment(int $segmentId, string $returnProperty = 'name'): array
     {
         $filter = [
