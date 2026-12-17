@@ -275,6 +275,23 @@ class IpLookupHelper
      */
     public function isRequestTrackable(): bool
     {
+        return $this->isTrackableRequest(false);
+    }
+
+    /**
+     * Determine if the current request should be tracked when it is the result
+     * of an explicit user action, such as a click on a tracked email link.
+     *
+     * The privacy signals (Sec-GPC, DNT) do not block such a request, while the
+     * HEAD, prefetch/prerender and bot/IP checks still do.
+     */
+    public function isExplicitActionTrackable(): bool
+    {
+        return $this->isTrackableRequest(true);
+    }
+
+    private function isTrackableRequest(bool $isExplicitAction): bool
+    {
         $request = $this->requestStack->getCurrentRequest();
 
         if (null === $request) {
@@ -286,22 +303,27 @@ class IpLookupHelper
             return false;
         }
 
-        // Skip prefetch requests (browser prefetching links)
-        $purpose = $request->headers->get('Purpose') ?? $request->headers->get('Sec-Purpose');
-        if ($purpose && in_array(strtolower($purpose), ['prefetch', 'prerender'], true)) {
-            return false;
+        // Skip prefetch requests (browser prefetching links). Either header can
+        // announce a speculative request and each one can carry several values
+        // ("prefetch;prerender"), so every token of both headers is checked.
+        foreach ([$request->headers->get('Purpose'), $request->headers->get('Sec-Purpose')] as $purpose) {
+            if (null !== $purpose && [] !== array_intersect(array_map(trim(...), explode(';', strtolower($purpose))), ['prefetch', 'prerender'])) {
+                return false;
+            }
         }
 
-        // Respect privacy signals - Global Privacy Control (legally required in California/CCPA)
-        $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
-        if ('1' === $secGpc) {
-            return false;
-        }
+        if (!$isExplicitAction) {
+            // Respect privacy signals - Global Privacy Control (legally required in California/CCPA)
+            $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
+            if ('1' === $secGpc) {
+                return false;
+            }
 
-        // Respect Do Not Track header
-        $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
-        if ('1' === $dnt) {
-            return false;
+            // Respect Do Not Track header
+            $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
+            if ('1' === $dnt) {
+                return false;
+            }
         }
 
         // Use existing IP/User-Agent based bot filtering

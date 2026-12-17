@@ -494,7 +494,7 @@ final class PublicController extends AbstractFormController
                 // Search replace lead fields in the URL
                 try {
                     $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
+                    $isHitTrackable = $pageModel->hitExplicitActionPage($redirect, $request, 200, $lead);
                 } catch (InvalidDecodedStringException $e) {
                     // Invalid ct value so we must unset it
                     // and process the request without it
@@ -504,6 +504,9 @@ final class PublicController extends AbstractFormController
                     $request->request->remove('ct');
                     $request->query->remove('ct');
                     $lead           = $contactRequestHelper->getContactFromQuery();
+
+                    // The clickthrough value could not be verified, so this is not a
+                    // confirmed email click: keep the privacy signals in place.
                     $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
                 }
 
