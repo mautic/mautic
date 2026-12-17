@@ -89,6 +89,49 @@ final class QuickEmailTemplatePersistenceTest extends MauticMysqlTestCase
         $this->assertTemplateUnchanged($this->reloadTemplate($template));
     }
 
+    public function testQuickEmailSendListenerSeesPublishedTemplateMetadataWhenTemplateIsFlushed(): void
+    {
+        $lead     = $this->persistLead();
+        $template = $this->persistTemplate();
+        $dateAdded = $template->getDateAdded();
+        $this->assertNotNull($dateAdded);
+
+        $seenEmail = null;
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $listener = function (EmailSendEvent $event) use (&$seenEmail): void {
+            $seenEmail = $event->getEmail();
+            $templateId = $seenEmail?->getId();
+            if (null === $templateId) {
+                return;
+            }
+
+            $stored = $this->em->find(Email::class, $templateId);
+            if ($stored instanceof Email) {
+                $this->em->persist($stored);
+                $this->em->flush();
+            }
+        };
+        $dispatcher->addListener(EmailEvents::EMAIL_ON_SEND, $listener);
+
+        try {
+            $this->submitQuickEmail($lead, $template, 'admin@example.com');
+        } finally {
+            $dispatcher->removeListener(EmailEvents::EMAIL_ON_SEND, $listener);
+        }
+
+        $this->assertResponseIsSuccessful();
+        $this->assertInstanceOf(Email::class, $seenEmail);
+        $this->assertTrue($seenEmail->isPublished());
+        $this->assertNotNull($seenEmail->getDateAdded());
+        $this->assertSame($dateAdded->getTimestamp(), $seenEmail->getDateAdded()->getTimestamp());
+
+        $stored = $this->reloadTemplate($template);
+        $this->assertTemplateUnchanged($stored);
+        $this->assertTrue($stored->isPublished());
+        $this->assertNotNull($stored->getDateAdded());
+    }
+
     public function testFailedQuickEmailLeavesTheTemplateUnchanged(): void
     {
         $lead     = $this->persistLead();

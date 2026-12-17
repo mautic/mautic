@@ -1638,6 +1638,8 @@ final class LeadController extends FormController
         $readCount        = $template->getReadCount();
         $variantSentCount = $template->getVariantSentCount();
         $variantReadCount = $template->getVariantReadCount();
+        $isPublished      = $template->getIsPublished();
+        $dateAdded        = $template->getDateAdded();
         $copy             = clone $template;
         $copy->setPlainText($plainText);
         $copy->setEmailType($emailType);
@@ -1646,6 +1648,10 @@ final class LeadController extends FormController
         $copy->setReadCount($readCount);
         $copy->setVariantSentCount($variantSentCount);
         $copy->setVariantReadCount($variantReadCount);
+        $copy->setIsPublished($isPublished);
+        if (null !== $dateAdded) {
+            $copy->setDateAdded($dateAdded);
+        }
         if (null !== $id) {
             $copy->setId($id);
         }
