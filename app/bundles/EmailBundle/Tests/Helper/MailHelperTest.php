@@ -1533,7 +1533,7 @@ final class MailHelperTest extends TestCase
         $this->assertFalse($mailer->flushQueue());
         $this->assertEqualsCanonicalizing(
             array_column($this->contacts, 'email'),
-            array_filter($mailer->getErrors()['failures'], is_string(...))
+            $mailer->getErrors()['failures']
         );
         $this->assertSame([], $mailer->metadata);
         $this->assertSame([], $mailer->message->getMetadata());
