@@ -98,6 +98,7 @@ class SendEmailToContact
 
         // Enable the queue if applicable to the transport
         $this->mailer->enableQueue();
+        $this->mailer->failRecipientsOnQueueError();
 
         if ($this->mailer->setEmail($email, true, $assetAttachments)) {
             $this->mailer->setSource($channel);
