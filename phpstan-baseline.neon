@@ -6385,30 +6385,6 @@ parameters:
 			path: app/bundles/LeadBundle/Form/DataTransformer/TagEntityModelTransformer.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Form\\Type\\CompanyType\:\:getFormFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Form/Type/CompanyType.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Form\\Type\\LeadType\:\:getFormFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Form/Type/LeadType.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Form\\Type\\UpdateCompanyActionType\:\:getFormFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Form/Type/UpdateCompanyActionType.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Form\\Type\\UpdateLeadActionType\:\:getFormFields\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Form/Type/UpdateLeadActionType.php
-
-		-
 			message: '#^Access to an undefined property Symfony\\Component\\Validator\\Constraint\:\:\$message\.$#'
 			identifier: property.notFound
 			count: 1
