@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
@@ -677,6 +678,103 @@ TEXT;
         $this->assertNotNull($token);
 
         $this->assertSame(str_replace('{contactfield=website}', $token, $plainText), $content[1]);
+    }
+
+    public function testLinksThatHaveTheirRowTakeNoLock(): void
+    {
+        $trackable  = $this->getTrackableEntity('https://example.com');
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->expects($this->once())->method('findByUrls')->willReturn([$trackable]);
+        $repository->expects($this->never())->method('lockCreation');
+        $repository->expects($this->never())->method('saveEntities');
+
+        $trackables = $this->createModelWithRepository($repository)->getTrackablesByUrls(['key' => 'https://example.com'], 'email', 1);
+
+        $this->assertSame(['key' => $trackable], $trackables);
+    }
+
+    public function testLinkCreatedByAnotherProcessIsUsed(): void
+    {
+        $trackable  = $this->getTrackableEntity('https://example.com');
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->expects($this->exactly(2))->method('findByUrls')->willReturnOnConsecutiveCalls([], [$trackable]);
+        $repository->expects($this->once())->method('lockCreation')->with('email', 1)->willReturn(true);
+        $repository->expects($this->once())->method('unlockCreation')->with('email', 1);
+        $repository->expects($this->never())->method('saveEntities');
+
+        $trackables = $this->createModelWithRepository($repository)->getTrackablesByUrls(['https://example.com'], 'email', 1);
+
+        $this->assertSame([$trackable], $trackables);
+    }
+
+    public function testSingleLinkCreatedByAnotherProcessIsUsed(): void
+    {
+        $trackable  = $this->getTrackableEntity('https://example.com');
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->expects($this->once())->method('findByUrl')->willReturn(null);
+        $repository->expects($this->once())->method('findByUrls')->willReturn([$trackable]);
+        $repository->expects($this->once())->method('lockCreation')->with('focus', 1)->willReturn(true);
+        $repository->expects($this->once())->method('unlockCreation')->with('focus', 1);
+        $repository->expects($this->never())->method('saveEntities');
+
+        $this->assertSame($trackable, $this->createModelWithRepository($repository)->getTrackableByUrl('https://example.com', 'focus', 1));
+    }
+
+    public function testLinksAreCreatedWhileAnotherProcessHoldsTheLock(): void
+    {
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->method('findByUrls')->willReturn([]);
+        $repository->method('lockCreation')->willReturn(false);
+        $repository->expects($this->never())->method('unlockCreation');
+        $repository->expects($this->exactly(2))->method('saveEntities');
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('another process still holds it'));
+
+        $this->assertCount(1, $this->createModelWithRepository($repository, $logger)->getTrackablesByUrls(['https://example.com'], 'email', 1));
+    }
+
+    public function testLinksAreCreatedWhenTheDatabaseHasNoLocks(): void
+    {
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->method('findByUrls')->willReturn([]);
+        $repository->method('lockCreation')->willThrowException(new DBALException('GET_LOCK is not supported'));
+        $repository->expects($this->never())->method('unlockCreation');
+        $repository->expects($this->exactly(2))->method('saveEntities');
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('GET_LOCK is not supported'));
+
+        $this->assertCount(1, $this->createModelWithRepository($repository, $logger)->getTrackablesByUrls(['https://example.com'], 'email', 1));
+    }
+
+    public function testLockIsReleasedWhenTheLinksCannotBeSaved(): void
+    {
+        $repository = $this->createMock(TrackableRepository::class);
+        $repository->method('findByUrls')->willReturn([]);
+        $repository->method('lockCreation')->willReturn(true);
+        $repository->method('saveEntities')->willThrowException(new DBALException('Deadlock'));
+        $repository->expects($this->once())->method('unlockCreation');
+
+        $this->expectExceptionObject(new DBALException('Deadlock'));
+        $this->createModelWithRepository($repository)->getTrackablesByUrls(['https://example.com'], 'email', 1);
+    }
+
+    private function createModelWithRepository(TrackableRepository $repository, ?LoggerInterface $logger = null): TrackableModel
+    {
+        $model = new TrackableModel(
+            $this->createStub(EntityManagerInterface::class),
+            $this->createStub(CorePermissions::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(UrlGeneratorInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(UserHelper::class),
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $this->createStub(CoreParametersHelper::class),
+        );
+        $model->autowireTrackableModel($this->createStub(RedirectModel::class), $this->createStub(LeadFieldRepository::class), $repository);
+
+        return $model;
     }
 
     /**
