@@ -51,7 +51,7 @@ trait PushToIntegrationTrait
      *
      * @param array<string, mixed> $config
      */
-    protected function pushIt(array $config, $lead, &$errors): bool
+    protected function pushIt(array $config, ?Lead $lead, array &$errors): bool
     {
         $integration             = (!empty($config['integration'])) ? $config['integration'] : null;
         $integrationCampaign     = (!empty($config['config']['campaigns'])) ? $config['config']['campaigns'] : null;
@@ -117,8 +117,8 @@ trait PushToIntegrationTrait
 
         try {
             $integration->pushContact($lead, $config);
-        } catch (PushContactException $e) {
-            $errors[] = $e->getMessage();
+        } catch (PushContactException $pushContactException) {
+            $errors[] = $pushContactException->getMessage();
 
             return false;
         }

@@ -546,7 +546,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                 self::EMAILS_PREFIX,
                 $trTable,
                 self::TRACKABLE_PREFIX,
-                'e.id = tr.channel_id AND tr.channel = \'email\''
+                "e.id = tr.channel_id AND tr.channel = 'email'"
             );
         }
         if (!$this->isJoined($qb, $prTable, self::TRACKABLE_PREFIX, self::REDIRECT_PREFIX)) {
@@ -571,7 +571,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                 self::EMAILS_PREFIX,
                 $table,
                 self::DNC_PREFIX,
-                'e.id = dnc.channel_id AND dnc.channel=\'email\''
+                "e.id = dnc.channel_id AND dnc.channel='email'"
             );
         }
     }
@@ -668,6 +668,16 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                 $expr            = '('.$queryBuilder->expr()->eq('e.language', ":{$unique}").' OR '.$queryBuilder->expr()->like('e.language', ":{$langUnique}").')';
                 $returnParameter = true;
                 break;
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered'):
+            case $this->translator->trans('mautic.email.email.searchcommand.triggered', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'template'];
+                break;
+            case $this->translator->trans('mautic.email.email.searchcommand.segment'):
+            case $this->translator->trans('mautic.email.email.searchcommand.segment', [], null, 'en_US'):
+                $expr            = $queryBuilder->expr()->eq('e.emailType', ":{$unique}");
+                $forceParameters = [$unique => 'list'];
+                break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
                 return $this->handleProjectFilter(
@@ -720,6 +730,8 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             'mautic.email.email.searchcommand.ispending',
             'mautic.core.searchcommand.category',
             'mautic.core.searchcommand.lang',
+            'mautic.email.email.searchcommand.triggered',
+            'mautic.email.email.searchcommand.segment',
             'mautic.project.searchcommand.name',
         ];
 
@@ -1018,7 +1030,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
     }
 
     /**
-     * @return array<mixed>
+     * @return array{\Doctrine\ORM\Query\Expr\Base|\Doctrine\ORM\Query\Expr\Comparison|null, array<mixed>}
      */
     private function dispatchAddSearchCommandWhereClause(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $query, object $filter): array
     {

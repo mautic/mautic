@@ -5,10 +5,12 @@ namespace Mautic\LeadBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Order;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\LeadBundle\Model\FieldModel;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -216,7 +218,7 @@ final class LeadFieldRepository extends CommonRepository
         if (in_array($field, array_column($this->getFieldAliases('company'), 'alias'))) {
             $this->addCompanyLeftJoin($q);
             $columnAlias = 'company.';
-        } elseif (in_array($field, ['utm_campaign', 'utm_content', 'utm_medium', 'utm_source', 'utm_term'])) {
+        } elseif (in_array($field, ['utm_campaign', 'utm_content', 'utm_medium', 'utm_source', 'utm_term'], true)) {
             $q->join('l', MAUTIC_TABLE_PREFIX.'lead_utmtags', 'u', 'l.id = u.lead_id');
             $columnAlias = 'u.';
         }
@@ -227,12 +229,12 @@ final class LeadFieldRepository extends CommonRepository
     /**
      * Compare a form result value with defined value for defined lead.
      *
-     * @param int    $lead         ID
-     * @param string $field        alias
-     * @param mixed  $value        to compare with
-     * @param string $operatorExpr for WHERE clause
+     * @param int                                $lead         ID
+     * @param string                             $field        alias
+     * @param mixed[]|string|int|float|bool|null $value        to compare with
+     * @param string                             $operatorExpr for WHERE clause
      */
-    public function compareValue($lead, string $field, $value, $operatorExpr, ?string $fieldType = null): bool
+    public function compareValue($lead, string $field, array|string|int|float|bool|null $value, $operatorExpr, ?string $fieldType = null): bool
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('l.id')
@@ -480,6 +482,8 @@ final class LeadFieldRepository extends CommonRepository
             'mautic.core.searchcommand.ispublished',
             'mautic.core.searchcommand.isunpublished',
             'mautic.core.searchcommand.ismine',
+            'mautic.lead.field.searchcommand.issystemdefault',
+            'mautic.lead.field.searchcommand.isusercreated',
             'mautic.lead.field.searchcommand.isindexed',
             'mautic.lead.field.searchcommand.isunique',
             'mautic.lead.field.searchcommand.type',
@@ -516,6 +520,7 @@ final class LeadFieldRepository extends CommonRepository
         $unique          = $this->generateRandomParameterName();
         $returnParameter = false; // returning a parameter that is not used will lead to a Doctrine error
         $prefix          = $this->getTableAlias();
+        $forceParameters = [];
 
         switch ($command) {
             case $this->translator->trans('mautic.lead.field.searchcommand.isindexed'):
@@ -542,10 +547,23 @@ final class LeadFieldRepository extends CommonRepository
                 $expr            = $queryBuilder->expr()->like($prefix.'.group', ":{$unique}");
                 $returnParameter = true;
                 break;
+            case $this->translator->trans('mautic.lead.field.searchcommand.issystemdefault'):
+            case $this->translator->trans('mautic.lead.field.searchcommand.issystemdefault', [], null, 'en_US'):
+                [$expr, $forceParameters] = $this->getSystemAliasExpression($queryBuilder, $prefix.'.alias');
+                $parameters               = [];
+                break;
+            case $this->translator->trans('mautic.lead.field.searchcommand.isusercreated'):
+            case $this->translator->trans('mautic.lead.field.searchcommand.isusercreated', [], null, 'en_US'):
+                [$expr, $forceParameters] = $this->getSystemAliasExpression($queryBuilder, $prefix.'.alias');
+                $parameters               = [];
+                if ($expr) {
+                    $expr = $this->negateExpression($queryBuilder, $expr);
+                }
+                break;
         }
 
         if ($expr && $filter->not) {
-            $expr = $queryBuilder->expr()->not($expr);
+            $expr = $this->negateExpression($queryBuilder, $expr);
         }
 
         if (!empty($forceParameters)) {
@@ -556,5 +574,38 @@ final class LeadFieldRepository extends CommonRepository
         }
 
         return [$expr, $parameters];
+    }
+
+    /**
+     * @return array{0:mixed,1:array<string,mixed>}
+     */
+    private function getSystemAliasExpression(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, string $column): array
+    {
+        $parameter = $this->generateRandomParameterName();
+        $expr      = $q->expr()->in($column, ":{$parameter}");
+
+        $q->setParameter($parameter, $this->getSystemDefaultAliases(), ArrayParameterType::STRING);
+
+        return [$expr, []];
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getSystemDefaultAliases(): array
+    {
+        return array_values(array_unique(array_merge(
+            array_keys(FieldModel::$coreFields),
+            array_keys(FieldModel::$coreCompanyFields),
+        )));
+    }
+
+    private function negateExpression(\Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q, object|string $expr): object|string
+    {
+        if ($q instanceof \Doctrine\ORM\QueryBuilder) {
+            return $q->expr()->not($expr);
+        }
+
+        return sprintf('NOT(%s)', (string) $expr);
     }
 }

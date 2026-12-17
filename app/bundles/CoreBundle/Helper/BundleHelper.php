@@ -43,7 +43,7 @@ final readonly class BundleHelper
      *
      * @throws \Exception
      */
-    public function getBundleConfig($bundleName, string $configKey = '', bool $includePlugins = false)
+    public function getBundleConfig(string $bundleName, string $configKey = '', bool $includePlugins = false)
     {
         // get the configs
         $configFiles = $this->getMauticBundles($includePlugins);

@@ -9,6 +9,8 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
 use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use JMS\Serializer\SerializerInterface;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
@@ -20,7 +22,6 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
-use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\WebhookBundle\Controller\AjaxController;
@@ -31,8 +32,6 @@ use Mautic\WebhookBundle\Entity\LogRepository;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 use Mautic\WebhookBundle\Entity\WebhookRepository;
-use Mautic\WebhookBundle\Event\WebhookPostSaveEvent;
-use Mautic\WebhookBundle\Event\WebhookPreSaveEvent;
 use Mautic\WebhookBundle\Event\WebhookQueueEvent;
 use Mautic\WebhookBundle\Http\Client;
 use Mautic\WebhookBundle\Model\WebhookModel;
@@ -192,7 +191,7 @@ final class WebhookControllerTest extends TestCase
         $lead->setEmail('contact@example.com');
         $lead->setChanges($changes);
 
-        $event = new LeadEvent($lead, $isNew);
+        $event = new EntityPostSave($lead, $isNew);
 
         $guzzleBody = $this->createMock(StreamInterface::class);
         $guzzleBody->expects($this->once())->method('getContents')->willReturn('whatever');
@@ -264,8 +263,8 @@ final class WebhookControllerTest extends TestCase
             ->method('hasListeners')
             ->willReturnMap([
                 [WebhookQueueEvent::class, false],
-                [WebhookPreSaveEvent::class, false],
-                [WebhookPostSaveEvent::class, false],
+                [EntityPreSave::class, false],
+                [EntityPostSave::class, false],
             ])
             ->willReturn(false);
 

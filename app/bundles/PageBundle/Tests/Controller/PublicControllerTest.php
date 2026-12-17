@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Mautic\PageBundle\Tests\Controller;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\Persistence\ManagerRegistry;
-use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\AssetGenerationHelper;
 use Mautic\CoreBundle\Helper\BundleHelper;
+use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Helper\CookieHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
@@ -32,11 +34,13 @@ use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServic
 use Mautic\PageBundle\Controller\PublicController;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
+use Mautic\PageBundle\Entity\VideoHitRepository;
 use Mautic\PageBundle\Event\TrackingEvent;
 use Mautic\PageBundle\Helper\TrackingHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\Tracking404Model;
+use Mautic\PageBundle\Model\VideoModel;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -72,8 +76,6 @@ final class PublicControllerTest extends TestCase
 
     private MockObject&IpLookupHelper $ipLookupHelper;
 
-    private IpAddress $ipAddress;
-
     private MockObject&PageModel $pageModel;
 
     private MockObject&ContactRequestHelper $contactRequestHelper;
@@ -89,7 +91,6 @@ final class PublicControllerTest extends TestCase
         $this->redirectModel        = $this->createMock(RedirectModel::class);
         $this->redirect             = new Redirect();
         $this->ipLookupHelper       = $this->createMock(IpLookupHelper::class);
-        $this->ipAddress            = new IpAddress();
         $this->pageModel            = $this->createMock(PageModel::class);
         $this->contactRequestHelper = $this->createMock(ContactRequestHelper::class);
         $this->router               = $this->createMock(RouterInterface::class);
@@ -240,8 +241,8 @@ final class PublicControllerTest extends TestCase
         $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
-            ->willReturn($this->ipAddress);
+            ->method('isRequestTrackable')
+            ->willReturn(true);
 
         $getContactFromRequestCallback = function ($queryFields) use ($clickTrough): null {
             if (empty($queryFields)) {
@@ -272,7 +273,7 @@ final class PublicControllerTest extends TestCase
             $this->createStub(ManagerRegistry::class),
             $this->modelFactory,
             $this->createStub(UserHelper::class),
-            $this->createStub(CoreParametersHelper::class),
+            $this->createConfiguredStub(CoreParametersHelper::class, ['get' => true]),
             $this->createStub(EventDispatcherInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(FlashBag::class),
@@ -309,8 +310,8 @@ final class PublicControllerTest extends TestCase
         $this->redirect->setUrl($redirectUrl);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
-            ->willReturn($this->ipAddress);
+            ->method('isRequestTrackable')
+            ->willReturn(true);
 
         $getContactFromRequestCallback = function ($queryFields) use ($clickThrough): null {
             if (empty($queryFields)) {
@@ -342,7 +343,7 @@ final class PublicControllerTest extends TestCase
             $this->createStub(ManagerRegistry::class),
             $this->modelFactory,
             $this->createStub(UserHelper::class),
-            $this->createStub(CoreParametersHelper::class),
+            $this->createConfiguredStub(CoreParametersHelper::class, ['get' => true]),
             $this->createStub(EventDispatcherInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(FlashBag::class),
@@ -362,6 +363,55 @@ final class PublicControllerTest extends TestCase
         );
         $this->assertSame($targetUrl, $response->getTargetUrl());
         $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
+    }
+
+    public function testRedirectStillWorksWhenCountingAnUntrackedClickFails(): void
+    {
+        $redirectId = 'dummy_redirect_id';
+
+        $this->redirectModel->method('getRedirectById')->willReturn($this->redirect);
+        $this->redirect->setIsPublished(true);
+        $this->redirect->setUrl('https://someurl.test/');
+        $this->ipLookupHelper->method('isRequestTrackable')->willReturn(false);
+        $this->router->method('generate')->willReturn('/asset');
+        $this->internalContainer->expects($this->atLeast(1))->method('get')->willReturnMap([
+            ['router', Container::EXCEPTION_ON_INVALID_REFERENCE, $this->router],
+        ]);
+
+        $this->pageModel->expects($this->once())
+            ->method('countUntrackedClick')
+            ->willThrowException(new DeadlockException($this->createStub(DriverExceptionInterface::class), null));
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error');
+
+        $this->request->query->set('ct', ClickthroughHelper::encodeArrayForUrl(['source' => ['email', 5], 'lead' => 1]));
+
+        $controller = new PublicController(
+            $this->createStub(ManagerRegistry::class),
+            $this->modelFactory,
+            $this->createStub(UserHelper::class),
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(FlashBag::class),
+            new RequestStack(),
+            $this->createStub(CorePermissions::class)
+        );
+        $controller->setContainer($this->internalContainer);
+
+        $response = $controller->redirectAction(
+            $this->request,
+            $this->contactRequestHelper,
+            $this->ipLookupHelper,
+            $logger,
+            $this->redirectModel,
+            $this->pageModel,
+            $redirectId
+        );
+
+        $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertSame('https://someurl.test/', $response->getTargetUrl());
     }
 
     public static function provideRedirectUrls(): \Generator
@@ -551,5 +601,53 @@ final class PublicControllerTest extends TestCase
             ['success' => 0],
             json_decode($response->getContent(), true)
         );
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('malformedVideoHitProvider')]
+    public function testVideoHitWithMalformedInputReturnsJsonFailure(array $parameters): void
+    {
+        $videoModel = new \ReflectionClass(VideoModel::class)->newInstanceWithoutConstructor();
+        $videoModel->autowireVideoModel(
+            $this->ipLookupHelper,
+            $this->createStub(ContactTracker::class),
+            $this->createStub(VideoHitRepository::class),
+        );
+
+        $security = $this->createStub(CorePermissions::class);
+        new \ReflectionProperty(VideoModel::class, 'security')->setValue($videoModel, $security);
+
+        $publicController = new PublicController(
+            $this->createStub(ManagerRegistry::class),
+            $this->modelFactory,
+            $this->createStub(UserHelper::class),
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(FlashBag::class),
+            new RequestStack(),
+            $security
+        );
+
+        // the malformed value has to be rejected before the hit is processed any further
+        $this->ipLookupHelper->expects($this->never())->method('getIpAddress');
+
+        $request = new Request($parameters);
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+
+        $response = $publicController->hitVideoAction($request, $videoModel);
+
+        $this->assertSame('{"success":false}', $response->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function malformedVideoHitProvider(): iterable
+    {
+        yield 'array url' => [['guid' => 'abc', 'url' => ['x']]];
+        yield 'array total_watched' => [['guid' => 'abc', 'total_watched' => ['1']]];
     }
 }

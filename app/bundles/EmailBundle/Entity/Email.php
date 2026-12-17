@@ -19,6 +19,7 @@ use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 use Mautic\CoreBundle\Entity\DynamicContentEntityTrait;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Entity\OptimisticLockTrait;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
@@ -78,7 +79,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
     inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
     joinTable: new ORM\JoinTable(name: 'email_projects_xref'),
 )])]
-class Email extends FormEntity implements VariantEntityInterface, TranslationEntityInterface, UuidInterface, OptimisticLockInterface
+class Email extends FormEntity implements VariantEntityInterface, TranslationEntityInterface, UuidInterface, OptimisticLockInterface, IdentifierInterface
 {
     /** @use VariantEntityTrait<Email> */
     use VariantEntityTrait;
@@ -323,7 +324,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private string|int|null $sessionId = null;
 
     /**
      * @var array
@@ -500,7 +501,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         self::addProjectsInLoadApiMetadata($metadata, 'email');
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
@@ -593,7 +594,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->content;
     }
 
-    public function setContent($content): static
+    public function setContent(array|string $content): static
     {
         $this->isChanged('content', $content);
         $this->content = $content;
@@ -649,22 +650,19 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->revision;
     }
 
-    public function setRevision($revision): static
+    public function setRevision(int $revision): static
     {
         $this->revision = $revision;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getSessionId()
+    public function getSessionId(): string|int|null
     {
         return $this->sessionId;
     }
 
-    public function setSessionId($sessionId): static
+    public function setSessionId(int|string|null $sessionId): static
     {
         $this->sessionId = $sessionId;
 

@@ -95,7 +95,7 @@ class Stat
             ->build();
     }
 
-    public function addSentDetails($details): void
+    public function addSentDetails(mixed $details): void
     {
         $this->sentDetails[] = $details;
 

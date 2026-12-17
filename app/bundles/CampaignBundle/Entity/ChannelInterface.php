@@ -11,12 +11,12 @@ interface ChannelInterface
      */
     public function getChannel();
 
-    public function setChannel($channel): void;
+    public function setChannel(?string $channel): void;
 
     /**
      * @return int|string
      */
     public function getChannelId();
 
-    public function setChannelId($id): void;
+    public function setChannelId(int|string|null $id): void;
 }

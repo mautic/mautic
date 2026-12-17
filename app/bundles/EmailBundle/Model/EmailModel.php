@@ -14,7 +14,6 @@ use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
-use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\Chart\BarChart;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
@@ -43,10 +42,6 @@ use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailOpenEvent;
-use Mautic\EmailBundle\Event\EmailPostDeleteEvent;
-use Mautic\EmailBundle\Event\EmailPostSaveEvent;
-use Mautic\EmailBundle\Event\EmailPreDeleteEvent;
-use Mautic\EmailBundle\Event\EmailPreSaveEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
@@ -85,7 +80,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<Email>
@@ -367,47 +361,6 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * @param Email $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Email) {
-            throw new MethodNotAllowedHttpException(['Email']);
-        }
-
-        $eventClass = match ($action) {
-            'pre_save'          => EmailPreSaveEvent::class,
-            'post_save'         => EmailPostSaveEvent::class,
-            'pre_delete'        => EmailPreDeleteEvent::class,
-            'post_delete'       => EmailPostDeleteEvent::class,
-            default             => null,
-        };
-
-        if (null === $eventClass) {
-            return null;
-        }
-
-        if ($this->dispatcher->hasListeners($eventClass)) {
-            if (!$event instanceof $eventClass) {
-                $previousEvent = $event;
-                $event         = new $eventClass($entity, $isNew);
-
-                if ($previousEvent instanceof CommonEvent) {
-                    $event->inheritStateFrom($previousEvent);
-                }
-            }
-
-            $this->dispatcher->dispatch($event);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * @param Stat|string|null $stat                    The null is just for BC reasons, should be Stat|string
      * @param bool             $throwDoctrineExceptions in asynchronous processing; we do not wish to ignore the error, rather let the messenger do the handling
      *
@@ -678,12 +631,12 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *
      * @return array<int, Stat>
      */
-    public function getEmailStati($emailId, $leadId): array
+    public function getEmailStati(int $emailId, int $leadId): array
     {
         return $this->statRepository->findBy(
             [
-                'email' => (int) $emailId,
-                'lead'  => (int) $leadId,
+                'email' => $emailId,
+                'lead'  => $leadId,
             ],
             ['dateSent' => 'DESC']
         );
@@ -713,7 +666,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get a stats for email by list.
      */
-    public function getEmailListStats($email, bool $includeVariants = false, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null): array
+    public function getEmailListStats(Email|int $email, bool $includeVariants = false, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null): array
     {
         $dateTo = $dateTo ? (clone $dateTo)->setTime(23, 59, 59) : null;
 
@@ -901,7 +854,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * @throws InvalidStatHelperException
      */
-    public function getEmailGeneralStats($email, bool $includeVariants, $unit, \DateTime $dateFrom, \DateTime $dateTo): array
+    public function getEmailGeneralStats(Email|int $email, bool $includeVariants, ?string $unit, \DateTime $dateFrom, \DateTime $dateTo): array
     {
         $dateTo = (clone $dateTo)->setTime(23, 59, 59);
 
@@ -954,7 +907,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get an array of tracked links.
      */
-    public function getEmailClickStats($emailId, ?string $orderBy = null, ?string $orderByDir = null): array
+    public function getEmailClickStats(int $emailId, ?string $orderBy = null, ?string $orderByDir = null): array
     {
         $stats = $this->pageTrackableModel->getTrackableList('email', $emailId);
 
@@ -983,7 +936,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get the number of leads this email will be sent to.
      *
-     * @param mixed $listId          Leads for a specific lead list
+     * @param ?int  $listId          Leads for a specific lead list
      * @param bool  $countOnly       If true, return count otherwise array of leads
      * @param int   $limit           Max number of leads to retrieve
      * @param bool  $includeVariants If false, emails sent to a variant will not be included
@@ -994,7 +947,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      */
     public function getPendingLeads(
         Email $email,
-        $listId = null,
+        ?int $listId = null,
         bool $countOnly = false,
         $limit = null,
         bool $includeVariants = true,
@@ -1070,7 +1023,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      * @param int      $minContactId
      * @param int      $maxContactId
      *
-     * @return array array(int $sentCount, int $failedCount, array $failedRecipientsByList)
+     * @return array{int, int, array<mixed>}
      */
     public function sendEmailToLists(
         Email $email,
@@ -1596,7 +1549,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         $mailer            = $this->mailHelper->getMailer();
-        $lead['companies'] ??= $this->companyRepository->getCompaniesByLeadId($lead['id']);
+        $lead['id']        ??= null;
+        $lead['companies'] ??= isset($lead['id'])
+            ? $this->companyRepository->getCompaniesByLeadId($lead['id'])
+            : [];
         $mailer->setLead($lead, true);
         $mailer->setTokens($tokens);
         $mailer->setEmail($email, false, $assetAttachments, !$saveStat);
@@ -1776,7 +1732,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
     }
 
-    public function setEmailDoNotContact($email, int $reason = DoNotContact::BOUNCED, ?string $comments = '', bool $flush = true, $leadId = null): array
+    /**
+     * @param int|int[]|null $leadId
+     */
+    public function setEmailDoNotContact(string $email, int $reason = DoNotContact::BOUNCED, ?string $comments = '', bool $flush = true, int|array|null $leadId = null): array
     {
         if (null === $leadId) {
             $leadId = (array) $this->leadRepository->getLeadByEmail($email, true);
@@ -1801,7 +1760,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get the settings for a monitored mailbox or false if not enabled.
      */
-    public function getMonitoredMailbox($bundleKey, $folderKey): false|array
+    public function getMonitoredMailbox(string $bundleKey, string $folderKey): false|array
     {
         if ($this->mailboxHelper->isConfigured($bundleKey, $folderKey)) {
             return $this->mailboxHelper->getMailboxSettings();
@@ -1843,7 +1802,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $columnWithTimezone    = 't.'.$column;
         $defaultTimezoneOffset = new DateTimeHelper()->getLocalTimezoneOffset();
         $columnName            = "CONVERT_TZ({$columnWithTimezone}, '+00:00', '{$defaultTimezoneOffset}')";
-        $q->select('CONCAT(TIME_FORMAT('.$columnName.', \''.$format.'\'),\'-\',TIME_FORMAT('.$columnName.' + INTERVAL 1 HOUR, \''.$format.'\'),\'\') as hour, COUNT(t.id) AS count')
+        $q->select('CONCAT(TIME_FORMAT('.$columnName.", '".$format."'),'-',TIME_FORMAT(".$columnName." + INTERVAL 1 HOUR, '".$format."'),'') as hour, COUNT(t.id) AS count")
         ->groupBy('hour')
         ->orderBy('count', 'DESC')
         ->setMaxResults(24);
@@ -2163,6 +2122,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Send an email to lead(s).
      *
+     * @param mixed[]|int             $users
      * @param array<string>|Lead|null $leadFields
      *
      * @return false|mixed[]
@@ -2170,7 +2130,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      */
     public function sendSampleEmailToUser(
         Email $email,
-        $users,
+        array|int $users,
         $leadFields = null,
         array $tokens = [],
         array $assetAttachments = [],

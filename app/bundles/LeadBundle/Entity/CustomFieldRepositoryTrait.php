@@ -8,7 +8,6 @@ use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Mautic\CoreBundle\Cache\ResultCacheHelper;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
-use Mautic\LeadBundle\Controller\ListController;
 use Mautic\LeadBundle\Helper\CustomFieldHelper;
 
 trait CustomFieldRepositoryTrait
@@ -25,7 +24,7 @@ trait CustomFieldRepositoryTrait
     /**
      * @param string $object
      */
-    public function getEntitiesWithCustomFields($object, array $args, $resultsCallback = null)
+    public function getEntitiesWithCustomFields($object, array $args, ?callable $resultsCallback = null)
     {
         $skipOrdering           = $args['skipOrdering'] ?? false;
         [$fields, $fixedFields] = $this->getCustomFieldList($object);
@@ -80,9 +79,6 @@ trait CustomFieldRepositoryTrait
             $this->buildSelectClause($dq, $args);
 
             $results = $dq->executeQuery()->fetchAllAssociative();
-            if (isset($args['route']) && ListController::ROUTE_SEGMENT_CONTACTS == $args['route']) {
-                unset($args['select']); // Our purpose of getting list of ids has already accomplished. We no longer need this.
-            }
 
             // loop over results to put fields in something that can be assigned to the entities
             $fieldValues = [];
@@ -176,9 +172,10 @@ trait CustomFieldRepositoryTrait
     }
 
     /**
+     * @param int|string|array<string, mixed> $id
      * @param string $object
      */
-    public function getFieldValues($id, bool $byGroup = true, $object = 'lead'): array
+    public function getFieldValues(int|string|array $id, bool $byGroup = true, $object = 'lead'): array
     {
         // use DBAL to get entity fields
         $q = $this->getEntitiesDbalQueryBuilder();
@@ -207,7 +204,7 @@ trait CustomFieldRepositoryTrait
      * @param int    $limit
      * @param int    $start
      */
-    public function getValueList($field, $search = '', $limit = 10, $start = 0): array
+    public function getValueList(string $field, $search = '', $limit = 10, $start = 0): array
     {
         // Includes prefix
         $table = $this->getEntityManager()->getClassMetadata($this->getClassName())->getTableName();

@@ -9,6 +9,7 @@ use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Exception\InvalidImportAliasException;
 use Mautic\FormBundle\Helper\ImportedAliasValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -18,7 +19,7 @@ final class ImportedAliasValidatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $translator = $this->createMock(TranslatorInterface::class);
+        $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(
             static fn (string $key, array $parameters): string => $key.': '.$parameters['%alias%']
         );
@@ -118,7 +119,7 @@ final class ImportedAliasValidatorTest extends TestCase
     public function testValidateThrowsWithEveryMessage(): void
     {
         $this->expectException(InvalidImportAliasException::class);
-        $this->expectExceptionMessage('mautic.form.import.invalid_form_alias: a-b mautic.form.import.invalid_field_alias: c d');
+        $this->expectExceptionMessageIsOrContains('mautic.form.import.invalid_form_alias: a-b mautic.form.import.invalid_field_alias: c d');
 
         $this->validator->validate([
             Form::ENTITY_NAME  => [['alias' => 'a-b']],
@@ -126,10 +127,9 @@ final class ImportedAliasValidatorTest extends TestCase
         ]);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidateAcceptsAnImportWithoutForms(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $this->validator->validate(['campaign' => [['name' => 'Campaign']]]);
     }
 }

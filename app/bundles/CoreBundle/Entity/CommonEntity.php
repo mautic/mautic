@@ -27,7 +27,7 @@ abstract class CommonEntity implements \Stringable
      *
      * @throws \InvalidArgumentException
      */
-    public function __call(string $name, array $arguments)
+    public function __call(string $name, array $arguments): mixed
     {
         if (str_starts_with($name, 'is') && method_exists($this, 'get'.ucfirst($name))) {
             return $this->{'get'.ucfirst($name)}();
@@ -51,11 +51,10 @@ abstract class CommonEntity implements \Stringable
 
     /**
      * @param string $prop
-     * @param mixed  $val
      *
      * @return void
      */
-    protected function isChanged($prop, $val)
+    protected function isChanged($prop, mixed $val)
     {
         $getter  = (method_exists($this, $prop)) ? $prop : 'get'.ucfirst($prop);
         $current = $this->{$getter}();
@@ -102,7 +101,7 @@ abstract class CommonEntity implements \Stringable
         }
     }
 
-    protected function addChange($key, array $value)
+    protected function addChange(string $key, array $value): void
     {
         if (isset($this->changes[$key]) && is_array($this->changes[$key]) && [0, 1] !== array_keys($this->changes[$key])) {
             $this->changes[$key] = array_merge($this->changes[$key], $value);

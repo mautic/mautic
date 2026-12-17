@@ -97,9 +97,8 @@ abstract class CommonStatsSubscriber
      * Restrict stats based on contact permissions.
      *
      * @param class-string[] $repoNames
-     * @return $this
      */
-    protected function addContactRestrictedRepositories(array $repoNames)
+    protected function addContactRestrictedRepositories(array $repoNames): static
     {
         return $this->addRestrictedRepostories($repoNames, ['lead' => 'lead:leads']);
     }
@@ -108,7 +107,7 @@ abstract class CommonStatsSubscriber
      * @param class-string[] $repoNames
      * @param array<string, string> $permissions
      */
-    protected function addRestrictedRepostories(array $repoNames, array $permissions)
+    protected function addRestrictedRepostories(array $repoNames, array $permissions): static
     {
         foreach ($repoNames as $repoName) {
             $repository                      = $this->entityManager->getRepository($repoName);

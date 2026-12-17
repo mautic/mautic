@@ -15,6 +15,7 @@ use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\FileHelper;
@@ -30,7 +31,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Constraints\Sequentially;
 
 #[ORM\Entity(repositoryClass: AssetRepository::class)]
-#[ORM\Table(name: 'assets')]
+#[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\Index(name: 'asset_alias_search', columns: ['alias'])]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
@@ -59,13 +60,15 @@ use Symfony\Component\Validator\Constraints\Sequentially;
     inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
     joinTable: new ORM\JoinTable(name: 'asset_projects_xref'),
 )])]
-class Asset extends FormEntity implements UuidInterface
+class Asset extends FormEntity implements UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
     use ProjectTrait;
 
     public const string ENTITY_NAME = 'asset';
+
+    public const string TABLE_NAME = 'assets';
 
     #[Groups(['asset:read', 'download:read', 'email:read'])]
     #[ORM\Id]
@@ -184,6 +187,13 @@ class Asset extends FormEntity implements UuidInterface
     #[ORM\Column(type: Types::BOOLEAN, nullable: true)]
     private ?bool $disallow = true;
 
+    /**
+     * Whether a download is linked to the contact who downloads it. New assets start from the global setting.
+     */
+    #[Groups(['asset:read', 'asset:write'])]
+    #[ORM\Column(name: 'track_downloads', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $trackDownloads = true;
+
     public function __construct()
     {
         $this->initializeProjects();
@@ -218,6 +228,7 @@ class Asset extends FormEntity implements UuidInterface
                     'downloadUrl',
                     'storageLocation',
                     'disallow',
+                    'trackDownloads',
                 ]
             )
             ->build();
@@ -967,6 +978,9 @@ class Asset extends FormEntity implements UuidInterface
         return $number.' '.$unit;
     }
 
+    /**
+     * @return array{int|float, string}
+     */
     public static function convertBytesToUnit(int|float $size, string $unit = ''): array
     {
         $unit = strtoupper($unit);
@@ -1015,6 +1029,19 @@ class Asset extends FormEntity implements UuidInterface
     public function setDisallow(bool $disallow): void
     {
         $this->disallow = $disallow;
+    }
+
+    public function getTrackDownloads(): bool
+    {
+        return $this->trackDownloads;
+    }
+
+    public function setTrackDownloads(bool $trackDownloads): self
+    {
+        $this->isChanged('trackDownloads', $trackDownloads);
+        $this->trackDownloads = $trackDownloads;
+
+        return $this;
     }
 
     /**

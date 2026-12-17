@@ -81,4 +81,20 @@ final class ContactFinderTest extends TestCase
         $this->assertEquals($result->getStat(), $stat);
         $this->assertEquals([$lead], $result->getContacts());
     }
+
+    #[TestDox('Missing email address should give an empty result')]
+    public function testNoContactFoundForNullAddress(): void
+    {
+        $leadRepository = $this->createMock(LeadRepository::class);
+        $leadRepository->expects($this->never())
+            ->method('getContactsByEmail');
+
+        $finder = new ContactFinder(
+            $this->createStub(StatRepository::class),
+            $leadRepository,
+            $this->createStub(Logger::class)
+        );
+
+        $this->assertSame([], $finder->findByAddress(null)->getContacts());
+    }
 }

@@ -16,6 +16,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Entity\TranslationEntityTrait;
 use Mautic\CoreBundle\Entity\UuidInterface;
@@ -62,7 +63,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
     inverseJoinColumns: [new ORM\JoinColumn(name: 'project_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')],
     joinTable: new ORM\JoinTable(name: 'sms_projects_xref'),
 )])]
-class Sms extends FormEntity implements UuidInterface, TranslationEntityInterface
+class Sms extends FormEntity implements UuidInterface, TranslationEntityInterface, IdentifierInterface
 {
     use UuidTrait;
     use ProjectTrait;
@@ -243,7 +244,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         self::addProjectsInLoadApiMetadata($metadata, 'sms');
     }
 
-    protected function isChanged($prop, $val): void
+    protected function isChanged($prop, mixed $val): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $this->{$getter}();
@@ -337,7 +338,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->publishDown;
     }
 
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -353,7 +354,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->publishUp;
     }
 
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -366,7 +367,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return ($includeVariants) ? $this->getAccumulativeTranslationCount('getSentCount') : $this->sentCount;
     }
 
-    public function setSentCount($sentCount): static
+    public function setSentCount(int $sentCount): static
     {
         $this->sentCount = $sentCount;
 

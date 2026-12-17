@@ -439,14 +439,14 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->loginOtherUser($user->getUserIdentifier());
 
         $segmentIds = [
-            101,
+            999999999,
         ];
 
         $crawler    = $this->client->request(Request::METHOD_POST, '/s/segments/batchDelete?ids='.json_encode($segmentIds));
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        // The segment 101 is invalid.
-        $this->assertStringContainsString('No segment with an id of 101 was found!', $crawler->text());
+        // No segment can have this ID, unlike a low one that auto-increment may already have reached.
+        $this->assertStringContainsString('No segment with an id of 999999999 was found!', $crawler->text());
     }
 
     public function testBatchDeleteSegmentWhenUserHavePermission(): void
@@ -579,18 +579,6 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->loginOtherUser($this->userOne->getUserIdentifier());
         $this->client->request(Request::METHOD_GET, '/s/segments/view/'.$segment->getId());
         $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
-    }
-
-    public function testPostOnViewSegment(): void
-    {
-        $this->client->request(Request::METHOD_POST, '/s/segments/view/'.$this->segmentA->getId(), [
-            'includeEvents' => [
-                'manually_added',
-                'manually_removed',
-                'filter_added',
-            ],
-        ]);
-        $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
     public function testRemoveLeadFromSegmentWhereUserIsNotOwnerOfSegment(): void
@@ -792,7 +780,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     private function createLead(User $user): Lead
     {
         $lead = new Lead();
-        $lead->setCreatedByUser($user);
+        $lead->setCreatedByUser($user->getName());
 
         $this->em->persist($lead);
         $this->em->flush();

@@ -333,7 +333,7 @@ final class OwnerSubscriberTest extends TestCase
     }
 
     /**
-     * @return array<mixed>
+     * @return array{array{string, string, Lead}, array{string, string, Lead}}
      */
     private function onSmsTokenReplacementProvider(): array
     {

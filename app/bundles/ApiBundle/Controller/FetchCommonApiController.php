@@ -151,8 +151,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
             if (!$this->security->isGranted($this->permissionBase.':view')) {
                 return $this->accessDenied();
             }
-        } catch (PermissionException $e) {
-            return $this->accessDenied($e->getMessage());
+        } catch (PermissionException $permissionException) {
+            return $this->accessDenied($permissionException->getMessage());
         }
 
         if ($this->security->checkPermissionExists($this->permissionBase.':viewother')
@@ -390,8 +390,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
         try {
             return $this->security->isGranted("{$this->permissionBase}:{$action}");
-        } catch (PermissionException $e) {
-            return $this->accessDenied($e->getMessage());
+        } catch (PermissionException $permissionException) {
+            return $this->accessDenied($permissionException->getMessage());
         }
     }
 
@@ -694,10 +694,9 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
-     * @param mixed|null                $data
      * @param array<string, string|int> $headers
      */
-    protected function view($data = null, ?int $statusCode = null, array $headers = []): View
+    protected function view(mixed $data = null, ?int $statusCode = null, array $headers = []): View
     {
         if ($data instanceof Paginator) {
             // Get iterator out of Paginator class so that the entities are properly serialized by the serializer

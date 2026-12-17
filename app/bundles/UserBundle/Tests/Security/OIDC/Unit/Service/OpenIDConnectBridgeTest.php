@@ -62,7 +62,7 @@ final class OpenIDConnectBridgeTest extends TestCase
         $bridge->setSession(new Session(new MockArraySessionStorage()));
 
         $this->expectException(OidcAuthorizationException::class);
-        $this->expectExceptionMessage('Error: access_denied');
+        $this->expectExceptionMessageIsOrContains('Error: access_denied');
 
         $bridge->authenticate();
     }
@@ -80,7 +80,7 @@ final class OpenIDConnectBridgeTest extends TestCase
         $bridge->setSession($session);
 
         $this->expectException(OidcAuthorizationException::class);
-        $this->expectExceptionMessage('Unable to determine state');
+        $this->expectExceptionMessageIsOrContains('Unable to determine state');
 
         $bridge->authenticate();
     }

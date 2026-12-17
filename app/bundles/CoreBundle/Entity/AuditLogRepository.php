@@ -22,7 +22,7 @@ final class AuditLogRepository extends CommonRepository
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->from(MAUTIC_TABLE_PREFIX.'audit_log', 'al')
             ->select('count(*)')
-            ->where('al.object = \'lead\'')
+            ->where("al.object = 'lead'")
             ->andWhere('al.object_id = :id')
             ->setParameter('id', $lead->getId());
 
@@ -48,8 +48,8 @@ final class AuditLogRepository extends CommonRepository
     {
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object, al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')
-            ->where('al.bundle = \'lead\'')
-            ->andWhere('al.object = \'lead\'')
+            ->where("al.bundle = 'lead'")
+            ->andWhere("al.object = 'lead'")
             ->andWhere('al.objectId = :id')
             ->setParameter('id', $lead->getId());
 
@@ -93,12 +93,12 @@ final class AuditLogRepository extends CommonRepository
         return $query->getQuery()->getArrayResult();
     }
 
-    public function getAuditLogsForLeads(array $listOfContacts, ?array $filters = null, ?array $orderBy = null, $dateAdded = null): array
+    public function getAuditLogsForLeads(array $listOfContacts, ?array $filters = null, ?array $orderBy = null, \DateTimeInterface|string|null $dateAdded = null): array
     {
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object, al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')
-            ->where('al.bundle = \'lead\'')
-            ->andWhere('al.object = \'lead\'');
+            ->where("al.bundle = 'lead'")
+            ->andWhere("al.object = 'lead'");
         $query
             ->andWhere($query->expr()->in('al.objectId', ':listOfContacts'))
             ->setParameter('listOfContacts', $listOfContacts, ArrayParameterType::INTEGER);
@@ -144,7 +144,7 @@ final class AuditLogRepository extends CommonRepository
     /**
      * Get array of objects which belongs to the object.
      */
-    public function getLogForObject(?string $object = null, int|string|null $id = null, int $limit = 10, $afterDate = null, $bundle = null): array
+    public function getLogForObject(?string $object = null, int|string|null $id = null, int $limit = 10, ?\DateTimeInterface $afterDate = null, ?string $bundle = null): array
     {
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object, al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')
@@ -231,7 +231,7 @@ final class AuditLogRepository extends CommonRepository
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object,
             al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')
-            ->where('al.bundle = \'user\'')
+            ->where("al.bundle = 'user'")
             ->andWhere('al.userId = :user_id')
             ->setParameter('user_id', $user->getId())
             ->orderBy('al.dateAdded', 'DESC')

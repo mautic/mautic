@@ -10,7 +10,7 @@ use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Helper\FakeContactHelper;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class EmailPreviewHelper
 {
@@ -98,7 +98,7 @@ final readonly class EmailPreviewHelper
     }
 
     /**
-     * @return array<mixed> $contact
+     * @return array<mixed>
      */
     public function getContactEntity(int $contactId): array
     {
@@ -112,7 +112,7 @@ final readonly class EmailPreviewHelper
     }
 
     /**
-     * @return array<mixed> $compmany
+     * @return array<mixed>
      */
     public function getCompanyEntity(int $companyId): array
     {

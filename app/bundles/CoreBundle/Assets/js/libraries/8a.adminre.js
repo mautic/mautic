@@ -241,40 +241,24 @@ if (typeof jQuery === "undefined") { throw new Error("This application requires 
             // Per call
             // ================================
             BsTooltip: function () {
-                $("[data-bs-toggle~=tooltip]").tooltip();
+                $("[data-bs-toggle~=tooltip]").each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element));
             },
 
             // @MISC: BsPopover - Bootstrap popover
             // Per call
             // ================================
             BsPopover: function () {
-                $("[data-bs-toggle~=popover]:not([data-quick-filter])").popover({
+                $("[data-bs-toggle~=popover]:not([data-quick-filter])").each((index, element) => bootstrap.Popover.getOrCreateInstance(element, {
                     sanitize: false
-                });
+                }));
                 const quickFilterOptions = window.Mautic && Mautic.getQuickFilterPopoverOptions
                     ? Mautic.getQuickFilterPopoverOptions()
                     : { sanitize: false };
                 $("[data-quick-filter]").popover(quickFilterOptions);
-                
-                var hideAllPopovers = function() {
-                    $("[data-bs-toggle~=popover]").each(function() {
-                        var popover = $(this).data('bs.popover');
-                        if (popover && popover.tip().hasClass('in')) {
-                            $(this).popover('hide');
-                        }
-                    });
-                };
-                
-                $(document).on('click', function(e) {
-                    if (!$(e.target).closest('.popover').length && 
-                        !$(e.target).closest('[data-bs-toggle="popover"]').length) {
-                        hideAllPopovers();
-                    }
+                $(document).on("mouseenter", "[data-bs-toggle~=popover][data-bs-trigger~=hover]", function () {
+                    $("[data-bs-toggle~=popover][data-bs-trigger~=hover]").not(this).each((index, element) => bootstrap.Popover.getInstance(element)?.hide());
                 });
-                
-                $(document).on('mouseenter', '[data-bs-toggle="popover"][data-bs-trigger="hover"]', function() {
-                    hideAllPopovers();
-                });
+
             },
 
             // @MISC: IE9 input placeholder support
@@ -713,19 +697,19 @@ if (typeof jQuery === "undefined") { throw new Error("This application requires 
                         // toggle hide and show
                         if($(target).hasClass("show")) {
                             // hide the submenu
-                            $(target).collapse("hide");
+                            $(target).each((index, element) => bootstrap.Collapse.getOrCreateInstance(element, {toggle: false}).hide());
                             $this.parent().removeClass("open");
                         } else {
                             // hide other showed target if parent is defined
                             if(!!parent) {
                                 $(parent+" .show").each(function () {
-                                    $(this).collapse("hide");
+                                    $(this).each((index, element) => bootstrap.Collapse.getOrCreateInstance(element, {toggle: false}).hide());
                                     $(this).parent().removeClass("open");
                                 });
                             }
 
                             // show the submenu
-                            $(target).collapse("show");
+                            $(target).each((index, element) => bootstrap.Collapse.getOrCreateInstance(element, {toggle: false}).show());
                             $this.parent().addClass("open");
                         }
                     }
@@ -910,71 +894,6 @@ if (typeof jQuery === "undefined") { throw new Error("This application requires 
                         });
                     }
                 });
-            });
-
-            // @PLUGIN: OffCanvas
-            // Self invoking
-            // ================================
-            $(function () {
-                // define variable
-                var container       = "[data-toggle~=offcanvas]",
-                    pluginErrors    = [];
-
-                $(container).each(function (index, value) {
-                    // define variable
-                    var options         = $(value).data("options");
-
-                    // check for valid options object
-                    if(options !== undefined) {
-                        if(typeof options !== "object") {
-                            pluginErrors.push("OffCanvas: `data-options` need to be a valid javascript object!");
-                        } else {
-                            // set value
-                            optOpenerClass  = options.openerClass || "offcanvas-opener",
-                            optCloserClass  = options.closerClass || "offcanvas-closer";
-                        }
-                    } else {
-                        // set default value
-                        optOpenerClass      = "offcanvas-opener",
-                        optCloserClass      = "offcanvas-closer";
-                    }
-
-                    // check for errors
-                    if (pluginErrors.length <= 0) {
-                        $(value)
-                            .on("click", "."+optOpenerClass, function (e) {
-                                // get direction
-                                var direction = !!$(this).hasClass("offcanvas-open-rtl") ? "offcanvas-open-rtl" : "offcanvas-open-ltr";
-
-                                $(value)
-                                    .removeClass("offcanvas-open-ltr offcanvas-open-rtl")
-                                    .addClass(direction);
-
-                                // trigger custom event
-                                $(element).trigger(settings.eventPrefix+".offcanvas.open", { "element": $(value) });
-
-                                // prevent default
-                                e.preventDefault();
-                            }).on("click", "."+optCloserClass, function (e) {
-                                $(value)
-                                    .removeClass("offcanvas-open-ltr offcanvas-open-rtl");
-
-                                // trigger custom event
-                                $(element).trigger(settings.eventPrefix+".offcanvas.close", { "element": $(value) });
-
-                                // prevent default
-                                e.preventDefault();
-                            });
-                    } else {
-                        $.each(pluginErrors, function (index, value) {
-                            $.error(value);
-                        });
-                    }
-                });
-
-                // Event console
-                MAIN.prototype.HELPER.Console(settings.eventPrefix+".offcanvas.open");
-                MAIN.prototype.HELPER.Console(settings.eventPrefix+".offcanvas.close");
             });
         }
     };

@@ -141,16 +141,12 @@ final class FileHandlerTest extends TestCase
     public function testDeleteCompressedCsvFileForReportId(): void
     {
         $reportId   = 33;
-        $tempDir    = sys_get_temp_dir();
+        $tempDir    = sys_get_temp_dir().'/'.uniqid('report_temp_dir_', true);
         $reportsDir = $tempDir.'/csv_reports';
-        $fileName   = "report_{$reportId}.zip";
-        $filePath   = $reportsDir.'/'.$fileName;
+        $filePath   = $reportsDir.'/'."report_{$reportId}.zip";
 
-        if (!file_exists($reportsDir)) {
-            mkdir($reportsDir);
-        }
-
-        $this->createTmpFile('csv_reports/'.$fileName);
+        mkdir($reportsDir, 0777, true);
+        file_put_contents($filePath, '');
 
         $this->coreParametersHelper->expects($this->once())
             ->method('get')
@@ -165,6 +161,7 @@ final class FileHandlerTest extends TestCase
 
         unlink($filePath);
         rmdir($reportsDir);
+        rmdir($tempDir);
     }
 
     private function createTmpFile(string $name = 'test.csv', string $content = ''): string

@@ -157,7 +157,7 @@ final class MenuHelper
     /**
      * Sort menu items by priority.
      */
-    public function sortByPriority(&$menuItems, int $defaultPriority = 9999): void
+    public function sortByPriority(array &$menuItems, int $defaultPriority = 9999): void
     {
         foreach ($menuItems as &$items) {
             $parentPriority = $items['priority'] ?? $defaultPriority;
@@ -218,18 +218,12 @@ final class MenuHelper
         return $passChecks;
     }
 
-    /**
-     * @param mixed $value
-     */
-    private function handleParametersChecks(string $name, $value): bool
+    private function handleParametersChecks(string $name, mixed $value): bool
     {
         return $this->getParameter($name) == $value;
     }
 
-    /**
-     * @param mixed $value
-     */
-    private function handleRequestChecks(string $name, $value): bool
+    private function handleRequestChecks(string $name, mixed $value): bool
     {
         return ($this->requestStack->getCurrentRequest()->attributes->all()[$name] ?? $this->requestStack->getCurrentRequest()->query->all()[$name] ?? $this->requestStack->getCurrentRequest()->request->all()[$name] ?? null) == $value;
     }

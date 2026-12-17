@@ -103,7 +103,7 @@ final class StatRepository extends CommonRepository
         $q->select(...$selectColumns)
             ->from(MAUTIC_TABLE_PREFIX.'email_stats', 's')
             ->leftJoin('s', MAUTIC_TABLE_PREFIX.'emails', 'e', 's.email_id = e.id')
-            ->leftJoin('s', MAUTIC_TABLE_PREFIX.'page_hits', 'ph', 'ph.source = \'email\' and ph.source_id = s.email_id and ph.lead_id = s.lead_id')
+            ->leftJoin('s', MAUTIC_TABLE_PREFIX.'page_hits', 'ph', "ph.source = 'email' and ph.source_id = s.email_id and ph.lead_id = s.lead_id")
             ->addSelect('COUNT(ph.id) AS link_hits');
 
         if (null !== $createdByUserId) {
@@ -395,7 +395,7 @@ final class StatRepository extends CommonRepository
      *
      * @return array<int, array<string, mixed>>
      */
-    public function getOpenedStatIds($emailIds = null, $listId = null): array
+    public function getOpenedStatIds($emailIds = null, ?int $listId = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -600,7 +600,7 @@ final class StatRepository extends CommonRepository
             ->executeStatement();
     }
 
-    public function deleteStat($id): void
+    public function deleteStat(int|string $id): void
     {
         $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'email_stats', ['id' => (int) $id]);
     }
@@ -622,12 +622,12 @@ final class StatRepository extends CommonRepository
         return 's';
     }
 
-    public function findContactEmailStats($leadId, $emailId): array
+    public function findContactEmailStats(int $leadId, int $emailId): array
     {
         return $this->createQueryBuilder('s')
             ->where('IDENTITY(s.lead) = :leadId AND IDENTITY(s.email) =  :emailId')
-            ->setParameter('leadId', (int) $leadId)
-            ->setParameter('emailId', (int) $emailId)
+            ->setParameter('leadId', $leadId)
+            ->setParameter('emailId', $emailId)
             ->getQuery()
             ->getResult();
     }
@@ -650,7 +650,7 @@ final class StatRepository extends CommonRepository
     /**
      * @return array Formatted as [contactId => sentCount]
      */
-    public function getSentCountForContacts(array $contacts, $emailId): array
+    public function getSentCountForContacts(array $contacts, int $emailId): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $query->from(MAUTIC_TABLE_PREFIX.'email_stats', 's');

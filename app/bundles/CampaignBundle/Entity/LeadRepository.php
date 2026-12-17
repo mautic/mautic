@@ -20,8 +20,10 @@ class LeadRepository extends CommonRepository
 
     /**
      * Get the details of leads added to a campaign.
+     *
+     * @param int[]|null $leads
      */
-    public function getLeadDetails($campaignId, $leads = null): array
+    public function getLeadDetails(int $campaignId, ?array $leads = null): array
     {
         $q = $this->createQueryBuilder('lc')
             ->leftJoin('lc.campaign', 'c')
@@ -49,7 +51,7 @@ class LeadRepository extends CommonRepository
     /**
      * Get leads for a specific campaign.
      */
-    public function getLeads($campaignId, $eventId = null): array
+    public function getLeads(int $campaignId, ?int $eventId = null): array
     {
         $q = $this->createQueryBuilder('lc')
             ->select('lc, l')
@@ -84,7 +86,7 @@ class LeadRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
         // First check to ensure the $toLead doesn't already exist
         $results = $this->getEntityManager()->getConnection()->createQueryBuilder()
@@ -254,7 +256,7 @@ class LeadRepository extends CommonRepository
     /**
      * This is approximate because the query that fetches contacts per decision is based on if the grandparent has been executed or not.
      */
-    public function getInactiveContactCount($campaignId, array $decisionIds, ContactLimiter $limiter): int
+    public function getInactiveContactCount(int $campaignId, array $decisionIds, ContactLimiter $limiter): int
     {
         // We have to loop over each decision to get a count or else any contact that has executed any single one of the decision IDs
         // will not be included potentially resulting in not having the inactive path analyzed
@@ -274,7 +276,7 @@ class LeadRepository extends CommonRepository
                 )
                 // Order by ID so we can query by greater than X contact ID when batching
                 ->orderBy('l.lead_id')
-                ->setParameter('campaignId', (int) $campaignId);
+                ->setParameter('campaignId', $campaignId);
 
             // Contact IDs
             $this->updateQueryFromContactLimiter('l', $q, $limiter, true);
@@ -325,7 +327,7 @@ class LeadRepository extends CommonRepository
         return $campaignMembers;
     }
 
-    public function getContactRotations(array $contactIds, $campaignId): array
+    public function getContactRotations(array $contactIds, int $campaignId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('cl.lead_id, cl.rotation, cl.manually_removed')
@@ -336,7 +338,7 @@ class LeadRepository extends CommonRepository
                     $qb->expr()->in('cl.lead_id', ':contactIds')
                 )
             )
-            ->setParameter('campaignId', (int) $campaignId)
+            ->setParameter('campaignId', $campaignId)
             ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER);
 
         $results = $qb->executeQuery()->fetchAllAssociative();

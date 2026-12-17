@@ -68,7 +68,8 @@ final class PluginController extends AbstractFormController
         $session->set('mautic.integrations.filter', $pluginFilter);
 
         $integrationObjects = $integrationHelper->getIntegrationObjects(null, null, true);
-        $integrations       = $foundPlugins       = [];
+        $integrations       = [];
+        $foundPlugins       = [];
 
         foreach ($integrationObjects as $name => $object) {
             $settings = $object->getIntegrationSettings();
@@ -193,8 +194,8 @@ final class PluginController extends AbstractFormController
             ]
         );
 
+        $valid = false;
         if ('POST' === $request->getMethod()) {
-            $valid = false;
             if (!$cancelled = $this->isFormCancelled($form)) {
                 $currentKeys            = $integrationObject->getDecryptedApiKeys($entity);
                 $currentFeatureSettings = $entity->getFeatureSettings();
@@ -308,7 +309,7 @@ final class PluginController extends AbstractFormController
                 return new JsonResponse(
                     [
                         'closeModal'    => 1,
-                        'enabled'       => $entity->getIsPublished(),
+                        'enabled'       => $entity->isPublished(),
                         'name'          => $integrationObject->getName(),
                         'mauticContent' => 'integrationConfig',
                         'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
@@ -370,6 +371,7 @@ final class PluginController extends AbstractFormController
                     'route'         => false,
                     'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
                     'pluginVersion' => $version,
+                    ...($valid ? ['name' => $integrationObject->getName(), 'enabled' => $entity->isPublished()] : []),
                 ],
             ]
         );
@@ -440,7 +442,7 @@ final class PluginController extends AbstractFormController
             [
                 'returnUrl'       => $this->generateUrl('mautic_plugin_index', $viewParameters),
                 'viewParameters'  => $viewParameters,
-                'contentTemplate' => 'Mautic\PluginBundle\Controller\PluginController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_plugin_index',
                     'mauticContent' => 'plugin',

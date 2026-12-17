@@ -8,6 +8,11 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\EmailBundle\Exception\MailboxException;
 use Mautic\EmailBundle\MonitoredEmail\Exception\NotConfiguredException;
 
+/**
+ * @phpstan-type ImapAddress object{personal?: string, mailbox?: string, host?: string}
+ * @phpstan-type ImapParameter object{attribute: string, value: string}
+ * @phpstan-type ImapPart object{type: int, encoding: int, ifsubtype: int, subtype?: string, ifid: int, id?: string, parameters?: list<ImapParameter>, dparameters?: list<ImapParameter>, parts?: list<\stdClass>}
+ */
 final class Mailbox
 {
     /**
@@ -196,7 +201,7 @@ final class Mailbox
     /**
      * Returns if a mailbox is configured.
      */
-    public function isConfigured($bundleKey = null, $folderKey = null): bool
+    public function isConfigured(?string $bundleKey = null, ?string $folderKey = null): bool
     {
         if (null !== $bundleKey) {
             try {
@@ -215,7 +220,7 @@ final class Mailbox
      *
      * @throws MailboxException
      */
-    public function switchMailbox($bundle, ?string $mailbox = ''): void
+    public function switchMailbox(string $bundle, ?string $mailbox = ''): void
     {
         $key = $bundle.(!empty($mailbox) ? '_'.$mailbox : '');
 
@@ -242,8 +247,10 @@ final class Mailbox
 
     /**
      * Set imap path based on mailbox settings.
+     *
+     * @param array<string, mixed>|null $settings
      */
-    public function setImapPath($settings = null): void
+    public function setImapPath(?array $settings = null): void
     {
         if (null == $settings) {
             $settings = $this->settings;
@@ -326,7 +333,7 @@ final class Mailbox
     /**
      * Switch to another box.
      */
-    public function switchFolder($folder): void
+    public function switchFolder(string $folder): void
     {
         if ($folder != $this->imapFolder) {
             $this->imapFullPath = $this->imapPath.$folder;
@@ -459,7 +466,7 @@ final class Mailbox
         return $this->folders[$this->imapFullPath];
     }
 
-    public function fetchUnread($folder = null): array
+    public function fetchUnread(?string $folder = null): array
     {
         if (null !== $folder) {
             $this->switchFolder($folder);
@@ -524,7 +531,7 @@ final class Mailbox
     /**
      * Save mail body.
      */
-    public function saveMail($mailId, string $filename = 'email.eml'): bool
+    public function saveMail(int $mailId, string $filename = 'email.eml'): bool
     {
         return imap_savebody($this->getImapStream(), $filename, $mailId, '', FT_UID);
     }
@@ -532,17 +539,17 @@ final class Mailbox
     /**
      * Marks mails listed in mailId for deletion.
      */
-    public function deleteMail($mailId): bool
+    public function deleteMail(int|string $mailId): bool
     {
-        return imap_delete($this->getImapStream(), $mailId, FT_UID);
+        return imap_delete($this->getImapStream(), (string) $mailId, FT_UID);
     }
 
     /**
      * Move mail to another box.
      */
-    public function moveMail($mailId, $mailBox): bool
+    public function moveMail(int|string $mailId, string $mailBox): bool
     {
-        return imap_mail_move($this->getImapStream(), $mailId, $mailBox, CP_UID) && $this->expungeDeletedMails();
+        return imap_mail_move($this->getImapStream(), (string) $mailId, $mailBox, CP_UID) && $this->expungeDeletedMails();
     }
 
     /**
@@ -556,7 +563,7 @@ final class Mailbox
     /**
      * Add the flag \Seen to a mail.
      */
-    public function markMailAsRead($mailId): bool
+    public function markMailAsRead(int $mailId): bool
     {
         return $this->setFlag([$mailId], '\\Seen');
     }
@@ -564,7 +571,7 @@ final class Mailbox
     /**
      * Remove the flag \Seen from a mail.
      */
-    public function markMailAsUnread($mailId): bool
+    public function markMailAsUnread(int $mailId): bool
     {
         return $this->clearFlag([$mailId], '\\Seen');
     }
@@ -572,7 +579,7 @@ final class Mailbox
     /**
      * Add the flag \Flagged to a mail.
      */
-    public function markMailAsImportant($mailId): bool
+    public function markMailAsImportant(int $mailId): bool
     {
         return $this->setFlag([$mailId], '\\Flagged');
     }
@@ -646,6 +653,7 @@ final class Mailbox
      */
     public function getMailsInfo(array $mailsIds): array|false
     {
+        /** @var \stdClass[]|false $mails */
         $mails = imap_fetch_overview($this->getImapStream(), implode(',', $mailsIds), FT_UID);
         if (is_array($mails) && count($mails)) {
             foreach ($mails as $mail) {
@@ -752,9 +760,22 @@ final class Mailbox
     /**
      * Get mail data.
      */
-    public function getMail($mailId, bool $markAsSeen = true): Message
+    public function getMail(int $mailId, bool $markAsSeen = true): Message
     {
         $header     = imap_fetchheader($this->getImapStream(), $mailId, FT_UID);
+        /**
+         * @var \stdClass&object{
+         *     date?: string,
+         *     subject?: string,
+         *     from: list<ImapAddress>,
+         *     to?: list<ImapAddress>,
+         *     cc?: list<ImapAddress>,
+         *     reply_to?: list<ImapAddress>,
+         *     in_reply_to?: string,
+         *     return_path?: list<ImapAddress>,
+         *     references?: string
+         * } $headObject
+         */
         $headObject = imap_rfc822_parse_headers($header);
 
         $mail           = new Message();
@@ -830,7 +851,10 @@ final class Mailbox
         return $mail;
     }
 
-    private function initMailPart(Message $mail, $partStructure, $partNum, bool $markAsSeen = true, bool $isDsn = false, bool $isFbl = false): void
+    /**
+     * @param ImapPart $partStructure
+     */
+    private function initMailPart(Message $mail, $partStructure, int|string $partNum, bool $markAsSeen = true, bool $isDsn = false, bool $isFbl = false): void
     {
         $options = FT_UID;
         if (!$markAsSeen) {
@@ -958,6 +982,9 @@ final class Mailbox
         }
     }
 
+    /**
+     * @param ImapPart $partStructure
+     */
     private function getParameters($partStructure): array
     {
         $params = [];
@@ -980,10 +1007,15 @@ final class Mailbox
         return $params;
     }
 
-    private function decodeMimeStr($string, string $charset = 'utf-8'): string
+    private function decodeMimeStr(string $string, string $charset = 'utf-8'): string
     {
         $newString = '';
+        /** @var list<\stdClass>|false $elements */
         $elements  = imap_mime_header_decode($string);
+        if (false === $elements) {
+            return $string;
+        }
+
         $counter = count($elements);
         for ($i = 0; $i < $counter; ++$i) {
             if ('default' == $elements[$i]->charset) {

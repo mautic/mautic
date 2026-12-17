@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Helper\CampaignContactCountHelper;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CampaignBundle\Model\EventModel;
+use Mautic\CoreBundle\Controller\Api\StatsApiController;
 use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Factory\ModelFactory;
@@ -192,7 +193,7 @@ final class CampaignApiController extends CommonApiController
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
      */
-    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method = $this->requestStack->getCurrentRequest()->getMethod();
 
@@ -318,6 +319,8 @@ final class CampaignApiController extends CommonApiController
         if (Request::METHOD_PUT === $method && [] !== $deletedEvents) {
             $this->eventModel->deleteEvents($entity->getEvents()->toArray(), $deletedEvents);
         }
+
+        return null;
     }
 
     /**
@@ -376,7 +379,7 @@ final class CampaignApiController extends CommonApiController
         ];
 
         return $this->forward(
-            'Mautic\CoreBundle\Controller\Api\StatsApiController::listAction',
+            StatsApiController::class.'::listAction',
             [
                 'table'     => 'campaign_leads',
                 'itemsName' => 'contacts',

@@ -16,7 +16,7 @@ final class Cleaner
 
     public const string FIELD_TYPE_DATE     = 'date';
 
-    public static function clean($value, string $fieldType = self::FIELD_TYPE_STRING): bool|float|string
+    public static function clean(string|int|float|bool|null $value, string $fieldType = self::FIELD_TYPE_STRING): bool|float|string
     {
         $clean = strip_tags(html_entity_decode($value, ENT_QUOTES));
         switch ($fieldType) {

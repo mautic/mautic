@@ -144,7 +144,7 @@ final class ConfigController extends AbstractFormController
             $this->resetFieldsInSession($request);
             $form = $this->getForm();
 
-            return $this->showForm($request, $form, $formExtension);
+            return $this->showForm($request, $form, $formExtension, true);
         }
 
         // Otherwise close the modal
@@ -169,7 +169,7 @@ final class ConfigController extends AbstractFormController
     /**
      * @param FormInterface<mixed> $form
      */
-    private function showForm(Request $request, FormInterface $form, FormExtension $formExtension): Response
+    private function showForm(Request $request, FormInterface $form, FormExtension $formExtension, bool $saved = false): Response
     {
         $formView = $form->createView();
 
@@ -224,6 +224,7 @@ final class ConfigController extends AbstractFormController
                     'mauticContent' => 'integrationsConfig',
                     'route'         => false,
                     'pluginVersion' => $version,
+                    ...($saved ? ['name' => $this->integrationConfiguration->getName(), 'enabled' => $this->integrationConfiguration->isPublished()] : []),
                 ],
             ]
         );
@@ -235,7 +236,7 @@ final class ConfigController extends AbstractFormController
 
         $response = [
             'closeModal'    => 1,
-            'enabled'       => $this->integrationConfiguration->getIsPublished(),
+            'enabled'       => $this->integrationConfiguration->isPublished(),
             'name'          => $this->integrationConfiguration->getName(),
             'mauticContent' => 'integrationsConfig',
             'flashes'       => $this->getFlashContent(),

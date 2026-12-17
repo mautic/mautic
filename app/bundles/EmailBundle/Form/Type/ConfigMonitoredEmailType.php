@@ -3,9 +3,9 @@
 namespace Mautic\EmailBundle\Form\Type;
 
 use Mautic\EmailBundle\Event\MonitoredEmailEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * @extends AbstractType<mixed>

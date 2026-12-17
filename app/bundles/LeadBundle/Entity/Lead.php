@@ -16,6 +16,7 @@ use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\SkipModifiedInterface;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
@@ -56,7 +57,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
     ]
 )]
 #[UniqueCustomField(object: 'lead')]
-class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface, SkipModifiedInterface
+class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierFieldEntityInterface, SkipModifiedInterface, IdentifierInterface
 {
     use CustomFieldEntityTrait;
 
@@ -90,55 +91,55 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $title;
+    private ?string $title = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $firstname;
+    private ?string $firstname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $lastname;
+    private ?string $lastname = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $company;
+    private ?string $company = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $position;
+    private ?string $position = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $email;
+    private ?string $email = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $phone;
+    private ?string $phone = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $mobile;
+    private ?string $mobile = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $address1;
+    private ?string $address1 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $address2;
+    private ?string $address2 = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $city;
+    private ?string $city = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $state;
+    private ?string $state = null;
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $zipcode;
+    private ?string $zipcode = null;
 
     /**
      * @var string|null
@@ -149,7 +150,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     #[Groups(['contact:read', 'contact:write'])]
     #[ORM\Column(type: 'string', length: 191, nullable: true)]
-    private $country;
+    private ?string $country = null;
 
     #[Groups(['contact:read', 'contact:write', 'segment:read', 'campaign:read', 'email:read', 'sms:read'])]
     #[ORM\ManyToOne(targetEntity: User::class, fetch: 'LAZY')]
@@ -310,7 +311,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     private int $previousId = 0;
 
-    private $primaryCompany;
+    private ?array $primaryCompany = null;
 
     /**
      * Used to determine order of preferred channels.
@@ -405,10 +406,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * @param string     $prop
-     * @param mixed      $val
-     * @param mixed|null $oldValue
      */
-    protected function isChanged($prop, $val, $oldValue = null): void
+    protected function isChanged($prop, mixed $val, mixed $oldValue = null): void
     {
         $getter  = 'get'.ucfirst($prop);
         $current = $oldValue ?? $this->{$getter}();
@@ -552,10 +551,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * Get full name.
-     *
-     * @return string
      */
-    public function getName(bool $lastFirst = false)
+    public function getName(bool $lastFirst = false): string
     {
         $fullName = '';
         if ($lastFirst && $this->firstname && $this->lastname) {
@@ -634,10 +631,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * Get the secondary identifier for the lead; mainly company.
-     *
-     * @return string
      */
-    public function getSecondaryIdentifier()
+    public function getSecondaryIdentifier(): string
     {
         if ($this->company) {
             return $this->company;
@@ -743,9 +738,9 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Set by the repository method when points are updated and requeried directly on the DB side.
      */
-    public function setActualPoints($points): void
+    public function setActualPoints(int $points): void
     {
-        $this->actualPoints = (int) $points;
+        $this->actualPoints = $points;
         $this->pointChanges = [];
     }
 
@@ -793,7 +788,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     /**
      * Creates a points change entry.
      */
-    public function stageChangeLogEntry(Stage $stage, ?string $name, $action): void
+    public function stageChangeLogEntry(Stage $stage, ?string $name, string $action): void
     {
         // create a new points change event
         $event = new StagesChangeLog();
@@ -836,7 +831,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->pointsChangeLog;
     }
 
-    public function addCompanyChangeLogEntry(?string $type, ?string $name, $action, $company = null): ?CompanyChangeLog
+    public function addCompanyChangeLogEntry(?string $type, ?string $name, string $action, int|string|null $company = null): ?CompanyChangeLog
     {
         if (!$company) {
             // No need to record a null delta
@@ -975,8 +970,10 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     /**
      * Set internal storage.
+     *
+     * @param array<mixed> $internal
      */
-    public function setInternal($internal): void
+    public function setInternal(array $internal): void
     {
         $this->internal = $internal;
     }
@@ -1272,28 +1269,19 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         }
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPrimaryCompany()
+    public function getPrimaryCompany(): ?array
     {
         return $this->primaryCompany;
     }
 
-    /**
-     * @param mixed $primaryCompany
-     */
-    public function setPrimaryCompany($primaryCompany): static
+    public function setPrimaryCompany(?array $primaryCompany): static
     {
         $this->primaryCompany = $primaryCompany;
 
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getTitle()
+    public function getTitle(): ?string
     {
         return $this->title;
     }
@@ -1306,10 +1294,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getFirstname()
+    public function getFirstname(): ?string
     {
         return $this->firstname;
     }
@@ -1322,10 +1307,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLastname()
+    public function getLastname(): ?string
     {
         return $this->lastname;
     }
@@ -1338,10 +1320,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPosition()
+    public function getPosition(): ?string
     {
         return $this->position;
     }
@@ -1354,10 +1333,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getPhone()
+    public function getPhone(): ?string
     {
         return $this->phone;
     }
@@ -1370,10 +1346,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getMobile()
+    public function getMobile(): ?string
     {
         return $this->mobile;
     }
@@ -1386,18 +1359,12 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getLeadPhoneNumber()
+    public function getLeadPhoneNumber(): ?string
     {
         return $this->mobile ?: $this->phone;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getAddress1()
+    public function getAddress1(): ?string
     {
         return $this->address1;
     }
@@ -1410,10 +1377,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getAddress2()
+    public function getAddress2(): ?string
     {
         return $this->address2;
     }
@@ -1426,10 +1390,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCity()
+    public function getCity(): ?string
     {
         return $this->city;
     }
@@ -1442,10 +1403,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getState()
+    public function getState(): ?string
     {
         return $this->state;
     }
@@ -1458,10 +1416,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getZipcode()
+    public function getZipcode(): ?string
     {
         return $this->zipcode;
     }
@@ -1490,10 +1445,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCountry()
+    public function getCountry(): ?string
     {
         return $this->country;
     }
@@ -1506,10 +1458,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getCompany()
+    public function getCompany(): ?string
     {
         return $this->company;
     }
@@ -1522,10 +1471,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getEmail()
+    public function getEmail(): ?string
     {
         return $this->email;
     }

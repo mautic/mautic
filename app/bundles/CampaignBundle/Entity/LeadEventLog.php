@@ -356,10 +356,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this->channel;
     }
 
-    /**
-     * @param string $channel
-     */
-    public function setChannel($channel): void
+    public function setChannel(?string $channel): void
     {
         $this->channel = $channel;
     }
@@ -372,10 +369,7 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         return $this->channelId;
     }
 
-    /**
-     * @param int|null $channelId
-     */
-    public function setChannelId($channelId): void
+    public function setChannelId(int|string|null $channelId): void
     {
         $this->channelId = $channelId;
     }

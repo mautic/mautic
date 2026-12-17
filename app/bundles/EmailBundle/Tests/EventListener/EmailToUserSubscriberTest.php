@@ -39,10 +39,6 @@ final class EmailToUserSubscriberTest extends TestCase
             ->method('sendEmailToUsers')
             ->with($this->config, $lead);
 
-        $mockSendEmailToUser->expects($this->once())
-            ->method('sendEmailToUsers')
-            ->with($this->config, $lead);
-
         $triggerEvent = new TriggerEvent();
         $triggerEvent->setProperties($this->config);
 
@@ -60,10 +56,6 @@ final class EmailToUserSubscriberTest extends TestCase
         $mockSendEmailToUser = $this->createMock(SendEmailToUser::class);
 
         $subscriber = new EmailToUserSubscriber($mockSendEmailToUser);
-
-        $mockSendEmailToUser->expects($this->once())
-            ->method('sendEmailToUsers')
-            ->with($this->config, $lead);
 
         $mockSendEmailToUser->expects($this->once())
             ->method('sendEmailToUsers')

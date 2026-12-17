@@ -25,13 +25,13 @@ final class RedirectRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    public function upHitCount($id, int $increaseBy = 1, bool $unique = false): void
+    public function upHitCount(int $id, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'page_redirects')
             ->set('hits', 'hits + '.$increaseBy)
-            ->where('id = '.(int) $id);
+            ->where('id = '.$id);
 
         if ($unique) {
             $q->set('unique_hits', 'unique_hits + '.$increaseBy);
@@ -61,7 +61,7 @@ final class RedirectRepository extends CommonRepository
             ->addSelect('count(distinct ph.tracking_id) as unique_hits')
             ->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
             ->join('ph', MAUTIC_TABLE_PREFIX.'page_redirects', 'pr', 'pr.id = ph.redirect_id')
-            ->join('ph', MAUTIC_TABLE_PREFIX.'email_stats', 'es', 'ph.source = \'email\' and ph.source_id = es.email_id and ph.lead_id = es.lead_id')
+            ->join('ph', MAUTIC_TABLE_PREFIX.'email_stats', 'es', "ph.source = 'email' and ph.source_id = es.email_id and ph.lead_id = es.lead_id")
             ->join('es', MAUTIC_TABLE_PREFIX.'emails', 'e', 'es.email_id = e.id')
             ->addSelect('e.id AS email_id')
             ->addSelect('e.name AS email_name');

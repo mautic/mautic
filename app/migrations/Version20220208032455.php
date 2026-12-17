@@ -12,7 +12,7 @@ final class Version20220208032455 extends PreUpAssertionMigration
 {
     protected function preUpAssertions(): void
     {
-        $this->skipAssertion(function (Schema $schema) {
+        $this->skipAssertion(function (Schema $schema): bool {
             $sql         = sprintf('select id from %s%s limit 1', $this->prefix, 'forms');
             $recordCount = $this->connection->executeQuery($sql)->fetchOne();
 
@@ -77,7 +77,7 @@ final class Version20220208032455 extends PreUpAssertionMigration
             unset($columns['submission_id'], $columns['form_id']);
 
             return array_keys($columns);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return [];
         }
     }

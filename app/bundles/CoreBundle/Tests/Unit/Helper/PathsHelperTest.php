@@ -52,7 +52,18 @@ final class PathsHelperTest extends TestCase
 
     public function testGetLocalConfigFile(): void
     {
-        $this->assertSame(__DIR__.'/resource/paths/config/local.php', realpath($this->helper->getLocalConfigurationFile()));
+        // Under paratest each worker sets MAUTIC_LOCAL_CONFIG_FILE to isolate its
+        // config/local.php; neutralize it here so this test asserts the default resolution.
+        $previous = getenv('MAUTIC_LOCAL_CONFIG_FILE');
+        putenv('MAUTIC_LOCAL_CONFIG_FILE');
+
+        try {
+            $this->assertSame(__DIR__.'/resource/paths/config/local.php', realpath($this->helper->getLocalConfigurationFile()));
+        } finally {
+            if (false !== $previous) {
+                putenv('MAUTIC_LOCAL_CONFIG_FILE='.$previous);
+            }
+        }
     }
 
     public function testGetCachePath(): void
@@ -78,6 +89,74 @@ final class PathsHelperTest extends TestCase
     public function testGetImagesPath(): void
     {
         $this->assertSame(__DIR__.'/resource/paths/media/images', $this->helper->getImagePath());
+    }
+
+    public function testExplicitImagesRootTakesPrecedenceOverLocalRoot(): void
+    {
+        $helper = $this->withPaths([
+            'images_root' => __DIR__.'/resource/paths/public-images/',
+        ]);
+
+        $this->assertSame(
+            __DIR__.'/resource/paths/public-images/media/images',
+            $helper->getImagePath(),
+        );
+    }
+
+    public function testConfiguredRootMustBeAtTheStartOfThePath(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root',
+            'translations'      => 'prefix/configured-root/translations',
+        ]);
+
+        $this->assertSame(
+            '/configured-root/prefix/configured-root/translations',
+            $helper->getTranslationsPath(),
+        );
+    }
+
+    public function testPathBeginningWithConfiguredRootIsUnchanged(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root/',
+            'translations'      => '/configured-root/translations',
+        ]);
+
+        $this->assertSame('/configured-root/translations', $helper->getTranslationsPath());
+    }
+
+    public function testFilesystemRootPrefixesRelativePath(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/',
+            'translations'      => 'translations',
+        ]);
+
+        $this->assertSame('/translations', $helper->getTranslationsPath());
+    }
+
+    public function testPathMatchingConfiguredRootExactlyIsUnchanged(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => '/configured-root',
+            'translations'      => '/configured-root',
+        ]);
+
+        $this->assertSame('/configured-root', $helper->getTranslationsPath());
+    }
+
+    public function testPathBeginningWithConfiguredRootNameButOutsideDirectoryIsPrefixed(): void
+    {
+        $helper = $this->withPaths([
+            'translations_root' => 'configured-root',
+            'translations'      => 'configured-root-other/translations',
+        ]);
+
+        $this->assertSame(
+            'configured-root/configured-root-other/translations',
+            $helper->getTranslationsPath(),
+        );
     }
 
     public function testGetTranslationsPath(): void
@@ -185,5 +264,31 @@ final class PathsHelperTest extends TestCase
         // Cleanup
         $fs = new Filesystem();
         $fs->remove(__DIR__.'/resource/paths/no_exist');
+    }
+
+    /**
+     * Copies the helper with some of its paths replaced, as the paths can't change once the helper is built.
+     *
+     * @param array<string, string> $paths
+     */
+    private function withPaths(array $paths): PathsHelper
+    {
+        $class  = new \ReflectionClass(PathsHelper::class);
+        $helper = $class->newInstanceWithoutConstructor();
+
+        foreach ($class->getProperties() as $property) {
+            if ($property->isStatic() || !$property->isInitialized($this->helper)) {
+                continue;
+            }
+
+            $value = $property->getValue($this->helper);
+            if ('paths' === $property->getName()) {
+                $value = array_merge($value, $paths);
+            }
+
+            $property->setValue($helper, $value);
+        }
+
+        return $helper;
     }
 }

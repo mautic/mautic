@@ -100,10 +100,10 @@ class Hit
     private $code;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $referer;
+    private ?string $referer = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null
@@ -354,10 +354,7 @@ class Hit
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getReferer()
+    public function getReferer(): ?string
     {
         return $this->referer;
     }
@@ -369,10 +366,7 @@ class Hit
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUrl()
+    public function getUrl(): ?string
     {
         return $this->url;
     }

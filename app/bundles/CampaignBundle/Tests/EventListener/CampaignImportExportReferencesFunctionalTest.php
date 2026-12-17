@@ -6,10 +6,12 @@ namespace Mautic\CampaignBundle\Tests\EventListener;
 
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Event\EntityExportEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\EmailBundle\Entity\Email;
@@ -23,6 +25,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -30,6 +33,7 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\StageBundle\Entity\Stage;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
+use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -40,9 +44,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  */
 final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTestCase
 {
-    // Importing forms creates their results tables, which ends the transaction
-    protected $useCleanupRollback = false;
-
+    #[ResetDatabase]
     public function testImportedEventsReferToTheImportedEntities(): void
     {
         $pages    = [$this->createPage('One'), $this->createPage('Two')];
@@ -180,6 +182,7 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertSame($companyName, $companyModel->getEntity($companyId)->getName());
     }
 
+    #[ResetDatabase]
     public function testImportedFormActionsReferToTheImportedEntities(): void
     {
         $form    = $this->createForm('Actions');
@@ -212,8 +215,8 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertSame($newIds[Email::ENTITY_NAME][$email->getId()], $actions['email.send.lead']['email']);
         $this->assertSame([$newIds[LeadList::ENTITY_NAME][$segment->getId()]], $actions['lead.changelist']['addToLists']);
         $this->assertSame(['form-action-tag', '2027'], $actions['lead.changetags']['add_tags']);
-        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => 'form-action-tag']));
-        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => '2027']));
+        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => 'form-action-tag']));
+        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => '2027']));
         $this->assertSame($newIds[Group::ENTITY_NAME][$group->getId()], $actions['lead.pointschange']['group']);
         $this->assertSame(['email' => $newIds[Email::ENTITY_NAME][$email->getId()]], $actions['email.send.user']['useremail']);
         $this->assertSame([], $actions['email.send.user']['user_id']);
@@ -266,9 +269,9 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $newIds = $this->importAsAnotherInstance($export);
 
         $imported = $this->em->find(LeadList::class, $newIds[LeadList::ENTITY_NAME][$segment->getId()]);
-        $newTag   = $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => 'segment-filter-tag']);
+        $newTag   = $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => 'segment-filter-tag']);
         $this->assertInstanceOf(Tag::class, $newTag);
-        $newZeroTag = $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => '0']);
+        $newZeroTag = $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => '0']);
         $this->assertInstanceOf(Tag::class, $newZeroTag);
         $this->assertInstanceOf(LeadList::class, $imported);
 
@@ -317,11 +320,12 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $newIds = $this->importAsAnotherInstance($this->exportCampaign($campaign));
 
         // Without the MJML, the builder reads the email as HTML and breaks its layout
-        $imported = $this->getContainer()->get(\MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository::class)->findOneBy(['email' => $newIds[Email::ENTITY_NAME][$email->getId()]]);
+        $imported = $this->getContainer()->get(GrapesJsBuilderRepository::class)->findOneBy(['email' => $newIds[Email::ENTITY_NAME][$email->getId()]]);
         $this->assertInstanceOf(GrapesJsBuilder::class, $imported);
         $this->assertSame($mjml, $imported->getCustomMjml());
     }
 
+    #[ResetDatabase]
     public function testImportCreatesTheTagsAndCustomFieldsTheEventsUse(): void
     {
         $this->dropColumns('leads', 'imported_custom');
@@ -344,9 +348,9 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $newIds = $this->importAsAnotherInstance($export);
         $events = $this->getImportedEvents($newIds[Campaign::ENTITY_NAME][$campaign->getId()]);
 
-        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => 'brand-new-tag']));
+        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => 'brand-new-tag']));
         // A tag named like a number is still a name, not an ID
-        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(\Mautic\LeadBundle\Entity\TagRepository::class)->findOneBy(['tag' => '2026']));
+        $this->assertInstanceOf(Tag::class, $this->getContainer()->get(TagRepository::class)->findOneBy(['tag' => '2026']));
         $this->assertReference(['brand-new-tag', '2026'], $events['lead.changetags'], 'add_tags');
 
         // The imported field gets another alias next to the existing one with the same alias
@@ -361,6 +365,7 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertSame("Imported custom ({$importedAlias})", $fieldList[$importedAlias]);
     }
 
+    #[ResetDatabase]
     public function testImportedFormCanBeSubmitted(): void
     {
         $form = $this->createFormWithEmailField('Form Submitted', 'formsubmitted');
@@ -398,6 +403,7 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
      * The aliases become the name of the form results table and its columns.
      */
     #[DataProvider('craftedAliasProvider')]
+    #[ResetDatabase]
     public function testImportWithACraftedAliasIsRejectedBeforeAnythingIsSaved(string $entityName, string $alias): void
     {
         $form     = $this->createFormWithEmailField('Crafted', 'crafted');
@@ -431,8 +437,8 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         try {
             self::getContainer()->get(EventDispatcherInterface::class)->dispatch(new EntityImportEvent(Campaign::ENTITY_NAME, $export, null));
             $this->fail('The import with a crafted alias was not rejected.');
-        } catch (InvalidImportAliasException $e) {
-            $this->assertStringContainsString($alias, $e->getMessage());
+        } catch (InvalidImportAliasException $invalidImportAliasException) {
+            $this->assertStringContainsString($alias, $invalidImportAliasException->getMessage());
         }
 
         $this->em->clear();
@@ -454,6 +460,7 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         yield 'form alias changing the table' => [Form::ENTITY_NAME, 'x (review_extra TEXT); --'];
     }
 
+    #[ResetDatabase]
     public function testImportedCampaignRunsItsActionsOnTheImportedEntities(): void
     {
         $this->dropColumns('leads', 'run_custom');
@@ -647,7 +654,7 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
     private function getImportedEvents(int $campaignId): array
     {
         $events = [];
-        foreach ($this->getContainer()->get(\Mautic\CampaignBundle\Entity\EventRepository::class)->findBy(['campaign' => $campaignId]) as $event) {
+        foreach ($this->getContainer()->get(EventRepository::class)->findBy(['campaign' => $campaignId]) as $event) {
             $events[$event->getType()] = $event;
         }
 

@@ -10,10 +10,10 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
     private array $buttons = [];
 
     public function __construct(
-        private $location,
+        private readonly ?string $location,
         Request $request,
         array $buttons = [],
-        private $item = null,
+        private readonly mixed $item = null,
     ) {
         parent::__construct($request);
 
@@ -22,10 +22,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
         }
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLocation()
+    public function getLocation(): ?string
     {
         return $this->location;
     }
@@ -38,7 +35,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
     /**
      * Add an array of buttons.
      */
-    public function addButtons(array $buttons, $location = null, $route = null): static
+    public function addButtons(array $buttons, array|string|null $location = null, array|string|null $route = null): static
     {
         if (!$this->checkLocationContext($location) || !$this->checkRouteContext($route)) {
             return $this;
@@ -91,7 +88,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
         return $this->item;
     }
 
-    public function checkLocationContext($location): bool
+    public function checkLocationContext(array|string|null $location): bool
     {
         if (null !== $location) {
             if ((is_array($location) && !in_array($this->location, $location)) || (is_string($location) && $location !== $this->location)) {

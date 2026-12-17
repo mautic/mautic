@@ -16,6 +16,7 @@ use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\PageBundle\Controller\PublicController;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\UserBundle\Entity\User;
@@ -162,7 +163,9 @@ class CommonController extends AbstractController implements MauticController
         $bundle  = $bundle ? strtolower(InputHelper::alphanum($bundle)) : '';
 
         // Used for error handling
-        defined('MAUTIC_DELEGATE_VIEW') || define('MAUTIC_DELEGATE_VIEW', 1);
+        if (!defined('MAUTIC_DELEGATE_VIEW')) {
+            define('MAUTIC_DELEGATE_VIEW', 1);
+        }
 
         if (!isset($args['viewParameters']['currentRoute']) && isset($args['passthroughVars']['route'])) {
             $args['viewParameters']['currentRoute'] = $args['passthroughVars']['route'];
@@ -283,7 +286,9 @@ class CommonController extends AbstractController implements MauticController
      */
     public function ajaxAction(Request $request, array $args = []): Response
     {
-        defined('MAUTIC_AJAX_VIEW') || define('MAUTIC_AJAX_VIEW', 1);
+        if (!defined('MAUTIC_AJAX_VIEW')) {
+            define('MAUTIC_AJAX_VIEW', 1);
+        }
 
         $parameters      = array_key_exists('viewParameters', $args) ? $args['viewParameters'] : [];
         $contentTemplate = array_key_exists('contentTemplate', $args) ? $args['contentTemplate'] : '';
@@ -409,7 +414,7 @@ class CommonController extends AbstractController implements MauticController
         $query      = ['ignoreAjax' => true, 'subrequest' => true];
 
         return $this->forwardWithPost(
-            'Mautic\CoreBundle\Controller\ExceptionController::showAction',
+            ExceptionController::class.'::showAction',
             $request->request->all(),
             $parameters,
             array_merge($query, $request->query->all())
@@ -474,7 +479,7 @@ class CommonController extends AbstractController implements MauticController
             if ($page instanceof Page && $page->getIsPublished() && !empty($page->getCustomHtml())) {
                 $slug     = $this->pageModel->generateSlug($page);
                 $response = $this->forward(
-                    'Mautic\PageBundle\Controller\PublicController::indexAction',
+                    PublicController::class.'::indexAction',
                     [
                         'slug'            => $slug,
                         'ignore_mismatch' => true,
@@ -512,7 +517,7 @@ class CommonController extends AbstractController implements MauticController
      *
      * @param string|null $name
      */
-    protected function setListFilters($name = null)
+    protected function setListFilters($name = null): void
     {
         $request = $this->getCurrentRequest();
 
@@ -542,7 +547,7 @@ class CommonController extends AbstractController implements MauticController
 
         if ($request->query->has('filterby')) {
             $filter  = InputHelper::clean($request->query->get('filterby'), true);
-            $value   = InputHelper::clean($request->query->get('value'), true);
+            $value   = InputHelper::clean($request->query->all()['value'] ?? '', true);
             $filters = $session->get("{$name}.filters", []);
 
             if ('' == $value) {
@@ -580,6 +585,9 @@ class CommonController extends AbstractController implements MauticController
         $request ??= $this->getCurrentRequest();
 
         $afterId = $request->attributes->all()['mauticLastNotificationId'] ?? $request->query->all()['mauticLastNotificationId'] ?? $request->request->all()['mauticLastNotificationId'] ?? null;
+        if (!is_int($afterId) && !is_string($afterId)) {
+            $afterId = null;
+        }
 
         [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent($afterId, false, 200);
 

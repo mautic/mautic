@@ -7,8 +7,11 @@ namespace Mautic\CampaignBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\LeadList;
+use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
+#[Group('non-parallel')]
 final class SourceControllerTest extends MauticMysqlTestCase
 {
     private const string ACCESS_DENIED      = 'You do not have access to the requested area\/action';
@@ -156,16 +159,17 @@ final class SourceControllerTest extends MauticMysqlTestCase
     {
         $segment = $this->createSegment('Page URL Segment', 'list-one');
 
-        $formData = [
-            'campaign_leadsource' => [
-                'sourceType' => 'lists',
-                'lists'      => [(string) $segment->getId()],
-            ],
-            'submit' => '1',
-        ];
+        $this->client->xmlHttpRequest(Request::METHOD_GET, self::NEW_LISTS_URL);
+        $responseData = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $crawler      = new Crawler($responseData['newContent'], $this->client->getInternalRequest()->getUri());
+        $form         = $crawler->filterXPath('//form[@name="campaign_leadsource"]')->form();
+        $form->setValues([
+            'campaign_leadsource[sourceType]' => 'lists',
+            'campaign_leadsource[lists]'      => [(string) $segment->getId()],
+        ]);
 
         $this->setCsrfHeader();
-        $this->client->xmlHttpRequest('POST', self::NEW_LISTS_URL, $formData);
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
         $response = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
 
@@ -176,6 +180,7 @@ final class SourceControllerTest extends MauticMysqlTestCase
 
         $this->assertJsonResponseEquals('success', 1, $json);
         $this->assertArrayHasKey('modifiedSources', $json);
+        $this->assertStringContainsString('data-toggle="ajax-delete"', (string) $json['sourceHtml']);
         $this->assertSame(
             ['lists' => [$segment->getId() => true]],
             $json['modifiedSources']

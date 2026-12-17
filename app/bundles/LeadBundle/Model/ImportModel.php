@@ -24,10 +24,6 @@ use Mautic\LeadBundle\Entity\ImportRepository;
 use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
 use Mautic\LeadBundle\Event\ImportBatchProcessedEvent;
-use Mautic\LeadBundle\Event\ImportPostDeleteEvent;
-use Mautic\LeadBundle\Event\ImportPostSaveEvent;
-use Mautic\LeadBundle\Event\ImportPreDeleteEvent;
-use Mautic\LeadBundle\Event\ImportPreSaveEvent;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Exception\ImportDelayedException;
 use Mautic\LeadBundle\Exception\ImportFailedException;
@@ -211,16 +207,16 @@ class ImportModel extends FormModel
             if (!$this->process($import, $progress, $limit)) {
                 throw new ImportFailedException($import->getStatusInfo());
             }
-        } catch (ORMException $e) {
+        } catch (ORMException $ormException) {
             // The EntityManager is probably closed. The entity cannot be saved.
             $info = $this->translator->trans(
                 'mautic.lead.import.database.exception',
-                ['%message%' => $e->getMessage()]
+                ['%message%' => $ormException->getMessage()]
             );
 
             $import->setStatus($import::DELAYED)->setStatusInfo($info);
 
-            throw new ImportFailedException('Database had been overloaded', $e->getCode(), $e);
+            throw new ImportFailedException('Database had been overloaded', $ormException->getCode(), $ormException);
         }
 
         $import->end();
@@ -260,8 +256,8 @@ class ImportModel extends FormModel
     {
         try {
             $file = new \SplFileObject($import->getFilePath());
-        } catch (\Exception $e) {
-            $import->setStatusInfo('SplFileObject cannot read the file. '.$e->getMessage());
+        } catch (\Exception $exception) {
+            $import->setStatusInfo('SplFileObject cannot read the file. '.$exception->getMessage());
             $import->setStatus(Import::FAILED);
             $this->logDebug('import cannot be processed because '.$import->getStatusInfo(), $import);
 
@@ -332,9 +328,9 @@ class ImportModel extends FormModel
                         $this->logDebug('Entity on line '.$lineNumber.' has been created', $import);
                         $import->increaseInsertedCount();
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception $exception) {
                     // Email validation likely failed
-                    $errorMessage = $e->getMessage();
+                    $errorMessage = $exception->getMessage();
                 }
             }
 
@@ -454,11 +450,11 @@ class ImportModel extends FormModel
     /**
      * Decide whether the CSV row is empty.
      *
-     * @param mixed $row
+     * @param mixed[] $row
      */
-    public function isEmptyCsvRow($row): bool
+    public function isEmptyCsvRow(array $row): bool
     {
-        if (!is_array($row) || [] === $row) {
+        if ([] === $row) {
             return true;
         }
 
@@ -589,20 +585,17 @@ class ImportModel extends FormModel
      */
     protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
     {
+        if ('batch_processed' !== $action) {
+            return parent::dispatchEvent($action, $entity, $isNew, $event);
+        }
+
         if (!$entity instanceof Import) {
             throw new MethodNotAllowedHttpException(['Import']);
         }
 
-        $event = match ($action) {
-            'pre_save'        => new ImportPreSaveEvent($entity, $isNew),
-            'post_save'       => new ImportPostSaveEvent($entity, $isNew),
-            'pre_delete'      => new ImportPreDeleteEvent($entity, $isNew),
-            'post_delete'     => new ImportPostDeleteEvent($entity, $isNew),
-            'batch_processed' => new ImportBatchProcessedEvent($entity, $isNew),
-            default           => null,
-        };
+        $event = new ImportBatchProcessedEvent($entity, $isNew);
 
-        if (null === $event || !$this->dispatcher->hasListeners($event::class)) {
+        if (!$this->dispatcher->hasListeners($event::class)) {
             return null;
         }
 

@@ -27,7 +27,7 @@
     }
   ],
   "require": {
-    "composer/installers": "^1.11",
+    "composer/installers": "^2.3",
     "mautic/core-composer-scaffold": "4.x-dev",
     "mautic/core-project-message": "4.x-dev",
     "mautic/core-lib": "*",
@@ -119,7 +119,7 @@
           "ext-dom": "*",
           "ext-json": "*",
           "psr/log": "^1 || ^2 || ^3",
-          "robrichards/xmlseclibs": "^3.0",
+          "robrichards/xmlseclibs": "^4.0.1",
           "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
           "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
         },

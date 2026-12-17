@@ -33,7 +33,7 @@ final class JsControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
         $content = (string) $this->client->getResponse()->getContent();
         $this->assertStringContainsString('https://www.googletagmanager.com/gtag/js?id=G-F3825DS9CD', $content);
-        $this->assertStringContainsString('window.gtag(\'config\',\'G-F3825DS9CD\')', $content);
+        $this->assertStringContainsString("window.gtag('config','G-F3825DS9CD')", $content);
         $runtimeReadyPosition    = strpos($content, 'runtimeReady');
         $trackingEnabledPosition = strrpos($content, 'trackingEnabled');
         $this->assertNotFalse($runtimeReadyPosition);
@@ -85,7 +85,9 @@ final class JsControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('/mtc/event', $content);
         $this->assertStringContainsString('/mtracking.gif', $content);
         $this->assertStringContainsString('setTrackedEvents', $content);
+        $this->assertStringContainsString('mautic:tracking-enabled', $content);
         $this->assertStringContainsString('focus_item', $content);
+        $this->assertGreaterThan(strpos($content, 'focus_item'), strpos($content, 'mautic:tracking-enabled'));
         $this->assertStringContainsString('https://connect.facebook.net/en_US/fbevents.js', $content);
         $this->assertStringNotContainsString('serialize=function', $content);
         $this->assertStringNotContainsString('setCookie=function', $content);

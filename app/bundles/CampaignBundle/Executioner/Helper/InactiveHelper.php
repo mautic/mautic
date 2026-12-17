@@ -111,7 +111,7 @@ final class InactiveHelper
     /**
      * @return Collection<int, Event>
      */
-    public function getCollectionByDecisionId($decisionId): Collection
+    public function getCollectionByDecisionId(int|string|null $decisionId): Collection
     {
         $collection = new ArrayCollection();
 

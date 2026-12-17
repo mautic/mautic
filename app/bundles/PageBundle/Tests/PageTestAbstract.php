@@ -34,6 +34,7 @@ use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\TrackableRepository;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -48,9 +49,9 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 abstract class PageTestAbstract extends TestCase
 {
-    protected static $mockId   = 123;
+    protected static int $mockId   = 123;
 
-    protected static $mockName = 'Mock test name';
+    protected static string $mockName = 'Mock test name';
 
     protected string $mockTrackingId;
 
@@ -112,7 +113,7 @@ abstract class PageTestAbstract extends TestCase
 
         $coreParametersHelper
             ->method('get')
-            ->willReturnCallback(function ($parameter) use ($transliterationEnabled, $validatePageHitRequiredData) {
+            ->willReturnCallback(function (string $parameter) use ($transliterationEnabled, $validatePageHitRequiredData) {
                 if ('transliterate_page_title' === $parameter) {
                     return $transliterationEnabled;
                 }
@@ -155,7 +156,8 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(RedirectRepository::class),
             $this->createStub(TrackableRepository::class),
             $this->createStub(LeadRepository::class),
-            $this->createStub(CompanyLeadRepository::class)
+            $this->createStub(CompanyLeadRepository::class),
+            new AggregateAnalyticsHelper($coreParametersHelper),
         );
     }
 

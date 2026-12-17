@@ -97,7 +97,7 @@ final class IntegrationEntityRepository extends CommonRepository
         return $q->executeQuery()->fetchAllAssociative();
     }
 
-    public function getIntegrationEntity($integration, $integrationEntity, $internalEntity, $internalEntityId, $leadFields = null): ?array
+    public function getIntegrationEntity(string $integration, string $integrationEntity, string $internalEntity, int|string $internalEntityId, ?string $leadFields = null): ?array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->from(MAUTIC_TABLE_PREFIX.'integration_entity', 'i')
@@ -126,9 +126,11 @@ final class IntegrationEntityRepository extends CommonRepository
     }
 
     /**
+     * @param array<int|string> $internalEntityIds
+     *
      * @return IntegrationEntity[]
      */
-    public function getIntegrationEntities($integration, $integrationEntity, $internalEntity, $internalEntityIds): array
+    public function getIntegrationEntities(string $integration, string $integrationEntity, string $internalEntity, array $internalEntityIds): array
     {
         $q = $this->createQueryBuilder('i', 'i.internalEntityId');
 
@@ -158,8 +160,8 @@ final class IntegrationEntityRepository extends CommonRepository
         string $internalEntity,
         string $leadFields,
         int|false $limit = 25,
-        $fromDate = null,
-        $toDate = null,
+        ?string $fromDate = null,
+        ?string $toDate = null,
         $integrationEntity = ['Contact', 'Lead'],
         array $excludeIntegrationIds = [],
     ): array {
@@ -296,7 +298,7 @@ final class IntegrationEntityRepository extends CommonRepository
         return $leads;
     }
 
-    public function findLeadsToCreate($integration, $leadFields, int|false $limit = 25, $fromDate = null, $toDate = null, string $internalEntity = 'lead'): int|array
+    public function findLeadsToCreate(string $integration, string $leadFields, int|false $limit = 25, ?string $fromDate = null, ?string $toDate = null, string $internalEntity = 'lead'): int|array
     {
         if ('company' === $internalEntity) {
             $joinTable = 'companies';
@@ -400,12 +402,12 @@ final class IntegrationEntityRepository extends CommonRepository
      *
      * @return int|array<int, array<string, scalar|null>>
      */
-    public function getIntegrationEntityCount($leadId, $integration = null, $integrationEntity = null, $internalEntity = null): int|array
+    public function getIntegrationEntityCount(int|string $leadId, ?string $integration = null, ?string $integrationEntity = null, ?string $internalEntity = null): int|array
     {
         return $this->getIntegrationEntityByLead($leadId, $integration, $integrationEntity, $internalEntity, false);
     }
 
-    public function getIntegrationEntityByLead($leadId, ?string $integration = null, $integrationEntity = null, $internalEntity = null, int|bool $limit = 100): array|int
+    public function getIntegrationEntityByLead(int|string $leadId, ?string $integration = null, ?string $integrationEntity = null, ?string $internalEntity = null, int|bool $limit = 100): array|int
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->from(MAUTIC_TABLE_PREFIX.'integration_entity', 'i');
@@ -416,7 +418,7 @@ final class IntegrationEntityRepository extends CommonRepository
             $q->select('i.integration, i.integration_entity, i.integration_entity_id, i.date_added, i.last_sync_date, i.internal');
         }
 
-        $q->where('i.internal not like \'%error%\' and i.integration_entity_id is not null');
+        $q->where("i.internal not like '%error%' and i.integration_entity_id is not null");
         $q->orderBy('i.last_sync_date', 'DESC');
 
         if (empty($integration)) {
@@ -483,7 +485,7 @@ final class IntegrationEntityRepository extends CommonRepository
             ->executeStatement();
     }
 
-    public function findLeadsToDelete(string $internalEntity, $leadId): void
+    public function findLeadsToDelete(string $internalEntity, int|string $leadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->delete(MAUTIC_TABLE_PREFIX.'integration_entity')
@@ -496,7 +498,7 @@ final class IntegrationEntityRepository extends CommonRepository
             ->executeStatement();
     }
 
-    public function updateErrorLeads(string $internalEntity, $leadId): void
+    public function updateErrorLeads(string $internalEntity, int|string $leadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'integration_entity')

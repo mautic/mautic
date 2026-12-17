@@ -160,10 +160,10 @@ final class ThemeController extends AbstractFormController
 
         try {
             $zipPath = $themeHelper->zip($themeName);
-        } catch (\Exception $e) {
+        } catch (\Exception $exception) {
             $flashes[] = [
                 'type' => 'error',
-                'msg'  => $e->getMessage(),
+                'msg'  => $exception->getMessage(),
             ];
             $error = true;
         }
@@ -317,7 +317,7 @@ final class ThemeController extends AbstractFormController
     {
         return [
             'returnUrl'       => $this->generateUrl('mautic_themes_index'),
-            'contentTemplate' => 'Mautic\CoreBundle\Controller\ThemeController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => 'mautic_themes_index',
                 'mauticContent' => 'theme',

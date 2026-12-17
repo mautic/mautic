@@ -12,20 +12,11 @@ use Symfony\Component\HttpKernel\Kernel;
 
 class AppKernel extends Kernel
 {
-    /**
-     * @var bool|null
-     */
-    private $installed;
+    private ?bool $installed = null;
 
-    /**
-     * @var ParameterLoader|null
-     */
-    private $parameterLoader;
+    private ?\Mautic\CoreBundle\Loader\ParameterLoader $parameterLoader = null;
 
-    /**
-     * @var string
-     */
-    private $projectDir;
+    private ?string $projectDir = null;
 
     /**
      * @param string $environment The environment
@@ -37,8 +28,12 @@ class AppKernel extends Kernel
     {
         $metadata = ThisRelease::getMetadata();
 
-        defined('MAUTIC_ENV') or define('MAUTIC_ENV', $environment);
-        defined('MAUTIC_VERSION') or define('MAUTIC_VERSION', $metadata->getVersion());
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', $environment);
+        }
+        if (!defined('MAUTIC_VERSION')) {
+            define('MAUTIC_VERSION', $metadata->getVersion());
+        }
 
         /**
          * This is required for Doctrine's automatic database detection. When Mautic hasn't been
@@ -57,7 +52,9 @@ class AppKernel extends Kernel
     public function handle(Request $request, $type = HttpKernelInterface::MAIN_REQUEST, $catch = true): Response
     {
         if (str_contains($request->getRequestUri(), 'installer') || !$this->isInstalled()) {
-            defined('MAUTIC_INSTALLER') or define('MAUTIC_INSTALLER', 1);
+            if (!defined('MAUTIC_INSTALLER')) {
+                define('MAUTIC_INSTALLER', 1);
+            }
         }
 
         if (defined('MAUTIC_INSTALLER')) {
@@ -153,12 +150,24 @@ class AppKernel extends Kernel
 
         // dynamically register Mautic Plugin Bundles
         $searchPath = $this->getApplicationDir().'/plugins';
-        $finder     = new Symfony\Component\Finder\Finder();
-        $finder->files()
-            ->followLinks()
-            ->depth('1')
-            ->in($searchPath)
-            ->name('*Bundle.php');
+        $finder = [];
+        if (!is_readable($searchPath)) {
+            error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping plugin discovery.', $searchPath));
+        } else {
+            foreach (new DirectoryIterator($searchPath) as $directory) {
+                if ($directory->isDir() && !$directory->isReadable()) {
+                    error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping it.', $directory->getPathname()));
+                }
+            }
+
+            $finder = new Symfony\Component\Finder\Finder();
+            $finder->files()
+                ->followLinks()
+                ->depth('1')
+                ->in($searchPath)
+                ->ignoreUnreadableDirs()
+                ->name('*Bundle.php');
+        }
 
         foreach ($finder as $file) {
             $dirname  = basename($file->getRelativePath());
@@ -187,7 +196,7 @@ class AppKernel extends Kernel
             $bundles[] = new Symfony\Bundle\MakerBundle\MakerBundle();
         }
 
-        if (in_array($this->getEnvironment(), ['test'])) {
+        if ($this->getEnvironment() === 'test') {
             $bundles[] = new Liip\FunctionalTestBundle\LiipFunctionalTestBundle();
             $bundles[] = new Liip\TestFixturesBundle\LiipTestFixturesBundle();
         }
@@ -202,7 +211,7 @@ class AppKernel extends Kernel
 
     public function boot(): void
     {
-        if (true === $this->booted) {
+        if ($this->booted) {
             return;
         }
 
@@ -287,7 +296,8 @@ class AppKernel extends Kernel
             }
 
             // We need 1 level deeper than the parent method, as the app folder contains a composer.json file
-            $dir = $rootDir = \dirname($dir, 2);
+            $dir = \dirname($dir, 2);
+            $rootDir = $dir;
             while (!is_file($dir.'/composer.json')) {
                 if ($dir === \dirname($dir)) {
                     return $this->projectDir = $rootDir;
@@ -306,7 +316,7 @@ class AppKernel extends Kernel
     public function getCacheDir(): string
     {
         if ($cachePath = $this->getParameterLoader()->getLocalParameterBag()->get('cache_path')) {
-            $envFolder = ('/' != substr($cachePath, -1)) ? '/'.$this->environment : $this->environment;
+            $envFolder = (! str_ends_with($cachePath, '/')) ? '/'.$this->environment : $this->environment;
 
             return str_replace('%kernel.project_dir%', $this->getProjectDir(), $cachePath.$envFolder);
         }
