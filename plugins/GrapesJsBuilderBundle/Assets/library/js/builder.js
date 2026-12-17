@@ -279,6 +279,9 @@ function setThemeHtml(theme) {
       dataType: 'json',
       success(response) {
         if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
+          pendingThemeHtmlReject = null;
+          reject(new Error(THEME_HTML_REQUEST_SUPERSEDED));
+
           return;
         }
 
@@ -311,6 +314,9 @@ function setThemeHtml(theme) {
       },
       error(request, textStatus) {
         if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
+          pendingThemeHtmlReject = null;
+          reject(new Error(THEME_HTML_REQUEST_SUPERSEDED));
+
           return;
         }
 
