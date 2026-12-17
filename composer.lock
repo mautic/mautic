@@ -3555,22 +3555,22 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "7.18.0",
+            "version": "7.19.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
+                "reference": "b63861354193ae6b39c8fba17338076742d3d38e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/fbb22db4a1b4619163a68dc1a7e9ff24efac63f0",
-                "reference": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/b63861354193ae6b39c8fba17338076742d3d38e",
+                "reference": "b63861354193ae6b39c8fba17338076742d3d38e",
                 "shasum": ""
             },
             "require": {
                 "ext-json": "*",
                 "guzzlehttp/promises": "^2.6.2",
-                "guzzlehttp/psr7": "^2.13.7",
+                "guzzlehttp/psr7": "^2.13.8",
                 "php": "^7.2.5 || ^8.0",
                 "psr/http-client": "^1.0",
                 "symfony/deprecation-contracts": "^2.5 || ^3.0",
@@ -3663,7 +3663,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/7.18.0"
+                "source": "https://github.com/guzzle/guzzle/tree/7.19.1"
             },
             "funding": [
                 {
@@ -3679,7 +3679,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T17:25:01+00:00"
+            "time": "2026-12-17T00:46:39+00:00"
         },
         {
             "name": "guzzlehttp/oauth-subscriber",
@@ -3856,16 +3856,16 @@
         },
         {
             "name": "guzzlehttp/psr7",
-            "version": "2.13.7",
+            "version": "2.13.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/psr7.git",
-                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb"
+                "reference": "18359f9bc85cd6827f5dc59fc820499fc2ddd9f3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
-                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+                "url": "https://api.github.com/repos/guzzle/psr7/zipball/18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
+                "reference": "18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
                 "shasum": ""
             },
             "require": {
@@ -3955,7 +3955,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/psr7/issues",
-                "source": "https://github.com/guzzle/psr7/tree/2.13.7"
+                "source": "https://github.com/guzzle/psr7/tree/2.13.8"
             },
             "funding": [
                 {
@@ -3971,7 +3971,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-06T00:13:21+00:00"
+            "time": "2026-12-15T23:17:28+00:00"
         },
         {
             "name": "helios-ag/fm-elfinder-bundle",
@@ -6364,7 +6364,7 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "5e55a6f1c045db264ff72b1759d34cc839caa217"
+                "reference": "9a40249ec744634fe5a0bc0109cf63c0b0208abc"
             },
             "require": {
                 "api-platform/core": "^4.4.11",
@@ -6394,7 +6394,7 @@
                 "gaufrette/extras": "^0.1.0",
                 "geoip2/geoip2": "~2.0",
                 "giggsey/libphonenumber-for-php": "^8.12",
-                "guzzlehttp/guzzle": "~7.18.0",
+                "guzzlehttp/guzzle": "~7.19.1",
                 "guzzlehttp/oauth-subscriber": "^0.8.2",
                 "helios-ag/fm-elfinder-bundle": "^13.0",
                 "illuminate/collections": "^10.49",
@@ -19930,16 +19930,16 @@
         },
         {
             "name": "symplify/phpstan-rules",
-            "version": "14.21.1",
+            "version": "14.22.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symplify/phpstan-rules.git",
-                "reference": "7454e15bbf30fbfb5ae6833bc0252c616da4ecb6"
+                "reference": "b7b984726fefef8ae2bf4be4c21800a8d39298dc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symplify/phpstan-rules/zipball/7454e15bbf30fbfb5ae6833bc0252c616da4ecb6",
-                "reference": "7454e15bbf30fbfb5ae6833bc0252c616da4ecb6",
+                "url": "https://api.github.com/repos/symplify/phpstan-rules/zipball/b7b984726fefef8ae2bf4be4c21800a8d39298dc",
+                "reference": "b7b984726fefef8ae2bf4be4c21800a8d39298dc",
                 "shasum": ""
             },
             "require": {
@@ -20000,7 +20000,7 @@
             "description": "Set of Symplify rules, type extensions and error formatter for PHPStan",
             "support": {
                 "issues": "https://github.com/symplify/phpstan-rules/issues",
-                "source": "https://github.com/symplify/phpstan-rules/tree/14.21.1"
+                "source": "https://github.com/symplify/phpstan-rules/tree/14.22.0"
             },
             "funding": [
                 {
@@ -20012,7 +20012,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-09T11:21:37+00:00"
+            "time": "2026-12-16T22:47:22+00:00"
         },
         {
             "name": "tomasvotruba/class-leak",
