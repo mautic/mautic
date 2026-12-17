@@ -431,9 +431,10 @@ class MailHelper
                 $this->errors['failures'] = array_unique(
                     array_merge(
                         $failures,
-                        array_keys((array) $this->message->getTo()),
-                        array_keys((array) $this->message->getCc()),
-                        array_keys((array) $this->message->getBcc())
+                        array_map(
+                            static fn (Address $address): string => $address->getAddress(),
+                            [...$this->message->getTo(), ...$this->message->getCc(), ...$this->message->getBcc()]
+                        )
                     )
                 );
 
