@@ -319,7 +319,7 @@ final class UserModel extends FormModel implements GlobalSearchInterface
     /**
      * Set user preference.
      */
-    public function setPreference($key, $value = null, ?User $user = null): void
+    public function setPreference(string $key, mixed $value = null, ?User $user = null): void
     {
         if (null == $user) {
             $user = $this->userHelper->getUser();
@@ -336,7 +336,7 @@ final class UserModel extends FormModel implements GlobalSearchInterface
     /**
      * Get user preference.
      */
-    public function getPreference($key, $default = null, ?User $user = null)
+    public function getPreference(string $key, mixed $default = null, ?User $user = null)
     {
         if (null == $user) {
             $user = $this->userHelper->getUser();

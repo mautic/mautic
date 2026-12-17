@@ -57,7 +57,7 @@ final class ExpressionBuilder extends BaseExpressionBuilder
      *
      * @throws SegmentQueryException
      */
-    public function between($x, array $arr): string
+    public function between(string $x, array $arr): string
     {
         if (2 !== count($arr)) {
             throw new SegmentQueryException('Between expression expects second argument to be an array with exactly two elements');
@@ -78,7 +78,7 @@ final class ExpressionBuilder extends BaseExpressionBuilder
      *
      * @throws SegmentQueryException
      */
-    public function notBetween($x, $arr): string
+    public function notBetween(string $x, array $arr): string
     {
         return 'NOT '.$this->between($x, $arr);
     }
@@ -116,7 +116,7 @@ final class ExpressionBuilder extends BaseExpressionBuilder
     /**
      * Puts argument into EXISTS mysql function.
      */
-    public function exists($input): string
+    public function exists(string $input): string
     {
         return $this->func('EXISTS', $input);
     }
