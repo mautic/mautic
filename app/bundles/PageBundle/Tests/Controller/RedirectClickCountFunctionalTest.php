@@ -12,6 +12,7 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -202,6 +203,18 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'only the contact of the link exists');
         $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]));
         $this->assertSame('', $this->getBlockedTrackingCookieValue(), 'only the click goes untracked, not the visitor');
+    }
+
+    public function testClickWithABrokenClickthroughKeepsTheTrackingBlockOfTheVisitor(): void
+    {
+        [$redirect] = $this->createLink();
+
+        $this->client->getCookieJar()->set(new BrowserKitCookie('Blocked-Tracking', '1'));
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => 'not-a-clickthrough']);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('1', $this->getBlockedTrackingCookieValue());
     }
 
     public function testClickthroughSentAsAListIsNotAddedToAnAssetLink(): void
