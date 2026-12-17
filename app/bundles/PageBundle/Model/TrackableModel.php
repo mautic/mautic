@@ -216,8 +216,21 @@ class TrackableModel extends AbstractCommonModel
             return array_replace($trackablesByUrl, $newTrackables);
         } finally {
             if ($isLocked) {
-                $this->trackableRepository->unlockCreation($channel, $channelId);
+                $this->unlockCreation($channel, $channelId);
             }
+        }
+    }
+
+    /**
+     * Releases the lock for the trackables of a channel item. A release that fails is logged and does not change what
+     * the creation returns or throws, because the database releases the lock when the session ends.
+     */
+    private function unlockCreation(string $channel, int $channelId): void
+    {
+        try {
+            $this->trackableRepository->unlockCreation($channel, $channelId);
+        } catch (DBALException $exception) {
+            $this->logger->warning(sprintf('Could not release the lock to create the tracked links of %s %d: %s', $channel, $channelId, $exception->getMessage()));
         }
     }
 
