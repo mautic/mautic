@@ -2,6 +2,7 @@
 
 namespace Mautic\FormBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
@@ -573,8 +574,12 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
 
         if (!$entity->getId()) {
             // delete the associated results table
-            $this->tableSchemaHelper->deleteTable('form_results_'.$entity->deletedId.'_'.$entity->getAlias());
-            $this->tableSchemaHelper->executeChanges();
+            try {
+                $this->tableSchemaHelper->deleteTable('form_results_'.$entity->deletedId.'_'.$entity->getAlias());
+                $this->tableSchemaHelper->executeChanges();
+            } catch (DBALException $exception) {
+                $this->logger->error(sprintf('Could not drop the results table of the deleted form %d: %s', $entity->deletedId, $exception->getMessage()));
+            }
         }
     }
 
