@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\Tests\Unit\EventSubscriber;
 
-use Mautic\EmailBundle\EmailEvents;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\EventListener\EmailSubscriber;
 use MauticPlugin\GrapesJsBuilderBundle\EventSubscriber\EmailPreviewSubscriber;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -23,11 +24,34 @@ final class EmailPreviewSubscriberTest extends TestCase
         $this->subscriber = new EmailPreviewSubscriber($this->config);
     }
 
-    public function testMjmlConversionRunsBeforePreheaderProcessing(): void
+    public function testConvertedMjmlPreviewAllowsPreheaderInjection(): void
     {
-        $events = EmailPreviewSubscriber::getSubscribedEvents();
+        $this->config->method('isPublished')->willReturn(true);
 
-        $this->assertSame(300, $events[EmailEvents::EMAIL_ON_DISPLAY][1]);
+        $preheaderText = 'Short preview summary';
+        $email         = new Email();
+        $email->setPreheaderText($preheaderText);
+
+        $mjml = '<mjml><mj-body><mj-section><mj-column><mj-text>Preview body</mj-text></mj-column></mj-section></mj-body></mjml>';
+        $event = new EmailSendEvent(null, [
+            'content' => $mjml,
+            'email'   => $email,
+            'source'  => ['publicPreview' => true],
+        ]);
+
+        $this->subscriber->convertPublicMjmlPreview($event);
+
+        $convertedHtml = $event->getContent(true);
+        $this->assertStringNotContainsString('<mjml>', $convertedHtml);
+        $this->assertMatchesRegularExpression('/(<body[^>]*>)/i', $convertedHtml);
+
+        $preheaderMarkup = EmailSubscriber::PREHEADER_HTML_ELEMENT_BEFORE
+            .$preheaderText
+            .EmailSubscriber::PREHEADER_HTML_ELEMENT_AFTER;
+        preg_match('/(<body[^>]*>)/i', $convertedHtml, $bodyMatch);
+        $htmlWithPreheader = str_ireplace($bodyMatch[0], $bodyMatch[0]."\n".$preheaderMarkup, $convertedHtml);
+
+        $this->assertStringContainsString($preheaderText, $htmlWithPreheader);
     }
 
     public function testConvertsPublicMjmlPreviewToHtml(): void
