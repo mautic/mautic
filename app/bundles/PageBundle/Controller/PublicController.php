@@ -507,35 +507,24 @@ final class PublicController extends AbstractFormController
         // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
         // With link click tracking off, every click is handled as untracked.
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
-        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
-        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        $isRequestTrackable   = $ipLookupHelper->isRequestTrackable();
+        $clickthrough         = $this->decodeClickthrough($ct);
+        $isClickthroughBroken = null !== $ct && '' !== $ct && [] === $clickthrough;
+        $isClickTrackable     = $isRequestTrackable && !$isClickthroughBroken && $this->coreParametersHelper->get('track_link_clicks', true);
+
+        if ($isClickthroughBroken) {
+            $logger->warning('Invalid clickthrough value', ['clickthrough' => $ct]);
+        }
 
         $isHitTrackable = false;
         if (null !== $ct && '' !== $ct) {
             if ($isClickTrackable) {
                 // Search replace lead fields in the URL
-                try {
-                    $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                } catch (InvalidDecodedStringException $e) {
-                    // Invalid ct value so we must unset it
-                    // and process the request without it
-
-                    $logger->warning(sprintf('Invalid clickthrough value: %s', $ct), ['exception' => $e]);
-
-                    $request->request->remove('ct');
-                    $request->query->remove('ct');
-                    $lead           = $contactRequestHelper->getContactFromQuery();
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                }
+                $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
+                $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
 
                 if ($lead) {
-                    try {
-                        $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
-                    } catch (InvalidDecodedStringException) {
-                        $emailId = null;
-                    }
-
+                    $emailId  = (int) ($clickthrough['email'] ?? null);
                     $urlEvent = new UrlTokenReplaceEvent($url, $lead, $emailId ?: null);
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
@@ -556,8 +545,7 @@ final class PublicController extends AbstractFormController
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
         // that doesn't decode counts as no clickthrough.
-        $clickthrough = $isClickTrackable ? [] : $this->decodeClickthrough($ct);
-        if ([] !== $clickthrough) {
+        if (!$isClickTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {
