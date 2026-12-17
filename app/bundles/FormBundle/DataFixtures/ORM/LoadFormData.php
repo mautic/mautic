@@ -73,7 +73,7 @@ final class LoadFormData extends AbstractFixture implements OrderedFixtureInterf
             // need to delete created form entities, because executor will wrap DELETE query into transaction and
             // will insert form entries with new autoincrement.
             foreach ($formEntities as $formEntity) {
-                $this->formModel->deleteEntity($formEntity);
+                $this->formRepository->deleteEntity($formEntity);
             }
 
             // because form table data will be deleted we must have same autoincrement as before the insertion
