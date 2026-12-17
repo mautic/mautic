@@ -386,10 +386,40 @@ Mautic.GetCkEditorConfigOptions  = function(ckEditorToolbarOptions, tokenCallbac
     return ckEditorOption;
 }
 
+/**
+ * Makes an editor write back the HTML it was loaded with, unchanged, until its content is edited.
+ * CKEditor rewrites HTML that it cannot hold, such as the head and styles of a full page.
+ *
+ * @param {ClassicEditor} editor
+ */
+Mautic.keepUneditedHtml = function (editor) {
+    const updateSourceElement = editor.updateSourceElement;
+    let loadedHtml;
+    let editorHtmlWhenLoaded;
+
+    const setLoadedHtml = (html) => {
+        loadedHtml = html;
+        editorHtmlWhenLoaded = editor.getData();
+    };
+
+    setLoadedHtml(editor.sourceElement.value);
+
+    editor.data.on('set', (event, [data]) => {
+        if (typeof data === 'string') {
+            setLoadedHtml(data);
+        }
+    }, { priority: 'lowest' });
+
+    editor.updateSourceElement = (html = editor.getData()) => {
+        updateSourceElement.call(editor, html === editorHtmlWhenLoaded ? loadedHtml : html);
+    };
+};
+
 Mautic.InitCkEditor  = function(textarea, options) {
     ClassicEditor
         .create( textarea[0], options)
         .then( editor => {
+            Mautic.keepUneditedHtml(editor);
             ckEditors.set( textarea[0], editor);
             if (textarea.hasClass('editor-advanced') || textarea.hasClass('editor-basic-fullpage')) {
                 editor.editing.view.document.on('change:isFocused', (evt, data, isFocused) => {
