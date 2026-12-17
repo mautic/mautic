@@ -80,6 +80,33 @@ final class ValidEmailLinksValidatorTest extends TestCase
         yield 'URL with a token' => ['https://example.com/path?{contactfield=customfield-a}={contactfield=customfield-b}&array[]=value1#footer'];
         yield 'mailto URL' => ['mailto:test@example.com'];
         yield 'Mautic token' => ['{unsubscribe_url}'];
+        yield 'Mautic token with query suffix' => ['{apicontent.loginticket}&redirectTo=/settings/faq'];
+        yield 'Mautic token with query string' => ['{apicontent.loginticket}?redirectTo=/settings/faq'];
+        yield 'double-braced external token' => ['{{pm:unsubscribe}}'];
+        yield 'triple-braced external token' => ['{{{pm:unsubscribe}}}'];
+        yield 'triple-braced external token with query string' => ['{{{pm:unsubscribe}}}?source=newsletter'];
+    }
+
+    #[DataProvider('invalidTokenLinkProvider')]
+    public function testMalformedTokenLinksAddViolation(string $url): void
+    {
+        $email = new Email();
+        $email->setCustomHtml(sprintf('<a href="%s">Invalid link</a>', $url));
+
+        $this->expectViolation('customHtml', $url);
+
+        $this->validator->validate($email, new ValidEmailLinks());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidTokenLinkProvider(): iterable
+    {
+        yield 'unclosed double-braced token' => ['{{pm:unsubscribe}'];
+        yield 'unbalanced triple-braced token' => ['{{{pm:unsubscribe}}'];
+        yield 'text before token' => ['prefix{apicontent.loginticket}'];
+        yield 'text after token' => ['{apicontent.loginticket}suffix'];
     }
 
     public function testUnexpectedConstraintThrows(): void
