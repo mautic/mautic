@@ -173,6 +173,38 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{string|string[]}>
+     */
+    public static function brokenClickthroughProvider(): iterable
+    {
+        $clickthrough = ClickthroughHelper::encodeArrayForUrl(['source' => ['email', self::EMAIL_ID], 'email' => self::EMAIL_ID, 'lead' => 1]);
+
+        yield 'cut by a mail client' => [substr($clickthrough, 0, 75)];
+        yield 'not a clickthrough' => ['not-a-clickthrough'];
+        yield 'decodes to nothing' => ['='];
+        yield 'decodes to an empty array' => [ClickthroughHelper::encodeArrayForUrl([])];
+        yield 'list instead of a string' => [['email' => (string) self::EMAIL_ID]];
+    }
+
+    /**
+     * @param string|string[] $clickthrough
+     */
+    #[DataProvider('brokenClickthroughProvider')]
+    public function testClickWithABrokenClickthroughDoesNotCreateAContact(string|array $clickthrough): void
+    {
+        [$redirect] = $this->createLink();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => $clickthrough]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('https://example.com/offer?who=&name=there', urldecode((string) $this->client->getResponse()->headers->get('Location')));
+        $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'only the contact of the link exists');
+        $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]));
+        $this->assertSame('', $this->getBlockedTrackingCookieValue(), 'only the click goes untracked, not the visitor');
+    }
+
+    /**
      * @return iterable<string, array{array<string, string>}>
      */
     public static function visitorProvider(): iterable
