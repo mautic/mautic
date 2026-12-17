@@ -1555,6 +1555,64 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\NotificationBundle\Entity\Notification`, `Mautic\SmsBundle\Entity\Sms` | `setSentCount()` | `int` |
     | `Mautic\NotificationBundle\Entity\Notification` | `setReadCount()` | `int` |
 
+    `Mautic\EmailBundle\Entity\Email::getSessionId()` now declares the `string|int|null` return type. An override must declare a compatible return type, e.g. `string|int|null` or a narrower one like `?string`; an override without a return type is a fatal error.
+
+- Public methods of these final classes now carry native parameter types as well. They cannot be overridden, but callers that pass a value of another type now get a `TypeError`. Before the call, convert ids to `int` where only `int` is accepted, pass keys, names and phone numbers as `string`, and pass an empty array instead of `null` to `array` parameters. For example, use `$event->setActionFeedback((string) $key, $feedback)` for an integer key.
+
+    | Class | Method | New parameter types |
+    | --- | --- | --- |
+    | `Mautic\CampaignBundle\Entity\LeadEventLogRepository` | `updateLead()` | `int`, `int` |
+    | `Mautic\ChannelBundle\Model\MessageModel` | `getLeadStatsPost()` | `?int $messageId`, `?\DateTime $dateFrom`, `?\DateTime $dateTo`, `?string $channel` |
+    | `Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder` | `addNamedField()` | `string $name`, `string $type`, `string $columnName` |
+    | `Mautic\CoreBundle\Entity\AuditLogRepository` | `getAuditLogsForLeads()` | `\DateTimeInterface\|string\|null $dateAdded` |
+    | `Mautic\CoreBundle\Entity\AuditLogRepository` | `getLogForObject()` | `?\DateTimeInterface $afterDate`, `?string $bundle` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `__construct()` | `?string $location`, `mixed $item` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `addButtons()` | `array\|string\|null $location`, `array\|string\|null $route` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `checkLocationContext()` | `array\|string\|null $location` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `__construct()` | `string $table` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `isLookingForTable()` | `string $table` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `getTableColumns()` | `?string $table` |
+    | `Mautic\CoreBundle\Helper\PhoneNumberHelper` | `format()`, `getFormattedNumberList()`, `formatNumericalInternational()`, `formatNumericalNational()` | `string $number` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository` | `getSentStats()` | `int $dynamicContentId` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository`, `Mautic\NotificationBundle\Entity\StatRepository`, `Mautic\SmsBundle\Entity\StatRepository` | `updateLead()` | `int $fromLeadId`, `int $toLeadId` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository`, `Mautic\EmailBundle\Entity\StatRepository`, `Mautic\NotificationBundle\Entity\StatRepository`, `Mautic\SmsBundle\Entity\StatRepository` | `deleteStat()` | `int\|string $id` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `getOpenedStatIds()` | `?int $listId` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `findContactEmailStats()` | `int $leadId`, `int $emailId` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `getSentCountForContacts()` | `int $emailId` |
+    | `Mautic\EmailBundle\Helper\EmailValidator` | `isValidFormat()`, `hasValidCharacters()`, `hasValidDomain()` | `string $address` |
+    | `Mautic\FormBundle\Event\SubmissionEvent` | `setActionFeedback()` | `string $key`, `mixed $feedback` |
+    | `Mautic\FormBundle\Event\SubmissionEvent` | `getActionFeedback()`, `getPostSubmitCallbackResponse()` | `?string $key` |
+    | `Mautic\FormBundle\Helper\FormFieldHelper` | `validateFieldValue()` | `string $type`, `mixed $value` |
+    | `Mautic\FormBundle\Helper\FormFieldHelper` | `populateField()` | `mixed $value`, `string &$formHtml` |
+    | `Mautic\IntegrationsBundle\Entity\ObjectMappingRepository` | `getInternalObject()` | `int\|string\|null $integrationObjectId` |
+    | `Mautic\IntegrationsBundle\Entity\ObjectMappingRepository` | `getIntegrationObject()` | `?string $integration`, `int\|string\|null $internalObjectId`, `string $integrationObjectName` |
+    | `Mautic\IntegrationsBundle\Helper\TokenParser` | `buildTokenWithDefaultOptions()` | `string $integration`, `string $default`, `string $linkText`, `string $baseURL` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getCompaniesByLeadId()` | `int\|string $leadId`, `int\|string\|null $companyId` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getLatestCompanyForLead()` | `int\|string $leadId` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getCompanyLeadEntity()` | `int $leadId`, `int $companyId` |
+    | `Mautic\LeadBundle\Entity\LeadDeviceRepository` | `getDevice()` | `array\|string\|null` for `$deviceNames`, `$deviceBrands`, `$deviceModels` and `$deviceOss`, `int\|string\|null $deviceId` |
+    | `Mautic\LeadBundle\Segment\Query\Expression\ExpressionBuilder` | `between()`, `notBetween()` | `string $x`, `array $arr` |
+    | `Mautic\LeadBundle\Segment\Query\Expression\ExpressionBuilder` | `exists()` | `string $input` |
+    | `Mautic\LeadBundle\Segment\Query\QueryException` | `unknownAlias()`, `nonUniqueAlias()` | `string $alias`, `array $registeredAliases` |
+    | `Mautic\NotificationBundle\Entity\StatRepository` | `getSentStats()` | `int $notificationId`, `?int $listId` |
+    | `Mautic\PageBundle\Entity\HitRepository` | `updateLeadByTrackingId()` | `int\|string $leadId`, `?string $newTrackingId`, `string $oldTrackingId` |
+    | `Mautic\PageBundle\Entity\HitRepository` | `updateLead()` | `int $fromLeadId`, `int $toLeadId` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getIntegrationCount()` | `array\|string $plugin` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getUserIdentifierField()` | `array $fields` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getIconPath()` | `array\|Mautic\PluginBundle\Entity\Plugin\|Mautic\PluginBundle\Integration\UnifiedIntegrationInterface $integration` |
+    | `Mautic\PluginBundle\Model\IntegrationEntityModel` | `getSyncedRecords()` | `string $integrationName`, `array\|string $recordList`, `?int $internalEntityId` |
+    | `Mautic\PluginBundle\Model\IntegrationEntityModel` | `getMauticContactsById()` | `array\|string $mauticContactIds`, `string $integrationName`, `string $internalObject` |
+    | `Mautic\SmsBundle\Entity\StatRepository` | `getSentStats()` | `int $smsId`, `?int $listId` |
+    | `Mautic\SmsBundle\Model\SmsModel` | `createStatEntry()` | `array\|string\|null $source`, `int\|string\|null $listId` |
+    | `Mautic\SmsBundle\Model\SmsModel` | `getSmsStatByLeadId()` | `int $smsId`, `int $leadId` |
+    | `Mautic\UserBundle\Model\UserModel` | `setPreference()` | `string $key`, `mixed $value` |
+    | `Mautic\UserBundle\Model\UserModel` | `getPreference()` | `string $key`, `mixed $default` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `queueWebhooks()` | `array $webhookEvents`, `array $payload` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `queueWebhook()` | `?Mautic\WebhookBundle\Entity\Event $event` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `serializeData()` | `array $payload` |
+
+    `Mautic\CoreBundle\Doctrine\QueryFormatter\MysqlFormatter::toNumeric()` now declares the `string` return type. It already returned a string, so callers need no change.
+
 - The `$action` parameter of controller helpers now declares a native `string` type: `AbstractStandardFormController::afterEntitySave()`, `afterFormProcessed()`, `beforeEntitySave()`, `beforeFormProcessed()`, `checkActionPermission()`, `getFormEntity()`, `getFormView()`, `getPostActionRedirectArguments()`, `getPostActionControllerAction()` and `getViewArguments()`, `FetchCommonApiController::checkEntityAccess()` and `ListController::changeList()`, plus their overrides in core controllers. Callers that pass a non-string action now get a `TypeError`. Plugin controllers that override one of these methods may keep the parameter untyped or declare `string`.
 
 - Controller methods across bundles now declare native `bool` parameter types for their `$ignorePost`, `$forceTypeSelection`, `$isPost` and `$isClone` flags. Passing `null` now throws a `TypeError` in all callers. Callers in files with `declare(strict_types=1)` also get a `TypeError` for other non-bool values (e.g. `0`/`1`) - cast the argument to `bool`. `$isClone` in `getFormEntity()` is passed by reference, so convert the variable to `bool` before the call (`$isClone = (bool) $isClone;`) instead of casting inline. Plugin controllers that extend these classes and override one of these methods must keep the override compatible - drop the parameter type or use `bool`.
