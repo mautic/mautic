@@ -102,6 +102,12 @@ class GrapesJsBuilderModel extends AbstractCommonModel
         }
 
         $template = is_array($emailForm) ? ($emailForm['template'] ?? null) : null;
+        if (null === $template) {
+            $template = $request->request->get('template');
+        }
+        if (null === $template) {
+            $template = $entity->getTemplate();
+        }
         if ('mautic_code_mode' !== $template) {
             $customHtml = $this->resolveCustomHtmlFromMjml($customHtml, $grapesJsBuilder->getCustomMjml());
         }

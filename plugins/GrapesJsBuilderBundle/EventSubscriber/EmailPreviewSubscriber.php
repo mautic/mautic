@@ -20,7 +20,7 @@ class EmailPreviewSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            EmailEvents::EMAIL_ON_DISPLAY => ['convertPublicMjmlPreview', -10000],
+            EmailEvents::EMAIL_ON_DISPLAY => ['convertPublicMjmlPreview', 300],
         ];
     }
 

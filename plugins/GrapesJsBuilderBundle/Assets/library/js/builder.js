@@ -65,6 +65,7 @@ let themeHtmlLoadCount = 0;
 let themeHtmlLoadPromise = Promise.resolve();
 let themeHtmlRequestId = 0;
 let pendingThemeHtmlReject = null;
+let themeHtmlLoadedForTheme = null;
 
 const THEME_HTML_REQUEST_SUPERSEDED = 'ThemeHtmlRequestSuperseded';
 
@@ -117,12 +118,38 @@ function hasStoredThemeMjml() {
   return Boolean(mQuery('textarea.builder-mjml').val()?.trim().length);
 }
 
-function resolveThemeHtmlBeforeSubmit(theme) {
-  if (isThemeHtmlLoading()) {
-    return waitForThemeHtml();
+function syncThemeHtmlLoadedMarker(theme) {
+  if (!theme || theme === 'mautic_code_mode') {
+    themeHtmlLoadedForTheme = null;
+
+    return;
   }
 
-  if (hasStoredThemeMjml()) {
+  if (!isThemeHtmlMissing(theme) || hasStoredThemeMjml()) {
+    themeHtmlLoadedForTheme = theme;
+  }
+}
+
+function isStoredMjmlForTheme(theme) {
+  return Boolean(theme && theme === themeHtmlLoadedForTheme && hasStoredThemeMjml());
+}
+
+function waitForLatestThemeHtml() {
+  return waitForThemeHtml().catch((error) => {
+    if (error?.message === THEME_HTML_REQUEST_SUPERSEDED) {
+      return waitForLatestThemeHtml();
+    }
+
+    throw error;
+  });
+}
+
+function resolveThemeHtmlBeforeSubmit(theme) {
+  if (isThemeHtmlLoading()) {
+    return waitForLatestThemeHtml();
+  }
+
+  if (isStoredMjmlForTheme(theme)) {
     ensureThemeHtmlFromMjml();
 
     return Promise.resolve();
@@ -166,7 +193,9 @@ function attachThemeHtmlSubmitGuard(themeField) {
       event.stopImmediatePropagation();
 
       const submitAfterThemeHtml = () => {
-        ensureThemeHtmlFromMjml();
+        if (isStoredMjmlForTheme(theme)) {
+          ensureThemeHtmlFromMjml();
+        }
 
         if (shouldWaitForThemeHtml(theme)) {
           showThemeHtmlSaveError('grapesjsbuilder.builder.error.theme_html_empty');
@@ -187,7 +216,7 @@ function attachThemeHtmlSubmitGuard(themeField) {
       themeHtmlPromise
         .catch((error) => {
           if (error?.message === THEME_HTML_REQUEST_SUPERSEDED) {
-            return waitForThemeHtml();
+            return waitForLatestThemeHtml();
           }
 
           throw error;
@@ -232,7 +261,7 @@ function setThemeHtml(theme) {
       },
       dataType: 'json',
       success(response) {
-        if (requestId !== themeHtmlRequestId) {
+        if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
           return;
         }
 
@@ -259,11 +288,12 @@ function setThemeHtml(theme) {
 
         // If MJML template, generate HTML before save
         ensureThemeHtmlFromMjml();
+        themeHtmlLoadedForTheme = theme;
 
         resolve();
       },
       error(request, textStatus) {
-        if (requestId !== themeHtmlRequestId) {
+        if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
           return;
         }
 
@@ -274,7 +304,7 @@ function setThemeHtml(theme) {
       complete() {
         themeHtmlLoadCount = Math.max(0, themeHtmlLoadCount - 1);
 
-        if (!isThemeHtmlLoading()) {
+        if (requestId === themeHtmlRequestId && !isThemeHtmlLoading()) {
           BuilderService.setupButtonLoadingIndicator(false);
         }
       },
@@ -356,12 +386,14 @@ function initSelectThemeGrapesjs(parentInitSelectTheme) {
 
     // Launch original Mautic.initSelectTheme function
     parentInitSelectTheme(themeField);
+    syncThemeHtmlLoadedMarker(themeField.val());
     attachThemeHtmlSubmitGuard(themeField);
 
     mQuery('[data-theme]').click((event) => {
       const target = mQuery(event.target);
       const theme = target.closest('[data-theme]').attr('data-theme');
 
+      themeHtmlLoadedForTheme = null;
       switchBuilderButton(theme);
       switchCustomHtml(theme);
     });

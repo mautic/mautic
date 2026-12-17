@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\Tests\Unit\EventSubscriber;
 
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use MauticPlugin\GrapesJsBuilderBundle\EventSubscriber\EmailPreviewSubscriber;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
@@ -20,6 +21,13 @@ final class EmailPreviewSubscriberTest extends TestCase
     {
         $this->config     = $this->createMock(Config::class);
         $this->subscriber = new EmailPreviewSubscriber($this->config);
+    }
+
+    public function testMjmlConversionRunsBeforePreheaderProcessing(): void
+    {
+        $events = EmailPreviewSubscriber::getSubscribedEvents();
+
+        $this->assertSame(300, $events[EmailEvents::EMAIL_ON_DISPLAY][1]);
     }
 
     public function testConvertsPublicMjmlPreviewToHtml(): void

@@ -522,6 +522,104 @@ final class GrapesJsBuilderModelTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(1, $emailRepository->saveEntityCallCount);
     }
 
+    public function testApiCodeModeKeepsBlankHtmlWhenTemplateIsTopLevel(): void
+    {
+        $requestStack = new class() extends RequestStack {
+            public function __construct()
+            {
+            }
+
+            public function getCurrentRequest(): Request
+            {
+                return new Request(
+                    [],
+                    [
+                        'template'        => 'mautic_code_mode',
+                        'customHtml'      => '',
+                        'grapesjsbuilder' => [
+                            'customMjml' => '<mjml><mj-body><mj-section><mj-column><mj-text>Stale</mj-text></mj-column></mj-section></mj-body></mjml>',
+                        ],
+                    ]
+                );
+            }
+        };
+
+        $emailRepository = new class() extends EmailRepository {
+            public int $saveEntityCallCount = 0;
+
+            public function __construct()
+            {
+            }
+
+            /**
+             * @param Email $entity
+             */
+            public function saveEntity($entity, $flush = true): void
+            {
+                ++$this->saveEntityCallCount;
+
+                Assert::assertSame('', $entity->getCustomHtml());
+            }
+        };
+
+        $grapesJsBuilderRepository = new class() extends GrapesJsBuilderRepository {
+            public int $saveEntityCallCount = 0;
+
+            public function __construct()
+            {
+            }
+
+            public function findOneBy(array $criteria, ?array $orderBy = null): ?object
+            {
+                return null;
+            }
+
+            /**
+             * @param GrapesJsBuilder $entity
+             */
+            public function saveEntity($entity, $flush = true): void
+            {
+                ++$this->saveEntityCallCount;
+            }
+        };
+
+        /** @phpstan-ignore class.extendsFinalByPhpDoc */
+        $entityManager = new class($grapesJsBuilderRepository) extends EntityManager {
+            public function __construct(
+                private readonly GrapesJsBuilderRepository $grapesJsBuilderRepository,
+            ) {
+            }
+
+            public function getRepository($entityName)
+            {
+                Assert::assertSame(GrapesJsBuilder::class, $entityName);
+
+                return $this->grapesJsBuilderRepository; // @phpstan-ignore-line
+            }
+        };
+
+        $grapeJsBuilderModel = new GrapesJsBuilderModel(
+            $entityManager,
+            $this->createStub(CorePermissions::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(Router::class),
+            $this->getTranslator(),
+            $this->createStub(UserHelper::class),
+            $this->createStub(LoggerInterface::class),
+            $this->createStub(CoreParametersHelper::class),
+        );
+        $grapeJsBuilderModel->autowireGrapesJsBuilderModel(
+            $requestStack,
+            $this->getEmailModel(),
+            $grapesJsBuilderRepository,
+            $emailRepository,
+        );
+
+        $grapeJsBuilderModel->addOrEditEntity(new Email());
+
+        $this->assertSame(1, $emailRepository->saveEntityCallCount);
+    }
+
     private function getEmailModel(): EmailModel
     {
         return new class() extends EmailModel {
