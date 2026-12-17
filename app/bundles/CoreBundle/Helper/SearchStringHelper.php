@@ -150,7 +150,7 @@ final class SearchStringHelper
                     $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars);
                 }
                 continue;
-            } elseif ($this->isGroupStart($char, substr($string, 0, -1))) {
+            } elseif ($this->isGroupStart($char, $string)) {
                 $string = ltrim($string);
                 // arrived at a character that has a closing partner and thus needs to be parsed as a group
 
@@ -295,9 +295,9 @@ final class SearchStringHelper
      * Tells if a character opens a quote or a group. A parenthesis that follows other text, as in "Acme(Spain)",
      * belongs to that text. Only spaces and "!" may stand before the parenthesis of a group.
      */
-    private function isGroupStart(string $char, string $textBefore): bool
+    private function isGroupStart(string $char, string $textUpToChar): bool
     {
         return in_array($char, $this->needsClosing, true)
-            && ('"' === $char || '' === trim($textBefore, ' !'));
+            && ('"' === $char || strspn($textUpToChar, ' !') === strlen($textUpToChar) - 1);
     }
 }
