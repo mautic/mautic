@@ -2,6 +2,7 @@
 
 namespace Mautic\PageBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use GuzzleHttp\Psr7\Uri;
 use Mautic\CoreBundle\Helper\UrlHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
@@ -131,13 +132,11 @@ class TrackableModel extends AbstractCommonModel
         }
 
         // Ensure the URL saved to the database does not have encoded ampersands
-        $url = UrlHelper::decodeAmpersands($url);
+        $url = trim(UrlHelper::decodeAmpersands($url));
 
         $trackable = $this->trackableRepository->findByUrl($url, $channel, $channelId);
         if (null == $trackable) {
-            $trackable = $this->createTrackableEntity($url, $channel, $channelId);
-            $this->trackableRepository->saveEntity($trackable->getRedirect());
-            $this->trackableRepository->saveEntity($trackable);
+            $trackable = $this->createTrackables([$url], (string) $channel, (int) $channelId)[$url];
         }
 
         return $trackable;
@@ -150,60 +149,97 @@ class TrackableModel extends AbstractCommonModel
      */
     public function getTrackablesByUrls($urls, $channel, $channelId)
     {
-        $uniqueUrls = array_unique(
-            array_values($urls)
-        );
+        $urls            = array_filter(array_map(trim(...), $urls));
+        $uniqueUrls      = array_values(array_unique($urls));
+        $trackablesByUrl = $this->findTrackablesByUrl($uniqueUrls, (string) $channel, (int) $channelId);
+        $newUrls         = array_diff($uniqueUrls, array_keys($trackablesByUrl));
 
-        $trackables = $this->trackableRepository->findByUrls(
-            $uniqueUrls,
-            $channel,
-            $channelId
-        );
-
-        $newRedirects  = [];
-        $newTrackables = [];
+        if ([] !== $newUrls) {
+            $trackablesByUrl = array_replace($trackablesByUrl, $this->createTrackables($newUrls, (string) $channel, (int) $channelId));
+        }
 
         /** @var array<Trackable> $return */
         $return = [];
 
-        /** @var array<string, Trackable> $byUrl */
-        $byUrl = [];
-
-        /** @var Trackable $trackable */
-        foreach ($trackables as $trackable) {
-            $url         = $trackable->getRedirect()->getUrl();
-            $byUrl[$url] = $trackable;
-        }
-
         foreach ($urls as $key => $url) {
-            if (empty($url)) {
-                continue;
-            }
-
-            if (isset($byUrl[$url])) {
-                $return[$key] = $byUrl[$url];
-            } else {
-                $trackable = $this->createTrackableEntity($url, $channel, $channelId);
-                // Redirect has to be saved first to have ID available
-                $newRedirects[]  = $trackable->getRedirect();
-                $newTrackables[] = $trackable;
-                $return[$key]    = $trackable;
-                // Keep track so it can be re-used if applicable
-                $byUrl[$url] = $trackable;
-            }
+            $return[$key] = $trackablesByUrl[$url];
         }
-
-        // Save new entities
-        if (count($newRedirects)) {
-            $this->trackableRepository->saveEntities($newRedirects);
-        }
-        if (count($newTrackables)) {
-            $this->trackableRepository->saveEntities($newTrackables);
-        }
-
-        unset($trackables, $newRedirects, $newTrackables, $byUrl);
 
         return $return;
+    }
+
+    /**
+     * Returns the trackables that the channel item already has for the given URLs.
+     *
+     * @param string[] $urls
+     *
+     * @return array<string, Trackable>
+     */
+    private function findTrackablesByUrl(array $urls, string $channel, int $channelId): array
+    {
+        $trackablesByUrl = [];
+
+        /** @var Trackable $trackable */
+        foreach ($this->trackableRepository->findByUrls($urls, $channel, $channelId) as $trackable) {
+            $trackablesByUrl[$trackable->getRedirect()->getUrl()] = $trackable;
+        }
+
+        return $trackablesByUrl;
+    }
+
+    /**
+     * Creates one trackable per URL. Processes that send the same email at once do this one after the other, and each
+     * looks the URLs up again, so that it uses the trackables another one has created in the meantime.
+     *
+     * @param string[] $urls
+     *
+     * @return array<string, Trackable>
+     */
+    private function createTrackables(array $urls, string $channel, int $channelId): array
+    {
+        $isLocked = $this->lockCreation($channel, $channelId);
+
+        try {
+            $trackablesByUrl = $this->findTrackablesByUrl($urls, $channel, $channelId);
+            $newTrackables   = [];
+
+            foreach (array_diff($urls, array_keys($trackablesByUrl)) as $url) {
+                $newTrackables[$url] = $this->createTrackableEntity($url, $channel, $channelId);
+            }
+
+            if ([] !== $newTrackables) {
+                // Redirect has to be saved first to have ID available
+                $this->trackableRepository->saveEntities(array_map(static fn (Trackable $trackable): Redirect => $trackable->getRedirect(), $newTrackables));
+                $this->trackableRepository->saveEntities($newTrackables);
+            }
+
+            return array_replace($trackablesByUrl, $newTrackables);
+        } finally {
+            if ($isLocked) {
+                $this->trackableRepository->unlockCreation($channel, $channelId);
+            }
+        }
+    }
+
+    /**
+     * Takes the lock for the trackables of a channel item. Without it they are still created, so that a lock never
+     * stops a send.
+     */
+    private function lockCreation(string $channel, int $channelId): bool
+    {
+        try {
+            $isLocked = $this->trackableRepository->lockCreation($channel, $channelId);
+            $reason   = 'another process still holds it';
+        } catch (DBALException $exception) {
+            $isLocked = false;
+            $reason   = $exception->getMessage();
+        }
+
+        if (!$isLocked) {
+            $this->logger->warning(sprintf('Could not get the lock to create the tracked links of %s %d, so a link may get more than one row: %s', $channel, $channelId, $reason));
+        }
+
+        return $isLocked;
     }
 
     /**
