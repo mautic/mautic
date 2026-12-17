@@ -51,8 +51,12 @@ final class CompanyLeadRepository extends CommonRepository
         parent::saveEntities($entities);
     }
 
-    public function getCompaniesByLeadId(int|string $leadId, int|string|null $companyId = null, ?bool $onlyPrimary = null): array
+    public function getCompaniesByLeadId(int|string|null $leadId, int|string|null $companyId = null, ?bool $onlyPrimary = null): array
     {
+        if (null === $leadId) {
+            return [];
+        }
+
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('cl.company_id, cl.date_added as date_associated, cl.is_primary, comp.*')
