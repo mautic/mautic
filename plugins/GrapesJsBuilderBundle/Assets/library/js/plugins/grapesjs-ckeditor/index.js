@@ -95,6 +95,7 @@ class Ck5ForGrapesJs {
       fontSizeOptions: [],
       fontStylesheets: [],
       loadedFontStylesheets: [],
+      fontFamilyNormalizationInfo: null,
       headingOptions: [],
       styleDefinitions: [],
       frameBodyEl: null,

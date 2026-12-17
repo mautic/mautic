@@ -1,7 +1,124 @@
 /**
  * Content normalization helpers for GrapesJS CKEditor.
  */
+export const isUsableFontFamily = (value) => {
+  const normalized = `${value || ''}`.replace(/!\s*important\s*$/i, '').trim().toLowerCase();
+
+  return Boolean(
+    normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
+  );
+};
+
 export const normalizationMixin = {
+  /**
+   * Fills a missing font family on homogeneous block content when the
+   * remaining blocks all use the same explicit family.
+   *
+   * Clipboard HTML commonly contains the first line as an unstyled paragraph
+   * followed by paragraphs with an inline font family. In an email builder the
+   * unstyled paragraph then inherits the theme font while the rest keeps the
+   * clipboard font. Do not normalize mixed typography: more than one explicit
+   * family means the difference is intentional or cannot be determined safely.
+   *
+   * @param {string} html
+   * @returns {string}
+   */
+  normalizeHomogeneousBlockFontFamilies(html) {
+    if (typeof html !== 'string' || html.indexOf('font-family') === -1) {
+      return html;
+    }
+
+    const implementation =
+      (this.frameDoc && this.frameDoc.implementation) ||
+      (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation || typeof implementation.createHTMLDocument !== 'function') {
+      return html;
+    }
+
+    const workingDocument = implementation.createHTMLDocument('');
+    workingDocument.body.innerHTML = html;
+
+    const blocks = Array.from(workingDocument.body.children || []);
+    const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+    if (
+      blocks.length < 2 ||
+      blocks.some((element) => !blockTags.has(`${element.tagName || ''}`.toLowerCase()))
+    ) {
+      return html;
+    }
+
+    const blockTagNames = new Set(blocks.map((element) => `${element.tagName || ''}`.toLowerCase()));
+    if (blockTagNames.size !== 1) {
+      return html;
+    }
+
+    const descriptors = blocks.map((element) => {
+      const candidates = [];
+      const directValue = element.style.getPropertyValue('font-family').trim();
+      if (isUsableFontFamily(directValue)) {
+        candidates.push({
+          value: directValue,
+          priority: element.style.getPropertyPriority('font-family') || '',
+        });
+      }
+
+      element.querySelectorAll('[style]').forEach((descendant) => {
+        const value = descendant.style.getPropertyValue('font-family').trim();
+        if (isUsableFontFamily(value)) {
+          candidates.push({
+            value,
+            priority: descendant.style.getPropertyPriority('font-family') || '',
+          });
+        }
+      });
+
+      const familiesInBlock = new Set(
+        candidates.map(({ value }) => value.toLowerCase().replace(/\s+/g, ' '))
+      );
+      if (familiesInBlock.size > 1) {
+        return { conflict: true };
+      }
+
+      const source = candidates[0];
+      if (!source) {
+        return null;
+      }
+
+      return {
+        descriptor: {
+          normalized: source.value.toLowerCase().replace(/\s+/g, ' '),
+          value: source.value,
+          priority: source.priority,
+        },
+      };
+    });
+
+    if (descriptors.some((descriptor) => descriptor?.conflict)) {
+      return html;
+    }
+
+    const usableDescriptors = descriptors.filter(Boolean).map(({ descriptor }) => descriptor);
+
+    const families = new Set(usableDescriptors.map((descriptor) => descriptor.normalized));
+    const everyBlockHasDirectFamily = blocks.every((element) =>
+      isUsableFontFamily(element.style.getPropertyValue('font-family'))
+    );
+    if (families.size !== 1 || everyBlockHasDirectFamily) {
+      return html;
+    }
+
+    const source = usableDescriptors[0];
+    blocks.forEach((element) => {
+      if (isUsableFontFamily(element.style.getPropertyValue('font-family'))) {
+        return;
+      }
+
+      element.style.setProperty('font-family', source.value, source.priority);
+    });
+
+    return workingDocument.body.innerHTML;
+  },
+
   /**
    * Gets the inline text color from an element.
    *
