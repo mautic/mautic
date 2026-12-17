@@ -120,6 +120,12 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         $field = $this->formModel->findFormFieldByAlias($form, $event->getConfig()['field']);
 
+        if (null === $field) {
+            $event->setResult(false);
+
+            return;
+        }
+
         $filter = $this->formFieldHelper->getFieldFilter($field->getType());
         $value  = InputHelper::_($event->getConfig()['value'], $filter);
 
