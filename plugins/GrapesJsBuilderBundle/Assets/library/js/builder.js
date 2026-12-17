@@ -170,6 +170,19 @@ function shouldWaitForThemeHtml(theme) {
   return isThemeHtmlLoading() || isThemeHtmlMissing(theme);
 }
 
+function isCancelFormSubmit(event) {
+  const submitter = event.submitter;
+
+  if (!submitter) {
+    return false;
+  }
+
+  const name = submitter.getAttribute('name') || '';
+  const id = submitter.id || '';
+
+  return name.includes('[cancel]') || id.includes('buttons_cancel');
+}
+
 function attachThemeHtmlSubmitGuard(themeField) {
   const form = themeField.closest('form')[0];
 
@@ -182,6 +195,10 @@ function attachThemeHtmlSubmitGuard(themeField) {
   form.addEventListener(
     'submit',
     (event) => {
+      if (isCancelFormSubmit(event)) {
+        return;
+      }
+
       const theme = themeField.val();
 
       if (!shouldWaitForThemeHtml(theme)) {
