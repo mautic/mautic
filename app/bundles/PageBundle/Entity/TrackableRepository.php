@@ -3,6 +3,7 @@
 namespace Mautic\PageBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connections\PrimaryReadReplicaConnection;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 
@@ -11,6 +12,8 @@ use Mautic\CoreBundle\Helper\Chart\ChartQuery;
  */
 class TrackableRepository extends CommonRepository
 {
+    private const CREATION_LOCK_NAME = "CONCAT('mautic_trackables_', SHA1(CONCAT(DATABASE(), :channelItem)))";
+
     /**
      * Find redirects that are trackable.
      *
@@ -84,6 +87,36 @@ class TrackableRepository extends CommonRepository
             ->setParameter('channel', $channel);
 
         return $q->getQuery()->getResult();
+    }
+
+    /**
+     * Keeps other processes from creating trackables of the same channel item until unlockCreation() is called.
+     *
+     * @return bool false when another process still holds the lock after the given seconds
+     */
+    public function lockCreation(string $channel, int $channelId, int $secondsToWait = 10): bool
+    {
+        $connection = $this->getEntityManager()->getConnection();
+
+        if ($connection instanceof PrimaryReadReplicaConnection) {
+            $connection->ensureConnectedToPrimary();
+        }
+
+        return 1 === (int) $connection->fetchOne(
+            sprintf('SELECT GET_LOCK(%s, :secondsToWait)', self::CREATION_LOCK_NAME),
+            ['channelItem' => $this->getChannelItem($channel, $channelId), 'secondsToWait' => $secondsToWait]
+        );
+    }
+
+    /**
+     * Lets other processes create trackables of the channel item again.
+     */
+    public function unlockCreation(string $channel, int $channelId): void
+    {
+        $this->getEntityManager()->getConnection()->fetchOne(
+            sprintf('SELECT RELEASE_LOCK(%s)', self::CREATION_LOCK_NAME),
+            ['channelItem' => $this->getChannelItem($channel, $channelId)]
+        );
     }
 
     /**
@@ -195,5 +228,13 @@ class TrackableRepository extends CommonRepository
     public function getTableAlias(): string
     {
         return 't';
+    }
+
+    /**
+     * Returns the part of the lock name that tells installations and channel items apart.
+     */
+    private function getChannelItem(string $channel, int $channelId): string
+    {
+        return sprintf('.%s.%s.%d', MAUTIC_TABLE_PREFIX, $channel, $channelId);
     }
 }
