@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\ORM\Query\Expr\Func;
 use Mautic\LeadBundle\Event\SegmentOperatorQueryBuilderEvent;
@@ -287,8 +288,12 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
 
     public function testOnNegativeOperatorsIfNegativeOperator(): void
     {
+        $queryBuilder = $this->createMock(QueryBuilder::class);
+        $queryBuilder->method('expr')->willReturn(new ExpressionBuilder($this->createStub(Connection::class)));
+        $queryBuilder->method('getTableAlias')->willReturn('l');
+
         $event = new SegmentOperatorQueryBuilderEvent(
-            $this->queryBuilder,
+            $queryBuilder,
             $this->contactSegmentFilter,
             ['paramenter_holder_1', 'paramenter_holder_2']
         );
@@ -302,23 +307,12 @@ final class SegmentOperatorQuerySubscriberTest extends TestCase
         $this->contactSegmentFilter->method('getGlue')
             ->willReturn(CompositeExpression::TYPE_AND);
 
-        $this->queryBuilder->expects($this->once())
+        $queryBuilder->expects($this->once())
             ->method('addLogic')
             ->with(
-                $this->anything(),
+                $this->callback(static fn (CompositeExpression $expression): bool => '(l.email IS NULL) OR (NOT l.email BETWEEN paramenter_holder_1 AND paramenter_holder_2)' === (string) $expression),
                 CompositeExpression::TYPE_AND
             );
-
-        $this->expressionBuilder->expects($this->once())
-            ->method('or');
-
-        $this->expressionBuilder->expects($this->once())
-            ->method('isNull')
-            ->with('l.email');
-
-        $this->expressionBuilder->expects($this->once())
-            ->method('notBetween')
-            ->with('l.email', ['paramenter_holder_1', 'paramenter_holder_2']);
 
         $this->subscriber->onNegativeOperators($event);
 
