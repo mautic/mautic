@@ -6,10 +6,14 @@ namespace Mautic\CoreBundle\Tests\Form;
 
 use Mautic\CoreBundle\Form\RequestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\DataMapperInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
+use Symfony\Component\Form\Extension\Core\Type\TimeType;
 use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormConfigBuilder;
 use Symfony\Component\Form\FormFactoryBuilder;
@@ -206,6 +210,68 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         $expectedValues = ['fieldEmail' => 'email@domain.com'];
         $this->cleanFields($fieldData, $leadField);
         $this->assertSame($expectedValues, $fieldData);
+    }
+
+    #[DataProvider('midnightTimeProvider')]
+    public function testTimePrepareParametersFromRequest(mixed $input, ?string $expected): void
+    {
+        $this->form->add('time', TimeType::class, ['widget' => 'single_text', 'required' => false]);
+        $params = ['time' => $input];
+        $this->prepareParametersFromRequest($this->form, $params);
+        $this->assertSame(null === $expected ? [] : ['time' => $expected], $params);
+    }
+
+    /** @return iterable<array{mixed, ?string}> */
+    public static function midnightTimeProvider(): iterable
+    {
+        yield ['00:30', '00:30:00'];
+        yield ['00:00:00', '00:00:00'];
+        yield ['12:15:30', '12:15:30'];
+        yield ['0000-00-00', null];
+        yield ['', null];
+        yield ['not-a-time', null];
+        yield [[], null];
+    }
+
+    public function testEmptyArrayTimeIsOmittedBySharedSanitizer(): void
+    {
+        $data = ['time' => []];
+        $this->cleanFields($data, ['alias' => 'time', 'type' => 'time']);
+        $this->assertSame([], $data);
+    }
+
+    #[DataProvider('dstMidnightProvider')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testWallClockTimeDoesNotUseCurrentDstDate(bool $mapped, string $value): void
+    {
+        $timezone = date_default_timezone_get();
+        ClockMock::register(RequestTrait::class);
+        ClockMock::withClockMock((new \DateTimeImmutable('2018-11-04 12:00:00 UTC'))->getTimestamp());
+        date_default_timezone_set('America/Sao_Paulo');
+        try {
+            $this->assertSame('01:30:00', \date('H:i:s', ClockMock::strtotime('00:30')));
+            $data = ['time' => $value];
+            if ($mapped) {
+                $this->form->add('time', TimeType::class, ['widget' => 'single_text', 'required' => false]);
+                $this->prepareParametersFromRequest($this->form, $data);
+            } else {
+                $this->cleanFields($data, ['alias' => 'time', 'type' => 'time']);
+            }
+            $this->assertSame(['time' => 5 === strlen($value) ? $value.':00' : $value], $data);
+        } finally {
+            ClockMock::withClockMock(false);
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    /** @return iterable<array{bool, string}> */
+    public static function dstMidnightProvider(): iterable
+    {
+        yield [false, '00:30'];
+        yield [false, '00:00:00'];
+        yield [true, '00:30'];
+        yield [true, '00:00:00'];
     }
 
     public function testDateTimePrepareParametersFromRequest(): void
