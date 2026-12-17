@@ -730,6 +730,33 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($editedWeight, $this->em->find(Email::class, $sibling->getId())->getVariantSettings()['weight']);
     }
 
+    public function testUnpublishedVariantDoesNotReserveTraffic(): void
+    {
+        $segment = $this->createSegment('Variant segment', 'variant-segment');
+        $parent  = $this->createEmail('Parent', 'Parent subject', 'list', 'blank', 'Parent html', $segment, ['winnerCriteria' => 'email.openrate']);
+        $variant = $this->createEmail('Published', 'Original subject', 'list', 'blank', 'Published html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['weight' => 75]);
+        $variant->setIsPublished(true);
+        $sibling = $this->createEmail('Unpublished', 'Sibling subject', 'list', 'blank', 'Sibling html', $segment);
+        $sibling->setVariantParent($parent);
+        $sibling->setVariantSettings(['weight' => null]);
+        $sibling->setIsPublished(false);
+        $this->em->flush();
+        $this->em->clear();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$variant->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[subject]']->setValue('Updated subject');
+        $this->client->submit($form);
+        $this->em->clear();
+        $this->assertSame('Updated subject', $this->em->find(Email::class, $variant->getId())->getSubject());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $this->assertSame('12', $form['emailform[variantSettings][weight]']->getValue());
+    }
+
     public function testAddVariantLinkOnAbTestDetailsOpensTheVariantForm(): void
     {
         $segment = $this->createSegment('Add variant segment', 'add-variant-segment');
