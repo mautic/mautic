@@ -663,6 +663,73 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('50', $weight->attr('value'));
     }
 
+    public function testNewVariantsSplitTheRemainingTrafficWithTheParent(): void
+    {
+        $segment = $this->createSegment('Variant segment', 'variant-segment');
+        $parent  = $this->createEmail('Parent', 'Parent subject', 'list', 'blank', 'Parent html', $segment, ['enableAbTest' => true, 'totalWeight' => 100, 'winnerCriteria' => 'email.openrate']);
+        $this->em->flush();
+
+        foreach ([50, 25, 12] as $index => $expectedWeight) {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+            $form    = $crawler->selectButton('Save & Close')->form();
+            $this->assertSame((string) $expectedWeight, $form['emailform[variantSettings][weight]']->getValue());
+            $form['emailform[name]']->setValue('Variant '.$index);
+            $this->client->submit($form);
+            $this->em->clear();
+        }
+
+        $parent  = $this->em->find(Email::class, $parent->getId());
+        $weights = [];
+        foreach ($parent->getVariantChildren() as $variant) {
+            $weights[$variant->getName()] = $variant->getVariantSettings()['weight'];
+        }
+        $this->assertEquals(['Variant 0' => 50, 'Variant 1' => 25, 'Variant 2' => 12], $weights);
+    }
+
+    /**
+     * @return iterable<string, array{?int, int, int}>
+     */
+    public static function variantWeights(): iterable
+    {
+        yield 'manual weight' => [90, 5, 10];
+        yield 'fully allocated' => [100, 0, 0];
+        yield 'legacy equal share' => [null, 33, 67];
+    }
+
+    #[DataProvider('variantWeights')]
+    public function testVariantWeightValidationIncludesTheSubmittedVariantOnce(?int $siblingWeight, int $default, int $maximum): void
+    {
+        $segment = $this->createSegment('Variant segment', 'variant-segment');
+        $parent  = $this->createEmail('Parent', 'Parent subject', 'list', 'blank', 'Parent html', $segment, ['winnerCriteria' => 'email.openrate']);
+        $sibling = $this->createEmail('Sibling', 'Sibling subject', 'list', 'blank', 'Sibling html', $segment);
+        $sibling->setVariantParent($parent);
+        $sibling->setVariantSettings(null === $siblingWeight ? [] : ['weight' => $siblingWeight]);
+        $this->em->flush();
+        $this->em->clear();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/abtest/'.$parent->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $weight  = 'emailform[variantSettings][weight]';
+        $this->assertSame((string) $default, $form[$weight]->getValue());
+        $form[$weight]->setValue((string) ($maximum + 1));
+        $crawler = $this->client->submit($form);
+        $this->assertStringContainsString('The sum of weights between all variants cannot be more than 100%', $crawler->text());
+
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form[$weight]->setValue((string) $maximum);
+        $this->client->submit($form);
+        $this->em->clear();
+        $this->assertCount(2, $this->em->find(Email::class, $parent->getId())->getVariantChildren());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$sibling->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $editedWeight = 99 - $maximum;
+        $form[$weight]->setValue((string) $editedWeight);
+        $this->client->submit($form);
+        $this->em->clear();
+        $this->assertSame($editedWeight, $this->em->find(Email::class, $sibling->getId())->getVariantSettings()['weight']);
+    }
+
     public function testAddVariantLinkOnAbTestDetailsOpensTheVariantForm(): void
     {
         $segment = $this->createSegment('Add variant segment', 'add-variant-segment');

@@ -416,8 +416,12 @@ final class EmailType extends AbstractType
                 return VariantType::DEFAULT_WEIGHT;
             }
 
-            // An unsaved variant is not among the parent's children yet, so it is counted separately.
-            return (int) floor(100 / (count($parent->getVariantChildren()) + ($email->isNew() ? 2 : 1)));
+            if ($email->isNew()) {
+                // Split the remaining traffic between the new variant and its parent.
+                return intdiv(max(0, $email->calculateAvailableVariantWeight()), 2);
+            }
+
+            return intdiv(100, count($parent->getVariantChildren()) + 1);
         };
 
         $variantSettingsModifier = function (FormEvent $event, bool $isParent, bool $isExisting = false, int $defaultWeight = VariantType::DEFAULT_WEIGHT, array $settings = []): void {
