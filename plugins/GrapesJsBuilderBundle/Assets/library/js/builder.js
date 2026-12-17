@@ -134,14 +134,39 @@ function isStoredMjmlForTheme(theme) {
   return Boolean(theme && theme === themeHtmlLoadedForTheme && hasStoredThemeMjml());
 }
 
-function waitForLatestThemeHtml() {
-  return waitForThemeHtml().catch((error) => {
-    if (error?.message === THEME_HTML_REQUEST_SUPERSEDED) {
-      return waitForLatestThemeHtml();
-    }
+function clearPendingThemeHtmlRejectForRequest(reject) {
+  if (pendingThemeHtmlReject === reject) {
+    pendingThemeHtmlReject = null;
+  }
+}
 
-    throw error;
-  });
+function cancelInFlightThemeHtmlLoad() {
+  if (!pendingThemeHtmlReject) {
+    return;
+  }
+
+  pendingThemeHtmlReject(new Error(THEME_HTML_REQUEST_SUPERSEDED));
+  pendingThemeHtmlReject = null;
+}
+
+function continueAfterSupersededThemeHtml(error, promiseWhenWaiting) {
+  if (error?.message !== THEME_HTML_REQUEST_SUPERSEDED) {
+    return Promise.reject(error);
+  }
+
+  if (isThemeHtmlLoading() || themeHtmlLoadPromise !== promiseWhenWaiting) {
+    return waitForLatestThemeHtml();
+  }
+
+  return Promise.resolve();
+}
+
+function waitForLatestThemeHtml() {
+  const promiseWhenWaiting = themeHtmlLoadPromise;
+
+  return waitForThemeHtml().catch((error) =>
+    continueAfterSupersededThemeHtml(error, promiseWhenWaiting)
+  );
 }
 
 function resolveThemeHtmlBeforeSubmit(theme) {
@@ -230,14 +255,10 @@ function attachThemeHtmlSubmitGuard(themeField) {
 
       const themeHtmlPromise = resolveThemeHtmlBeforeSubmit(theme);
 
-      themeHtmlPromise
-        .catch((error) => {
-          if (error?.message === THEME_HTML_REQUEST_SUPERSEDED) {
-            return waitForLatestThemeHtml();
-          }
+      const promiseWhenWaiting = themeHtmlLoadPromise;
 
-          throw error;
-        })
+      themeHtmlPromise
+        .catch((error) => continueAfterSupersededThemeHtml(error, promiseWhenWaiting))
         .then(() => submitAfterThemeHtml())
         .catch(() => {
           showThemeHtmlSaveError('grapesjsbuilder.builder.error.theme_html_load');
@@ -279,13 +300,13 @@ function setThemeHtml(theme) {
       dataType: 'json',
       success(response) {
         if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
-          pendingThemeHtmlReject = null;
+          clearPendingThemeHtmlRejectForRequest(reject);
           reject(new Error(THEME_HTML_REQUEST_SUPERSEDED));
 
           return;
         }
 
-        pendingThemeHtmlReject = null;
+        clearPendingThemeHtmlRejectForRequest(reject);
 
         const textareaHtml = mQuery('textarea.builder-html');
         const textareaMjml = mQuery('textarea.builder-mjml');
@@ -314,13 +335,13 @@ function setThemeHtml(theme) {
       },
       error(request, textStatus) {
         if (requestId !== themeHtmlRequestId || theme !== Mautic.builderTheme) {
-          pendingThemeHtmlReject = null;
+          clearPendingThemeHtmlRejectForRequest(reject);
           reject(new Error(THEME_HTML_REQUEST_SUPERSEDED));
 
           return;
         }
 
-        pendingThemeHtmlReject = null;
+        clearPendingThemeHtmlRejectForRequest(reject);
         console.log(`setThemeHtml - Request failed: ${textStatus}`);
         reject(new Error(textStatus || 'setThemeHtml failed'));
       },
@@ -417,6 +438,11 @@ function initSelectThemeGrapesjs(parentInitSelectTheme) {
       const theme = target.closest('[data-theme]').attr('data-theme');
 
       themeHtmlLoadedForTheme = null;
+
+      if (theme === 'mautic_code_mode') {
+        cancelInFlightThemeHtmlLoad();
+      }
+
       switchBuilderButton(theme);
       switchCustomHtml(theme);
     });
