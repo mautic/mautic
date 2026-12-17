@@ -77,23 +77,46 @@ Mautic.resetEmailsToNotification = function(obj) {
 
 Mautic.configDsnTestExecute = function(element, action, key) {
     const $button = mQuery(element),
-        $container = $button.closest('.config-dsn-container');
+        $container = $button.closest('.config-dsn-container'),
+        requestState = {};
+
+    $container.data('config-dsn-test', requestState);
+
+    const showTestResult = function(success, message, warning) {
+        if ($container.data('config-dsn-test') !== requestState) {
+            return;
+        }
+
+        const theClass = success ? (warning ? 'has-warning' : 'has-success') : 'has-error',
+            messageClass = success ? (warning ? 'alert-warning' : 'alert-success') : 'alert-danger';
+        $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning').addClass(theClass);
+        $container.find('.help-block .status-msg')
+            .removeClass('alert alert-success alert-warning alert-danger')
+            .addClass('alert ' + messageClass)
+            .text(message || Mautic.translate('mautic.core.request.error'));
+        $container.find('.ri-loader-3-line').addClass('hide');
+    };
 
     $container.find('.ri-loader-3-line').removeClass('hide');
 
     Mautic.ajaxActionRequest(action, {key: key}, function(response) {
-        const theClass = (response.success) ? 'has-success' : 'has-error',
-            theMessage = response.message;
-        $container.find('.config-dsn-test-container').removeClass('has-success has-error').addClass(theClass);
-        $container.find('.help-block .status-msg').html(theMessage);
-        $container.find('.ri-loader-3-line').addClass('hide');
+        // Do not treat string "0" or other truthy failure values as success.
+        const success = response && (response.success === 1 || response.success === true || response.success === '1');
+        showTestResult(success, response && response.message, response && response.warning === true);
+    }, undefined, undefined, undefined, function(request, textStatus) {
+        if (textStatus !== 'abort') {
+            showTestResult(false);
+        }
     });
 };
 
 Mautic.configDsnTestDisable = function(element) {
     const $container = mQuery(element).closest('.config-dsn-container');
 
-    $container.find('.help-block .status-msg').html('');
+    $container.removeData('config-dsn-test');
+    $container.find('.ri-loader-3-line').addClass('hide');
+    $container.find('.help-block .status-msg').text('').removeClass('alert alert-success alert-warning alert-danger');
+    $container.find('.config-dsn-test-container').removeClass('has-success has-error has-warning');
     $container.find('.help-block .save-config-msg').removeClass('hide');
     $container.find('.config-dsn-test-button').prop('disabled', true).addClass('disabled');
 };

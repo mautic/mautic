@@ -20,7 +20,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -179,12 +178,20 @@ final class AjaxController extends CommonAjaxController
 
         try {
             $transport->send($email);
-        } catch (TransportExceptionInterface $e) {
+        } catch (\Throwable $e) {
             $success = 0;
             $message = $e->getMessage();
         }
 
-        return $this->sendJsonResponse(['success' => $success, 'message' => $message]);
+        $response = ['success' => $success, 'message' => $message];
+
+        // SendGrid acknowledges API requests before delivery is attempted.
+        if ($success && str_starts_with((string) $parametersHelper->get('mailer_dsn'), 'sendgrid+api://')) {
+            $response['warning'] = true;
+            $response['message'] = $this->translator->trans('mautic.email.config.mailer.transport.test_send.sendgrid_accepted');
+        }
+
+        return $this->sendJsonResponse($response);
     }
 
     public function getEmailCountStatsAction(Request $request): JsonResponse

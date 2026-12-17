@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Controller\AjaxController;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
@@ -22,6 +23,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email as EmailMime;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -104,6 +107,77 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(User::class, $user);
         $this->assertSame($user->getFirstName().' '.$user->getLastName(), $email->getTo()[0]->getName());
         $this->assertSame($user->getEmail(), $email->getTo()[0]->getAddress());
+    }
+
+    #[DataProvider('provideTransportFailures')]
+    public function testSendTestEmailActionReturnsFailure(\Throwable $failure): void
+    {
+        $transport = $this->createMock(TransportInterface::class);
+        $transport->expects($this->once())
+            ->method('send')
+            ->willThrowException($failure);
+
+        $response = self::getContainer()->get(AjaxController::class)->sendTestEmailAction(
+            $transport,
+            self::getContainer()->get(UserHelper::class),
+            self::getContainer()->get(CoreParametersHelper::class)
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([
+            'success' => 0,
+            'message' => $failure->getMessage(),
+        ], json_decode((string) $response->getContent(), true));
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function provideTransportFailures(): iterable
+    {
+        yield 'provider rejection' => [new TransportException('SendGrid rejected the message (code 403).')];
+        yield 'unexpected transport error' => [new \RuntimeException('The provider rejected the test message.')];
+    }
+
+    #[DataProvider('provideTestTransportWarnings')]
+    public function testSendTestEmailActionWarnsAboutUnconfirmedSendgridDelivery(string $dsn, bool $expectWarning): void
+    {
+        $transport = $this->createMock(TransportInterface::class);
+        $transport->expects($this->once())->method('send');
+
+        $parameters = $this->createMock(CoreParametersHelper::class);
+        $parameters->expects($this->atLeast(3))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sender@example.com'],
+            ['mailer_from_name', null, 'Test sender'],
+            ['mailer_dsn', null, $dsn],
+        ]);
+
+        $response = self::getContainer()->get(AjaxController::class)->sendTestEmailAction(
+            $transport,
+            self::getContainer()->get(UserHelper::class),
+            $parameters
+        );
+
+        $data = json_decode((string) $response->getContent(), true);
+        $this->assertSame(1, $data['success']);
+        $this->assertSame($expectWarning, $data['warning'] ?? false);
+        $this->assertSame(
+            $expectWarning
+                ? 'SendGrid accepted the message, but delivery is not confirmed. Check your API key and SendGrid account status.'
+                : 'Success!',
+            $data['message']
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideTestTransportWarnings(): iterable
+    {
+        yield 'SendGrid API acceptance is not delivery' => ['sendgrid+api://fixture@default', true];
+        yield 'SMTP unchanged' => ['smtp://localhost:1025', false];
+        yield 'SendGrid SMTP unchanged' => ['sendgrid+smtp://fixture@default', false];
+        yield 'other API unchanged' => ['ses+api://fixture:fixture@default', false];
     }
 
     public function testGetDeliveredCount(): void
