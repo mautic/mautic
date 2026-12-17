@@ -13,6 +13,7 @@ final class MjmlContentHelperTest extends TestCase
     {
         $this->assertTrue(MjmlContentHelper::isMjml('<mjml><mj-body></mj-body></mjml>'));
         $this->assertFalse(MjmlContentHelper::isMjml('<html><body></body></html>'));
+        $this->assertFalse(MjmlContentHelper::isMjml('<html><body>Example &lt;mjml&gt; tag in code mode</body></html>'));
     }
 
     public function testToHtmlConvertsMjmlToHtml(): void

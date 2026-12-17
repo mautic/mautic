@@ -13,7 +13,11 @@ final class MjmlContentHelper
 {
     public static function isMjml(string $content): bool
     {
-        return str_contains($content, '<mjml');
+        if (preg_match('/^\s*<html[\s>]/i', $content)) {
+            return false;
+        }
+
+        return (bool) preg_match('/<mjml(?:\s[^>]*)?>/i', $content);
     }
 
     public static function toHtml(string $content): ?string
