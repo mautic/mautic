@@ -510,8 +510,9 @@ final class PublicController extends AbstractFormController
         $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
         $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
         $clickthrough       = $this->decodeClickthrough($ct);
+        $isClickthroughBroken = $isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough;
 
-        if ($isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough) {
+        if ($isClickthroughBroken) {
             $logger->warning('Invalid clickthrough value', ['clickthrough' => $ct]);
             $isClickTrackable = false;
         }
@@ -562,7 +563,11 @@ final class PublicController extends AbstractFormController
 
         // The cookie tells the page or asset the link leads to whether this visitor is tracked. With link click
         // tracking off the click isn't recorded, but the visitor still may be, so it follows the request and not the setting.
-        $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
+        $isTrackingBlocked = match (true) {
+            $isClickTrackable     => !$isHitTrackable,
+            $isClickthroughBroken => (bool) $request->cookies->get('Blocked-Tracking'),
+            default               => !$isRequestTrackable,
+        };
 
         $response =  $this->redirect($url);
         $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));
