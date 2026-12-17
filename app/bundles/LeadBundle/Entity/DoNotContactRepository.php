@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 
@@ -23,6 +24,53 @@ class DoNotContactRepository extends CommonRepository
     public function getEntriesByLeadAndChannel(Lead $lead, $channel)
     {
         return $this->findBy(['channel' => $channel, 'lead' => $lead]);
+    }
+
+    /**
+     * Keeps one DNC record per channel, prioritizing self-unsubscribes, then the newest record.
+     * Ties within the same priority and timestamp favor the winning contact.
+     */
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
+    {
+        $table      = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
+        $connection = $this->getEntityManager()->getConnection();
+        $entries    = $connection->fetchAllAssociative(
+            "SELECT id, channel FROM {$table}
+            WHERE lead_id IN (?, ?)
+            ORDER BY (reason = ?) DESC, date_added DESC, (lead_id = ?) DESC, id DESC
+            FOR UPDATE",
+            [$fromLeadId, $toLeadId, DoNotContact::UNSUBSCRIBED, $toLeadId]
+        );
+
+        $keptIds      = [];
+        $discardedIds = [];
+        foreach ($entries as $entry) {
+            $channel = $entry['channel'];
+            if (isset($keptIds[$channel])) {
+                $discardedIds[] = $entry['id'];
+
+                continue;
+            }
+
+            $keptIds[$channel] = $entry['id'];
+        }
+
+        // The loser's discarded entries will be removed when the contact is deleted.
+        if ([] !== $discardedIds) {
+            $connection->executeStatement(
+                "DELETE FROM {$table} WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $discardedIds],
+                [ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            );
+        }
+
+        if ([] !== $keptIds) {
+            $connection->executeStatement(
+                "UPDATE {$table} SET lead_id = ? WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $fromLeadId, array_values($keptIds)],
+                [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            );
+        }
     }
 
     /**

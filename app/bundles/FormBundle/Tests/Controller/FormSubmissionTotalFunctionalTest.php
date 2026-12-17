@@ -38,6 +38,23 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
         $this->assertSubmissionCounts($formId, rows: 1, total: 1);
     }
 
+    public function testSubmissionSucceedsWhenRecordingTheTotalFails(): void
+    {
+        $formId = $this->createForm();
+        $this->client->disableReboot();
+
+        // Shadow the totals table on this connection so the insert fails.
+        $table = MAUTIC_TABLE_PREFIX.'form_submission_totals';
+        $this->connection->executeStatement("CREATE TEMPORARY TABLE $table (invalid_column INT)");
+        try {
+            $this->submitFromLandingPage($formId, 'counter@example.com');
+        } finally {
+            $this->connection->executeStatement("DROP TEMPORARY TABLE $table");
+        }
+
+        $this->assertSubmissionCounts($formId, rows: 1, total: 0);
+    }
+
     public function testASubmissionFromThePreviewInMauticIsAResultButIsNotRecordedInTheTotal(): void
     {
         $formId = $this->createForm();
