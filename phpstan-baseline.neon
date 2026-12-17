@@ -55,54 +55,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/LeadEventLogRepository.php
 
 		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getContactRotations\(\) has parameter \$campaignId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getInactiveContactCount\(\) has parameter \$campaignId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getLeadDetails\(\) has parameter \$campaignId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getLeadDetails\(\) has parameter \$leads with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getLeads\(\) has parameter \$campaignId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:getLeads\(\) has parameter \$eventId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:updateLead\(\) has parameter \$fromLeadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\LeadRepository\:\:updateLead\(\) has parameter \$toLeadId with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -131,42 +83,6 @@ parameters:
 			identifier: argument.type
 			count: 3
 			path: app/bundles/CampaignBundle/Executioner/Scheduler/Mode/Interval.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:getCampaignListIds\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:getLeadDetails\(\) has parameter \$campaign with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:getLeadDetails\(\) has parameter \$leads with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:setCanvasSettings\(\) has parameter \$events with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:setEvents\(\) has parameter \$sessionEvents with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Model\\CampaignModel\:\:setLeadSources\(\) has parameter \$addedSources with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CampaignBundle/Model/CampaignModel.php
 
 		-
 			message: '#^Property Mautic\\CategoryBundle\\Entity\\Category\:\:\$id \(int\) does not accept null\.$#'
