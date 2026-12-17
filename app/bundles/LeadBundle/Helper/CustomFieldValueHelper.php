@@ -84,7 +84,7 @@ final class CustomFieldValueHelper
      */
     public static function normalize(\DateTimeInterface|array|string|int|float|bool|null $value, ?string $type, $properties)
     {
-        if ('' !== $value && $type && $properties) {
+        if (null !== $value && '' !== $value && $type && $properties) {
             if (!is_array($properties)) {
                 $properties = Serializer::decode($properties);
             }
