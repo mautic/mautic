@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Functional;
 
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
@@ -83,6 +84,26 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
             json_decode((string) $this->client->getResponse()->getContent(), true)
         );
         $this->assertNotCountedAsSent($email);
+    }
+
+    public function testFailedSendCountsNoAssetDownload(): void
+    {
+        $asset = new Asset();
+        $asset->setTitle('Guide');
+        $asset->setAlias('guide');
+        $asset->setStorageLocation('remote');
+        $asset->setRemotePath('https://example.com/guide.pdf');
+        $this->em->persist($asset);
+
+        $email = $this->createEmail('Guide');
+        $email->addAssetAttachment($asset);
+        $contact = $this->createLead('Ada', 'One', 'ada@example.com');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/contact/{$contact->getId()}/send");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(0, (int) $this->connection->fetchOne('SELECT download_count FROM '.MAUTIC_TABLE_PREFIX.'assets WHERE id = ?', [$asset->getId()]));
     }
 
     private function assertNotCountedAsSent(Email $email): void
