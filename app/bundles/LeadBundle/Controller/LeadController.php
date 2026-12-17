@@ -1649,8 +1649,8 @@ final class LeadController extends FormController
         $copy->setVariantSentCount($variantSentCount);
         $copy->setVariantReadCount($variantReadCount);
         $copy->setIsPublished($isPublished);
-        if (null !== $dateAdded) {
-            $copy->setDateAdded($dateAdded);
+        if ($dateAdded instanceof \DateTimeInterface) {
+            $copy->setDateAdded(new \DateTime($dateAdded->format('Y-m-d H:i:s.u'), $dateAdded->getTimezone()));
         }
         if (null !== $id) {
             $copy->setId($id);
