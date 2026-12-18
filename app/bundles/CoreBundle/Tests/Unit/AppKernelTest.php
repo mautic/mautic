@@ -131,4 +131,64 @@ PHP
             chmod($pluginRoot, 0700);
         }
     }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginReachedThroughALinkIsRegisteredAndAHiddenOneIsNot(): void
+    {
+        $pluginsDir = $this->applicationDir.'/plugins';
+        $linkedDir  = $this->applicationDir.'/linked/LinkedPluginBundle';
+        $this->writePluginBundle($linkedDir, 'LinkedPluginBundle');
+        symlink($linkedDir, $pluginsDir.'/LinkedPluginBundle');
+        $this->writePluginBundle($pluginsDir.'/.HiddenPluginBundle', 'HiddenPluginBundle');
+        file_put_contents($pluginsDir.'/README.txt', 'Not a plugin.');
+
+        $logFile = tempnam(sys_get_temp_dir(), 'mautic_app_kernel_log_');
+        $this->assertNotFalse($logFile);
+        ini_set('log_errors', '1');
+        ini_set('error_log', $logFile);
+
+        try {
+            $kernel = new class($this->applicationDir) extends \AppKernel {
+                public function __construct(private readonly string $testApplicationDir)
+                {
+                    parent::__construct('prod', false);
+                }
+
+                public function getApplicationDir(): string
+                {
+                    return $this->testApplicationDir;
+                }
+            };
+
+            $bundleClasses = array_map(get_class(...), iterator_to_array($kernel->registerBundles(), false));
+
+            $this->assertEqualsCanonicalizing(
+                ['MauticPlugin\\ReadablePluginBundle\\ReadablePluginBundle', 'MauticPlugin\\LinkedPluginBundle\\LinkedPluginBundle'],
+                array_values(array_filter($bundleClasses, static fn (string $bundleClass): bool => str_starts_with($bundleClass, 'MauticPlugin\\')))
+            );
+        } finally {
+            unlink($logFile);
+            unlink($pluginsDir.'/README.txt');
+            unlink($pluginsDir.'/.HiddenPluginBundle/HiddenPluginBundle.php');
+            rmdir($pluginsDir.'/.HiddenPluginBundle');
+            unlink($pluginsDir.'/LinkedPluginBundle');
+            unlink($linkedDir.'/LinkedPluginBundle.php');
+            rmdir($linkedDir);
+            rmdir($this->applicationDir.'/linked');
+        }
+    }
+
+    /**
+     * Writes a plugin folder holding one empty bundle class and loads that class.
+     */
+    private function writePluginBundle(string $pluginDir, string $bundleName): void
+    {
+        mkdir($pluginDir, 0777, true);
+        file_put_contents(
+            $pluginDir.'/'.$bundleName.'.php',
+            sprintf("<?php\n\nnamespace MauticPlugin\\%s;\n\nfinal class %s extends \\Symfony\\Component\\HttpKernel\\Bundle\\Bundle\n{\n}\n", $bundleName, $bundleName)
+        );
+        require_once $pluginDir.'/'.$bundleName.'.php';
+    }
 }
