@@ -341,11 +341,9 @@ final class DynamicsIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array|null $query
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'contacts'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'contacts'): int
     {
         if ('Contacts' === $object) {
             $object = 'contacts';
@@ -504,11 +502,8 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object = null): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object = null): array
     {
         if ('company' === $object) {
             $object = 'accounts';

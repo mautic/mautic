@@ -109,7 +109,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         ];
     }
 
-    public function prepareResponseForExtraction($data)
+    public function prepareResponseForExtraction(mixed $data)
     {
         // Extract expiry and set expires for zoho
         if (is_array($data) && isset($data['expires_in'])) {
@@ -121,11 +121,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object = null): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object = null): array
     {
         if ('company' === $object) {
             $object = 'Accounts';
@@ -402,11 +399,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $query
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params, $query, &$executed, array $result = [], string $object = 'Lead'): int
+    public function getLeads(array $params, array|string|null $query, array|int|null &$executed, array $result = [], string $object = 'Lead'): int
     {
         if ('Lead' === $object || 'Contact' === $object) {
             $object .= 's'; // pluralize object name for Zoho
@@ -487,8 +482,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param array<string, mixed> $params
+     *
+     * @param-out int $executed
      */
-    public function getCompanies(array $params = [], $query = null, &$executed = null, array &$result = []): int
+    public function getCompanies(array $params = [], array|string|null $query = null, ?int &$executed = null, array &$result = []): int
     {
         $executed = 0;
         $object   = 'company';
@@ -1080,11 +1077,11 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return false;
     }
 
-    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config): array
+    public function getBlankFieldsToUpdate(array $fields, ?array $sfRecord, array $objectFields, array $config): array
     {
         // check if update blank fields is selected
         if (isset($config['updateBlanks']) && isset($config['updateBlanks'][0]) && 'updateBlanks' == $config['updateBlanks'][0]) {
-            foreach ($sfRecord as $fieldName => $sfField) {
+            foreach ($sfRecord ?? [] as $fieldName => $sfField) {
                 if (array_key_exists($fieldName, $objectFields['required']['fields'])) {
                     continue; // this will be treated differently
                 }

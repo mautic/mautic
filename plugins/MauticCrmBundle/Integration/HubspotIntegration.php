@@ -311,7 +311,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
         }
     }
 
-    public function amendLeadDataBeforeMauticPopulate($data, $object): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object): array
     {
         if (!isset($data['properties'])) {
             return [];
@@ -331,7 +331,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
         return $fieldsValues;
     }
 
-    public function getLeads(array $params = [], $query = null, &$executed = null, array $result = [], string $object = 'Lead'): array
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, array $result = [], string $object = 'Lead'): array
     {
         if (!is_array($executed)) {
             $executed = [
@@ -573,7 +573,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
     /**
      * Amend mapped lead data before pushing to CRM.
      */
-    public function amendLeadDataBeforePush(&$mappedData): void
+    public function amendLeadDataBeforePush(array &$mappedData): void
     {
         foreach ($mappedData as &$data) {
             $data = str_replace('|', ';', $data);

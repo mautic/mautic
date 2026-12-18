@@ -2408,6 +2408,21 @@ The following members now declare native types. Passed values must satisfy them,
 
 A plugin integration that extends `CrmAbstractIntegration` and overrides `getFetchQuery()` or `getBlankFieldsToUpdate()` must add a compatible return type, and one that redeclares `$helper` must use the same property type.
 
+These `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` methods now declare native parameter types. Overrides may keep these parameters untyped, but a narrower native type is incompatible. Callers passing other values now hit a `TypeError`.
+
+| Method | Parameter types |
+| --- | --- |
+| `amendLeadDataBeforeMauticPopulate()` | `mixed $data`, `?string $object` |
+| `amendLeadDataBeforePush()` | `array &$mappedData` |
+| `getBlankFieldsToUpdate()` | `?array $sfRecord` |
+| `getLeads()` | `array\|string\|null $query`, `array\|int\|null &$executed` |
+| `getPriorityFieldsForIntegration()`, `getPriorityFieldsForMautic()` | `?string $entityObject` |
+| `prepareFieldsForPush()` | `array $fields` |
+
+`MauticPlugin\MauticCrmBundle\Integration\ZohoIntegration::getCompanies()` now takes `array|string|null $query` and `?int &$executed`.
+
+The unused `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::$auth` property was removed. Declare it in your own integration if you rely on it.
+
 #### Native types in Lead, Form, Notification, Sms and Webhook bundles
 
 The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.

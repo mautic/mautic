@@ -18,8 +18,6 @@ use MauticPlugin\MauticCrmBundle\Api\CrmApi;
  */
 abstract class CrmAbstractIntegration extends AbstractIntegration
 {
-    protected $auth;
-
     /**
      * @var TApiHelper|null
      */
@@ -90,7 +88,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @return array<mixed>|int|null
      */
-    public function getLeads(array $params, $query, &$executed, array $result = [], string $object = 'Lead')
+    public function getLeads(array $params, array|string|null $query, array|int|null &$executed, array $result = [], string $object = 'Lead')
     {
         $executed = null;
 
@@ -112,7 +110,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * Amend mapped lead data before pushing to CRM.
      */
-    public function amendLeadDataBeforePush(&$mappedData): void
+    public function amendLeadDataBeforePush(array &$mappedData): void
     {
     }
 
@@ -131,7 +129,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
      *
      * @return array<mixed>|int|null
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object)
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object)
     {
         return null;
     }
@@ -467,7 +465,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param string $priorityObject
      */
-    protected function getPriorityFieldsForMautic(array $config, $entityObject = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForMautic(array $config, ?string $entityObject = null, $priorityObject = 'mautic'): array
     {
         return $this->cleanPriorityFields(
             $this->getFieldsByPriority($config, $priorityObject, 1),
@@ -478,7 +476,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
     /**
      * @param string $priorityObject
      */
-    protected function getPriorityFieldsForIntegration(array $config, $entityObject = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForIntegration(array $config, ?string $entityObject = null, $priorityObject = 'mautic'): array
     {
         return $this->cleanPriorityFields(
             $this->getFieldsByPriority($config, $priorityObject, 0),
@@ -547,7 +545,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
      *
      * @return array<string, mixed>
      */
-    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config): array
+    public function getBlankFieldsToUpdate(array $fields, ?array $sfRecord, array $objectFields, array $config): array
     {
         // check if update blank fields is selected
         if (isset($config['updateBlanks']) && isset($config['updateBlanks'][0])
@@ -569,7 +567,7 @@ abstract class CrmAbstractIntegration extends AbstractIntegration
         return $fields;
     }
 
-    protected function prepareFieldsForPush($fields): array
+    protected function prepareFieldsForPush(array $fields): array
     {
         $fieldMappings = [];
         $required      = [];
