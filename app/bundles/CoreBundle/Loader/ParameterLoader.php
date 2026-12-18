@@ -166,7 +166,7 @@ final class ParameterLoader
         }
 
         foreach ([__DIR__.'/../../../bundles', __DIR__.'/../../../../plugins'] as $searchPath) {
-            $configFiles = glob($searchPath.'/*/Config/config.php', GLOB_NOSORT) ?: [];
+            $configFiles = array_filter(glob($searchPath.'/*/Config/config.php', GLOB_NOSORT) ?: [], is_file(...));
             sort($configFiles);
 
             foreach ($configFiles as $configFile) {
